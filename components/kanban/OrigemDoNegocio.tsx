@@ -5,7 +5,11 @@ import type { ReactNode } from "react";
 import { AnuncioCard } from "@/components/inbox/AnuncioCard";
 import { useT } from "@/hooks/i18n/useT";
 import { useOrigemDoNegocio } from "@/hooks/leads/useOrigemDoNegocio";
-import type { OrigemDoNegocio as Origem, ProcedenciaDaOrigem } from "@/lib/leads/bloco-de-origem";
+import type {
+  OrigemDoNegocio as Origem,
+  ProcedenciaDaOrigem,
+  RastreioDaOrigem,
+} from "@/lib/leads/bloco-de-origem";
 
 /** Nome de marca não se traduz: fica fora do `t()`. */
 const NOME_DA_REDE = { facebook: "Facebook", instagram: "Instagram" } as const;
@@ -46,6 +50,54 @@ function SeloDoContato({ de }: { de: ProcedenciaDaOrigem }) {
     >
       {t("Do contato")}
     </span>
+  );
+}
+
+/**
+ * Um grupo de rastreamento (UTMs, cliques, página). Com último e primeiro toque
+ * diferentes, o bloco desenha dois, cada um com o seu rótulo; com um só, nenhum
+ * rótulo — não há o que distinguir.
+ */
+function Rastreio({
+  r,
+  rotulo,
+  toque,
+}: {
+  r: RastreioDaOrigem;
+  rotulo: string | null;
+  toque: "ultimo" | "primeiro";
+}) {
+  const t = useT();
+  return (
+    <div
+      className={toque === "primeiro" ? "space-y-2 border-t border-border pt-2 opacity-80" : "space-y-2"}
+      data-origem-grupo="rastreio"
+      data-origem-de={r.de}
+      data-origem-toque={toque}
+    >
+      {rotulo && (
+        <p className="text-2xs font-semibold uppercase tracking-wide text-text-muted" data-testid={`origem-rotulo-${toque}`}>
+          {rotulo}
+        </p>
+      )}
+      <SeloDoContato de={r.de} />
+      <dl className="space-y-1">
+        <Linha rotulo="utm_source">{r.utm_source}</Linha>
+        <Linha rotulo="utm_medium">{r.utm_medium}</Linha>
+        <Linha rotulo="utm_campaign">{r.utm_campaign}</Linha>
+        <Linha rotulo="utm_content">{r.utm_content}</Linha>
+        <Linha rotulo="utm_term">{r.utm_term}</Linha>
+        <Linha rotulo="fbclid">{r.fbclid && <span className="font-mono text-2xs">{r.fbclid}</span>}</Linha>
+        <Linha rotulo="gclid">{r.gclid && <span className="font-mono text-2xs">{r.gclid}</span>}</Linha>
+        <Linha rotulo={t("Página de captura")}>
+          {r.pagina && (
+            <a href={r.pagina} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+              {r.pagina}
+            </a>
+          )}
+        </Linha>
+      </dl>
+    </div>
   );
 }
 
@@ -96,30 +148,10 @@ export function BlocoDeOrigem({ origem }: { origem: Origem }) {
         </div>
       )}
       {r && (
-        <div className="space-y-2" data-origem-grupo="rastreio" data-origem-de={r.de}>
-          <SeloDoContato de={r.de} />
-          <dl className="space-y-1">
-            <Linha rotulo="utm_source">{r.utm_source}</Linha>
-            <Linha rotulo="utm_medium">{r.utm_medium}</Linha>
-            <Linha rotulo="utm_campaign">{r.utm_campaign}</Linha>
-            <Linha rotulo="utm_content">{r.utm_content}</Linha>
-            <Linha rotulo="utm_term">{r.utm_term}</Linha>
-            <Linha rotulo="fbclid">{r.fbclid && <span className="font-mono text-2xs">{r.fbclid}</span>}</Linha>
-            <Linha rotulo="gclid">{r.gclid && <span className="font-mono text-2xs">{r.gclid}</span>}</Linha>
-            <Linha rotulo={t("Página de captura")}>
-              {r.pagina && (
-                <a
-                  href={r.pagina}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline underline-offset-2"
-                >
-                  {r.pagina}
-                </a>
-              )}
-            </Linha>
-          </dl>
-        </div>
+        <Rastreio r={r} rotulo={origem.primeiro_rastreio ? t("Mais recente") : null} toque="ultimo" />
+      )}
+      {r && origem.primeiro_rastreio && (
+        <Rastreio r={origem.primeiro_rastreio} rotulo={t("Primeiro contato")} toque="primeiro" />
       )}
     </div>
   );

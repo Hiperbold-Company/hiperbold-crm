@@ -23,7 +23,7 @@
  * bloco inteiro em erro — mesma postura do `crm-summary` com o anúncio do painel.
  *
  * Os `custom_fields` do negócio e os dois `source_metadata` (que o rastreio lê pela mesma
- * chave) saem recortados para o papel (campo não público só para administrador), com as
+ * chave, no topo e no último toque aninhado) saem recortados para o papel (campo não público só para administrador), com as
  * chaves restritas da ORGANIZAÇÃO. Contato pessoal é 404; anonimizado é `vazio`. Há teto
  * por usuário, porque a rota pode ir à Graph.
  */
@@ -45,6 +45,7 @@ import {
   type OrigemDoNegocio,
 } from "@/lib/leads/bloco-de-origem";
 import { CHAVE_ANCORA_CTWA, CHAVE_PROVA_NASCIMENTO_META } from "@/lib/leads/prova-meta-lead-submitted";
+import { recortarComUltimoToque } from "@/lib/leads/ultimo-toque";
 import { logger } from "@/lib/logger";
 import { resolverHierarquiaDoContato } from "@/lib/plataformas-de-anuncio/hierarquia-do-contato";
 import { ehUuid } from "@/lib/query/cursor-seguro";
@@ -224,9 +225,13 @@ export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
   if (!leitorVeCamposRestritos(authz.org.role)) {
     const lidas = await chavesRestritasDaOrganizacao(supabase, orgId, requestId);
     if (!lidas.ok) return falhaInterna("internal_error", "chaves restritas ilegíveis", { requestId });
+    // `recortarValores` só olha o topo: o último toque (`ultimo_toque`) é um objeto aninhado com
+    // as mesmas chaves (`utm_*`...), e sem o segundo recorte a chave restrita vazaria por ele.
+    const recortar = (meta: unknown): unknown =>
+      recortarComUltimoToque(meta, (v) => recortarValores(v, lidas.chaves, authz.org.role));
     camposDoNegocio = recortarValores(lead.custom_fields, lidas.chaves, authz.org.role);
-    metadataDoNegocio = recortarValores(lead.source_metadata, lidas.chaves, authz.org.role);
-    metadataDoContato = recortarValores(metadataDoContato, lidas.chaves, authz.org.role);
+    metadataDoNegocio = recortar(lead.source_metadata);
+    metadataDoContato = recortar(metadataDoContato);
   }
 
   // 4 — A mensagem que abriu o negócio (auxiliar).

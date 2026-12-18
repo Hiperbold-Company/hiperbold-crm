@@ -56,6 +56,7 @@ const FONTE: WebhookSourceRow = {
   authorize_ai_on_capture: false,
   update_existing_lead_on_capture: false,
   reuse_open_lead_on_capture: false,
+  confirms_contact_identity: false,
   kind: "lead_capture",
   last_received_at: null,
   default_pipeline_id: "p-1",

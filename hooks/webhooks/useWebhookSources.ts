@@ -16,6 +16,8 @@ export interface WebhookSourceRow {
   update_existing_lead_on_capture: boolean;
   /** Opção do #3101: reusar o card aberto do contato no funil da fonte. */
   reuse_open_lead_on_capture: boolean;
+  /** A integração confirma a identidade do contato (troca do e-mail no recadastro assinado). */
+  confirms_contact_identity: boolean;
   kind: string;
   last_received_at: string | null;
   default_pipeline_id: string;
@@ -62,6 +64,7 @@ export interface UpdateWebhookSourceInput {
   update_existing_lead_on_capture?: boolean;
   /** A opção do #3101 — reusar o card aberto do contato no funil da fonte. */
   reuse_open_lead_on_capture?: boolean;
+  confirms_contact_identity?: boolean;
   secret?: string | null;
   form_fields?: WebhookFormField[];
 }

@@ -161,3 +161,20 @@ describe("reaproveitar o card aberto do contato exige assinatura (#3101)", () =>
     expect(opcaoSemAssinatura(SEM_SEGREDO, { reuse_open_lead_on_capture: false })).toBeNull();
   });
 });
+
+describe("'Esta integração confirma a identidade do contato' exige assinatura (18/12/2026)", () => {
+  it("ligar sem assinatura: recusa apontando a confirmação de identidade", () => {
+    expect(opcaoSemAssinatura(SEM_SEGREDO, { confirms_contact_identity: true })).toBe("confirm_identity");
+  });
+
+  it("remover a assinatura com a opção ligada: recusa; com assinatura liga; desligar nunca pede", () => {
+    expect(
+      opcaoSemAssinatura(
+        { authorize_ai_on_capture: false, confirms_contact_identity: true, secret_encrypted: CIFRADO },
+        { secret: null },
+      ),
+    ).toBe("confirm_identity");
+    expect(opcaoSemAssinatura(COM_SEGREDO, { confirms_contact_identity: true })).toBeNull();
+    expect(opcaoSemAssinatura(SEM_SEGREDO, { confirms_contact_identity: false })).toBeNull();
+  });
+});

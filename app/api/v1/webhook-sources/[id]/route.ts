@@ -42,6 +42,8 @@ const FRASE_DA_OPCAO_SEM_ASSINATURA = {
     "Configure a assinatura da fonte antes de deixar a integração atualizar o card. Para remover a assinatura, desligue primeiro a atualização pelo external_id.",
   reuse_lead:
     "Configure a assinatura da fonte antes de reaproveitar o card aberto do contato. Para remover a assinatura, desligue primeiro o reaproveitamento do card aberto.",
+  confirm_identity:
+    "Configure a assinatura da fonte antes de confiar na identidade que ela envia. Para remover a assinatura, desligue primeiro a confirmação de identidade.",
 } as const;
 
 interface RouteCtx {
@@ -82,7 +84,7 @@ export async function PATCH(req: NextRequest, ctx: RouteCtx): Promise<Response> 
   // sessão e para o token `dsk_`. Lida pelo cliente da porta, presa à organização dela.
   const { data: existing, error: fetchErr } = await authz.supabase
     .from("webhook_sources")
-    .select("id, authorize_ai_on_capture, update_existing_lead_on_capture, reuse_open_lead_on_capture, secret_encrypted")
+    .select("id, authorize_ai_on_capture, update_existing_lead_on_capture, reuse_open_lead_on_capture, confirms_contact_identity, secret_encrypted")
     .eq("id", id)
     .eq("organization_id", authz.organizationId)
     .maybeSingle();

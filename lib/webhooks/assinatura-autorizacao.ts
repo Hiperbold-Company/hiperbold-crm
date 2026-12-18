@@ -3,8 +3,9 @@
  *
  * As figuras que dependem de PROVA DE ORIGEM têm a mesma régua, e por isso
  * moram na mesma pergunta: conceder IA a partir do formulário, ATUALIZAR o
- * card de um envio que chegou depois (#2316) e REAPROVEITAR o card aberto do
- * contato (#3101). São integração entre sistemas — o formulário HTML público,
+ * card de um envio que chegou depois (#2316), REAPROVEITAR o card aberto do
+ * contato (#3101) e CONFIRMAR A IDENTIDADE do contato (troca do e-mail no
+ * recadastro, 18/12/2026). São integração entre sistemas — o formulário HTML público,
  * que qualquer um posta, não tem como assinar, e não é por ele que um card
  * pode ser reescrito.
  *
@@ -12,19 +13,21 @@
  * à rota dizer o motivo certo em cada caso — a mensagem genérica fazia a pessoa
  * procurar o problema na tela errada.
  */
-export type OpcaoQueExigeAssinatura = "ai" | "update_lead" | "reuse_lead";
+export type OpcaoQueExigeAssinatura = "ai" | "update_lead" | "reuse_lead" | "confirm_identity";
 
 export function opcaoSemAssinatura(
   atual: {
     authorize_ai_on_capture: boolean;
     update_existing_lead_on_capture?: boolean | null;
     reuse_open_lead_on_capture?: boolean | null;
+    confirms_contact_identity?: boolean | null;
     secret_encrypted: unknown;
   },
   patch: {
     authorize_ai_on_capture?: boolean;
     update_existing_lead_on_capture?: boolean;
     reuse_open_lead_on_capture?: boolean;
+    confirms_contact_identity?: boolean;
     secret?: string | null;
   },
 ): OpcaoQueExigeAssinatura | null {
@@ -46,6 +49,9 @@ export function opcaoSemAssinatura(
   const reusa = patch.reuse_open_lead_on_capture ?? atual.reuse_open_lead_on_capture ?? false;
   if (reusa) return "reuse_lead";
 
+  const confirma = patch.confirms_contact_identity ?? atual.confirms_contact_identity ?? false;
+  if (confirma) return "confirm_identity";
+
   return null;
 }
 
@@ -58,12 +64,14 @@ export function assinaturaObrigatoriaAusente(
     authorize_ai_on_capture: boolean;
     update_existing_lead_on_capture?: boolean | null;
     reuse_open_lead_on_capture?: boolean | null;
+    confirms_contact_identity?: boolean | null;
     secret_encrypted: unknown;
   },
   patch: {
     authorize_ai_on_capture?: boolean;
     update_existing_lead_on_capture?: boolean;
     reuse_open_lead_on_capture?: boolean;
+    confirms_contact_identity?: boolean;
     secret?: string | null;
   },
 ): boolean {
