@@ -129762,6 +129762,44 @@ alter table public.meta_social_fila_de_envio
 alter table public.meta_social_fila_de_envio
   add column if not exists metadados jsonb not null default '{}'::jsonb;
 
+-- ---- índices das chaves que a exclusão de um negócio percorre (migration 1265) ----
+-- Apagar um negócio procura, em cada tabela que aponta para ele (e em messages, para cada atividade
+-- apagada em cascata), as linhas da chave. Sem índice que comece pela coluna, cada procura varria a
+-- tabela inteira e a exclusão estourava o statement_timeout de 8 s de authenticated. Mesmo corpo da
+-- migration 1265; idempotente.
+create index if not exists idx_crm_lead_activities_lead_id
+  on public.crm_lead_activities (lead_id);
+
+create index if not exists idx_messages_activity_id
+  on public.messages (activity_id) where activity_id is not null;
+
+create index if not exists idx_agent_cases_lead_id
+  on public.agent_cases (lead_id);
+
+create index if not exists idx_demandas_lead_id
+  on public.demandas (lead_id);
+
+create index if not exists idx_ad_conversion_dispatches_lead_id
+  on public.ad_conversion_dispatches (lead_id);
+
+create index if not exists idx_automation_rodizio_atribuicoes_lead_id
+  on public.automation_rodizio_atribuicoes (lead_id);
+
+create index if not exists idx_prospecting_candidates_lead_id
+  on public.prospecting_candidates (lead_id);
+
+create index if not exists idx_ai_tag_suggestions_lead_id
+  on public.ai_tag_suggestions (lead_id);
+
+create index if not exists idx_lead_field_proposals_lead_id
+  on public.lead_field_proposals (lead_id);
+
+create index if not exists idx_lead_field_proposals_attachment_id
+  on public.lead_field_proposals (attachment_id);
+
+create index if not exists idx_crm_proposals_lead_id
+  on public.crm_proposals (lead_id);
+
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --
 -- ⚠️ ESTE É O ÚLTIMO BLOCO DO ARQUIVO, DE PROPÓSITO. A varredura só alcança a definer que já existe quando

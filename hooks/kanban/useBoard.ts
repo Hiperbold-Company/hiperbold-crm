@@ -2,6 +2,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ehEcoLocal } from "@/lib/kanban/local-echo";
+import { semExclusoesPendentes } from "@/lib/kanban/exclusao-pendente";
 import { useRealtimeChannel } from "@/hooks/realtime/useRealtimeChannel";
 import { useRefetchDeSeguranca } from "@/hooks/realtime/useRefetchDeSeguranca";
 import { apiClient } from "@/lib/api/client";
@@ -100,7 +101,9 @@ export function useBoard(
 
   const query = useQuery({
     queryKey,
-    queryFn: () => fetchBoard(pipelineId as string, leadPedido),
+    // Card com exclusão em voo não volta por uma leitura que chegou antes do
+    // DELETE terminar (ver `lib/kanban/exclusao-pendente.ts`).
+    queryFn: () => fetchBoard(pipelineId as string, leadPedido).then(semExclusoesPendentes),
     enabled: ativo,
     // Com o staleTime global de 30 s (lib/query/client.ts), um quadro fresco no
     // cache seria entregue sem buscar, e o `?lead=` não chegaria à rota. A chave
