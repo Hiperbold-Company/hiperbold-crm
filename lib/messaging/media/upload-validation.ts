@@ -60,6 +60,31 @@ export function isLeadAttachmentPathOwnedBy(path: string, orgId: string, leadId:
 }
 
 /**
+ * A pasta da cópia ÚNICA de cada material da empresa em `whatsapp-media`:
+ * `{org}/materiais/{material}-{arquivo}`. Uma cópia por material (não por
+ * conversa): o mesmo arquivo serve a todas as conversas da organização.
+ */
+export const PASTA_DOS_MATERIAIS_NO_ENVIO = "materiais";
+
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+/** `{material}-{arquivo do upload}.{ext}` — a forma que só o servidor gera. */
+const FORMA_DA_COPIA_DO_MATERIAL = new RegExp(`^(${UUID})-${UUID}\\.[a-z0-9]{1,8}$`);
+
+/**
+ * A mesma régua para a cópia do material da empresa: o objeto mora sob
+ * `{org}/materiais/` no `whatsapp-media`, um segmento só, na forma
+ * `{material}-{arquivo}.{ext}`. Com `materialId`, só a cópia DAQUELE material.
+ * Outra organização, outro prefixo, subpasta ou escape: recusa.
+ */
+export function isMaterialMediaPathOwnedBy(path: string, orgId: string, materialId?: string): boolean {
+  if (!isMediaPathOwnedBy(path, orgId, PASTA_DOS_MATERIAIS_NO_ENVIO)) return false;
+  const resto = path.slice(`${orgId}/${PASTA_DOS_MATERIAIS_NO_ENVIO}/`.length);
+  const forma = FORMA_DA_COPIA_DO_MATERIAL.exec(resto);
+  if (!forma) return false;
+  return materialId === undefined || forma[1] === materialId.toLowerCase();
+}
+
+/**
  * A mesma régua para a imagem da campanha (migration 1091): o objeto mora sob
  * `{org}/campanhas/{campanha}/…` no `whatsapp-media`. O banco também prende o
  * caminho (`campaigns_media_storage_path_check`); as duas camadas não se

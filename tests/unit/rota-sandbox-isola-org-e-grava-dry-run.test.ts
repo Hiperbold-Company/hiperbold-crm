@@ -93,6 +93,8 @@ describe("POST de teste do agente: isolamento e efeitos explícitos", () => {
       proposals: [],
       trace: [],
       midia: [],
+      // O material da empresa entrou no resultado e a rota reprova falha nele.
+      materiais: [],
     });
   });
 
@@ -137,6 +139,7 @@ describe("POST de teste do agente: isolamento e efeitos explícitos", () => {
         codigo: "IP15", produtoResolvido: true, fotosCadastradas: 1, fotosPreparadas: 0, anexos: [],
         falha: { code: "midia_nao_preparada", message: "x" },
       }],
+      materiais: [],
     });
     const db = bancoDaRota(ORG);
     mocks.admin.mockReturnValue(db.admin);
@@ -145,5 +148,31 @@ describe("POST de teste do agente: isolamento e efeitos explícitos", () => {
     const { data } = (await resposta.json()) as { data: { status: string; guardrails: { passou: boolean } } };
     expect(data.status).toBe("blocked");
     expect(data.guardrails.passou).toBe(false);
+  });
+
+  it("candidato com o MATERIAL da empresa pendente também sai BLOQUEADO", async () => {
+    // A mesma régua do #2490 para o arquivo da empresa: `material_id` que o
+    // dry-run não conseguiu preparar não pode sair da tela como teste aprovado.
+    mocks.preview.mockResolvedValue({
+      candidates: [{ body: "Segue o catálogo" }],
+      proposals: [],
+      trace: [],
+      midia: [],
+      materiais: [{
+        materialId: "11111111-2222-4333-8444-555555555555",
+        nome: null,
+        anexo: null,
+        falha: { code: "material_nao_copiado", message: "x" },
+      }],
+    });
+    const db = bancoDaRota(ORG);
+    mocks.admin.mockReturnValue(db.admin);
+    const resposta = await POST(requisicao(), ctx);
+    expect(resposta.status).toBe(200);
+    const { data } = (await resposta.json()) as {
+      data: { status: string; materiais: Array<{ falha?: { code: string } }> };
+    };
+    expect(data.status).toBe("blocked");
+    expect(data.materiais[0]?.falha?.code).toBe("material_nao_copiado");
   });
 });

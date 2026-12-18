@@ -35,6 +35,7 @@
 import { classificarMidiaComLegenda, type TipoDeMidiaComLegenda } from '@/lib/messaging/media/midia-com-legenda';
 import { nomeDeArquivoSeguro } from '@/lib/messaging/media/nome-para-envio';
 import { MAX_MEDIA_BYTES, MAX_VIDEO_BYTES } from '@/lib/messaging/media/types';
+import { PASTA_DOS_MATERIAIS_NO_ENVIO } from '@/lib/messaging/media/upload-validation';
 
 /** O bucket PRIVADO dos materiais (migration 9222). */
 export const BUCKET_DOS_MATERIAIS = 'crm-materiais';
@@ -56,15 +57,6 @@ export const TAMANHO_MAXIMO_DO_MATERIAL = MAX_MEDIA_BYTES;
  */
 export const TAMANHO_MAXIMO_DO_VIDEO_DO_MATERIAL = MAX_VIDEO_BYTES;
 
-/**
- * O prefixo do arquivo copiado na pasta da conversa.
- *
- * Determinístico de propósito, como `catalogo-` nas fotos (0390): reenviar o
- * mesmo material, ou o replay de um job que caiu depois da cópia, reaproveita o
- * arquivo em vez de encher a cota de Storage do cliente com duplicatas.
- */
-export const PREFIXO_DO_MATERIAL_NA_CONVERSA = 'material-';
-
 /** O que o material pode ser enviado como. */
 export type TipoDeMaterial = Extract<TipoDeMidiaComLegenda, 'document' | 'image' | 'video'>;
 
@@ -85,10 +77,18 @@ export function materialPertenceAOrganizacao(caminho: string, orgId: string): bo
   return FORMA_DO_ARQUIVO.test(caminho.slice(prefixo.length));
 }
 
-/** O nome que o arquivo do material recebe na pasta da conversa. */
-export function nomeDoMaterialNaConversa(caminho: string): string {
+/**
+ * O nome da cópia ÚNICA do material: `{material}-{arquivo}`.
+ *
+ * Determinístico de propósito: reenviar o mesmo material, em qualquer conversa,
+ * ou o replay de um job que caiu depois da cópia, reaproveita o arquivo em vez
+ * de encher a cota de Storage do cliente com duplicatas. O arquivo do upload
+ * entra no nome para que trocar o arquivo do material gere outra cópia, nunca
+ * reaproveite a antiga.
+ */
+export function nomeDaCopiaDoMaterial(materialId: string, caminho: string): string {
   const base = caminho.split('/').pop() ?? '';
-  return `${PREFIXO_DO_MATERIAL_NA_CONVERSA}${base}`;
+  return `${materialId.toLowerCase()}-${base}`;
 }
 
 /**
@@ -105,13 +105,13 @@ export function nomeDoMaterialParaOCliente(nome: string, caminho: string): strin
   return nomeDeArquivoSeguro(comExtensao);
 }
 
-/** O destino da cópia: `whatsapp-media/<org>/<conversa>/material-<arquivo>`. */
-export function destinoDoMaterialNoConversa(
-  orgId: string,
-  conversationId: string,
-  caminho: string,
-): string {
-  return `${orgId}/${conversationId}/${nomeDoMaterialNaConversa(caminho)}`;
+/**
+ * O destino da cópia: `whatsapp-media/<org>/materiais/<material>-<arquivo>`.
+ * O handler de envio aceita este caminho só para o material que o servidor
+ * resolveu (`isMaterialMediaPathOwnedBy`, `ctx.midiaDoMaterial`).
+ */
+export function destinoDoMaterialParaEnvio(orgId: string, materialId: string, caminho: string): string {
+  return `${orgId}/${PASTA_DOS_MATERIAIS_NO_ENVIO}/${nomeDaCopiaDoMaterial(materialId, caminho)}`;
 }
 
 /**
