@@ -185,6 +185,32 @@ export async function POST(
     );
   }
 
+  // O banco pode estar atrasado em relação ao transporte (o número voltou sozinho e a varredura ainda
+  // não passou). Para a dona, o estado AO VIVO decide antes de qualquer stop/logout: conectado não se
+  // toca. Sem resposta do transporte, falha fechado — derrubar às cegas é o que não pode.
+  if (authz.via === "dona") {
+    let aoVivo: string | null = null;
+    try {
+      const remoto = (await waha.getVerifiedSession(nomeSessao)) as { status?: string } | null;
+      aoVivo = remoto?.status ?? null;
+    } catch {
+      return fail(
+        "waha_error",
+        t("Não foi possível reconectar agora. Tente de novo em instantes; se repetir, avise o administrador."),
+        502,
+        { requestId },
+      );
+    }
+    if (aoVivo === STATUS_CONECTADO) {
+      return fail(
+        "connection_working",
+        t("Este número já está conectado. A reconexão só vale para número desconectado."),
+        409,
+        { requestId },
+      );
+    }
+  }
+
   // Reconectar com um nome fora do teto do WAHA é pedir 400 três vezes seguidas
   // (stop, logout, start). Mesma fronteira do caminho de conectar: cura quem a
   // 0232 curaria, recusa o resto. Aqui o `status` vale de verdade — esta linha

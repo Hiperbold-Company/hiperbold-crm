@@ -19,7 +19,7 @@ import { z } from "zod";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { dentroDoLimiteDoPareamentoQr } from "@/lib/channels/pareamento-qr-limite";
-import { requirePapelOuDonaDaConexao, STATUS_CONECTADO } from "@/lib/channels/dona-da-conexao";
+import { FRASE_NUMERO_DIFERENTE, numeroDiferenteDoGravado, requirePapelOuDonaDaConexao, STATUS_CONECTADO } from "@/lib/channels/dona-da-conexao";
 import { iniciarReconexao, respostaDaReconexao } from "@/lib/channels/reconexao";
 import { urlDoWebhookDeCanal } from "@/lib/channels/url-do-webhook";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -73,6 +73,10 @@ export async function POST(req: NextRequest, { params }: Contexto): Promise<Next
   if (authz.via === "dona" && authz.conexao.status === STATUS_CONECTADO) {
     return fail("connection_working", t(FRASE_NUMERO_CONECTADO), 409, { requestId });
   }
+  // O código pareia o aparelho do número digitado: a dona não troca o número da conexão.
+  if (authz.via === "dona" && pedeCodigo && numeroDiferenteDoGravado(authz.conexao.phone_number, telefone)) {
+    return fail("connection_number_mismatch", t(FRASE_NUMERO_DIFERENTE), 409, { requestId });
+  }
   // A cota da dona é por CONEXÃO: uma atendente não gasta a das colegas (nem a do admin).
   const chaveDoLimite = authz.via === "dona" ? `${authz.org.orgId}:${sessaoId}` : authz.org.orgId;
 
@@ -94,8 +98,26 @@ export async function POST(req: NextRequest, { params }: Contexto): Promise<Next
     id: sessaoId,
     telefone,
     urlDoWebhook: urlDoWebhookDeCanal(),
+    // A dona não troca o número da conexão (admin e gerente trocam).
+    manterNumero: authz.via === "dona",
   });
-  if ("ok" in r) return fail(r.codigo, t(r.reason), r.status, { requestId });
+  if ("ok" in r) {
+    if (r.codigo === "connection_number_mismatch") {
+      void audit({
+        action: "channel.owner_number_mismatch",
+        actorUserId: authz.user.id,
+        organizationId: authz.org.orgId,
+        resourceType: "channel_session",
+        resourceId: sessaoId,
+        requestId,
+        ip: ipDoCliente(req.headers),
+        userAgent: req.headers.get("user-agent") ?? null,
+        // Nunca os números: só o fato.
+        metadata: { acesso: authz.via },
+      });
+    }
+    return fail(r.codigo, t(r.reason), r.status, { requestId });
+  }
 
   const base = {
     actorUserId: authz.user.id,

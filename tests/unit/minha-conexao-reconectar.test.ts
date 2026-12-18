@@ -104,8 +104,8 @@ const TABELAS: Record<string, Linha[]> = {
     canal(CANAL_DA_LEITORA, ORG_1, LEITORA, "STOPPED"),
     // Dona forjada na org 1 com a pessoa de fora: só o filtro pela organização DA SESSÃO a barra.
     canal(CANAL_FORJADO, ORG_1, DE_FORA, "STOPPED"),
-    canal(CANAL_DO_LIMITE, ORG_1, TATI, "STOPPED", { provider: "uazapi" }),
-    canal(CANAL_DA_FALHO, ORG_1, TATI, "FAILED", { archived_at: null }),
+    canal(CANAL_DO_LIMITE, ORG_1, TATI, "STOPPED", { provider: "uazapi", phone_number: "5511933330000" }),
+    canal(CANAL_DA_FALHO, ORG_1, TATI, "FAILED", { phone_number: "5511911110000" }),
   ],
 };
 
@@ -290,6 +290,7 @@ describe("o que a dona NÃO pode", () => {
   it("erro do transporte: a dona recebe frase fixa, sem o endereço interno (o admin vê o detalhe)", async () => {
     const falha = new Error("WAHA 500 em http://waha-interno:3000/api/sessions/x/stop");
     const quebrado = {
+      getVerifiedSession: vi.fn(async () => ({ status: "FAILED" })),
       stopSession: vi.fn(async () => {
         throw falha;
       }),
@@ -307,6 +308,51 @@ describe("o que a dona NÃO pode", () => {
     expect(doAdmin.status).toBe(502);
     expect(doAdmin.mensagem).toBe(wahaFriendlyError(falha));
     expect(daDona.mensagem).not.toBe(doAdmin.mensagem);
+  });
+
+  it("conexão ARQUIVADA da dona não é dela para reconectar (403)", async () => {
+    preparar(TATI, "agent");
+    expect(await chamar(H(reconnect.POST), "POST", {}, CANAL_ARQUIVADO)).toMatchObject(recusa);
+    expect(h.admin).not.toHaveBeenCalled();
+  });
+
+  it("banco diz caído, transporte diz CONECTADO: a dona leva 409 antes de qualquer stop/logout", async () => {
+    const vivoConectado = {
+      getVerifiedSession: vi.fn(async () => ({ status: "WORKING" })),
+      stopSession: vi.fn(async () => undefined),
+      logoutSession: vi.fn(async () => undefined),
+    };
+    h.waha.mockReturnValue(vivoConectado);
+    // O caminho da dona lê a linha pelo cliente de serviço; nada além disso deve acontecer.
+    h.admin.mockImplementation(() => ({ from: tabela, rpc: vi.fn(async () => ({ data: null, error: null })) }));
+    preparar(TATI, "agent");
+    const r = await chamar(H(reconnect.POST), "POST", { force: true }, CANAL_DA_FALHO);
+    expect(r).toMatchObject({ status: 409, codigo: "connection_working" });
+    expect(vivoConectado.stopSession).not.toHaveBeenCalled();
+    expect(vivoConectado.logoutSession).not.toHaveBeenCalled();
+  });
+
+  it("código para OUTRO número: a dona leva 409 (por sessão e por instância); o mesmo número passa", async () => {
+    preparar(TATI, "agent");
+    expect(
+      await chamar(H(pairing.POST), "POST", { phone_number: "5511922220000" }, CANAL_DA_FALHO),
+    ).toMatchObject({ status: 409, codigo: "connection_number_mismatch" });
+    expect(
+      await chamar(H(reconectar.POST), "POST", { telefone: "5511922220000" }, CANAL_DO_LIMITE),
+    ).toMatchObject({ status: 409, codigo: "connection_number_mismatch" });
+    const mesmo = await chamar(H(pairing.POST), "POST", { phone_number: "+55 (11) 91111-0000" }, CANAL_DA_FALHO);
+    expect(mesmo.codigo).not.toBe("connection_number_mismatch");
+  });
+
+  it("a reconexão por instância pede para manter o número só no caminho da dona", async () => {
+    const { iniciarReconexao } = await import("@/lib/channels/reconexao");
+    h.admin.mockImplementation(() => ({}));
+    preparar(TATI, "agent");
+    await chamar(H(reconectar.POST), "POST", {}, CANAL_DA_TATI);
+    expect(vi.mocked(iniciarReconexao)).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ manterNumero: true }));
+    preparar(ADMIN, "admin");
+    await chamar(H(reconectar.POST), "POST", {}, CANAL_DA_TATI);
+    expect(vi.mocked(iniciarReconexao)).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ manterNumero: false }));
   });
 
   it("a auditoria registra QUEM reconectou e por qual acesso (a dona, não um admin)", async () => {
@@ -374,6 +420,44 @@ describe("polling do pareamento por sessão (GET channel-sessions/[id])", () => 
     expect(r.status).toBe(200);
     expect(h.admin).toHaveBeenCalledTimes(1);
     expect(gravado).toEqual([expect.objectContaining({ status: "WORKING" })]);
+  });
+
+  it("na dona, OUTRO número no aparelho: nada do número novo é gravado, desloga, FAILED e audita", async () => {
+    const outro = {
+      getVerifiedSession: vi.fn(async () => ({ status: "WORKING", me: { id: "5511922220000@c.us" } })),
+      logoutSession: vi.fn(async () => undefined),
+    };
+    h.waha.mockReturnValue(outro);
+    const gravado: unknown[] = [];
+    h.admin.mockImplementation(() => ({
+      from: (nome: string) => {
+        const q = tabela(nome) as Record<string, unknown>;
+        q.update = (patch: unknown) => (gravado.push(patch), q);
+        return q;
+      },
+    }));
+    preparar(TATI, "agent");
+    const req = new Request(`http://localhost/api/v1/x/${CANAL_DA_FALHO}`, { method: "GET" });
+    Object.assign(req, { nextUrl: new URL(req.url) });
+    const res = await sessao.GET(req as unknown as NextRequest, { params: Promise.resolve({ id: CANAL_DA_FALHO }) });
+    const corpo = (await res.json()) as { data: { status: string; phone_number: string; phone_number_mismatch?: boolean } };
+    expect(corpo.data).toMatchObject({ status: "FAILED", phone_number: "5511911110000", phone_number_mismatch: true });
+    expect(outro.logoutSession).toHaveBeenCalledTimes(1);
+    expect(gravado).toEqual([expect.objectContaining({ status: "FAILED" })]);
+    expect(gravado.some((p) => "phone_number" in (p as object))).toBe(false);
+    expect(h.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "channel.owner_number_mismatch", actorUserId: TATI }));
+  });
+
+  it("admin que pareia outro número continua trocando o número (sem logout)", async () => {
+    const outro = {
+      getVerifiedSession: vi.fn(async () => ({ status: "WORKING", me: { id: "5511922220000@c.us" } })),
+      logoutSession: vi.fn(async () => undefined),
+    };
+    h.waha.mockReturnValue(outro);
+    preparar(ADMIN, "admin");
+    const r = await chamar(H(sessao.GET), "GET", null, CANAL_DA_FALHO);
+    expect(r.status).toBe(200);
+    expect(outro.logoutSession).not.toHaveBeenCalled();
   });
 
   it("quem não é dona segue gravando pelo cliente da sessão (nada muda para os outros)", async () => {

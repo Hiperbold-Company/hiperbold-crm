@@ -13190,5 +13190,6 @@
   "Canal inválido.": "Geçersiz kanal.",
   "Escolha uma pessoa da equipe.": "Ekipten bir kişi seçin.",
   "A equipe mudou. Atualize a página e escolha de novo.": "Ekip değişti. Sayfayı yenileyip tekrar seçin.",
-  "Só o administrador escolhe a dona do número.": "Numara sahibini yalnızca yönetici seçer."
+  "Só o administrador escolhe a dona do número.": "Numara sahibini yalnızca yönetici seçer.",
+  "Este é outro número de WhatsApp. A conexão só pode voltar com o mesmo número; para trocar o número, fale com o administrador.": "Bu farklı bir WhatsApp numarası. Bağlantı yalnızca aynı numarayla geri gelebilir; numarayı değiştirmek için yöneticiyle konuşun."
 }

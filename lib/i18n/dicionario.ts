@@ -26251,6 +26251,7 @@ export const DICIONARIO: Traducoes = {
   "Não foi possível carregar a sua conexão. Recarregue a página.": { es: "No fue posible cargar tu conexión. Recarga la página." },
   "Esta conexão não se reconecta por QR Code. Fale com o administrador.": { es: "Esta conexión no se reconecta con código QR. Habla con el administrador." },
   "Ver minha conexão": { es: "Ver mi conexión" },
+  "Este é outro número de WhatsApp. A conexão só pode voltar com o mesmo número; para trocar o número, fale com o administrador.": { es: "Este es otro número de WhatsApp. La conexión solo puede volver con el mismo número; para cambiar el número, habla con el administrador." },
   "Nenhum número está com você. Peça ao administrador para escolher você como dona do número em Conexões.": { es: "Ningún número está contigo. Pide al administrador que te elija como dueña del número en Conexiones." },
   "Este número já está conectado. A reconexão só vale para número desconectado.": { es: "Este número ya está conectado. La reconexión solo vale para un número desconectado." },
   "Não foi possível reconectar agora. Tente de novo em instantes; se repetir, avise o administrador.": { es: "No fue posible reconectar ahora. Intenta de nuevo en unos instantes; si se repite, avisa al administrador." },

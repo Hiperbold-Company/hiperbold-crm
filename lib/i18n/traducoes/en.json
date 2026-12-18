@@ -16829,5 +16829,6 @@
   "Canal inválido.": "Invalid channel.",
   "Escolha uma pessoa da equipe.": "Choose a person from the team.",
   "A equipe mudou. Atualize a página e escolha de novo.": "The team changed. Reload the page and choose again.",
-  "Só o administrador escolhe a dona do número.": "Only the admin chooses the number owner."
+  "Só o administrador escolhe a dona do número.": "Only the admin chooses the number owner.",
+  "Este é outro número de WhatsApp. A conexão só pode voltar com o mesmo número; para trocar o número, fale com o administrador.": "This is a different WhatsApp number. The connection can only come back with the same number; to change the number, talk to the admin."
 }

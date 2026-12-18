@@ -351,6 +351,9 @@ export const AUDIT_ACTIONS = [
   // O admin escolheu (ou tirou) a DONA do número (`owner_user_id`, migration 1264): quem o reconecta
   // em "Minha conexão". metadata: `anterior` e `nova` (ids de usuário, nunca nome nem número).
   "channel.owner_changed",
+  // A dona pareou OUTRO número na reconexão: a conexão foi desfeita e o número gravado mantido.
+  // metadata: `acesso` (nunca os números).
+  "channel.owner_number_mismatch",
   "channel.social_configured",
   "channel.social_disconnected",
   "channel.social_desvinculado",

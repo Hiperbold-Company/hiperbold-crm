@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { requireSupportWrite } from "@/lib/impersonate/support";
-import { requirePapelOuDonaDaConexao, STATUS_CONECTADO } from "@/lib/channels/dona-da-conexao";
+import {
+  FRASE_NUMERO_DIFERENTE,
+  numeroDiferenteDoGravado,
+  requirePapelOuDonaDaConexao,
+  STATUS_CONECTADO,
+} from "@/lib/channels/dona-da-conexao";
 import { dentroDoLimiteDoPareamentoQr } from "@/lib/channels/pareamento-qr-limite";
 import { mfaEmDivida } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
@@ -56,6 +61,9 @@ export async function POST(
         409,
         { requestId, headers },
       );
+    // O código pareia o aparelho do número digitado: a dona não troca o número da conexão.
+    if (numeroDiferenteDoGravado(authz.conexao.phone_number, body.data.phone_number))
+      return fail("connection_number_mismatch", t(FRASE_NUMERO_DIFERENTE), 409, { requestId, headers });
     if (!(await dentroDoLimiteDoPareamentoQr("reconectar_codigo", `${authz.org.orgId}:${path.data.id}`)))
       return fail(
         "rate_limited",

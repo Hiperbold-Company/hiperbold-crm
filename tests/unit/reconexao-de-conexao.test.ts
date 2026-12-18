@@ -390,6 +390,31 @@ describe("verificar", () => {
     expect(linha().phone_number).toBe("+5521977776666");
   });
 
+  it("dona (manterNumero): número diferente é recusado, desconectado, nada do número novo é gravado e a conexão fica FAILED", async () => {
+    estadoNoServidor = { status: "connected", owner: "5521977776666", profileName: "Outro" };
+    fetchMock.mockImplementation(async (input: string | URL, init?: RequestInit) => {
+      const url = String(input).replace(SERVIDOR, "");
+      const metodo = init?.method ?? "GET";
+      if (metodo === "GET" && url === "/instance/status") return resposta(200, { instance: { id: "inst-1", ...estadoNoServidor } });
+      if (metodo === "POST" && url === "/instance/disconnect") return resposta(200, {});
+      throw new Error(`rota não prevista: ${metodo} ${url}`);
+    });
+    const r = await verificarReconexao(admin(), { organizationId: ORG_A, id: ID, urlDoWebhook: URL_DO_WEBHOOK, manterNumero: true });
+    expect(r).toMatchObject({ ok: false, status: 409, codigo: "connection_number_mismatch" });
+    expect(linha().phone_number).toBe("+5511988887777");
+    expect(linha().status).toBe("FAILED");
+    expect(so("POST", "/instance/disconnect")).toHaveLength(1);
+    // Nem a volta das mensagens é ligada num número que ninguém escolheu.
+    expect(so("POST", "/webhook")).toHaveLength(0);
+  });
+
+  it("dona (manterNumero) com o MESMO número conclui normalmente", async () => {
+    estadoNoServidor = { status: "connected", owner: "5511988887777", profileName: "Loja" };
+    const r = await verificarReconexao(admin(), { organizationId: ORG_A, id: ID, urlDoWebhook: URL_DO_WEBHOOK, manterNumero: true });
+    expect(r).toMatchObject({ estado: "conectado", numeroMudou: false });
+    expect(linha().status).toBe("WORKING");
+  });
+
   it("fecha o aviso aberto de conexão caída (Central) e o episódio de saúde", async () => {
     novoBanco([conexaoCaida()], {
       channel_session_health: [

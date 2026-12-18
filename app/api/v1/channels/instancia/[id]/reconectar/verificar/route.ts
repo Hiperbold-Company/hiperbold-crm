@@ -64,8 +64,26 @@ export async function POST(req: NextRequest, { params }: Contexto): Promise<Next
     organizationId: authz.org.orgId,
     id: sessaoId,
     urlDoWebhook: urlDoWebhookDeCanal(),
+    // A dona não troca o número da conexão (admin e gerente trocam).
+    manterNumero: authz.via === "dona",
   });
-  if ("ok" in r) return fail(r.codigo, t(r.reason), r.status, { requestId });
+  if ("ok" in r) {
+    if (r.codigo === "connection_number_mismatch") {
+      void audit({
+        action: "channel.owner_number_mismatch",
+        actorUserId: authz.user.id,
+        organizationId: authz.org.orgId,
+        resourceType: "channel_session",
+        resourceId: sessaoId,
+        requestId,
+        ip: ipDoCliente(req.headers),
+        userAgent: req.headers.get("user-agent") ?? null,
+        // Nunca os números: só o fato.
+        metadata: { acesso: authz.via },
+      });
+    }
+    return fail(r.codigo, t(r.reason), r.status, { requestId });
+  }
 
   if (r.estado === "conectado" && r.concluiuAgora) {
     void audit({

@@ -8356,5 +8356,6 @@
   "Canal inválido.": "无效的渠道。",
   "Escolha uma pessoa da equipe.": "请选择一位团队成员。",
   "A equipe mudou. Atualize a página e escolha de novo.": "团队已变化。请刷新页面后重新选择。",
-  "Só o administrador escolhe a dona do número.": "只有管理员可以选择号码所有者。"
+  "Só o administrador escolhe a dona do número.": "只有管理员可以选择号码所有者。",
+  "Este é outro número de WhatsApp. A conexão só pode voltar com o mesmo número; para trocar o número, fale com o administrador.": "这是另一个 WhatsApp 号码。连接只能用同一个号码恢复；如需更换号码，请联系管理员。"
 }

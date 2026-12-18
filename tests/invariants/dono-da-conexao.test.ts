@@ -126,6 +126,28 @@ it("o gatilho recusa dona que não é membro ativo mesmo por fora da RPC", async
   });
 });
 
+it("INSERT com dona de OUTRA organização é recusado pelo gatilho (membro ativo, mas não desta org)", async () => {
+  const orgB = "cccccccc-0000-4000-8000-0000000012b4";
+  const deFora = "cccccccc-1111-4000-8000-0000000012b4";
+  const canalNovo = "cccccccc-2222-4000-8000-0000000012b4";
+  await query("insert into auth.users (id, email) values ($1, 'dona-org-b@invariant.test') on conflict do nothing", [deFora]);
+  await query(
+    "insert into public.organizations (id, slug, legal_name, display_name) values ($1, 'dona-org-b', 'Dona Org B', 'Dona B') on conflict do nothing",
+    [orgB],
+  );
+  await query(
+    "insert into public.user_organizations (user_id, organization_id, role, accepted_at) values ($1, $2, 'agent', now()) on conflict do nothing",
+    [deFora, orgB],
+  );
+  await expect(
+    query(
+      "insert into public.channel_sessions (id, organization_id, waha_session_name, webhook_secret_encrypted, owner_user_id) values ($1, $2, 'dona-org-b-inv', '\\x00'::bytea, $3)",
+      [canalNovo, org, deFora],
+    ),
+  ).rejects.toMatchObject({ code: "23514" });
+  expect((await query("select 1 from channel_sessions where id=$1", [canalNovo])).rowCount).toBe(0);
+});
+
 it("revogar a dona zera o dono", async () => {
   await definir(admin, ana);
   await papel(ana, "agent", true);

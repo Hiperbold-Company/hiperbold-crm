@@ -7,9 +7,11 @@
  * a edita, e dar a ela o poder de reparear deixaria uma atendente deslogar um número que funciona e
  * pareá-lo no próprio celular. A dona revogada ou rebaixada a leitora perde o vínculo no banco.
  *
- * O que a dona pode, e só isso: reconectar o PRÓPRIO número quando ele está caído. Não força o
- * descarte da credencial (`force`), não mexe em número conectado, não cria, não exclui, não renomeia,
- * não configura e não vê os números dos outros. Essas recusas moram nas rotas, que recebem
+ * O que a dona pode, e só isso: reconectar o PRÓPRIO número quando ele está caído — inclusive com
+ * `force` (descartar a credencial revogada e gerar QR novo), porque o número já não funciona. Não mexe
+ * em número conectado (o banco e o estado ao vivo são conferidos antes de qualquer stop/logout), não
+ * troca o número da conexão por outro, não cria, não exclui, não renomeia, não configura e não vê os
+ * números dos outros. Essas recusas moram nas rotas, que recebem
  * `via: "dona"` desta guarda.
  *
  * As leituras usam o cliente da SESSÃO (a RLS de leitura de `channel_sessions` é "membro da
@@ -39,6 +41,8 @@ const COLUNAS_DO_CARTAO =
 
 export interface ConexaoDaDona {
   status: string | null;
+  /** O número gravado: a dona não conclui a reconexão com OUTRO número (só admin/gerente trocam). */
+  phone_number: string | null;
 }
 
 /** A conexão `channelSessionId`, NESTA organização, se `userId` for a dona; senão `null`. */
@@ -50,13 +54,16 @@ export async function conexaoDaDona(
   try {
     const { data, error } = await db
       .from("channel_sessions")
-      .select("id, status")
+      .select("id, status, phone_number")
       .eq("organization_id", alvo.organizationId)
       .eq("id", alvo.channelSessionId)
       .eq("owner_user_id", alvo.userId)
+      // Conexão excluída da Central não é "dela" para reconectar: arquivada não volta por aqui.
+      .is("archived_at", null)
       .maybeSingle();
     if (error || !data) return null;
-    return { status: (data as { status?: string | null }).status ?? null };
+    const linha = data as { status?: string | null; phone_number?: string | null };
+    return { status: linha.status ?? null, phone_number: linha.phone_number ?? null };
   } catch (err) {
     logger.warn("[minha-conexao] leitura da dona falhou; tratado como não dona", {
       organization_id: alvo.organizationId,
@@ -174,3 +181,21 @@ export async function requirePapelOuDonaDaConexao(
   const papel = await requireRole(min, opts);
   return papel.ok ? { ...papel, via: "papel" } : papel;
 }
+
+/** Só os dígitos: "+55 (11) 91111-0000" e "5511911110000" são o mesmo número. */
+export function digitosDoNumero(numero: string | null | undefined): string {
+  return (numero ?? "").replace(/\D/g, "");
+}
+
+/**
+ * A dona tenta concluir com OUTRO aparelho? Verdadeiro só quando há número gravado E o novo é
+ * diferente. Sem número gravado (conexão que nunca pareou) não há o que proteger.
+ */
+export function numeroDiferenteDoGravado(gravado: string | null | undefined, novo: string | null | undefined): boolean {
+  const a = digitosDoNumero(gravado);
+  const b = digitosDoNumero(novo);
+  return a.length > 0 && b.length > 0 && a !== b;
+}
+
+export const FRASE_NUMERO_DIFERENTE =
+  "Este é outro número de WhatsApp. A conexão só pode voltar com o mesmo número; para trocar o número, fale com o administrador.";
