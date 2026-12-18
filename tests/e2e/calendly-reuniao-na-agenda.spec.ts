@@ -396,16 +396,26 @@ test("a reunião marcada no Calendly aparece na Agenda e no negócio, e o cancel
     expect(((await cancelado.json()) as { data: { acao?: string } }).data.acao).toBe("cancelada");
     expect((await reunioesDoCalendly(CONVIDADO))[0]!.status).toBe("cancelled");
 
-    const cartao = await cartaoNaAgenda(page, reuniao.id);
-    await expect(cartao, "a reunião cancelada no Calendly continua confirmada na grade").toHaveAttribute(
-      "data-situacao",
-      "cancelled",
-    );
-    await page.screenshot({ path: `${EVIDENCIA}/05-agenda-reuniao-cancelada.png`, fullPage: false });
+    // A grade mostra só o que está de pé: cancelada, a reunião SAI dela e vai
+    // para a aba "Cancelados" do histórico (mesma regra das reuniões do CRM).
+    await page.goto("/app/agenda");
+    await expect(page.getByTestId("tela-agenda")).toBeVisible({ timeout: ESPERA });
+    await aguardarGradeHidratada(page);
+    await irParaASemanaDoCompromisso(page, INICIO.toISOString());
+    await expect(
+      page.getByTestId(`agendamento-${reuniao.id}`),
+      "a reunião cancelada no Calendly continua de pé na grade",
+    ).toHaveCount(0, { timeout: 30_000 });
 
-    await cartao.click();
-    await expect(page.getByTestId("compromisso-veio-do-calendly")).toBeVisible({ timeout: ESPERA });
-    await expect(page.getByText("Cancelado", { exact: true })).toBeVisible();
-    await page.screenshot({ path: `${EVIDENCIA}/06-detalhe-cancelado.png`, fullPage: false });
+    const historico = page.getByTestId("historico-da-agenda");
+    await historico.scrollIntoViewIfNeeded();
+    await historico.getByTestId("aba-cancelados").click();
+    const linha = historico.getByTestId(`linha-${reuniao.id}`);
+    await expect(linha, "a reunião cancelada não está na aba Cancelados").toBeVisible({ timeout: ESPERA });
+    // Reunião do Calendly se remarca e se cancela no Calendly: sem botões aqui.
+    await expect(historico.getByTestId(`cancelar-${reuniao.id}`)).toHaveCount(0);
+    await expect(historico.getByTestId(`remarcar-${reuniao.id}`)).toHaveCount(0);
+    await linha.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${EVIDENCIA}/05-agenda-reuniao-cancelada.png`, fullPage: false });
   });
 });
