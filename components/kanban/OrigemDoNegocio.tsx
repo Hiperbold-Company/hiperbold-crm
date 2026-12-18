@@ -77,13 +77,13 @@ export function BlocoDeOrigem({ origem }: { origem: Origem }) {
           )}
           <dl className="space-y-1">
             <Linha rotulo={t("Anúncio")}>
-              <NomeEId nome={a.ad_nome} id={a.ad_id} />
+              {a.ad_nome || a.ad_id ? <NomeEId nome={a.ad_nome} id={a.ad_id} /> : null}
             </Linha>
             <Linha rotulo={t("Conjunto")}>
-              <NomeEId nome={a.conjunto_nome} id={a.conjunto_id} />
+              {a.conjunto_nome || a.conjunto_id ? <NomeEId nome={a.conjunto_nome} id={a.conjunto_id} /> : null}
             </Linha>
             <Linha rotulo={t("Campanha")}>
-              <NomeEId nome={a.campanha_nome} id={a.campanha_id} />
+              {a.campanha_nome || a.campanha_id ? <NomeEId nome={a.campanha_nome} id={a.campanha_id} /> : null}
             </Linha>
             <Linha rotulo={t("Rede")}>{a.rede ? NOME_DA_REDE[a.rede] : null}</Linha>
             <Linha rotulo={t("Mídia")}>

@@ -126,6 +126,28 @@ describe("BlocoDeOrigem", () => {
     expect(screen.getByTestId("origem-do-contato")).toHaveTextContent("Do contato");
   });
 
+  it("anúncio sem nome nem id de anúncio, conjunto e campanha: essas linhas não aparecem vazias", () => {
+    const { container } = render(
+      <BlocoDeOrigem
+        origem={{
+          ...COMPLETA,
+          anuncio: {
+            ...COMPLETA.anuncio!,
+            ad_id: null,
+            ad_nome: null,
+            conjunto_id: null,
+            conjunto_nome: null,
+            campanha_id: null,
+            campanha_nome: null,
+          },
+          rastreio: null,
+        }}
+      />,
+    );
+    const grupo = container.querySelector<HTMLElement>('[data-origem-grupo="anuncio"]')!;
+    expect(linhas(grupo).map(([r]) => r)).toEqual(["Rede", "Mídia", "ctwa_clid"]);
+  });
+
   it("vazio: uma linha curta, nada inventado", () => {
     const { container } = render(<BlocoDeOrigem origem={{ vazio: true, anuncio: null, rastreio: null }} />);
     expect(screen.getByTestId("origem-vazia")).toHaveTextContent("Origem não registrada");
