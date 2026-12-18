@@ -41,7 +41,7 @@
  */
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -139,6 +139,17 @@ export function PainelDeTags({
   const [destino, setDestino] = useState("");
   const [cor, setCor] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // O formulário da ação nasce DEPOIS da lista inteira (até 500 tags): sem levar
+  // a tela até ele, o clique em Cor, Renomear, Juntar ou Excluir abria o
+  // formulário milhares de pixels abaixo e parecia não fazer nada.
+  const formularioRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!alvo) return;
+    const el = formularioRef.current;
+    if (!el) return;
+    el.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    el.querySelector<HTMLElement>("input, select, button")?.focus({ preventScroll: true });
+  }, [alvo, acao]);
 
   const destinos = useMemo(
     () => tags.filter((linha) => linha.tag.toLowerCase() !== alvo?.tag.toLowerCase()),
@@ -433,7 +444,7 @@ export function PainelDeTags({
       </Card>
 
       {alvo && (
-        <Card className="flex flex-col gap-4 p-4">
+        <Card ref={formularioRef} className="flex flex-col gap-4 p-4">
           <p className="text-sm">
             {/* Mesma regra do toast: o texto estático passa por `t()`, a
                 etiqueta entra fora dele. */}

@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.20.3] — 2026-12-17
+
+### Corrigido
+
+- **Cor, Renomear, Juntar e Excluir das tags voltam a responder** Em Configurações › Tags, com muitas tags na lista, clicar em Cor, Renomear, Juntar ou Excluir abria o formulário lá no fim da página, fora da vista, e parecia que nada acontecia. Agora a tela desce até o formulário e já deixa o primeiro campo pronto para usar. Não é preciso mudar nada para atualizar.
+
 ## [2.20.2] — 2026-12-17
 
 ### Corrigido
@@ -15574,7 +15580,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.2...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.3...HEAD
+[2.20.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.2...v2.20.3
 [2.20.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.1...v2.20.2
 [2.20.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.0...v2.20.1
 [2.20.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.19.0...v2.20.0
