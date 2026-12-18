@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.22.1] — 2026-12-18
+
+### Corrigido
+
+- **A aba Timeline do contato não dá mais "Erro interno"** A aba Timeline da ficha do contato às vezes mostrava "Erro ao carregar timeline", porque a consulta percorria as atividades de todas as empresas antes de achar as do contato e passava do tempo limite do banco. Agora ela busca só as atividades da empresa do contato e abre em milissegundos. Não é preciso mudar nada para atualizar.
+
 ## [2.22.0] — 2026-12-18
 
 ### Adicionado
@@ -15604,7 +15610,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.1...HEAD
+[2.22.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.0...v2.22.1
 [2.22.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.21.1...v2.22.0
 [2.21.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.21.0...v2.21.1
 [2.21.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.4...v2.21.0
