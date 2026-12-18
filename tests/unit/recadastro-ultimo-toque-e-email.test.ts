@@ -66,6 +66,10 @@ function enviar(campos: Record<string, unknown>) {
 
 const PROVA_META = { message_id: "m-1", ctwa_clid: "CLIQUE" };
 
+let restritas: Linha[] = [];
+let confirmaIdentidade = true;
+let mariaExtra: Linha = {};
+
 function montar() {
   const leadAberto: Linha = {
     id: "lead-aberto",
@@ -114,16 +118,18 @@ function montar() {
           field_map: {},
           redirect_to: null,
           is_active: true,
+          confirms_contact_identity: confirmaIdentidade,
         },
       ],
       crm_pipelines: [{ id: FUNIL, organization_id: ORG, settings: { fields: [] } }],
+      custom_field_definitions: restritas,
       webhook_events_log: [],
       crm_leads: [leadAberto],
       crm_lead_activities: [],
       webhook_lead_captures: [],
       agent_inbox_items: [],
       contacts: [
-        contato("contato-1", ORG, "Maria Silva", "maria@exemplo.com"),
+        contato("contato-1", ORG, "Maria Silva", "maria@exemplo.com", mariaExtra),
         contato("contato-2", ORG, "João", "joao@exemplo.com"),
         // O mesmo e-mail em OUTRA organização não é conflito: o índice único é por organização.
         contato("contato-x", OUTRA_ORG, "Maria de outra empresa", "novo@exemplo.com"),
@@ -161,6 +167,9 @@ const ENVIO = {
 
 beforeEach(() => {
   segredoDaFonte = SEGREDO;
+  restritas = [];
+  mariaExtra = {};
+  confirmaIdentidade = true;
   eventos.length = 0;
 });
 
@@ -188,6 +197,43 @@ describe("último toque de origem", () => {
     expect(meta(lead()).ultimo_toque).toMatchObject({ utm_source: "instagram" });
   });
 
+  it("o carimbo diz se a origem foi provada (HMAC)", async () => {
+    montar();
+    await enviar(ENVIO);
+    expect(meta(lead()).ultimo_toque).toMatchObject({ origem_provada: true });
+    segredoDaFonte = null;
+    montar();
+    await enviar(ENVIO);
+    expect(meta(lead()).ultimo_toque).toMatchObject({ origem_provada: false });
+  });
+
+  it("só as chaves fixas entram: `utm_*` inventada fica de fora", async () => {
+    montar();
+    await enviar({ ...ENVIO, utm_qualquer: "x", utm_id: "y" });
+    const ut = meta(lead()).ultimo_toque as Record<string, unknown>;
+    expect(ut).not.toHaveProperty("utm_qualquer");
+    expect(ut).not.toHaveProperty("utm_id");
+    expect(ut.utm_source).toBe("instagram");
+  });
+
+  it("chave restrita da organização não é copiada para o último toque", async () => {
+    restritas = [{ id: "def-1", organization_id: ORG, key: "utm_campaign", publico: false }];
+    montar();
+    await enviar(ENVIO);
+    const ut = meta(lead()).ultimo_toque as Record<string, unknown>;
+    expect(ut).not.toHaveProperty("utm_campaign");
+    expect(ut.utm_source).toBe("instagram");
+    expect(meta(maria()).ultimo_toque).not.toHaveProperty("utm_campaign");
+  });
+
+  it("contato pessoal: nem ele nem o negócio recebem último toque", async () => {
+    mariaExtra = { is_personal: true };
+    montar();
+    await enviar(ENVIO);
+    expect(meta(lead())).not.toHaveProperty("ultimo_toque");
+    expect(meta(maria())).not.toHaveProperty("ultimo_toque");
+  });
+
   it("envio sem dado de origem não grava último toque", async () => {
     montar();
     const { utm_source: _s, utm_campaign: _c, gclid: _g, ...semOrigem } = ENVIO;
@@ -209,7 +255,17 @@ describe("e-mail do contato no recadastro", () => {
     expect(banco.tabelas["contacts"]!.find((c) => c.id === "contato-x")!.email).toBe("novo@exemplo.com");
   });
 
-  it("sem HMAC: o e-mail não troca, e o recebido fica só no histórico", async () => {
+  it("fonte SEM a opção 'confirma a identidade', mesmo com HMAC: não troca; o e-mail vai para `email_recebido`", async () => {
+    confirmaIdentidade = false;
+    montar();
+    await enviar(ENVIO);
+    expect(maria().email).toBe("maria@exemplo.com");
+    expect(payload()).not.toHaveProperty("email_anterior");
+    expect(payload().email_recebido).toBe("novo@exemplo.com");
+    expect(eventos.filter((e) => e.p_event_type === "contact.updated")).toHaveLength(0);
+  });
+
+  it("sem HMAC, com a opção ligada: o e-mail não troca, e o recebido fica só no histórico", async () => {
     segredoDaFonte = null;
     montar();
     await enviar(ENVIO);
@@ -224,6 +280,14 @@ describe("e-mail do contato no recadastro", () => {
     expect(maria().email).toBe("maria@exemplo.com");
     expect(banco.tabelas["contacts"]!.find((c) => c.id === "contato-2")!.email).toBe("joao@exemplo.com");
     expect(payload().email_mantido).toBe("em_uso_por_outro_contato");
+    expect(payload()).not.toHaveProperty("email_anterior");
+  });
+
+  it("com HMAC, mas o e-mail novo não é e-mail: não troca e o payload diz por quê", async () => {
+    montar();
+    await enviar({ ...ENVIO, email: "novo-sem-arroba.exemplo.com" });
+    expect(maria().email).toBe("maria@exemplo.com");
+    expect(payload().email_mantido).toBe("email_invalido");
     expect(payload()).not.toHaveProperty("email_anterior");
   });
 

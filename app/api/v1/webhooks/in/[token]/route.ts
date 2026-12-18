@@ -7,6 +7,7 @@
  * via event_log). Aceita JSON e form-urlencoded na mesma URL.
  */
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import { NextResponse, type NextRequest } from "next/server";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -38,7 +39,9 @@ import {
   type FieldMap,
 } from "@/lib/webhooks/inbound";
 import { HEADER_ASSINATURA_DE_ENTRADA } from "@/lib/webhooks/assinatura";
-import { comUltimoToque, extrairToqueDeOrigem, type ToqueDeOrigem } from "@/lib/leads/ultimo-toque";
+import { comUltimoToque, extrairToqueDeOrigem, semChavesRestritas, type ToqueDeOrigem } from "@/lib/leads/ultimo-toque";
+import { chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
+import { chaveEhRestrita } from "@/lib/campos/recorte-por-papel";
 import { cabecalhosSemSegredo } from "@/lib/webhooks/arquivo-sem-segredo";
 import { gravarCpfDoContato } from "@/lib/webhooks/cpf-da-captacao";
 import { encontrarContatoPorTelefoneComNome } from "@/lib/channels/contato-por-telefone";
@@ -322,7 +325,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   const { data: source, error: srcErr } = await admin
     .from("webhook_sources")
     .select(
-      "id, name, organization_id, secret_encrypted, exige_carimbo, default_pipeline_id, default_stage_id, field_map, form_fields, redirect_to, is_active, authorize_ai_on_capture, update_existing_lead_on_capture, reuse_open_lead_on_capture",
+      "id, name, organization_id, secret_encrypted, exige_carimbo, default_pipeline_id, default_stage_id, field_map, form_fields, redirect_to, is_active, authorize_ai_on_capture, update_existing_lead_on_capture, reuse_open_lead_on_capture, confirms_contact_identity",
     )
     .eq("path_token", token)
     .maybeSingle();
@@ -1621,9 +1624,34 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
    * outras chaves do `source_metadata` — a prova de nascimento da Meta inclusive, que o gatilho
    * `trg_guard_meta_capi_lead_birth_v1` recusa ver mudar. Falha aqui vira log, nunca derruba o
    * recadastro.
+   *
+   * Contato anonimizado (LGPD) ou pessoal não recebe nada — nem ele nem o negócio dele: o negócio
+   * não tem anonimização própria, ela é a do contato. Chave que a organização marcou como restrita
+   * não é copiada (`semChavesRestritas`); sem conseguir ler as restritas, nada é gravado.
+   *
+   * O merge é ler-e-regravar o jsonb: o PostgREST não expressa `source_metadata || x` numa
+   * instrução só, e fazê-lo atômico pediria uma RPC nova. Uma escrita concorrente em OUTRA chave
+   * do mesmo `source_metadata`, no mesmo instante, pode se perder — risco aceito por ora.
    */
-  const gravarUltimoToque = async (leadId: string, contato: string, toque: ToqueDeOrigem): Promise<void> => {
-    const carimbo = { registradoEm: new Date().toISOString(), webhookSourceId: source.id as string };
+  const gravarUltimoToque = async (leadId: string, contato: string, toqueBruto: ToqueDeOrigem): Promise<void> => {
+    const { data: titular, error: erroDoTitular } = await admin
+      .from("contacts")
+      .select("id")
+      .eq("organization_id", source.organization_id)
+      .eq("id", contato)
+      .eq("is_anonymized", false)
+      .eq("is_personal", false)
+      .maybeSingle();
+    if (erroDoTitular || !titular) return;
+    const restritas = await chavesRestritasDaOrganizacao(admin, source.organization_id as string, requestId);
+    if (!restritas.ok) return;
+    const toque = semChavesRestritas(toqueBruto, chaveEhRestrita(restritas.chaves));
+    if (!toque) return;
+    const carimbo = {
+      registradoEm: new Date().toISOString(),
+      webhookSourceId: source.id as string,
+      origemProvada: fonteComOrigemProvada,
+    };
     for (const alvo of [
       { tabela: "crm_leads", id: leadId },
       { tabela: "contacts", id: contato },
@@ -1636,11 +1664,13 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
           .eq("id", alvo.id)
           .maybeSingle();
         if (erroDeLeitura || !linha) continue;
-        const { error: erroDeGravacao } = await admin
+        let gravacao = admin
           .from(alvo.tabela)
           .update({ source_metadata: comUltimoToque(linha.source_metadata, toque, carimbo) })
           .eq("organization_id", source.organization_id)
           .eq("id", alvo.id);
+        if (alvo.tabela === "contacts") gravacao = gravacao.eq("is_anonymized", false).eq("is_personal", false);
+        const { error: erroDeGravacao } = await gravacao;
         if (erroDeGravacao) throw new Error(erroDeGravacao.message);
       } catch (err) {
         logger.error("[webhooks.inbound] recadastro não gravou o último toque", {
@@ -1655,8 +1685,8 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   };
 
   /**
-   * O E-MAIL DO RECADASTRO vira o principal (decisão do dono do produto, 18/12/2026) — só com
-   * origem provada (HMAC), quem chama garante. O NOME nunca é trocado. Aqui só a TROCA de um
+   * O E-MAIL DO RECADASTRO vira o principal (decisão do dono do produto, 18/12/2026) — só em fonte
+   * marcada como "confirma a identidade do contato" E com origem provada (HMAC); quem chama garante. O NOME nunca é trocado. Aqui só a TROCA de um
    * e-mail que existe. ⚠️ O e-mail ou telefone VAZIO é preenchido antes, por `completarDoEnvio`
    * (#3719), e esse preenchimento NÃO exige HMAC — vale também para o lead novo; travá-lo é
    * decisão de produto ainda em aberto.
@@ -1668,10 +1698,12 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
    */
   const trocarEmailDoRecadastro = async (
     contato: string,
-  ): Promise<{ email_anterior?: string; email_mantido?: "em_uso_por_outro_contato" }> => {
+  ): Promise<{ email_anterior?: string; email_mantido?: "em_uso_por_outro_contato" | "email_invalido" }> => {
     const novo = mapped.email?.trim() ?? "";
     const novoNormalizado = novo.toLowerCase();
     if (!novoNormalizado) return {};
+    // O formulário é de terceiro: um "e-mail" que não é e-mail nunca substitui o que a ficha tem.
+    if (!z.string().email().safeParse(novo).success) return { email_mantido: "email_invalido" };
     try {
       const { data: atual, error: erroDoAtual } = await admin
         .from("contacts")
@@ -1796,9 +1828,21 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
       const toqueDoEnvio = extrairToqueDeOrigem(mapped.source_metadata, camposRecebidosNoEnvio);
       if (toqueDoEnvio) await gravarUltimoToque(leadExistenteId, contactId, toqueDoEnvio);
 
-      // Os dados do contato: só com a origem provada. Sem assinatura, nada do contato muda — o
-      // recebido fica só no `recebido` da atividade, como sempre.
-      const trocaDeEmail = fonteComOrigemProvada ? await trocarEmailDoRecadastro(contactId) : {};
+      // O e-mail principal só troca quando a fonte é uma integração que CONFIRMA a identidade do
+      // contato (opção da fonte, desligada por padrão — decisão do dono do produto, 18/12/2026) E o
+      // envio veio assinado (HMAC). Fora disso nada do contato muda: o e-mail recebido fica só no
+      // payload da atividade (`email_recebido`).
+      const fonteConfirmaIdentidade = source.confirms_contact_identity === true;
+      const trocaDeEmail: {
+        email_anterior?: string;
+        email_mantido?: "em_uso_por_outro_contato" | "email_invalido";
+        email_recebido?: string;
+      } =
+        fonteConfirmaIdentidade && fonteComOrigemProvada
+          ? await trocarEmailDoRecadastro(contactId)
+          : mapped.email
+            ? { email_recebido: mapped.email }
+            : {};
 
       // As etiquetas do envio entram na união das do lead; etapa e status não mudam.
       const { adicionadas: tagsAdicionadas } = await mesclarTagsNoLead(admin, {

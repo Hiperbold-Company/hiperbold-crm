@@ -17,11 +17,22 @@
 
 export const CHAVE_ULTIMO_TOQUE = "ultimo_toque";
 
-/** Chaves de origem além das `utm_*`. Página: as duas grafias que o bloco Origem já lê. */
-const CHAVES_DE_CLIQUE_E_PAGINA = new Set(["fbclid", "gclid", "page_url", "landing_page"]);
-
-/** Chaves que descrevem o retrato, não a origem. */
-const CHAVES_DE_CONTROLE = new Set(["registrado_em", "webhook_source_id"]);
+/**
+ * As ÚNICAS chaves de origem que o retrato guarda: lista fechada, sem `utm_*` livre — o envio é de
+ * terceiro, e uma chave inventada (`utm_qualquer`) não tem leitor nem lugar na tela. Página: as
+ * duas grafias que o bloco Origem já lê.
+ */
+export const CHAVES_DO_ULTIMO_TOQUE: ReadonlySet<string> = new Set([
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_content",
+  "utm_term",
+  "fbclid",
+  "gclid",
+  "page_url",
+  "landing_page",
+]);
 
 /** Teto por valor e por retrato: o envio é de terceiro, e o jsonb do negócio não é depósito. */
 const TETO_DO_VALOR = 500;
@@ -30,7 +41,7 @@ const TETO_DE_CHAVES = 20;
 export type ToqueDeOrigem = Record<string, string>;
 
 function ehChaveDeOrigem(chave: string): boolean {
-  return chave.startsWith("utm_") || CHAVES_DE_CLIQUE_E_PAGINA.has(chave);
+  return CHAVES_DO_ULTIMO_TOQUE.has(chave);
 }
 
 function valorDeTexto(v: unknown): string | null {
@@ -41,7 +52,7 @@ function valorDeTexto(v: unknown): string | null {
 }
 
 /**
- * Os dados de origem de um envio: `utm_*`, `fbclid`, `gclid` e a página. Procura em cada fonte na
+ * Os dados de origem de um envio: as chaves de `CHAVES_DO_ULTIMO_TOQUE`. Procura em cada fonte na
  * ordem dada (a primeira com valor vence) e sem caixa (`UTM_Source` vale `utm_source`). Sem nada,
  * `null` — e nada é gravado.
  */
@@ -55,7 +66,7 @@ export function extrairToqueDeOrigem(...fontes: ReadonlyArray<Record<string, unk
       if (!ehChaveDeOrigem(chave) || chave in toque) continue;
       const valor = valorDeTexto(valorCru);
       if (valor === null) continue;
-      if (quantas >= TETO_DE_CHAVES) break;
+      if (quantas >= TETO_DE_CHAVES) break; // a lista fechada já cabe; o teto é só defesa
       toque[chave] = valor;
       quantas += 1;
     }
@@ -68,6 +79,17 @@ function objeto(v: unknown): Record<string, unknown> {
 }
 
 /**
+ * O toque sem as chaves que a organização marcou como RESTRITAS (`publico: false`, o mesmo
+ * critério do recorte da rota de origem). Restrita não é copiada para o último toque: o dado
+ * continua só onde o recorte por papel já o protege. Sem nada sobrando, `null` — nada é gravado.
+ */
+export function semChavesRestritas(toque: ToqueDeOrigem, ehRestrita: (chave: string) => boolean): ToqueDeOrigem | null {
+  const saida: ToqueDeOrigem = {};
+  for (const [chave, valor] of Object.entries(toque)) if (!ehRestrita(chave)) saida[chave] = valor;
+  return Object.keys(saida).length > 0 ? saida : null;
+}
+
+/**
  * O `source_metadata` com o último toque trocado. Todas as outras chaves ficam como estavam — a
  * prova de nascimento da Meta (`meta_capi_lead_birth_v1`) inclusive, que um gatilho do banco
  * recusa ver mudar.
@@ -75,11 +97,17 @@ function objeto(v: unknown): Record<string, unknown> {
 export function comUltimoToque(
   metadata: unknown,
   toque: ToqueDeOrigem,
-  carimbo: { registradoEm: string; webhookSourceId: string },
+  carimbo: { registradoEm: string; webhookSourceId: string; origemProvada: boolean },
 ): Record<string, unknown> {
   return {
     ...objeto(metadata),
-    [CHAVE_ULTIMO_TOQUE]: { ...toque, registrado_em: carimbo.registradoEm, webhook_source_id: carimbo.webhookSourceId },
+    [CHAVE_ULTIMO_TOQUE]: {
+      ...toque,
+      registrado_em: carimbo.registradoEm,
+      webhook_source_id: carimbo.webhookSourceId,
+      // O envio veio com assinatura HMAC conferida? Quem lê a atribuição sabe o quanto confiar nela.
+      origem_provada: carimbo.origemProvada,
+    },
   };
 }
 
@@ -88,7 +116,7 @@ export function lerUltimoToque(metadata: unknown): ToqueDeOrigem | null {
   const bruto = objeto(objeto(metadata)[CHAVE_ULTIMO_TOQUE]);
   const toque: ToqueDeOrigem = {};
   for (const [chave, v] of Object.entries(bruto)) {
-    if (CHAVES_DE_CONTROLE.has(chave) || !ehChaveDeOrigem(chave)) continue;
+    if (!ehChaveDeOrigem(chave)) continue;
     const valor = valorDeTexto(v);
     if (valor !== null) toque[chave] = valor;
   }

@@ -123611,6 +123611,13 @@ grant execute on function public.fn_desempenho_origens(uuid, timestamptz, timest
 comment on function public.fn_desempenho_origens(uuid, timestamptz, timestamptz, uuid, uuid) is
   'Migrations 0981, 1099 e 1262: negócios criados no período por utm_source, utm_medium e utm_campaign do ÚLTIMO toque (source_metadata.ultimo_toque quando traz UTM; senão custom_fields, o primeiro toque); ganhos, perdidos e valor ganho pela data de fechamento (closed_at) no período. SECURITY INVOKER: a RLS de crm_leads escopa o atendente.';
 
+-- ---- a fonte confirma a identidade do contato (migration 1263) ----
+alter table public.webhook_sources
+  add column if not exists confirms_contact_identity boolean not null default false;
+
+comment on column public.webhook_sources.confirms_contact_identity is
+  'Opção da fonte (decisão do dono do produto, 18/12/2026), DESLIGADA por padrão: "Esta integração confirma a identidade do contato". Ligada, quando quem já é contato se cadastra de novo por esta fonte com outro e-mail num envio assinado (HMAC), o e-mail novo vira o principal e o anterior vai para o payload da atividade lead_reregistered. Desligada, o e-mail novo fica só no payload (email_recebido). Só liga em fonte com assinatura, como as opções irmãs. O nome do contato nunca é trocado.';
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria

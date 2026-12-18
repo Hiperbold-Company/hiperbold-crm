@@ -14,7 +14,7 @@ import { comUltimoToque, extrairToqueDeOrigem, lerUltimoToque, recortarComUltimo
 
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 
-const CARIMBO = { registradoEm: "2026-12-18T12:00:00.000Z", webhookSourceId: "fonte-1" };
+const CARIMBO = { registradoEm: "2026-12-18T12:00:00.000Z", webhookSourceId: "fonte-1", origemProvada: false };
 
 /** O negócio como nasceu por formulário: primeiro toque nas chaves planas e no campo do funil. */
 const PRIMEIRO = { webhook_source_id: "fonte-1", utm_source: "google", utm_campaign: "black" };
