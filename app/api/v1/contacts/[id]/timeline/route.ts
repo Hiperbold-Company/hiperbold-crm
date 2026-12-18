@@ -67,16 +67,24 @@ export async function GET(
   // Verify contact accessible (RLS will filter); 404 if not.
   const { data: contactRow, error: cErr } = await supabase
     .from("contacts")
-    .select("id")
+    .select("id, organization_id")
     .eq("id", contactId)
     .maybeSingle();
   if (cErr) return falhaInterna("internal_error", cErr, { requestId });
   if (!contactRow) return fail("not_found", t("Contato não encontrado."), 404, { requestId });
+  // A organização vem do contato que a RLS deixou ler, nunca da URL. Ela entra em
+  // TODA consulta abaixo não por segurança (a RLS já filtra) mas por desempenho:
+  // os índices de `crm_lead_activities` começam por `organization_id`, e sem ele
+  // o Postgres percorre o índice inteiro (1 milhão de linhas, 825 ms medidos em
+  // 18/12/2026 contra 0,7 ms com o filtro). Somado ao custo da RLS, isso estourava
+  // o statement_timeout de 8 s do papel `authenticated` e a Timeline dava 500.
+  const organizationId = (contactRow as { organization_id: string }).organization_id;
 
   // Resolve owned lead ids first.
   const { data: leadRows, error: lErr } = await supabase
     .from("crm_leads")
     .select("id")
+    .eq("organization_id", organizationId)
     .eq("contact_id", contactId);
   if (lErr) return falhaInterna("internal_error", lErr, { requestId });
 
@@ -90,6 +98,7 @@ export async function GET(
     let q = supabase
       .from("crm_lead_activities")
       .select(TIMELINE_COLS)
+      .eq("organization_id", organizationId)
       .order("performed_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(FETCH);
