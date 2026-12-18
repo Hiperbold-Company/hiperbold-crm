@@ -14,6 +14,7 @@
  *   GET    /instance/all      header `admintoken` (só para achar uma instância órfã pelo nome)
  *   POST   /instance/connect  header `token`, corpo {} (QR) ou { phone } (código de pareamento)
  *   GET    /instance/status   header `token`  -> instance.status, qrcode, paircode, owner
+ *   POST   /instance/disconnect header `token` (só para encerrar um fluxo de QR em `connecting`)
  *   DELETE /instance          header `token`  (200, ou 202 quando a exclusão é assíncrona)
  *   POST   /webhook           header `token`, action "add" (por `registrarWebhookUazapi`)
  *
@@ -292,7 +293,23 @@ function normalizarCodigo(bruto: unknown): string | null {
   return texto && CODIGO_DE_PAREAMENTO.test(texto) ? texto : null;
 }
 
-export type Conexao = { ok: true; qr: string | null; codigo: string | null } | { ok: false };
+export type Conexao =
+  | {
+      ok: true;
+      qr: string | null;
+      codigo: string | null;
+      /** O servidor respondeu 409: já havia um fluxo de conexão em andamento e nada novo foi gerado. */
+      emAndamento?: boolean;
+    }
+  | {
+      ok: false;
+      /** `sem_codigo`: o número foi informado e o servidor não devolveu código nem depois de reiniciar o fluxo. */
+      motivo?: "sem_codigo";
+    };
+
+/** Frase da tela quando o código por número não sai: o QR continua sendo o caminho. */
+export const FRASE_CODIGO_NAO_SAIU =
+  "Não foi possível gerar o código agora. Leia o QR Code ou tente de novo em instantes.";
 
 /** Exportada para a reconexão (`./reconexao`), que pede o QR na MESMA instância. */
 export async function pedirConexao(
@@ -309,7 +326,7 @@ export async function pedirConexao(
       telefone ? { phone: telefone } : {},
     );
     // 409: já existe um fluxo de conexão em andamento. O QR vigente sai do /status.
-    if (res.status === 409) return { ok: true, qr: null, codigo: null };
+    if (res.status === 409) return { ok: true, qr: null, codigo: null, emAndamento: true };
     if (!res.ok) return { ok: false };
     const instancia = ((json as Json)?.instance ?? null) as Json;
     return {
@@ -320,6 +337,50 @@ export async function pedirConexao(
   } catch {
     return { ok: false };
   }
+}
+
+async function desconectarFluxo(baseUrl: string, token: string): Promise<boolean> {
+  try {
+    const { res } = await chamarServidor(baseUrl, { token }, "POST", "/instance/disconnect");
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Pede o CÓDIGO de pareamento para um número. Exportada para a reconexão.
+ *
+ * O servidor responde 409 ao `connect` com `{ phone }` quando já há um fluxo de
+ * conexão em andamento — o caso comum, porque a tela pede o QR primeiro e só
+ * depois o cliente escolhe o código. O fluxo vigente é de QR, então o `/status`
+ * também não traz código: sem tratar, a tela ficava com o QR e nada acontecia.
+ *
+ * Então, só no 409: relê o estado (o cliente pode ter lido o QR nesse meio
+ * tempo) e, SÓ se a instância está em `connecting`, encerra o fluxo de QR com
+ * `/instance/disconnect` e pede o código de novo, uma vez só. Instância
+ * `connected` nunca é desconectada: volta como estava, e a verificação conclui.
+ * Se mesmo assim o código não vier, devolve `sem_codigo` para a tela dizer.
+ */
+export async function pedirCodigoDePareamento(
+  baseUrl: string,
+  token: string,
+  telefone: string,
+): Promise<Conexao> {
+  const primeira = await pedirConexao(baseUrl, token, telefone);
+  if (!primeira.ok || primeira.codigo || !primeira.emAndamento) return primeira;
+
+  const lida = await lerInstancia(baseUrl, token);
+  if (!lida) return { ok: false };
+  if (lida.codigo) return { ok: true, qr: null, codigo: lida.codigo };
+  if (lida.estado === "connected") return primeira;
+  if (lida.estado !== "connecting") return { ok: false, motivo: "sem_codigo" };
+
+  if (!(await desconectarFluxo(baseUrl, token))) return { ok: false, motivo: "sem_codigo" };
+  const segunda = await pedirConexao(baseUrl, token, telefone);
+  if (!segunda.ok) return segunda;
+  if (segunda.emAndamento && !segunda.codigo) return { ok: false, motivo: "sem_codigo" };
+  return segunda;
 }
 
 export interface InstanciaLida {
@@ -988,8 +1049,14 @@ export async function renovarPareamento(
     if (limite) return limite;
   }
 
-  const conexao = await pedirConexao(linha.uazapi_base_url, token, telefone);
-  if (!conexao.ok) return falha(502, "upstream_unavailable", FRASE_SERVIDOR_FORA);
+  const conexao = telefone
+    ? await pedirCodigoDePareamento(linha.uazapi_base_url, token, telefone)
+    : await pedirConexao(linha.uazapi_base_url, token, null);
+  if (!conexao.ok) {
+    return conexao.motivo === "sem_codigo"
+      ? falha(409, "state_conflict", FRASE_CODIGO_NAO_SAIU)
+      : falha(502, "upstream_unavailable", FRASE_SERVIDOR_FORA);
+  }
   await atualizarSessao(admin, input.organizationId, linha.id, {}, {
     [META_TENTATIVA_EM]: new Date().toISOString(),
   });
