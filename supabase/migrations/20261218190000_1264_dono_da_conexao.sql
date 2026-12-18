@@ -18,6 +18,10 @@ comment on column public.channel_sessions.owner_user_id is
 create index if not exists channel_sessions_org_owner
   on public.channel_sessions (organization_id, owner_user_id)
   where owner_user_id is not null;
+-- `channel_sessions` só tem SELECT por coluna para `authenticated` (0998, que esconde o
+-- `webhook_path_token`): coluna nova nasce sem leitura num banco que já passou pela 0998. A guarda de
+-- "Minha conexão" lê `owner_user_id` com a sessão da pessoa, então a leitura é concedida aqui.
+grant select (owner_user_id) on public.channel_sessions to authenticated;
 
 -- Dono que deixou de ser membro ativo antes desta migration (ou gravado à mão) não sobrevive.
 update public.channel_sessions cs

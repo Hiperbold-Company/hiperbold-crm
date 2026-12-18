@@ -36,11 +36,13 @@ export function DonaDoNumero({ channelId }: { channelId: string }) {
     },
     onError: () => toast.error(t("Não foi possível salvar. Tente novamente.")),
   });
-  if (query.isError) {
+  // Resposta fora do formato vira o mesmo aviso do erro: o seletor nunca derruba o Gerenciar inteiro.
+  const estado = query.data?.data;
+  const valido = !!estado && Array.isArray(estado.members);
+  if (query.isError || (query.data && !valido)) {
     return <p role="alert" className="text-xs text-destructive">{t("Não foi possível ler a dona do número.")}</p>;
   }
-  if (!query.data) return null;
-  const estado = query.data.data;
+  if (!estado || !valido) return null;
   return (
     <div className="flex flex-col gap-1" data-testid="dona-do-numero">
       <Label htmlFor={id}>{t("Dona do número")}</Label>

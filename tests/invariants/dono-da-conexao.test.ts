@@ -70,6 +70,12 @@ it("a coluna existe, é uuid, aceita nulo e aponta para auth.users com on delete
   expect(fk.rows[0]).toEqual({ confdeltype: "n", alvo: "auth.users" });
 });
 
+it("a atendente lê owner_user_id com a sessão dela (grant por coluna da 0998 alcança a coluna nova)", async () => {
+  await definir(admin, ana);
+  const r = await asUser(ana, "select owner_user_id from channel_sessions where id=$1", [channel]);
+  expect(r.rows[0]?.owner_user_id).toBe(ana);
+});
+
 it("admin escolhe a dona; a RPC devolve a anterior", async () => {
   const r = await definir(admin, ana);
   expect(r.rows[0].r).toMatchObject({ owner_user_id: ana, anterior: null });

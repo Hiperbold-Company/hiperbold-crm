@@ -361,16 +361,28 @@ describe("polling do pareamento por sessão (GET channel-sessions/[id])", () => 
   it("na dona, o WORKING ao vivo é gravado pelo cliente de serviço (a RLS de escrita é de admin)", async () => {
     preparar(TATI, "agent");
     h.waha.mockReturnValue(vivo);
-    const r = await chamar(H(sessao.GET), "GET", null, CANAL_DA_TATI);
-    expect(r).toEqual({ passou: true, status: null, codigo: null, mensagem: null });
+    // O cliente de serviço registra a gravação: é ELE quem recebe o WORKING, não o da sessão.
+    const gravado: unknown[] = [];
+    h.admin.mockImplementation(() => ({
+      from: (nome: string) => {
+        const q = tabela(nome) as Record<string, unknown>;
+        q.update = (patch: unknown) => (gravado.push(patch), q);
+        return q;
+      },
+    }));
+    const r = await chamar(H(sessao.GET), "GET", null, CANAL_DA_FALHO);
+    expect(r.status).toBe(200);
     expect(h.admin).toHaveBeenCalledTimes(1);
+    expect(gravado).toEqual([expect.objectContaining({ status: "WORKING" })]);
   });
 
   it("quem não é dona segue gravando pelo cliente da sessão (nada muda para os outros)", async () => {
     preparar(RITA, "agent");
     h.waha.mockReturnValue(vivo);
-    const r = await chamar(H(sessao.GET), "GET", null, CANAL_DA_TATI);
+    const r = await chamar(H(sessao.GET), "GET", null, CANAL_DA_FALHO);
+    // Chega a consultar o transporte (canal por sessão) e grava com o cliente da sessão.
     expect(r.status).toBe(200);
+    expect(vivo.getVerifiedSession).toHaveBeenCalled();
     expect(h.admin).not.toHaveBeenCalled();
   });
 });
