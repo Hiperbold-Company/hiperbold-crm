@@ -13164,5 +13164,10 @@
   "Custo médio": "Orta maliyet",
   "Custo alto": "Yüksek maliyet",
   "Custo muito alto": "Çok yüksek maliyet",
-  "Recomendado": "Önerilen"
+  "Recomendado": "Önerilen",
+  "Rede": "Ağ",
+  "Página de captura": "Yakalama sayfası",
+  "Origem não registrada": "Kaynak kaydedilmedi",
+  "Este negócio não tem origem própria registrada: estes dados são de quando a pessoa chegou pela primeira vez.": "Bu fırsatın kendine ait kayıtlı bir kaynağı yok: bu veriler kişinin ilk geldiği zamandan.",
+  "Do contato": "Kişiden"
 }

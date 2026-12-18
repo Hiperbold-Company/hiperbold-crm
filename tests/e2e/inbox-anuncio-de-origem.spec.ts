@@ -50,8 +50,8 @@ const admin = createClient(env.NEXT_PUBLIC_SUPABASE_URL!, env.SUPABASE_SERVICE_R
 
 const PREFIXO = "Anuncio de Origem E2E";
 const NOME_DO_CONTATO = `${PREFIXO} ${Date.now()}`;
-const MINIATURA_A = "https://scontent.e2e-anuncio.test/lavadora.svg";
-const MINIATURA_B = "https://scontent.e2e-anuncio.test/protetor.svg";
+const MINIATURA_A = "https://scontent-e2e-anuncio.xx.fbcdn.net/lavadora.svg";
+const MINIATURA_B = "https://scontent-e2e-anuncio.xx.fbcdn.net/protetor.svg";
 const ANUNCIO_A = {
   titulo: "FRETE GRÁTIS",
   texto: "Lavadora de alta pressão: lave o carro com a sua mangueira. Pague na entrega.",
@@ -77,7 +77,7 @@ const svg = (cor: string, rotulo: string) =>
   `<text x="60" y="68" font-size="22" text-anchor="middle" fill="#fff" font-family="sans-serif">${rotulo}</text></svg>`;
 
 async function servirMiniaturas(page: Page): Promise<void> {
-  await page.route("https://scontent.e2e-anuncio.test/**", (rota) =>
+  await page.route("https://scontent-e2e-anuncio.xx.fbcdn.net/**", (rota) =>
     rota.fulfill({
       contentType: "image/svg+xml",
       body: rota.request().url().includes("protetor") ? svg("#c2410c", "PROTETOR") : svg("#1d4ed8", "LAVADORA"),

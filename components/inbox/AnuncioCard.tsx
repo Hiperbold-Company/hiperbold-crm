@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { useT } from "@/hooks/i18n/useT";
+import { miniaturaPermitida } from "@/lib/leads/atribuicao-de-anuncio";
 import { ArrowSquareOut, Megaphone } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
@@ -18,7 +19,8 @@ export interface AnuncioParaMostrar {
  *
  * Os dois endereços chegam já filtrados para `https:` (`urlSegura`, em
  * `lib/leads/atribuicao-de-anuncio.ts`); este componente não lê payload de
- * anúncio, só o resumo validado.
+ * anúncio, só o resumo validado. A miniatura passa ainda por
+ * `miniaturaPermitida`: fora de `*.fbcdn.net`/`*.cdninstagram.com` fica o ícone.
  *
  * A miniatura é da Meta e EXPIRA (o endereço é assinado e vence em dias). Quando
  * ela não carrega, o cartão segue com o ícone no lugar: título, texto e link
@@ -36,7 +38,9 @@ export function AnuncioCard({
 }) {
   const t = useT();
   const [semImagem, setSemImagem] = useState(false);
-  const miniatura = !semImagem ? anuncio.miniatura : null;
+  // Só dos servidores de imagem da Meta (`miniaturaPermitida`), em TODO canal e
+  // também para o que já está gravado: o filtro mora no destino, não na entrada.
+  const miniatura = !semImagem ? miniaturaPermitida(anuncio.miniatura) : null;
 
   return (
     <div

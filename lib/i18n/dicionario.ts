@@ -31906,7 +31906,10 @@ export const DICIONARIO: Traducoes = {
   },
   "O titular deste convite pediu para ser esquecido. Gere um convite novo.": {
     es: "El titular de esta invitación pidió ser olvidado. Genera una nueva invitación.",
-  },
+  },  "Rede": { es: "Red" },
+  "Página de captura": { es: "Página de captura" },
+  "Origem não registrada": { es: "Origen no registrado" },
+  "Este negócio não tem origem própria registrada: estes dados são de quando a pessoa chegou pela primeira vez.": { es: "Este negocio no tiene origen propio registrado: estos datos son de cuando la persona llegó por primera vez." },
 };
 
 /**

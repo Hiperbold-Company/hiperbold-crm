@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.22.0] — 2026-12-18
+
+### Adicionado
+
+- **O negócio mostra de onde veio, no bloco Origem** Ao abrir um negócio no funil aparece o bloco Origem, só para leitura: o anúncio que trouxe essa oportunidade (com campanha, conjunto e anúncio, nome e código), a rede (Facebook ou Instagram), se o anúncio era vídeo ou imagem, o código do clique e as UTMs, o fbclid e o gclid quando existirem. Quando o negócio não tem origem própria, o bloco mostra a do contato e avisa "Do contato". Sem nenhum dado, aparece "Origem não registrada". A miniatura do anúncio agora só é carregada dos servidores de imagem da Meta, e o tipo de mídia dos anúncios recebidos pela conexão por QR passa a ser gravado como vídeo ou imagem, inclusive na variável de mídia do anúncio das automações. Não é preciso mudar nada para atualizar.
+
 ## [2.21.1] — 2026-12-18
 
 ### Corrigido
@@ -15598,7 +15604,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.21.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.0...HEAD
+[2.22.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.21.1...v2.22.0
 [2.21.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.21.0...v2.21.1
 [2.21.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.4...v2.21.0
 [2.20.4]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.3...v2.20.4

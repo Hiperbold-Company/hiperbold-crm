@@ -8,7 +8,7 @@
  * gravação estão em `lib/leads/atribuicao-de-anuncio.ts`.
  */
 import type { AtribuicaoDeAnuncio } from "@/lib/leads/atribuicao-de-anuncio";
-import { obj, str, urlSegura } from "@/lib/leads/atribuicao-de-anuncio";
+import { obj, redeLegivel, str, tipoDeMidiaLegivel, urlSegura } from "@/lib/leads/atribuicao-de-anuncio";
 
 export function extrairAtribuicaoUazapi(conteudo: unknown): AtribuicaoDeAnuncio | null {
   const contextInfo = obj(obj(conteudo)?.contextInfo);
@@ -30,6 +30,11 @@ export function extrairAtribuicaoUazapi(conteudo: unknown): AtribuicaoDeAnuncio 
   // A miniatura em base64 (`thumbnail`) pesa dezenas de KB: fica fora da prova crua.
   const { thumbnail: _miniaturaPesada, ...bruto } = ad;
 
+  // `mediaType` chega como o NÚMERO do enum do protocolo (2 = vídeo, 1 = imagem):
+  // vira a palavra aqui, para a ficha, a automação e a tela lerem `video`/`image`.
+  const tipoDeMidia = tipoDeMidiaLegivel(ad.mediaType ?? ad.media_type);
+  const rede = redeLegivel(ad.sourceApp ?? ad.source_app ?? contextInfo?.entryPointConversionApp);
+
   return {
     plataforma: "meta_ads",
     sourceId,
@@ -38,6 +43,8 @@ export function extrairAtribuicaoUazapi(conteudo: unknown): AtribuicaoDeAnuncio 
     corpo: str(ad.body),
     sourceUrl,
     miniatura: urlSegura(ad.thumbnailURL ?? ad.thumbnailUrl ?? ad.thumbnail_url),
+    ...(tipoDeMidia ? { tipoDeMidia } : {}),
+    ...(rede ? { rede } : {}),
     bruto,
   };
 }

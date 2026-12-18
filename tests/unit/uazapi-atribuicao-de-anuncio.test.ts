@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { extrairAtribuicaoUazapi } from "@/lib/channels/uazapi/atribuicao-de-anuncio";
+import { lerAnuncioDaMensagem, metadataDoAnuncio } from "@/lib/leads/atribuicao-de-anuncio";
 import { lerEnvelopeUazapi } from "@/lib/channels/uazapi/envelope";
 import { parseUazapiMensagem } from "@/lib/channels/uazapi/webhook";
 
@@ -87,6 +88,20 @@ describe("extrairAtribuicaoUazapi", () => {
     expect(extrairAtribuicaoUazapi(null)).toBeNull();
     expect(extrairAtribuicaoUazapi({ text: "oi" })).toBeNull();
     expect(extrairAtribuicaoUazapi({ contextInfo: { stanzaId: "X" } })).toBeNull();
+  });
+
+  it("mediaType numérico vira tipo de mídia legível e sourceApp vira a rede", () => {
+    expect(extrairAtribuicaoUazapi(conteudo())).toMatchObject({ tipoDeMidia: "video", rede: "instagram" });
+    const imagem = extrairAtribuicaoUazapi({ contextInfo: { externalAdReply: { ...AD_REPLY, mediaType: 1 } } });
+    expect(imagem?.tipoDeMidia).toBe("image");
+    const semMidia = extrairAtribuicaoUazapi({ contextInfo: { externalAdReply: { ...AD_REPLY, mediaType: 0 } } });
+    expect(semMidia).not.toHaveProperty("tipoDeMidia");
+  });
+
+  it("a mídia e a rede chegam à mensagem (metadata.anuncio) e voltam na leitura", () => {
+    const { anuncio } = metadataDoAnuncio(extrairAtribuicaoUazapi(conteudo()));
+    expect(anuncio).toMatchObject({ midia: "video", rede: "instagram" });
+    expect(lerAnuncioDaMensagem(anuncio)).toMatchObject({ midia: "video", rede: "instagram" });
   });
 
   it("anúncio sem nenhum identificador útil é ignorado", () => {

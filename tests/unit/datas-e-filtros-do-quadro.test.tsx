@@ -21,6 +21,10 @@ import {
 import { applyFilters, filtersFromParams, filtersToParams } from "@/lib/kanban/filters";
 import type { Lead } from "@/lib/types/leads";
 
+// O bloco "Origem" pede a origem à rede (React Query): aqui ela chega vazia, sem provider.
+vi.mock("@/hooks/leads/useOrigemDoNegocio", () => ({
+  useOrigemDoNegocio: () => ({ isLoading: false, isError: false, data: { vazio: true, anuncio: null, rastreio: null } }),
+}));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (s: string) => s }));
 vi.mock("@/hooks/i18n/useLocaleDeData", () => ({ useTagDeIdioma: () => "pt-BR" }));
 

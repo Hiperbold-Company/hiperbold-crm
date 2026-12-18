@@ -1603,6 +1603,7 @@ jobs:
         respostas-rapidas-conteudos.spec.ts
         relatar-problema.spec.ts
         editar-horario-cabe-na-caixa.spec.ts
+        bloco-origem-do-negocio.spec.ts
 
       # ─── FORA_DO_CI — as que ficaram fora, e o motivo de cada uma ───
       #

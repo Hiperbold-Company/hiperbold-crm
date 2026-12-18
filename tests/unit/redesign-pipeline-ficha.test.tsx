@@ -19,6 +19,10 @@ const linhaDoTempo = vi.hoisted(() => ({ itens: [] as Array<{ id: string; type: 
 
 // O bloco das Anotações do cliente (oficial #5760) tem teste próprio; aqui só a casca.
 vi.mock("@/components/inbox/AnotacoesDoCliente", () => ({ AnotacoesDoCliente: () => null }));
+// O bloco "Origem" pede a origem à rede (React Query): aqui ela chega vazia, sem provider.
+vi.mock("@/hooks/leads/useOrigemDoNegocio", () => ({
+  useOrigemDoNegocio: () => ({ isLoading: false, isError: false, data: { vazio: true, anuncio: null, rastreio: null } }),
+}));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 vi.mock("@/hooks/i18n/useLocaleDeData", () => ({ useTagDeIdioma: () => "pt-BR" }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
