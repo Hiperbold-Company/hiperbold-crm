@@ -9,21 +9,29 @@
  * aqui com a mesma conta (`custom_fields || novos`), e só as bordas (criação do lead, segredo, limite,
  * audit, logger) são simuladas.
  *
- * Sabotagem conferida (18/12/2026): o lead receber o encaixe inteiro (sem a separação) deixa
- * vermelhos o "escopo contato" e os dois de contato existente; tirar o `vazio(valor)` de
- * `camposDoContatoParaGravar` deixa vermelha a régua pura; `podeSobrescrever: true` fixo na rota
- * deixa vermelho o "fonte SEM assinatura: não sobrescreve".
+ * Sabotagem conferida (18/12/2026): o lead receber o encaixe inteiro deixa vermelho o "escopo
+ * contato"; tirar o `vazio(valor)` deixa vermelha a régua pura; `permitido: true` fixo deixa vermelho
+ * o "fonte SEM assinatura"; tirar do lead o que não chegou ao contato deixa vermelhos o sem
+ * assinatura, o anonimizado, o pessoal e o erro na RPC; tirá-lo do reenvio deixa vermelho o reenvio.
  */
+import { createHmac } from "node:crypto";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { criarBancoEmMemoria, type BancoEmMemoria, type Linha } from "../helpers/banco-em-memoria";
-import { camposDoContatoParaGravar, separarCamposPorEscopo } from "@/lib/webhooks/campos-do-contato-na-captacao";
+import {
+  camposDoContatoParaGravar,
+  camposQueFicamNoNegocio,
+  separarCamposPorEscopo,
+} from "@/lib/webhooks/campos-do-contato-na-captacao";
 
 const ORG = "22222222-2222-4222-8222-222222222222";
 const TOKEN = "token-publico-da-landing";
 const FUNIL = "funil-da-fonte";
 
+const SEGREDO = "segredo-da-fonte-de-teste";
+let segredoDaFonte: string | null = null;
+let rpcFalha = false;
 let banco: BancoEmMemoria;
 let seq = 0;
 const leadsCriados: Array<Record<string, unknown>> = [];
@@ -36,7 +44,7 @@ vi.mock("@/lib/logger", () => {
   return { logger: { info: nada, warn: nada, error: nada, debug: nada } };
 });
 vi.mock("@/lib/ai/dispatcher/rate-limit", () => ({ checkRateLimit: vi.fn(async () => ({ allowed: true })) }));
-vi.mock("@/lib/webhooks/secrets", () => ({ decryptWebhookSecret: vi.fn(async () => null) }));
+vi.mock("@/lib/webhooks/secrets", () => ({ decryptWebhookSecret: vi.fn(async () => segredoDaFonte) }));
 vi.mock("@/lib/channels/contato-por-telefone", () => ({
   encontrarContatoPorTelefoneComNome: vi.fn(async () => null),
 }));
@@ -86,7 +94,7 @@ function montar(opcoes: { cargo?: Linha; contatos?: Linha[]; leads?: Linha[]; fo
           name: "n8n da CBEXS",
           organization_id: ORG,
           path_token: TOKEN,
-          secret_encrypted: null,
+          secret_encrypted: segredoDaFonte ? "cifrado" : null,
           default_pipeline_id: FUNIL,
           default_stage_id: "etapa-entrada",
           field_map: {},
@@ -124,6 +132,7 @@ function montar(opcoes: { cargo?: Linha; contatos?: Linha[]; leads?: Linha[]; fo
       rpc: {
         // A conta da `fn_contato_anotar_campos` (migration 1024): merge raso, filtrado pela organização.
         fn_contato_anotar_campos: (args) => {
+          if (rpcFalha) return { error: { message: "falha simulada" } };
           const alvo = banco.tabelas["contacts"]!.find(
             (c) => c.id === args.p_contato && c.organization_id === args.p_org,
           );
@@ -137,10 +146,14 @@ function montar(opcoes: { cargo?: Linha; contatos?: Linha[]; leads?: Linha[]; fo
 }
 
 function enviar(corpo: Record<string, unknown>) {
+  const texto = JSON.stringify(corpo);
+  const assinatura: Record<string, string> = segredoDaFonte
+    ? { "x-hipercrm-signature": createHmac("sha256", segredoDaFonte).update(texto).digest("hex") }
+    : {};
   const req = new NextRequest(`http://localhost/api/v1/webhooks/in/${TOKEN}`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.7" },
-    body: JSON.stringify(corpo),
+    headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.7", ...assinatura },
+    body: texto,
   });
   return POST(req, { params: Promise.resolve({ token: TOKEN }) });
 }
@@ -162,6 +175,8 @@ function contatoExistente(custom_fields: Record<string, unknown>): Linha {
 }
 
 beforeEach(() => {
+  segredoDaFonte = null;
+  rpcFalha = false;
   seq = 0;
   leadsCriados.length = 0;
   leadsAtualizados.length = 0;
@@ -197,24 +212,44 @@ describe("captação: campo de escopo contato vai para o contato", () => {
     expect(leadsCriados[0]!.custom_fields).not.toHaveProperty("cargo");
   });
 
-  it("contato que já existia, cargo vazio na ficha: o envio PREENCHE e preserva as outras chaves", async () => {
+  it("⭐ contato que já existia + fonte SEM assinatura: a ficha não é tocada, nem o vazio; o cargo fica no negócio", async () => {
     montar({ contatos: [contatoExistente({ outro: "x" })] });
     await enviar({ nome: "Maria", email: "maria@teste.com", Cargo: "Diretora" });
+    expect(contatos()[0]!.custom_fields).toEqual({ outro: "x" });
+    expect(banco.chamadasRpc.some((c) => c.nome === "fn_contato_anotar_campos")).toBe(false);
+    expect(leadsCriados[0]!.custom_fields).toMatchObject({ cargo: "Diretora" });
+  });
+
+  it("contato que já existia + fonte ASSINADA: preenche o vazio da ficha e o negócio não guarda", async () => {
+    segredoDaFonte = SEGREDO;
+    montar({ contatos: [contatoExistente({ outro: "x" })] });
+    const r = await enviar({ nome: "Maria", email: "maria@teste.com", Cargo: "Diretora" });
+    expect(r.status).toBe(200);
     expect(contatos()[0]!.custom_fields).toEqual({ outro: "x", cargo: "Diretora" });
     expect(leadsCriados[0]!.custom_fields).not.toHaveProperty("cargo");
   });
 
-  it("contato que já existia, cargo preenchido, fonte SEM assinatura: não sobrescreve", async () => {
-    montar({ contatos: [contatoExistente({ cargo: "Gerente" })] });
-    await enviar({ nome: "Maria", email: "maria@teste.com", Cargo: "Diretora" });
-    expect(contatos()[0]!.custom_fields).toEqual({ cargo: "Gerente" });
-    expect(leadsCriados[0]!.custom_fields).not.toHaveProperty("cargo");
-  });
-
-  it("contato anonimizado não recebe o campo", async () => {
+  it("contato anonimizado não recebe o campo, e o valor fica no negócio (não se perde)", async () => {
+    segredoDaFonte = SEGREDO;
     montar({ contatos: [{ ...contatoExistente({}), is_anonymized: true }] });
     await enviar({ nome: "Maria", email: "maria@teste.com", Cargo: "Diretora" });
     expect(contatos()[0]!.custom_fields).toEqual({});
+    expect(leadsCriados[0]!.custom_fields).toMatchObject({ cargo: "Diretora" });
+  });
+
+  it("contato pessoal, fonte assinada: a ficha não recebe e o valor fica no negócio", async () => {
+    segredoDaFonte = SEGREDO;
+    montar({ contatos: [{ ...contatoExistente({}), is_personal: true }] });
+    await enviar({ nome: "Maria", email: "maria@teste.com", Cargo: "Diretora" });
+    expect(contatos()[0]!.custom_fields).toEqual({});
+    for (const l of leadsCriados) expect(l.custom_fields).toMatchObject({ cargo: "Diretora" });
+  });
+
+  it("erro na gravação do contato que acabou de nascer: o valor fica no negócio", async () => {
+    rpcFalha = true;
+    await enviar({ nome: "Maria", email: "maria@teste.com", Cargo: "Diretora" });
+    expect(contatos()[0]!.custom_fields).toEqual({});
+    expect(leadsCriados[0]!.custom_fields).toMatchObject({ cargo: "Diretora" });
   });
 
   it("contato de OUTRA organização com o mesmo e-mail não é alcançado", async () => {
@@ -231,7 +266,7 @@ describe("captação: campo de escopo contato vai para o contato", () => {
     expect(leadsCriados[0]!.custom_fields).toEqual({ cargo: "Diretora" });
   });
 
-  it("reenvio que atualiza o card (#2316): o cargo vai para o contato do card, não para o card", async () => {
+  it("reenvio que atualiza o card (#2316), fonte sem assinatura: o contato não é tocado e o cargo vai ao card", async () => {
     montar({
       fonte: { update_existing_lead_on_capture: true },
       contatos: [contatoExistente({})],
@@ -253,8 +288,8 @@ describe("captação: campo de escopo contato vai para o contato", () => {
     });
     const r = await enviar({ external_id: "ext-1", nome: "Maria", Empresa: "Hiperbold", Cargo: "Diretora" });
     expect(r.status).toBe(200);
-    expect(contatos()[0]!.custom_fields).toEqual({ cargo: "Diretora" });
-    for (const u of leadsAtualizados) expect(u.patch.custom_fields ?? {}).not.toHaveProperty("cargo");
+    expect(contatos()[0]!.custom_fields).toEqual({});
+    expect(leadsAtualizados.map((u) => u.patch.custom_fields)).toContainEqual({ cargo: "Diretora" });
     expect(leadsCriados).toHaveLength(0);
   });
 });
@@ -266,6 +301,13 @@ describe("régua pura", () => {
       doNegocio: { empresa: "H", Hobby: "x" },
       doContato: { cargo: "D" },
     });
+  });
+
+  it("camposQueFicamNoNegocio: o que não foi gravado nem é igual na ficha fica no negócio; vazio não", () => {
+    const atuais = { cargo: "Gerente", setor: "TI" };
+    expect(
+      camposQueFicamNoNegocio(atuais, { cargo: "Diretora", setor: "TI", area: "", nivel: "Sênior" }, { nivel: "Sênior" }),
+    ).toEqual({ cargo: "Diretora" });
   });
 
   it("camposDoContatoParaGravar: vazio nunca entra; igual não regrava; diferente só com permissão", () => {

@@ -11,7 +11,9 @@
  *
  * Sabotagem conferida (18/12/2026): sem o terceiro argumento de `cargoEEmpresa` no card, o caso
  * "não recua para o negócio" fica vermelho; trocar `"contato"` por `"negocio"` no `camposPorEscopo`
- * do card deixa vermelho o caso do diálogo.
+ * do card deixa vermelho o caso do diálogo; ignorar `podeEditarContato` deixa vermelho o "sem
+ * permissão". A régua do papel (`agent`+, fora do suporte só-leitura) é calculada no
+ * `LeadDossier`, que já resolve papel e suporte, e entra aqui pela prop.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -73,10 +75,15 @@ function contato(custom_fields: Record<string, unknown>) {
   };
 }
 
-function montar(camposDoNegocio: Record<string, unknown>) {
+function montar(camposDoNegocio: Record<string, unknown>, podeEditarContato = true) {
   return render(
     <QueryClientProvider client={new QueryClient()}>
-      <ContatoDoNegocio contactId="c-1" pipelineId="p-1" camposDoNegocio={camposDoNegocio} />
+      <ContatoDoNegocio
+        contactId="c-1"
+        pipelineId="p-1"
+        camposDoNegocio={camposDoNegocio}
+        podeEditarContato={podeEditarContato}
+      />
     </QueryClientProvider>,
   );
 }
@@ -130,6 +137,13 @@ describe("ContatoDoNegocio: cargo de escopo contato", () => {
     expect(screen.getByTestId("dialogo-do-contato")).toBeTruthy();
     expect(dialogo.chaves).toEqual(["cargo", "setor"]);
     expect(screen.getAllByText("Cargo")).toHaveLength(1);
+  });
+
+  it("sem permissão (papel abaixo de agent ou suporte só-leitura): sem botão de editar", () => {
+    useContact.mockReturnValue({ data: { data: contato({ cargo: "Diretora" }) }, isLoading: false, isError: false });
+    montar({}, false);
+    expect(screen.queryByTestId("editar-contato-do-negocio")).toBeNull();
+    expect(linhaDoCargo()).toBe("Diretora");
   });
 
   it("contato anonimizado: sem botão de editar", () => {

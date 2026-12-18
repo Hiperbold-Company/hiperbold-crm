@@ -943,18 +943,20 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     }
 
     // O campo do CONTATO vai para a ficha da pessoa, não para o card. O contato do card já existia,
-    // então só preenche o que a ficha tem vazio — sobrescrever, só com a origem provada (HMAC).
+    // então só com a origem provada (HMAC); sem ela, ou se a ficha não puder recebê-lo, o valor
+    // segue no card como antes — nunca se perde.
     const encaixe = await encaixarSeparandoOContato(mapped.custom_fields, Boolean(lead.contactId));
-    const camposDoContatoGravados = lead.contactId
+    const noContato = lead.contactId
       ? await gravarCamposDoContatoDaCaptacao(admin, {
           organizationId: source.organization_id as string,
           contactId: lead.contactId,
           campos: encaixe.doContato,
-          podeSobrescrever: fonteComOrigemProvada,
+          permitido: fonteComOrigemProvada,
+          podeSobrescrever: true,
           webhookSourceId: source.id as string,
         })
-      : [];
-    const campos = camposQueMudaram(lead.customFields, encaixe.doNegocio);
+      : { gravadas: [], ficamNoNegocio: {} };
+    const campos = camposQueMudaram(lead.customFields, { ...encaixe.doNegocio, ...noContato.ficamNoNegocio });
     // O título vem do nome só nos caminhos que usam o mapeador genérico (RD
     // Station e Elementor também): o Respondi tem formato próprio de título,
     // e compará-lo com o nome de hoje faria TODO retry do Respondi virar
@@ -974,7 +976,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
       Object.keys(campos).length === 0 &&
       !tituloMudou &&
       etapaAlvo === null &&
-      camposDoContatoGravados.length === 0
+      noContato.gravadas.length === 0
     ) {
       return fecharComoReenvio();
     }
@@ -1511,20 +1513,24 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     }
   }
 
-  // CAMPOS DO CONTATO (escopo `contato` no funil): vão para a ficha da pessoa, nunca para o negócio.
-  // Aqui o contato já está resolvido, e esta escrita serve aos três desfechos que vêm depois (lead
-  // novo, card aberto reusado, recadastro). Contato que nasceu neste envio recebe tudo; o que já
-  // existia só tem o vazio preenchido, e sobrescrito apenas com a origem provada (a régua do
-  // consentimento e do CPF logo acima). Falha aberta: a captação segue.
+  // CAMPOS DO CONTATO (escopo `contato` no funil): vão para a ficha da pessoa. Aqui o contato já está
+  // resolvido, e esta escrita serve aos três desfechos que vêm depois (lead novo, card aberto reusado,
+  // recadastro). Quem escreve: o contato que NASCEU neste envio, ou qualquer contato com a origem
+  // provada (HMAC) — a régua do consentimento e do CPF logo acima. Contato que já existia + fonte sem
+  // assinatura: a ficha não é tocada, nem para preencher vazio. O que não chega à ficha (sem
+  // permissão, pessoal, anonimizado, fundido, erro) fica no negócio, como antes. Falha aberta.
+  let camposDoContatoQueFicamNoNegocio: Record<string, unknown> = {};
   if (contactId) {
     const { doContato } = await encaixarSeparandoOContato(mapped.custom_fields, true);
-    await gravarCamposDoContatoDaCaptacao(admin, {
+    const noContato = await gravarCamposDoContatoDaCaptacao(admin, {
       organizationId: source.organization_id as string,
       contactId,
       campos: doContato,
-      podeSobrescrever: contatoNasceuAqui || fonteComOrigemProvada,
+      permitido: contatoNasceuAqui || fonteComOrigemProvada,
+      podeSobrescrever: true,
       webhookSourceId: source.id as string,
     });
+    camposDoContatoQueFicamNoNegocio = noContato.ficamNoNegocio;
   }
 
   // ELEGIBILIDADE DA IA (caso 1): uma submissão do Respondi é uma origem
@@ -1631,11 +1637,16 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
       if (error || !lead) return [];
       const recebidos = await encaixarNoFunil(camposRecebidosNoEnvio);
       const funil = camposDoFunilDaFonte ? await camposDoFunilDaFonte : [];
-      const campos = camposVaziosParaPreencher(
-        lead.custom_fields as Record<string, unknown> | null,
-        recebidos,
-        funil,
-      );
+      const atuaisDoNegocio = lead.custom_fields as Record<string, unknown> | null;
+      const campos = camposVaziosParaPreencher(atuaisDoNegocio, recebidos, funil);
+      // O campo do CONTATO que a ficha não pôde receber (pessoal, anonimizado, fundido, erro) fica no
+      // negócio, com a mesma régua: só preenche o que o negócio tem vazio.
+      for (const [chave, valor] of Object.entries(camposDoContatoQueFicamNoNegocio)) {
+        const atual = atuaisDoNegocio?.[chave];
+        if (atual === undefined || atual === null || (typeof atual === "string" && atual.trim() === "")) {
+          campos[chave] = valor;
+        }
+      }
       const chaves = Object.keys(campos);
       if (chaves.length === 0) return [];
       await updateLeadHandler(
@@ -2029,7 +2040,11 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
 
   // Encaixe nos campos do funil (`encaixarNoFunil`, lá em cima), já com a classificação inicial.
   // O campo do CONTATO já foi para a ficha da pessoa (logo depois do CPF): o negócio não o guarda.
-  const camposParaOLead = (await encaixarSeparandoOContato(mapped.custom_fields, Boolean(contactId))).doNegocio;
+  // O que não pôde ir para a ficha (`camposDoContatoQueFicamNoNegocio`) segue no negócio, como antes.
+  const camposParaOLead = {
+    ...(await encaixarSeparandoOContato(mapped.custom_fields, Boolean(contactId))).doNegocio,
+    ...camposDoContatoQueFicamNoNegocio,
+  };
 
   /**
    * ── O CONTATO CASADO JÁ TEM CARD ABERTO NESTE FUNIL: A CAPTAÇÃO O REUSA (#3101, #3357) ──

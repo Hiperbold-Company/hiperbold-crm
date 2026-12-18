@@ -58,6 +58,11 @@ interface Props {
    * (testes, outras telas) mostra só o que o contato guarda.
    */
   camposDoNegocio?: Record<string, unknown> | null;
+  /**
+   * Quem chama decide se a pessoa pode editar o contato daqui (papel `agent`+ e fora do suporte
+   * só-leitura — a régua da ficha do contato). Ausente = sem botão "Editar contato".
+   */
+  podeEditarContato?: boolean;
 }
 
 /**
@@ -100,7 +105,7 @@ interface Props {
  * desvinculado por esta tela. É o que permite desfazer sem inventar estado no
  * pai.
  */
-export function ContatoDoNegocio({ contactId, pipelineId, leadId, camposDoNegocio }: Props) {
+export function ContatoDoNegocio({ contactId, pipelineId, leadId, camposDoNegocio, podeEditarContato = false }: Props) {
   const [vinculo, setVinculo] = useState<string | null | undefined>(undefined);
   const efetivo = vinculo !== undefined ? vinculo : contactId;
   return (
@@ -111,6 +116,7 @@ export function ContatoDoNegocio({ contactId, pipelineId, leadId, camposDoNegoci
           pipelineId={pipelineId}
           leadId={leadId ?? null}
           camposDoNegocio={camposDoNegocio ?? null}
+          podeEditarContato={podeEditarContato}
           onDesvinculado={() => setVinculo(null)}
         />
       ) : (
@@ -278,12 +284,14 @@ function ContatoVinculado({
   pipelineId,
   leadId,
   camposDoNegocio,
+  podeEditarContato,
   onDesvinculado,
 }: {
   contactId: string;
   pipelineId: string;
   leadId: string | null;
   camposDoNegocio: Record<string, unknown> | null;
+  podeEditarContato: boolean;
   onDesvinculado: () => void;
 }) {
   const t = useT();
@@ -313,7 +321,7 @@ function ContatoVinculado({
               contato={contato}
               camposDoNegocio={camposDoNegocio}
               chavesDoContato={new Set(camposDoContato.map((c) => c.key))}
-              onEditar={contato.is_anonymized ? undefined : () => setEditando(true)}
+              onEditar={!podeEditarContato || contato.is_anonymized ? undefined : () => setEditando(true)}
             />
           </TabsContent>
           <TabsContent value="links">
