@@ -115,6 +115,7 @@ export async function contratoDoProvedor(admin: SupabaseClient, organizationId: 
   };
 }
 
+import { encerrarSessaoDeCheckout } from "./expirar-checkout";
 import { impedimentoDeTrocaDeGateway } from "./impedimento";
 
 export { impedimentoDeTrocaDeGateway };
@@ -165,6 +166,20 @@ export function dbDaStripePlanos(admin: SupabaseClient): DbDaStripePlanos {
       if (error || typeof data !== "string") throw new Error(`fn_billing_stripe_vincular_cliente: ${error?.code ?? ""}`);
       return data;
     },
+    async registrarSessaoDeCheckout(organizationId, modo, sessaoId, expiraEm, actorId) {
+      const { data, error } = await admin.rpc("fn_billing_stripe_registrar_sessao_checkout" as never, {
+        p_org: organizationId,
+        p_modo: modo,
+        p_sessao: sessaoId,
+        p_expira_em: expiraEm.toISOString(),
+        p_actor: actorId,
+      } as never);
+      if (error || typeof data !== "string") {
+        throw new Error(`fn_billing_stripe_registrar_sessao_checkout: ${(error as { code?: string } | null)?.code ?? ""}`);
+      }
+      return data;
+    },
+    encerrarSessaoDeCheckout: (organizationId, sessaoId) => encerrarSessaoDeCheckout(admin, organizationId, sessaoId),
     async nomeDaOrganizacao(organizationId) {
       const { data } = await admin.from("organizations").select("name").eq("id", organizationId).maybeSingle();
       return (data as { name?: string } | null)?.name?.trim() || organizationId;

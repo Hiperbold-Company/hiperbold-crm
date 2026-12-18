@@ -5,9 +5,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
+ * 1268 (D-254): o código da trava quando SÓ uma Checkout Session da Stripe ainda pagável impede. Vem por último
+ * na função: o checkout da Stripe (mesmo gateway) o ignora; a troca de país expira a sessão na Stripe e relê.
+ */
+export const IMPEDIMENTO_CHECKOUT_STRIPE_ABERTO = "checkout_stripe_aberto";
+
+/**
  * O que impede a organização de mudar de gateway (trocar o país, abrir o checkout da Stripe):
  * `fn_billing_impedimento_de_troca_de_gateway` (1130). Assinatura viva, período pago vigente (a régua do
- * Asaas) ou pedido de assinatura do Asaas com cobrança em aberto; `null` quando nada impede. Lança no erro.
+ * Asaas), pedido de assinatura do Asaas com cobrança em aberto ou, por último, checkout da Stripe aberto
+ * (`IMPEDIMENTO_CHECKOUT_STRIPE_ABERTO`, 1268); `null` quando nada impede. Lança no erro.
  */
 export async function impedimentoDeTrocaDeGateway(admin: SupabaseClient, organizationId: string): Promise<string | null> {
   const { data, error } = await admin.rpc("fn_billing_impedimento_de_troca_de_gateway" as never, { p_org: organizationId } as never);

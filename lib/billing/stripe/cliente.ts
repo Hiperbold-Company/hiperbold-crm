@@ -49,6 +49,9 @@ function ler<T>(schema: z.ZodType<T>, dados: unknown): T {
 
 const comId = z.object({ id: z.string().regex(/^cus_[A-Za-z0-9]{1,64}$/) });
 const sessao = z.object({ id: z.string().min(1), url: z.string().url() });
+/** O id da Checkout Session (`cs_test_...`/`cs_live_...`), conferido antes de entrar na URL. */
+export const ID_DA_SESSAO_DE_CHECKOUT = /^cs_(test|live)_[A-Za-z0-9]{1,250}$/;
+const estadoDaSessao = z.object({ id: z.string(), status: z.string().nullish() });
 const portal = z.object({ url: z.string().url() });
 
 /**
@@ -159,6 +162,12 @@ export interface ClienteStripePlanos {
   faturaDoPagamento(paymentIntent: string): Promise<string | null>;
   /** Cancela a assinatura na hora (`DELETE /subscriptions/{id}`): o corte do estorno total (D-086). */
   cancelarAssinatura(id: string, opcoes?: OpcoesDaChamadaStripe): Promise<void>;
+  /**
+   * Expira a Checkout Session (`POST /checkout/sessions/{id}/expire`, 1268/D-254): depois disso ela não aceita
+   * pagamento. Sessão que já não estava aberta (a Stripe recusa com 4xx) é relida: `expirada` ou `concluida`
+   * (já paga). Qualquer outro desfecho lança: quem chama trata como "ainda pagável".
+   */
+  expirarSessaoDeCheckout(id: string): Promise<"expirada" | "concluida">;
 }
 
 /** Link da Stripe que vira redirect: só https. Resposta adulterada com `javascript:` nunca chega à tela. */
@@ -307,6 +316,22 @@ export function criarClienteStripePlanos(dep: DependenciasDoClienteStripe): Clie
       if (!/^sub_[A-Za-z0-9]{1,128}$/.test(id)) throw new ErroDaStripePlanos(null, "id_invalido", false);
       // Cancelamento imediato, sem fatura de acerto nem crédito proporcional (os padrões da Stripe).
       await chamar("DELETE", `/subscriptions/${id}`, undefined, undefined, opcoes);
+    },
+    async expirarSessaoDeCheckout(id) {
+      if (!ID_DA_SESSAO_DE_CHECKOUT.test(id)) throw new ErroDaStripePlanos(null, "id_invalido", false);
+      try {
+        // Chave nova por chamada (a nova tentativa interna reusa a mesma): a Stripe guarda até o 5xx sob a chave,
+        // e uma chave fixa prenderia a troca de país até a sessão vencer. O expire já é idempotente por si.
+        const r = ler(estadoDaSessao, await chamar("POST", `/checkout/sessions/${id}/expire`, {}));
+        if (r.status === "expired") return "expirada";
+      } catch (e) {
+        // Só a recusa definitiva da Stripe (sessão que já não está aberta) cai na releitura.
+        if (!(e instanceof ErroDaStripePlanos) || e.transitorio || e.status === null || e.status === 200) throw e;
+      }
+      const lida = ler(estadoDaSessao, await chamar("GET", `/checkout/sessions/${id}`));
+      if (lida.status === "expired") return "expirada";
+      if (lida.status === "complete") return "concluida";
+      throw new ErroDaStripePlanos(200, "sessao_ainda_aberta", false);
     },
   };
 }

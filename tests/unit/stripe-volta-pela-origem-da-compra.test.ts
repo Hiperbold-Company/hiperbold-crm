@@ -31,6 +31,8 @@ function db(): DbDaStripePlanos {
     lerCliente: vi.fn(async () => "cus_existente"),
     vincularCliente: vi.fn(async (_o, _m, c: string) => c),
     nomeDaOrganizacao: vi.fn(async () => "Loja"),
+    registrarSessaoDeCheckout: vi.fn(async () => "registrada"),
+    encerrarSessaoDeCheckout: vi.fn(async () => undefined),
   };
 }
 
