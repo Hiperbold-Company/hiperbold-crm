@@ -4,6 +4,7 @@ import {
   GOV_AGENT_A,
   GOV_CONTACT_1,
   GOV_CONV_UNASSIGNED,
+  GOV_MANAGER,
   GOV_ORG,
   GOV_PIPELINE,
   GOV_SESSION,
@@ -148,7 +149,10 @@ describe("LeadSubmitted: prova causal no banco", () => {
       sql(`begin; ${fixture()} set local role authenticated; ${claims}
       update public.messages set conversation_id='${GOV_CONV_UNASSIGNED}' where id='${MESSAGE}'; rollback;`),
     ).toThrow();
-    const out = sql(`begin; ${fixture("{}")} set local role authenticated; ${claims}
+    // Ocultar é do gerente (rota `messages/[id]/hide`), e desde a 1269 o banco também confere: a
+    // sessão só muda `metadata.crm_hidden_*` de mensagem recebida com papel de gerente.
+    const claimsGerente = `select set_config('request.jwt.claims','{"sub":"${GOV_MANAGER}"}',true);`;
+    const out = sql(`begin; ${fixture("{}")} set local role authenticated; ${claimsGerente}
       update public.messages set metadata='{"crm_hidden_at":"2026-01-01"}'::jsonb where id='${MESSAGE}';
       select metadata->>'crm_hidden_at' from public.messages where id='${MESSAGE}'; rollback;`);
     expect(out).toContain("2026-01-01");

@@ -82,8 +82,13 @@ beforeAll(() => {
   `);
 });
 
-const novaMsg = (org: string, conv: string, sessao: string, contato: string, direcao = "inbound") =>
-  `insert into public.messages (organization_id, conversation_id, channel_session_id, contact_id, type, direction)
+// `autor` grava a linha como a sessão a grava no envio (`sent_via = 'user'` + o próprio login): desde a
+// 1269 a sessão só insere a própria saída, e sem isso o INSERT do agent seria recusado pela restritiva.
+const novaMsg = (org: string, conv: string, sessao: string, contato: string, direcao = "inbound", autor?: string) =>
+  autor
+    ? `insert into public.messages (organization_id, conversation_id, channel_session_id, contact_id, type, direction, sent_via, sent_by_user_id)
+   values ('${org}', '${conv}', '${sessao}', '${contato}', 'text', '${direcao}', 'user', '${autor}');`
+    : `insert into public.messages (organization_id, conversation_id, channel_session_id, contact_id, type, direction)
    values ('${org}', '${conv}', '${sessao}', '${contato}', 'text', '${direcao}');`;
 
 describe("D-113 segunda metade: escrita das tabelas da sessão pede papel", () => {
@@ -92,15 +97,16 @@ describe("D-113 segunda metade: escrita das tabelas da sessão pede papel", () =
     expect(linhas(GOV_VIEWER, `update public.messages set body = 'x' where id = '${MSG}'`)).toBe(0);
     expect(linhas(GOV_VIEWER, `delete from public.messages where id = '${MSG}'`)).toBe(0);
     expect(linhas(GOV_VIEWER, `update public.contacts set display_name = 'golpe' where id = '${GOV_CONTACT_1}'`)).toBe(0);
-    expect(recusado(() => como(GOV_AGENT_A, novaMsg(GOV_ORG, GOV_CONV_UNASSIGNED, GOV_SESSION, GOV_CONTACT_1, "outbound")))).toBe("");
-    // metadata, e não body: desde a 1269 a sessão não reescreve o corpo de mensagem recebida.
-    expect(linhas(GOV_AGENT_A, `update public.messages set metadata = '{"sonda":"lote11a"}'::jsonb where id = '${MSG}'`)).toBe(1);
+    expect(recusado(() => como(GOV_AGENT_A, novaMsg(GOV_ORG, GOV_CONV_UNASSIGNED, GOV_SESSION, GOV_CONTACT_1, "outbound", GOV_AGENT_A)))).toBe("");
+    // Regravar o mesmo valor: a policy deixa o agent alcançar a linha. O QUE ele pode mudar numa
+    // recebida (nada, desde a 1269) é medido em `mensagem-sem-reescrita.test.ts`.
+    expect(linhas(GOV_AGENT_A, `update public.messages set body = body where id = '${MSG}'`)).toBe(1);
     expect(linhas(GOV_AGENT_A, `update public.contacts set display_name = 'Gov Invariant Contact 1' where id = '${GOV_CONTACT_1}'`)).toBe(1);
   });
 
-  it("agent apaga mensagem (o eco do próprio envio e a exclusão de contato apagam com a sessão)", () => {
-    sql(`insert into public.messages (id, organization_id, conversation_id, channel_session_id, contact_id, type, direction)
-      values ('11a00001-d0d0-4000-8000-0000000000aa', '${GOV_ORG}', '${GOV_CONV_UNASSIGNED}', '${GOV_SESSION}', '${GOV_CONTACT_1}', 'text', 'outbound');`);
+  it("agent apaga o eco do próprio envio (desde a 1269, a única linha que a sessão apaga)", () => {
+    sql(`insert into public.messages (id, organization_id, conversation_id, channel_session_id, contact_id, type, direction, sent_via, external_id)
+      values ('11a00001-d0d0-4000-8000-0000000000aa', '${GOV_ORG}', '${GOV_CONV_UNASSIGNED}', '${GOV_SESSION}', '${GOV_CONTACT_1}', 'text', 'outbound', 'external_device', 'eco-11a');`);
     expect(linhas(GOV_AGENT_A, `delete from public.messages where id = '11a00001-d0d0-4000-8000-0000000000aa'`)).toBe(1);
   });
 

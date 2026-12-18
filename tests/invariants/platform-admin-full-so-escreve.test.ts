@@ -183,6 +183,10 @@ describe("0529 — support_readonly não escreve na fatia 1 do #2115", () => {
       insert into public.messages (id, organization_id, conversation_id, channel_session_id, contact_id, type, direction, body)
         values ('${MSG_0529}', '${ORG_0529}', '${CONV_0529}', '${SESSION_0529}', '${CONTACT_0529}', 'text', 'inbound', 'corpo 2115'),
                ('${MSG_PROBE_0529}', '${ORG_0529}', '${CONV_0529}', '${SESSION_0529}', '${CONTACT_0529}', 'text', 'inbound', 'sonda 2115');
+      -- A sonda do DELETE é um eco \`external_device\` de saída: desde a 1269 é a única linha que a
+      -- sessão apaga (restritiva \`message_sessao_apaga_so_o_eco\`).
+      update public.messages set direction = 'outbound', sent_via = 'external_device', external_id = 'eco-2115'
+        where id = '${MSG_PROBE_0529}';
       insert into public.crm_pipelines (id, organization_id, name, slug)
         values ('${PIPELINE_0529}', '${ORG_0529}', 'Funil 2115', 'funil-2115');
       insert into public.crm_stages (id, organization_id, pipeline_id, name, slug, position)
@@ -220,8 +224,10 @@ describe("0529 — support_readonly não escreve na fatia 1 do #2115", () => {
   });
 
   it("messages: UPDATE 0 como support_readonly; 1 como full", () => {
-    expect(writeCountAs(READONLY_0529, `update public.messages set metadata = '{"sonda":"readonly"}'::jsonb where id = '${MSG_0529}'`)).toBe(0);
-    expect(writeCountAs(FULL_0529, `update public.messages set metadata = '{"sonda":"full"}'::jsonb where id = '${MSG_0529}'`)).toBe(1);
+    // Regravar o mesmo valor mede a POLICY (quem alcança a linha). O que a sessão pode MUDAR numa
+    // mensagem é da 1269 e é medido em \`mensagem-sem-reescrita.test.ts\`.
+    expect(writeCountAs(READONLY_0529, `update public.messages set body = body where id = '${MSG_0529}'`)).toBe(0);
+    expect(writeCountAs(FULL_0529, `update public.messages set body = body where id = '${MSG_0529}'`)).toBe(1);
   });
 
   it("messages: DELETE 0 como support_readonly; a sonda some como full", () => {
@@ -229,21 +235,27 @@ describe("0529 — support_readonly não escreve na fatia 1 do #2115", () => {
     expect(writeCountAs(FULL_0529, `delete from public.messages where id = '${MSG_PROBE_0529}'`)).toBe(1);
   });
 
-  it("messages: INSERT negado por RLS como support_readonly; o full passa da RLS e para na trigger", () => {
-    // Inbound é reservado (`message.received`) e o full não é membro da org: o
-    // insert dele nunca completa. O que se prova é que ele PASSA da RLS
-    // (WITH CHECK) e para na trigger AFTER INSERT `trg_messages_emit_event`.
-    const linha = (id: string, body: string) =>
+  it("messages: INSERT negado por RLS como support_readonly; o full passa da RLS", () => {
+    // Desde a 1269 a sessão só insere a PRÓPRIA saída (\`sent_via = 'user'\`, autor = o login): a
+    // recebida forjada é recusada pela RLS para os dois. Com a linha que a sessão de fato grava, o
+    // readonly continua barrado pela policy e o full passa dela.
+    const recebida = (id: string, body: string) =>
       `insert into public.messages (id, organization_id, conversation_id, channel_session_id, contact_id, type, direction, body) values ('${id}', '${ORG_0529}', '${CONV_0529}', '${SESSION_0529}', '${CONTACT_0529}', 'text', 'inbound', '${body}')`;
-    expect(writeCountAs(READONLY_0529, linha("cccccccc-2115-4000-8000-0000000000c1", "sonda readonly"))).toBe(0);
-    let erroDoFull = "";
+    const saida = (id: string, autor: string) =>
+      `insert into public.messages (id, organization_id, conversation_id, channel_session_id, contact_id, type, direction, body, sent_via, sent_by_user_id) values ('${id}', '${ORG_0529}', '${CONV_0529}', '${SESSION_0529}', '${CONTACT_0529}', 'text', 'outbound', 'sonda', 'user', '${autor}')`;
+    expect(writeCountAs(READONLY_0529, recebida("cccccccc-2115-4000-8000-0000000000c1", "sonda readonly"))).toBe(0);
+    expect(writeCountAs(FULL_0529, recebida("cccccccc-2115-4000-8000-0000000000c2", "sonda full"))).toBe(0);
+    expect(writeCountAs(READONLY_0529, saida("cccccccc-2115-4000-8000-0000000000c3", READONLY_0529))).toBe(0);
+    // \`writeCountAs\` devolve 0 quando a RLS nega. Passar da RLS é: inserir (1) ou parar num gatilho
+    // depois dela (erro que não é de RLS, que \`writeCountAs\` relança).
+    let resultadoDoFull: string;
     try {
-      writeCountAs(FULL_0529, linha("cccccccc-2115-4000-8000-0000000000c2", "sonda full"));
+      resultadoDoFull = String(writeCountAs(FULL_0529, saida("cccccccc-2115-4000-8000-0000000000c4", FULL_0529)));
     } catch (err) {
-      erroDoFull = (err as { stderr?: string }).stderr ?? String(err);
+      resultadoDoFull = (err as { stderr?: string }).stderr ?? String(err);
     }
-    // Negado por RLS, `writeCountAs` devolveria 0 sem lançar: `erroDoFull` vazio, vermelho.
-    expect(erroDoFull).toMatch(/reserved_message_received/);
+    expect(resultadoDoFull).not.toBe("0");
+    expect(resultadoDoFull).not.toMatch(/row-level security/);
   });
 
   it("conversations: UPDATE 0 como support_readonly; 1 como full", () => {

@@ -129763,38 +129763,43 @@ alter table public.meta_social_fila_de_envio
   add column if not exists metadados jsonb not null default '{}'::jsonb;
 
 -- ---- a sessão não reescreve o histórico de messages (migration 1269, fork Hiperbold, D-258) ----
--- Gatilho invoker, fechado por padrão: a sessão do PostgREST só muda as colunas que as rotas de sessão
--- gravam (ver o cabeçalho da migration 1269). service_role, conexão direta e security definer passam.
+-- UPDATE por gatilho invoker fechado por padrão (colunas e chaves de metadata); INSERT e DELETE por
+-- policies restritivas. Ver o cabeçalho da migration 1269. service_role, conexão direta e security
+-- definer passam.
 create or replace function public.fn_messages_sessao_nao_reescreve_historico()
 returns trigger
 language plpgsql
 set search_path = public, pg_temp
 as $$
 declare
-  v_saida boolean;
-  v_propria boolean;
+  v_entrega boolean;
+  v_propria_na_fila boolean;
   v_livres text[] := array['updated_at', 'metadata'];
   v_antes jsonb;
   v_depois jsonb;
+  v_meta_antes jsonb;
+  v_meta_depois jsonb;
   v_coluna text;
 begin
   if current_user not in ('authenticated', 'anon') then
     return new;
   end if;
 
-  v_saida := coalesce(old.direction = 'outbound', false);
-  v_propria := v_saida
-    and coalesce(old.sent_via in ('user', 'crm'), false)
-    and coalesce(old.sent_by_user_id = auth.uid(), false);
+  -- Saída do CRM: a única que o reenvio e o envio por sessão tocam.
+  v_entrega := coalesce(old.direction = 'outbound' and old.sent_via in ('user', 'crm'), false);
+  -- A linha que o próprio envio acabou de inserir e ainda não saiu (opções numeradas).
+  v_propria_na_fila := v_entrega
+    and coalesce(old.sent_by_user_id = auth.uid(), false)
+    and coalesce(old.status in ('queued', 'sending'), false);
 
-  if v_saida then
+  if v_entrega then
     v_livres := v_livres || array['status', 'ack', 'error_code', 'error_message', 'external_id',
       'sent_at', 'template_name', 'template_language'];
   end if;
-  if v_propria then
-    v_livres := v_livres || array['body', 'edited_at', 'revoked_at'];
+  if v_propria_na_fila then
+    v_livres := v_livres || array['body'];
   end if;
-  if new.media_derived_text is null then
+  if new.media_derived_text is null and old.body = '[mensagem anonimizada]' then
     v_livres := v_livres || array['media_derived_text'];
   end if;
 
@@ -129810,12 +129815,38 @@ begin
       using errcode = '42501';
   end if;
 
+  -- `metadata`, chave por chave.
+  v_meta_antes := coalesce(old.metadata, '{}'::jsonb);
+  v_meta_depois := coalesce(new.metadata, '{}'::jsonb);
+  if v_meta_depois is distinct from v_meta_antes then
+    if jsonb_typeof(v_meta_antes) <> 'object' or jsonb_typeof(v_meta_depois) <> 'object' then
+      raise exception 'a sessão não pode reescrever o histórico da mensagem (coluna metadata)'
+        using errcode = '42501';
+    end if;
+    for v_coluna in
+      select k
+        from (select jsonb_object_keys(v_meta_antes) union select jsonb_object_keys(v_meta_depois)) as t(k)
+       where (v_meta_antes -> k) is distinct from (v_meta_depois -> k)
+       order by k
+    loop
+      if v_coluna in ('crm_hidden_at', 'crm_hidden_by') then
+        continue when old.direction = 'inbound' and public.fn_role_at_least(old.organization_id, 'manager');
+      elsif v_coluna in ('queued_reason', 'pulo_da_agenda') then
+        continue when v_entrega;
+      elsif v_coluna = 'interactive' then
+        continue when v_propria_na_fila;
+      end if;
+      raise exception 'a sessão não pode reescrever o histórico da mensagem (coluna metadata.%)', v_coluna
+        using errcode = '42501';
+    end loop;
+  end if;
+
   return new;
 end;
 $$;
 
 comment on function public.fn_messages_sessao_nao_reescreve_historico() is
-  '1269 (D-258): recusa à sessão do PostgREST (current_user anon/authenticated) mudar coluna de messages fora do que as rotas de sessão gravam: metadata sempre; status/ack/error_*/external_id/sent_at/template_* só em outbound; body/edited_at/revoked_at só na outbound própria (user/crm, sent_by_user_id = auth.uid()); media_derived_text só para nulo. Fechada por padrão. SECURITY INVOKER de propósito: service_role, a conexão direta e as funções security definer passam. errcode 42501.';
+  '1269 (D-258): recusa à sessão do PostgREST (current_user anon/authenticated) mudar coluna ou chave de metadata de messages fora do que as rotas de sessão gravam: status/ack/error_*/external_id/sent_at/template_* e metadata.queued_reason/pulo_da_agenda só em outbound user/crm; body e metadata.interactive só na outbound própria ainda queued/sending; metadata.crm_hidden_* só em inbound e por manager; media_derived_text só para nulo com body anonimizado; edited_at/revoked_at nunca. Fechada por padrão. SECURITY INVOKER de propósito: service_role, a conexão direta e as funções security definer passam. errcode 42501.';
 
 revoke execute on function public.fn_messages_sessao_nao_reescreve_historico() from public, anon, authenticated;
 
@@ -129824,6 +129855,28 @@ create trigger trg_messages_sessao_nao_reescreve_historico
   before update on public.messages
   for each row
   execute function public.fn_messages_sessao_nao_reescreve_historico();
+
+-- INSERT: a sessão só insere a própria saída, em conversa que ela enxerga.
+drop policy if exists message_sessao_insere_so_a_propria_saida on public.messages;
+create policy message_sessao_insere_so_a_propria_saida
+  on public.messages as restrictive for insert to authenticated
+  with check (
+    direction = 'outbound'
+    and sent_via = 'user'
+    and sent_by_user_id = (select auth.uid())
+    and exists (select 1 from public.conversations c
+      where c.id = messages.conversation_id and c.organization_id = messages.organization_id)
+  );
+
+-- DELETE: a sessão só apaga o eco `external_device` de uma saída (o do próprio envio).
+drop policy if exists message_sessao_apaga_so_o_eco on public.messages;
+create policy message_sessao_apaga_so_o_eco
+  on public.messages as restrictive for delete to authenticated
+  using (
+    sent_via = 'external_device'
+    and direction = 'outbound'
+    and external_id is not null
+  );
 
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --
