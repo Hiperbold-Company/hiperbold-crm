@@ -220,8 +220,8 @@ describe("0529 — support_readonly não escreve na fatia 1 do #2115", () => {
   });
 
   it("messages: UPDATE 0 como support_readonly; 1 como full", () => {
-    expect(writeCountAs(READONLY_0529, `update public.messages set body = 'hackeado' where id = '${MSG_0529}'`)).toBe(0);
-    expect(writeCountAs(FULL_0529, `update public.messages set body = 'escrito pelo full' where id = '${MSG_0529}'`)).toBe(1);
+    expect(writeCountAs(READONLY_0529, `update public.messages set metadata = '{"sonda":"readonly"}'::jsonb where id = '${MSG_0529}'`)).toBe(0);
+    expect(writeCountAs(FULL_0529, `update public.messages set metadata = '{"sonda":"full"}'::jsonb where id = '${MSG_0529}'`)).toBe(1);
   });
 
   it("messages: DELETE 0 como support_readonly; a sonda some como full", () => {

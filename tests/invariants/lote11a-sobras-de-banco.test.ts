@@ -93,7 +93,8 @@ describe("D-113 segunda metade: escrita das tabelas da sessão pede papel", () =
     expect(linhas(GOV_VIEWER, `delete from public.messages where id = '${MSG}'`)).toBe(0);
     expect(linhas(GOV_VIEWER, `update public.contacts set display_name = 'golpe' where id = '${GOV_CONTACT_1}'`)).toBe(0);
     expect(recusado(() => como(GOV_AGENT_A, novaMsg(GOV_ORG, GOV_CONV_UNASSIGNED, GOV_SESSION, GOV_CONTACT_1, "outbound")))).toBe("");
-    expect(linhas(GOV_AGENT_A, `update public.messages set body = 'editada' where id = '${MSG}'`)).toBe(1);
+    // metadata, e não body: desde a 1269 a sessão não reescreve o corpo de mensagem recebida.
+    expect(linhas(GOV_AGENT_A, `update public.messages set metadata = '{"sonda":"lote11a"}'::jsonb where id = '${MSG}'`)).toBe(1);
     expect(linhas(GOV_AGENT_A, `update public.contacts set display_name = 'Gov Invariant Contact 1' where id = '${GOV_CONTACT_1}'`)).toBe(1);
   });
 

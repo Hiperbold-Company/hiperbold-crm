@@ -129762,6 +129762,69 @@ alter table public.meta_social_fila_de_envio
 alter table public.meta_social_fila_de_envio
   add column if not exists metadados jsonb not null default '{}'::jsonb;
 
+-- ---- a sessão não reescreve o histórico de messages (migration 1269, fork Hiperbold, D-258) ----
+-- Gatilho invoker, fechado por padrão: a sessão do PostgREST só muda as colunas que as rotas de sessão
+-- gravam (ver o cabeçalho da migration 1269). service_role, conexão direta e security definer passam.
+create or replace function public.fn_messages_sessao_nao_reescreve_historico()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare
+  v_saida boolean;
+  v_propria boolean;
+  v_livres text[] := array['updated_at', 'metadata'];
+  v_antes jsonb;
+  v_depois jsonb;
+  v_coluna text;
+begin
+  if current_user not in ('authenticated', 'anon') then
+    return new;
+  end if;
+
+  v_saida := coalesce(old.direction = 'outbound', false);
+  v_propria := v_saida
+    and coalesce(old.sent_via in ('user', 'crm'), false)
+    and coalesce(old.sent_by_user_id = auth.uid(), false);
+
+  if v_saida then
+    v_livres := v_livres || array['status', 'ack', 'error_code', 'error_message', 'external_id',
+      'sent_at', 'template_name', 'template_language'];
+  end if;
+  if v_propria then
+    v_livres := v_livres || array['body', 'edited_at', 'revoked_at'];
+  end if;
+  if new.media_derived_text is null then
+    v_livres := v_livres || array['media_derived_text'];
+  end if;
+
+  v_antes := to_jsonb(old) - v_livres;
+  v_depois := to_jsonb(new) - v_livres;
+  if v_depois is distinct from v_antes then
+    select k into v_coluna
+      from jsonb_object_keys(v_depois) as k
+     where (v_depois -> k) is distinct from (v_antes -> k)
+     order by k
+     limit 1;
+    raise exception 'a sessão não pode reescrever o histórico da mensagem (coluna %)', coalesce(v_coluna, '?')
+      using errcode = '42501';
+  end if;
+
+  return new;
+end;
+$$;
+
+comment on function public.fn_messages_sessao_nao_reescreve_historico() is
+  '1269 (D-258): recusa à sessão do PostgREST (current_user anon/authenticated) mudar coluna de messages fora do que as rotas de sessão gravam: metadata sempre; status/ack/error_*/external_id/sent_at/template_* só em outbound; body/edited_at/revoked_at só na outbound própria (user/crm, sent_by_user_id = auth.uid()); media_derived_text só para nulo. Fechada por padrão. SECURITY INVOKER de propósito: service_role, a conexão direta e as funções security definer passam. errcode 42501.';
+
+revoke execute on function public.fn_messages_sessao_nao_reescreve_historico() from public, anon, authenticated;
+
+drop trigger if exists trg_messages_sessao_nao_reescreve_historico on public.messages;
+create trigger trg_messages_sessao_nao_reescreve_historico
+  before update on public.messages
+  for each row
+  execute function public.fn_messages_sessao_nao_reescreve_historico();
+
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --
 -- ⚠️ ESTE É O ÚLTIMO BLOCO DO ARQUIVO, DE PROPÓSITO. A varredura só alcança a definer que já existe quando
