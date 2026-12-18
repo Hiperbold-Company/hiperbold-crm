@@ -57,7 +57,8 @@ describe("portas por empresa (issue #1341)", () => {
     expect(combinarInterfaces(completa, completa)).toEqual(INTERFACE_COMPLETA);
     expect(combinarInterfaces(undefined, null).destinos).toBeUndefined();
     // "Completa" é o catálogo menos o que a instalação oculta (16/10/2026, hiperbold/FUNCOES.md).
-    expect(hrefs(combinarInterfaces(completa, completa))).toEqual(NAV_CATALOG.map((d) => d.href).filter((h) => !hrefOculto(h)));
+    // Menos a porta da PESSOA ("Minha conexão"): sem o sinal de responsável ela não entra.
+    expect(hrefs(combinarInterfaces(completa, completa))).toEqual(NAV_CATALOG.filter((d) => !("soResponsavelDeConexao" in d)).map((d) => d.href).filter((h) => !hrefOculto(h)));
   });
 
   it("o vínculo NÃO abre porta que a empresa não oferece", () => {

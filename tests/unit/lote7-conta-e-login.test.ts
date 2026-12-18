@@ -289,7 +289,10 @@ describe("D-120: QR de pareamento do WhatsApp só para admin", () => {
     h.papelDoUsuario = "admin";
     for (const { chamar } of chamadas) await chamar();
     const pedidos = vi.mocked(requireRole).mock.calls.map((c) => [c[0], c[1]?.allowPlatformAdmin]);
+    // O QR por canal passa por `requirePapelOuResponsavelDaConexao`: primeiro o piso da responsável
+    // (`agent`, "Minha conexão"), e, sem vínculo com a conexão, o piso da rota (`admin`), igual a antes.
     expect(pedidos).toEqual([
+      ["agent", true],
       ["admin", true],
       ["admin", true],
     ]);

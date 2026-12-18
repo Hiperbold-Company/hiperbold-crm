@@ -16807,5 +16807,12 @@
   "Tipo de reunião na Agenda": "Meeting type in the Calendar",
   "Token pessoal do Calendly": "Calendly personal token",
   "Traga para a Agenda as reuniões que os clientes marcam no Calendly.": "Bring into the Calendar the meetings clients book in Calendly.",
-  "Veio do Calendly": "Came from Calendly"
+  "Veio do Calendly": "Came from Calendly",
+  "Minha conexão": "My connection",
+  "O seu número de WhatsApp: veja se está conectado e reconecte com o QR Code quando cair.": "Your WhatsApp number: see whether it is connected and reconnect it with the QR code when it drops.",
+  "O WhatsApp ligado a você. Se ele cair, reconecte por aqui com o QR Code ou com o código no celular.": "The WhatsApp linked to you. If it drops, reconnect it here with the QR code or with the code on your phone.",
+  "Não foi possível carregar a sua conexão. Recarregue a página.": "Could not load your connection. Reload the page.",
+  "Nenhuma conexão está ligada a você. Peça ao administrador para colocar você como responsável do número em Configurações › Atendimento.": "No connection is linked to you. Ask the admin to set you as the person responsible for the number in Settings › Service.",
+  "Esta conexão não se reconecta por QR Code. Fale com o administrador.": "This connection is not reconnected with a QR code. Talk to the admin.",
+  "Ver minha conexão": "View my connection"
 }

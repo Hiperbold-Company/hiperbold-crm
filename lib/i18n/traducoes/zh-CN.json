@@ -8334,5 +8334,12 @@
   "Página de captura": "落地页",
   "Origem não registrada": "未记录来源",
   "Este negócio não tem origem própria registrada: estes dados são de quando a pessoa chegou pela primeira vez.": "此商机没有记录自己的来源：这些数据来自此人首次到来时。",
-  "Do contato": "来自联系人"
+  "Do contato": "来自联系人",
+  "Minha conexão": "我的连接",
+  "O seu número de WhatsApp: veja se está conectado e reconecte com o QR Code quando cair.": "你的 WhatsApp 号码：查看是否已连接，断开时用二维码重新连接。",
+  "O WhatsApp ligado a você. Se ele cair, reconecte por aqui com o QR Code ou com o código no celular.": "与你关联的 WhatsApp。断开时，可在这里用二维码或手机上的配对码重新连接。",
+  "Não foi possível carregar a sua conexão. Recarregue a página.": "无法加载你的连接。请刷新页面。",
+  "Nenhuma conexão está ligada a você. Peça ao administrador para colocar você como responsável do número em Configurações › Atendimento.": "没有与你关联的连接。请管理员在 设置 › 客服 中把你设为该号码的负责人。",
+  "Esta conexão não se reconecta por QR Code. Fale com o administrador.": "此连接不能通过二维码重新连接。请联系管理员。",
+  "Ver minha conexão": "查看我的连接"
 }

@@ -29,7 +29,9 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * tem sessão no transporte para parar e subir — `waha_session_name` é NULL nele
  * por CHECK. Reiniciar não é a operação dele; trocar a credencial é.
  *
- * Admin only. organization_id vem da sessão — nunca do path/body.
+ * Admin, ou a pessoa RESPONSÁVEL por esta conexão ("Minha conexão",
+ * `lib/channels/responsavel-da-conexao.ts`), conferida no banco. organization_id
+ * vem da sessão — nunca do path/body.
  */
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
@@ -45,7 +47,7 @@ import { sincronizarRecebimentoDeGrupos } from "@/lib/grupos/sincronizar-filtro"
 import { mfaEmDivida } from "@/lib/auth/server";
 import { audit } from "@/lib/audit";
 import { ok, fail } from "@/lib/api/wrappers";
-import { requireRole } from "@/lib/auth/require-role";
+import { requirePapelOuResponsavelDaConexao } from "@/lib/channels/responsavel-da-conexao";
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "@/lib/channels/archived";
 import { createClient } from "@/lib/supabase/server";
 import { getWahaClient, wahaFriendlyError } from "@/lib/waha/client";
@@ -89,7 +91,7 @@ export async function POST(
   const parsedBody = reconnectSchema.safeParse(rawBody ?? {});
   const force = parsedBody.success ? (parsedBody.data.force ?? false) : false;
 
-  const authz = await requireRole("admin", {
+  const authz = await requirePapelOuResponsavelDaConexao("admin", id, {
     requestId,
     resource: "channel_sessions",
     allowPlatformAdmin: true,
@@ -99,7 +101,10 @@ export async function POST(
   const { user, org: activeOrg } = authz;
   if (await mfaEmDivida()) return fail("mfa_required", "Confirme a verificação em duas etapas.", 403, { requestId });
 
-  const supabase = await createClient();
+  // A RLS de escrita de `channel_sessions` é de admin: para a responsável, o UPDATE do estado
+  // (e o FAILED do catch) viraria no-op calado. Nesse caminho a gravação vai pelo cliente de
+  // serviço, sempre com o `organization_id` da sessão autenticada em todo filtro abaixo.
+  const supabase = authz.via === "responsavel" ? createAdminClient() : await createClient();
   const buscar = (colunas: string) =>
     supabase
       .from("channel_sessions")
@@ -277,7 +282,7 @@ export async function POST(
       resourceType: "channel_session",
       resourceId: id,
       requestId,
-      metadata: { waha_session_name: nomeParaOTransporte, force },
+      metadata: { waha_session_name: nomeParaOTransporte, force, acesso: authz.via },
     });
 
     return ok({ id, status: nextStatus, force }, { requestId });

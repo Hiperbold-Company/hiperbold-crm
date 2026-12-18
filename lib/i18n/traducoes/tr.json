@@ -13169,5 +13169,12 @@
   "Página de captura": "Yakalama sayfası",
   "Origem não registrada": "Kaynak kaydedilmedi",
   "Este negócio não tem origem própria registrada: estes dados são de quando a pessoa chegou pela primeira vez.": "Bu fırsatın kendine ait kayıtlı bir kaynağı yok: bu veriler kişinin ilk geldiği zamandan.",
-  "Do contato": "Kişiden"
+  "Do contato": "Kişiden",
+  "Minha conexão": "Bağlantım",
+  "O seu número de WhatsApp: veja se está conectado e reconecte com o QR Code quando cair.": "WhatsApp numaranız: bağlı olup olmadığını görün, düştüğünde QR koduyla yeniden bağlayın.",
+  "O WhatsApp ligado a você. Se ele cair, reconecte por aqui com o QR Code ou com o código no celular.": "Size bağlı WhatsApp. Düşerse buradan QR koduyla veya telefondaki kodla yeniden bağlayın.",
+  "Não foi possível carregar a sua conexão. Recarregue a página.": "Bağlantınız yüklenemedi. Sayfayı yenileyin.",
+  "Nenhuma conexão está ligada a você. Peça ao administrador para colocar você como responsável do número em Configurações › Atendimento.": "Size bağlı bir bağlantı yok. Yöneticiden sizi Ayarlar › Hizmet bölümünde numaranın sorumlusu yapmasını isteyin.",
+  "Esta conexão não se reconecta por QR Code. Fale com o administrador.": "Bu bağlantı QR koduyla yeniden bağlanmaz. Yöneticiyle konuşun.",
+  "Ver minha conexão": "Bağlantımı gör"
 }

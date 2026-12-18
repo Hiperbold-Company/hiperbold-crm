@@ -338,7 +338,8 @@ function GerenciarPorQr({
 /**
  * A conexão por QR que vive como SESSÃO no serviço de WhatsApp da instalação (a terceira forma de
  * conexão, 18/11/2026): reconecta e remove pelas rotas de `/api/v1/channel-sessions/[id]`, nunca
- * pelas da instância. As rotas exigem administrador; para os demais, reconectar e remover somem.
+ * pelas da instância. As rotas exigem administrador (reconectar também aceita a pessoa responsável pela
+ * conexão, que reconecta pela tela "Minha conexão"); para os demais, aqui, reconectar e remover somem.
  */
 function GerenciarPorSessao({
   conexao,

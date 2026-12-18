@@ -47,6 +47,7 @@ import { logger } from "@/lib/logger";
 import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 import { ProvedorDeConfirmacao } from "@/components/ui/confirmar";
 import { listarConexoesCaidas, type ConexaoCaida } from "@/lib/channels/health";
+import { temConexaoPropria } from "@/lib/channels/responsavel-da-conexao";
 import { VoiceCallProvider } from "@/components/voice/VoiceCallContext";
 import { ProvedorDaOcupacaoDoRodape } from "@/lib/ui/rodape-ocupado";
 import { acessoFoiRevogado } from "@/lib/auth/vinculo-revogado";
@@ -166,7 +167,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
      *    aplica. Vigiado por
      *    `tests/unit/faixa-respeita-os-canais-do-atendente.test.tsx`.
      */
-    const [orgRes, conexoes, isEnrolled, mfaRequired, modulos, telefonia, exclusao] = await Promise.all([
+    const [orgRes, conexoes, isEnrolled, mfaRequired, modulos, telefonia, exclusao, responsavelDeConexao] = await Promise.all([
       admin
         .from("organizations")
         .select("onboarded_at, status, settings, timezone")
@@ -188,6 +189,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       telefoniaEmUso(admin, activeOrg.orgId),
       // Uma consulta por chave primária; nunca lança (degrada para "sem aviso").
       lerExclusaoProgramada(admin, activeOrg.orgId),
+      // A porta "Minha conexão" (da PESSOA): só para quem não vê Conexões (abaixo de gerente) e é
+      // responsável por algum número (leitor não reconecta). Nunca lança; quem vê Conexões não paga a consulta.
+      roleAtLeast(activeOrg.role, "manager") || !roleAtLeast(activeOrg.role, "agent")
+        ? Promise.resolve(false)
+        : temConexaoPropria(daSessao, { organizationId: activeOrg.orgId, userId: user.id }),
     ]);
     exclusaoEm = exclusao?.excluirEm ?? null;
 
@@ -229,6 +235,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       modulos_ligados: modulos,
       // Mesma linha de `settings` já lida acima — nenhuma consulta a mais.
       capacidades_ligadas: capacidadesLigadas(orgRow?.settings, modulos, telefonia),
+      responsavel_de_conexao: responsavelDeConexao,
     };
 
     // A faixa do teste grátis (spec da cobrança §9): uma consulta a mais SÓ com

@@ -7,7 +7,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * mudou), confere a volta das mensagens e fecha o aviso de conexão caída. Expirado NÃO desfaz nada: a
  * conexão e a instância ficam, e a tela oferece gerar outro QR.
  *
- * Exige administrador ou gerente. A conexão é procurada SEMPRE com o `organization_id` da sessão
+ * Exige administrador ou gerente, ou a pessoa responsável por esta conexão ("Minha conexão"). A conexão é procurada SEMPRE com o `organization_id` da sessão
  * autenticada (nunca do path nem do corpo): id de outra organização responde 404.
  */
 import { randomUUID } from "node:crypto";
@@ -16,8 +16,8 @@ import { z } from "zod";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
-import { requireRole } from "@/lib/auth/require-role";
 import { dentroDoLimiteDoPareamentoQr } from "@/lib/channels/pareamento-qr-limite";
+import { requirePapelOuResponsavelDaConexao } from "@/lib/channels/responsavel-da-conexao";
 import { respostaDaReconexao, verificarReconexao } from "@/lib/channels/reconexao";
 import { urlDoWebhookDeCanal } from "@/lib/channels/url-do-webhook";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -36,11 +36,17 @@ export async function POST(req: NextRequest, { params }: Contexto): Promise<Next
   if (supportDenied) return supportDenied;
 
   const requestId = randomUUID();
-  const authz = await requireRole("manager", { requestId, resource: "channels_reconexao" });
+  const idDoPath = (await params).id;
+  // Gerente ou admin (o piso da tela de Conexões), OU a pessoa responsável por ESTA conexão
+  // ("Minha conexão"): o vínculo é conferido no banco, na organização da sessão.
+  const authz = await requirePapelOuResponsavelDaConexao("manager", idDoPath, {
+    requestId,
+    resource: "channels_reconexao",
+  });
   if (!authz.ok) return authz.response;
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
 
-  const id = idSchema.safeParse((await params).id);
+  const id = idSchema.safeParse(idDoPath);
   if (!id.success) return fail("invalid_request", t("id da conexão inválido"), 422, { requestId });
   const sessaoId = id.data;
 
@@ -69,7 +75,7 @@ export async function POST(req: NextRequest, { params }: Contexto): Promise<Next
       ip: ipDoCliente(req.headers),
       userAgent: req.headers.get("user-agent") ?? null,
       // Nunca o número, o QR nem o token.
-      metadata: { via: "reconexao", webhook_registrado: r.webhook.registrado, numero_mudou: r.numeroMudou },
+      metadata: { via: "reconexao", acesso: authz.via, webhook_registrado: r.webhook.registrado, numero_mudou: r.numeroMudou },
     });
   }
 

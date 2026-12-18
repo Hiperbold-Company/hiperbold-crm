@@ -56,6 +56,11 @@ export function ConexaoCaidaBanner({ caidas }: { caidas: ConexaoCaida[] }) {
     uma && uma.status === "SCAN_QR_CODE"
       ? `/app/connections?reconectar=${encodeURIComponent(uma.id)}`
       : "/app/connections";
+  // Quem não vê Conexões mas é responsável por um número vai para "Minha conexão", onde religa o dele.
+  const minhaConexao = !podeAbrirConexoes && activeOrg?.responsavel_de_conexao === true;
+  const destinoDaMinha = uma
+    ? `/app/minha-conexao?reconectar=${encodeURIComponent(uma.id)}`
+    : "/app/minha-conexao";
 
   return (
     <div
@@ -87,6 +92,11 @@ export function ConexaoCaidaBanner({ caidas }: { caidas: ConexaoCaida[] }) {
         className="rounded-md border border-error/30 bg-surface hover:bg-surface-elevated px-3 py-1 font-medium max-md:inline-flex max-md:min-h-11 max-md:items-center text-error-fg"
       >
         {precisaEscanear ? t("Escanear o QR") : t("Ver conexões")}
+      </Link> : minhaConexao ? <Link
+        href={destinoDaMinha}
+        className="rounded-md border border-error/30 bg-surface hover:bg-surface-elevated px-3 py-1 font-medium max-md:inline-flex max-md:min-h-11 max-md:items-center text-error-fg"
+      >
+        {t("Ver minha conexão")}
       </Link> : <span>{t("Peça a um administrador ou gerente para revisar a conexão do WhatsApp.")}</span>}
     </div>
   );

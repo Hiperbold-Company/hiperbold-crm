@@ -309,6 +309,8 @@ describe("gruposDasConfiguracoes — as quatro seções do v2 (decisão de 08/12
       "/app/settings/profile",
       "/app/settings/security",
       "/app/settings/notifications",
+      // Declarada em Sua conta; só aparece para quem é responsável por uma conexão.
+      "/app/minha-conexao",
     ]);
   });
 

@@ -26245,6 +26245,13 @@ export const DICIONARIO: Traducoes = {
   "Peça a um administrador ou gerente para revisar a conexão do WhatsApp.": {
     es: "Pide a un administrador o gerente que revise la conexión de WhatsApp.",
   },
+  "Minha conexão": { es: "Mi conexión" },
+  "O seu número de WhatsApp: veja se está conectado e reconecte com o QR Code quando cair.": { es: "Tu número de WhatsApp: mira si está conectado y reconéctalo con el código QR cuando se caiga." },
+  "O WhatsApp ligado a você. Se ele cair, reconecte por aqui com o QR Code ou com o código no celular.": { es: "El WhatsApp vinculado a ti. Si se cae, reconéctalo desde aquí con el código QR o con el código en el celular." },
+  "Não foi possível carregar a sua conexão. Recarregue a página.": { es: "No fue posible cargar tu conexión. Recarga la página." },
+  "Nenhuma conexão está ligada a você. Peça ao administrador para colocar você como responsável do número em Configurações › Atendimento.": { es: "Ninguna conexión está vinculada a ti. Pide al administrador que te ponga como responsable del número en Configuración › Atención." },
+  "Esta conexão não se reconecta por QR Code. Fale com o administrador.": { es: "Esta conexión no se reconecta con código QR. Habla con el administrador." },
+  "Ver minha conexão": { es: "Ver mi conexión" },
   "Contas e recebimentos": { es: "Cuentas y cobros" },
   "Onde entra o dinheiro das vendas que você registra nas comandas: contas, formas de pagamento e categorias.":
     {

@@ -7,7 +7,8 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * com o token dela guardado na linha. Se o número já voltou sozinho, a resposta já é `conectado`.
  * O estado (aguardando, expirado, conectado) é `POST .../reconectar/verificar`.
  *
- * Exige administrador ou gerente (o mesmo piso da tela de Conexões e do pareamento). A conexão é
+ * Exige administrador ou gerente (o mesmo piso da tela de Conexões e do pareamento), ou a pessoa
+ * responsável por esta conexão ("Minha conexão", `lib/channels/responsavel-da-conexao.ts`). A conexão é
  * procurada SEMPRE com o `organization_id` da sessão autenticada: o id de outra organização responde
  * 404, igual a um id que não existe. O QR só viaja nesta resposta; nunca vai para log nem audit.
  */
@@ -17,8 +18,8 @@ import { z } from "zod";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
-import { requireRole } from "@/lib/auth/require-role";
 import { dentroDoLimiteDoPareamentoQr } from "@/lib/channels/pareamento-qr-limite";
+import { requirePapelOuResponsavelDaConexao } from "@/lib/channels/responsavel-da-conexao";
 import { iniciarReconexao, respostaDaReconexao } from "@/lib/channels/reconexao";
 import { urlDoWebhookDeCanal } from "@/lib/channels/url-do-webhook";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -44,11 +45,17 @@ export async function POST(req: NextRequest, { params }: Contexto): Promise<Next
   if (supportDenied) return supportDenied;
 
   const requestId = randomUUID();
-  const authz = await requireRole("manager", { requestId, resource: "channels_reconexao" });
+  const idDoPath = (await params).id;
+  // Gerente ou admin (o piso da tela de Conexões), OU a pessoa responsável por ESTA conexão
+  // ("Minha conexão"): o vínculo é conferido no banco, na organização da sessão.
+  const authz = await requirePapelOuResponsavelDaConexao("manager", idDoPath, {
+    requestId,
+    resource: "channels_reconexao",
+  });
   if (!authz.ok) return authz.response;
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
 
-  const id = idSchema.safeParse((await params).id);
+  const id = idSchema.safeParse(idDoPath);
   if (!id.success) return fail("invalid_request", t("id da conexão inválido"), 422, { requestId });
   const sessaoId = id.data;
   const corpo = corpoSchema.safeParse(await req.json().catch(() => ({})));
@@ -95,7 +102,7 @@ export async function POST(req: NextRequest, { params }: Contexto): Promise<Next
         ...base,
         action: "channel.connected",
         // Nunca o número, o QR nem o token.
-        metadata: { via: "reconexao", webhook_registrado: r.webhook.registrado, numero_mudou: r.numeroMudou },
+        metadata: { via: "reconexao", acesso: authz.via, webhook_registrado: r.webhook.registrado, numero_mudou: r.numeroMudou },
       });
     }
   } else {
@@ -103,7 +110,7 @@ export async function POST(req: NextRequest, { params }: Contexto): Promise<Next
       ...base,
       action: "channel.reconnect_started",
       // Nunca o QR, o código, o número nem o token.
-      metadata: { via: "reconexao", com_codigo: pedeCodigo },
+      metadata: { via: "reconexao", acesso: authz.via, com_codigo: pedeCodigo },
     });
   }
 

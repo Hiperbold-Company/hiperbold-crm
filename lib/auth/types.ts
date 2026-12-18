@@ -335,6 +335,11 @@ export interface ActiveOrg {
    */
   capacidades_ligadas?: readonly CapacidadeDaOrganizacao[];
   /**
+   * A pessoa é responsável por alguma conexão viva desta organização (porta "Minha conexão",
+   * `lib/channels/responsavel-da-conexao.ts`). Só o layout de `/app` preenche; ausente = não.
+   */
+  responsavel_de_conexao?: boolean;
+  /**
    * O que ESTA organização definiu para si — CAMPO A CAMPO, e só o que ela
    * mesma definiu.
    *

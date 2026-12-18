@@ -18,7 +18,8 @@ const hrefs = (settings: unknown, role: "agent" | "admin" = "admin", platform = 
 describe("interface por vínculo é apresentação", () => {
   it("legado completa acompanha catálogo e não duplica IDs", () => {
     // Menos o que a instalação oculta (16/10/2026, hiperbold/FUNCOES.md).
-    expect(hrefs(null)).toEqual(NAV_CATALOG.map((d) => d.href).filter((h) => !hrefOculto(h)));
+    // Menos a porta da PESSOA ("Minha conexão"): sem o sinal de responsável ela não entra.
+    expect(hrefs(null)).toEqual(NAV_CATALOG.filter((d) => !("soResponsavelDeConexao" in d)).map((d) => d.href).filter((h) => !hrefOculto(h)));
     expect(new Set(NAV_CATALOG.map((d) => d.href)).size).toBe(NAV_CATALOG.length);
   });
   it("simplificada tem operação e Conexões somente quando papel permite", () => {

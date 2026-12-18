@@ -28,7 +28,7 @@ function urls() {
 }
 
 describe("conteúdo da Ajuda acompanha o contexto do menu", () => {
-  it("delega ao filtro real com os mesmos cinco parâmetros do Sidebar", () => {
+  it("delega ao filtro real com os mesmos seis parâmetros do Sidebar", () => {
     const settings = navegacao.combinarInterfaces(
       { preset: "completa", destinos: ["/app/ajuda", "/app/contacts", "/app/kanban"] },
       { preset: "completa", destinos: ["/app/ajuda", "/app/contacts"] },
@@ -39,7 +39,7 @@ describe("conteúdo da Ajuda acompanha o contexto do menu", () => {
       modulos_ligados: modulos, capacidades_ligadas: capacidades };
     const filtro = vi.spyOn(navegacao, "destinosDaInterface"); // delega ao original
     render(<AjudaConteudo />);
-    expect(filtro).toHaveBeenLastCalledWith(settings, false, "manager", modulos, capacidades);
+    expect(filtro).toHaveBeenLastCalledWith(settings, false, "manager", modulos, capacidades, { responsavelDeConexao: false });
     expect(urls()).toEqual(["/app/contacts"]);
   });
 
@@ -71,7 +71,7 @@ describe("conteúdo da Ajuda acompanha o contexto do menu", () => {
     authRef.activeOrg!.role = "viewer";
     const filtro = vi.spyOn(navegacao, "destinosDaInterface");
     render(<AjudaConteudo />);
-    expect(filtro).toHaveBeenLastCalledWith(undefined, false, "viewer", [], []);
+    expect(filtro).toHaveBeenLastCalledWith(undefined, false, "viewer", [], [], { responsavelDeConexao: false });
     expect(urls()).toEqual(["/app/contacts", "/app/inbox", "/app/kanban", "/app/settings/atualizacao", "/app/team"]);
   });
 

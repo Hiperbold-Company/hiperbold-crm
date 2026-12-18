@@ -125,7 +125,7 @@ describe("resposta e audit", () => {
     expect(h.audit).toHaveBeenCalledTimes(1);
     const evento = h.audit.mock.calls[0]![0] as Record<string, unknown>;
     expect(evento).toMatchObject({ action: "channel.reconnect_started", organizationId: org, resourceId: ID });
-    expect(evento.metadata).toEqual({ via: "reconexao", com_codigo: true });
+    expect(evento.metadata).toEqual({ via: "reconexao", acesso: "papel", com_codigo: true });
     expect(JSON.stringify(evento)).not.toContain("5511988887777");
     expect(JSON.stringify(evento)).not.toContain(QR);
   });
@@ -139,13 +139,13 @@ describe("resposta e audit", () => {
       expect((await chamar(reconectar.POST, req({ telefone }), ctx())).status).toBe(200);
     }
     expect(h.iniciar).toHaveBeenLastCalledWith({ marca: "admin" }, expect.objectContaining({ telefone: null }));
-    expect((h.audit.mock.calls[0]![0] as { metadata: unknown }).metadata).toEqual({ via: "reconexao", com_codigo: false });
+    expect((h.audit.mock.calls[0]![0] as { metadata: unknown }).metadata).toEqual({ via: "reconexao", acesso: "papel", com_codigo: false });
   });
 
   it("telefone com máscara vira só dígitos e conta como código", async () => {
     await chamar(reconectar.POST, req({ telefone: "+55 (11) 98888-7777" }), ctx());
     expect(h.iniciar).toHaveBeenCalledWith({ marca: "admin" }, expect.objectContaining({ telefone: "5511988887777" }));
-    expect((h.audit.mock.calls[0]![0] as { metadata: unknown }).metadata).toEqual({ via: "reconexao", com_codigo: true });
+    expect((h.audit.mock.calls[0]![0] as { metadata: unknown }).metadata).toEqual({ via: "reconexao", acesso: "papel", com_codigo: true });
   });
 
   it("verificar que conclui: audita `channel.connected` via reconexão uma vez, a repetição não, e devolve numero_mudou", async () => {

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { requireSupportWrite } from "@/lib/impersonate/support";
-import { requireRole } from "@/lib/auth/require-role";
+import { requirePapelOuResponsavelDaConexao } from "@/lib/channels/responsavel-da-conexao";
 import { mfaEmDivida } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { ok, fail } from "@/lib/api/wrappers";
@@ -24,7 +24,8 @@ export async function POST(
   const headers = { "Cache-Control": "no-store, max-age=0" };
   const supportDenied = await requireSupportWrite();
   if (supportDenied) return supportDenied;
-  const authz = await requireRole("admin", {
+  // Admin, ou a pessoa responsável por ESTA conexão ("Minha conexão"), conferida no banco.
+  const authz = await requirePapelOuResponsavelDaConexao("admin", (await params).id, {
     requestId,
     resource: "channel_sessions",
     allowPlatformAdmin: true,
@@ -59,6 +60,7 @@ export async function POST(
       resourceType: "channel_session",
       resourceId: path.data.id,
       requestId,
+      metadata: { acesso: authz.via },
     });
     return ok(result, { requestId, headers });
   } catch (error) {
