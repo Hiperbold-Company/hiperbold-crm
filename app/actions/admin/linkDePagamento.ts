@@ -15,7 +15,8 @@ import { z } from "zod";
 
 import { audit } from "@/lib/audit";
 import { mfaEmDivida } from "@/lib/auth/server";
-import { requirePlatformAdmin } from "@/lib/auth/requirePlatformAdmin";
+import { escritaDeAdminOuRecusa } from "@/lib/auth/escritaDeAdminOuRecusa";
+import { MENSAGEM_DA_RECUSA_DE_ESCRITA } from "@/lib/auth/recusa-de-escrita-de-admin";
 import { gerarLinkDePagamento, revogarLinkDePagamento } from "@/lib/billing/link-de-pagamento/db-supabase";
 import { env } from "@/lib/env";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
@@ -36,10 +37,12 @@ async function contexto() {
 }
 
 async function gate(): Promise<{ ok: true; userId: string } | { ok: false; error: string }> {
-  const { user, platformAdmin } = await requirePlatformAdmin();
-  if (platformAdmin.scope !== "full") return { ok: false, error: "Seu acesso de suporte não permite gerar link de pagamento." };
+  // A guarda canônica de escrita de admin de plataforma: exige scope `full`
+  // (suporte só-leitura não gera nem revoga link) e a prova do segundo fator.
+  const escrita = await escritaDeAdminOuRecusa();
+  if (!escrita.ok) return { ok: false, error: MENSAGEM_DA_RECUSA_DE_ESCRITA[escrita.error] };
   if (await mfaEmDivida()) return { ok: false, error: "Confirme a verificação em duas etapas." };
-  return { ok: true, userId: user.id };
+  return { ok: true, userId: escrita.ctx.user.id };
 }
 
 export async function gerarLinkDePagamentoDaEmpresa(input: { organizationId: string }): Promise<ResultadoDoLinkDePagamento> {
