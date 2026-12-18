@@ -291,7 +291,9 @@ test.describe("Bloco Origem no dossiê do negócio", () => {
     await expect(rastreio).toContainText(UTMS.utm_campaign);
 
     fs.mkdirSync(EVIDENCIA, { recursive: true });
-    await page.screenshot({ path: path.join(EVIDENCIA, "01-com-anuncio.png"), fullPage: true });
+    // A seção fica abaixo da dobra do painel: rolar até ela para a captura mostrar a Origem.
+    await secao.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(EVIDENCIA, "01-com-anuncio.png") });
   });
 
   test("negócio sem origem nenhuma diz 'Origem não registrada'", async ({ page }) => {
@@ -302,7 +304,9 @@ test.describe("Bloco Origem no dossiê do negócio", () => {
     await expect(secao.getByTestId("origem-do-negocio")).toHaveCount(0);
 
     fs.mkdirSync(EVIDENCIA, { recursive: true });
-    await page.screenshot({ path: path.join(EVIDENCIA, "02-sem-origem.png"), fullPage: true });
+    // A seção fica abaixo da dobra do painel: rolar até ela para a captura mostrar a Origem.
+    await secao.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(EVIDENCIA, "02-sem-origem.png") });
   });
 
   test("negócio sem origem própria mostra a do contato, com o selo 'Do contato'", async ({ page }) => {
@@ -318,6 +322,8 @@ test.describe("Bloco Origem no dossiê do negócio", () => {
     await expect(secao.getByTestId("origem-vazia")).toHaveCount(0);
 
     fs.mkdirSync(EVIDENCIA, { recursive: true });
-    await page.screenshot({ path: path.join(EVIDENCIA, "03-do-contato.png"), fullPage: true });
+    // A seção fica abaixo da dobra do painel: rolar até ela para a captura mostrar a Origem.
+    await secao.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(EVIDENCIA, "03-do-contato.png") });
   });
 });
