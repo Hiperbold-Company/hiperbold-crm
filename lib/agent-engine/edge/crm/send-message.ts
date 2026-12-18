@@ -417,6 +417,11 @@ export async function sendTurnMessage(
           // Nunca vem do corpo de uma requisição pública (ver o comentário de
           // `aiVoiceDerivedText` em `HandlerCtx`) — só este seam a preenche.
           ...(input.voz && vozResolvida ? { aiVoiceDerivedText: input.voz.textoOriginal } : {}),
+          // O material que o preparo resolveu na lista do agente: libera, no
+          // handler, só a cópia DAQUELE material desta organização.
+          ...(input.materialId && input.media && 'storagePath' in input.media
+            ? { midiaDoMaterial: { materialId: input.materialId } }
+            : {}),
         },
         corpoDoEnvio(input, idempotencyKey, vozResolvida),
       );

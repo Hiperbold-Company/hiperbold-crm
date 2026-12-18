@@ -81,9 +81,7 @@ describe("(A) puladas de ferramenta MCP nunca vira impediment de prévia", () =>
 });
 
 describe("(H) a prévia recebe de inbound-turn.ts só os ids externos que a montagem aprovou", () => {
-  // Depois do Set vem só o slot do material da empresa (`prepararMaterial`),
-  // acrescentado por último para não deslocar quem já chamava por posição.
-  it("mcpExternasDeConsulta nasce vazio, é atualizado a partir de mcp.externasDeConsulta, e é passado a applyPreviewPolicy", () => {
+  it("mcpExternasDeConsulta nasce vazio, é atualizado a partir de mcp.externasDeConsulta, e é o argumento logo depois de conferirAfirmacoes em applyPreviewPolicy", () => {
     expect(FONTE).toContain("let mcpExternasDeConsulta: Set<string> = new Set();");
     expect(FONTE).toContain("mcpExternasDeConsulta = mcp.externasDeConsulta;");
 
@@ -112,5 +110,53 @@ describe("(H) a prévia recebe de inbound-turn.ts só os ids externos que a mont
     );
     const chamada = semLigacao.slice(inicioChamada, fimChamada + 2);
     expect(chamada).not.toContain("mcpExternasDeConsulta,");
+  });
+
+  /**
+   * A POSIÇÃO do Set, agora que existe um slot depois dele.
+   *
+   * O Set era o último argumento. O preparador do material da empresa
+   * (`prepararMaterial`) entrou DEPOIS dele, para não deslocar quem já chamava
+   * por posição — e a régua passa a ser: o Set fica fixo no slot
+   * `externasDeConsulta` (logo depois de `conferirAfirmacoes`), e depois dele só
+   * vem o slot do material, que é o ÚLTIMO. Medido nos dois lados: na
+   * assinatura de `applyPreviewPolicy` e na chamada de `inbound-turn.ts`.
+   */
+  const ASSINATURA = readFileSync(join(process.cwd(), "lib/agent-engine/agent/preview.ts"), "utf8");
+  const ORDEM_NA_ASSINATURA =
+    /conferirAfirmacoes\?: \(candidata: string\) => Promise<ConferenciaDeFato>,(?:\s*\/\/[^\n]*)*\s*externasDeConsulta: ReadonlySet<string> = new Set\(\),\s*(?:\/\*\*[\s\S]*?\*\/\s*)?prepararMaterial\?: \(materialId: string\) => Promise<MaterialPreparado>,\s*\): ToolSet/;
+  const ORDEM_NA_CHAMADA =
+    /conferirAfirmacoes,\s*\/\/ \(H\) só os ids externos que a montagem aprovou como consulta\.\s*mcpExternasDeConsulta,\s*(?:\/\/[^\n]*\s*)*\(materialId: string\): Promise<MaterialPreparado> =>/;
+
+  function chamadaDaPrevia(fonte: string): string {
+    const inicio = fonte.indexOf("applyPreviewPolicy(");
+    const fim = fonte.indexOf(": rawTools;", inicio);
+    expect(inicio, "a chamada de applyPreviewPolicy sumiu do arquivo").toBeGreaterThan(-1);
+    expect(fim, "o fim da chamada de applyPreviewPolicy sumiu do arquivo").toBeGreaterThan(inicio);
+    return fonte.slice(inicio, fim);
+  }
+
+  it("o Set fica fixo no slot externasDeConsulta, e depois dele só vem o slot do material (o último)", () => {
+    expect(ASSINATURA).toMatch(ORDEM_NA_ASSINATURA);
+    expect(chamadaDaPrevia(FONTE)).toMatch(ORDEM_NA_CHAMADA);
+  });
+
+  it("controle negativo: o detector acusa o Set deslocado para depois do slot do material", () => {
+    const trocadaNaAssinatura = ASSINATURA.replace(
+      "  externasDeConsulta: ReadonlySet<string> = new Set(),\n",
+      "",
+    ).replace(
+      "  prepararMaterial?: (materialId: string) => Promise<MaterialPreparado>,\n",
+      "  prepararMaterial?: (materialId: string) => Promise<MaterialPreparado>,\n  externasDeConsulta: ReadonlySet<string> = new Set(),\n",
+    );
+    expect(trocadaNaAssinatura, "a sabotagem não bateu na assinatura atual").not.toBe(ASSINATURA);
+    expect(trocadaNaAssinatura).not.toMatch(ORDEM_NA_ASSINATURA);
+
+    const semOSet = FONTE.replace(
+      "            // (H) só os ids externos que a montagem aprovou como consulta.\n            mcpExternasDeConsulta,\n",
+      "",
+    );
+    expect(semOSet, "a sabotagem não bateu na chamada atual").not.toBe(FONTE);
+    expect(chamadaDaPrevia(semOSet)).not.toMatch(ORDEM_NA_CHAMADA);
   });
 });

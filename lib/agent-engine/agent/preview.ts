@@ -429,7 +429,7 @@ export function applyPreviewPolicy(
               }
               if (materialId !== undefined && materialId !== '') {
                 // A MESMA `prepararMaterialDaEmpresa` do envio real: a lista do
-                // agente, a organização e a cópia para a pasta `dry-run`, como
+                // agente, a organização e a cópia única do material (pasta `materiais`), como
                 // as fotos em #2490. Nada sai pelo canal e nada é gravado em
                 // conversa nenhuma.
                 const preparado: MaterialPreparado = prepararMaterial

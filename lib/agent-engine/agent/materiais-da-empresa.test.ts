@@ -11,7 +11,7 @@ import {
 import {
   materialCompativelComCanal,
   materialPertenceAOrganizacao,
-  nomeDoMaterialNaConversa,
+  nomeDaCopiaDoMaterial,
   nomeDoMaterialParaOCliente,
   tipoDeMaterial,
   TAMANHO_MAXIMO_DO_MATERIAL,
@@ -43,15 +43,25 @@ interface LinhaDoBanco {
  * a devolvesse junto com a do material provaria o caminho feliz sem provar
  * nenhum dos quatro casos de reenvio.
  */
+interface Historico {
+  nas_ultimas_24h: number | string;
+  ultimo: Date | string | null;
+  /** Todos os materiais desta conversa em 24 h; ausente = o mesmo número deste material. */
+  todos_nas_ultimas_24h?: number | string;
+}
+
 function banco(
   material: LinhaDoBanco | null,
-  historico: { nas_ultimas_24h: number | string; ultimo: Date | string | null } = {
+  historico: Historico = {
     nas_ultimas_24h: 0,
     ultimo: null,
   },
 ) {
   const query = vi.fn(async (sql: string, _valores: unknown[]) => {
-    if (sql.includes("from messages")) return { rows: [historico] };
+    if (sql.includes("from messages"))
+      return {
+        rows: [{ todos_nas_ultimas_24h: historico.nas_ultimas_24h, ...historico }],
+      };
     if (sql.includes("from crm_materiais m")) return { rows: material ? [material] : [] };
     return { rows: [] };
   });
@@ -71,7 +81,7 @@ const MATERIAL_PRONTO: LinhaDoBanco = {
 function preparar(
   material: LinhaDoBanco | null,
   opcoes: {
-    historico?: { nas_ultimas_24h: number | string; ultimo: Date | string | null };
+    historico?: Historico;
     copiar?: () => Promise<boolean>;
     canal?: string | null;
     clientePediu?: boolean;
@@ -181,11 +191,12 @@ describe("materialPertenceAOrganizacao — o caminho é desta organização", ()
   });
 });
 
-describe("nomeDoMaterialNaConversa — o nome é determinístico", () => {
-  it("prefixa com `material-` e mantém o arquivo", () => {
-    expect(nomeDoMaterialNaConversa(CAMINHO)).toBe(
-      "material-11111111-2222-4333-8444-555555555555.pdf",
+describe("nomeDaCopiaDoMaterial — o nome é determinístico e derivado do id", () => {
+  it("é `<material>-<arquivo>`, igual em toda chamada", () => {
+    expect(nomeDaCopiaDoMaterial(MATERIAL, CAMINHO)).toBe(
+      `${MATERIAL}-11111111-2222-4333-8444-555555555555.pdf`,
     );
+    expect(nomeDaCopiaDoMaterial(MATERIAL, CAMINHO)).toBe(nomeDaCopiaDoMaterial(MATERIAL, CAMINHO));
   });
 });
 
@@ -294,13 +305,13 @@ describe("descreverMateriais — é o único lugar onde o modelo aprende", () =>
 });
 
 describe("prepararMaterialDaEmpresa — o caminho feliz", () => {
-  it("copia para a pasta da conversa e devolve o anexo pronto", async () => {
+  it("copia UMA vez para a pasta dos materiais da organização e devolve o anexo pronto", async () => {
     const { resultado, copiar } = preparar(MATERIAL_PRONTO);
     const r = await resultado;
     expect(r).toEqual({
       ok: true,
       anexo: {
-        storagePath: `${ORG}/${CONVERSA}/material-11111111-2222-4333-8444-555555555555.pdf`,
+        storagePath: `${ORG}/materiais/${MATERIAL}-11111111-2222-4333-8444-555555555555.pdf`,
         mime: "application/pdf",
         type: "document",
         filename: "Catálogo 2026.pdf",
@@ -310,7 +321,7 @@ describe("prepararMaterialDaEmpresa — o caminho feliz", () => {
     });
     expect(copiar).toHaveBeenCalledWith(
       CAMINHO,
-      `${ORG}/${CONVERSA}/material-11111111-2222-4333-8444-555555555555.pdf`,
+      `${ORG}/materiais/${MATERIAL}-11111111-2222-4333-8444-555555555555.pdf`,
     );
   });
 
@@ -359,7 +370,7 @@ describe("prepararMaterialDaEmpresa — os freios", () => {
     });
   });
 
-  it("vídeo de 16 MB passa e sai como VÍDEO, na pasta da conversa", async () => {
+  it("vídeo de 16 MB passa e sai como VÍDEO, na pasta dos materiais", async () => {
     const { resultado, copiar } = preparar({
       ...MATERIAL_PRONTO,
       storage_path: `${ORG}/99999999-2222-4333-8444-555555555555.mp4`,
@@ -371,7 +382,7 @@ describe("prepararMaterialDaEmpresa — os freios", () => {
       anexo: {
         type: "video",
         mime: "video/mp4",
-        storagePath: `${ORG}/${CONVERSA}/material-99999999-2222-4333-8444-555555555555.mp4`,
+        storagePath: `${ORG}/materiais/${MATERIAL}-99999999-2222-4333-8444-555555555555.mp4`,
       },
     });
     expect(copiar).toHaveBeenCalledTimes(1);
@@ -454,6 +465,25 @@ describe("prepararMaterialDaEmpresa — os freios", () => {
     expect(copiar).not.toHaveBeenCalled();
   });
 
+  it("5 arquivos da empresa em 24 h nesta conversa → teto, mesmo com o cliente pedindo e material novo", async () => {
+    const { resultado, copiar } = preparar(MATERIAL_PRONTO, {
+      historico: { nas_ultimas_24h: 0, ultimo: null, todos_nas_ultimas_24h: 5 },
+      clientePediu: true,
+    });
+    const r = await resultado;
+    expect(r).toMatchObject({ ok: false, code: "materiais_limite_da_conversa" });
+    if (!r.ok) expect(r.message).toContain("o limite é 5");
+    expect(copiar).not.toHaveBeenCalled();
+  });
+
+  it("4 arquivos em 24 h ainda passam (o teto é 5)", async () => {
+    const { resultado, copiar } = preparar(MATERIAL_PRONTO, {
+      historico: { nas_ultimas_24h: 0, ultimo: null, todos_nas_ultimas_24h: 4 },
+    });
+    expect(await resultado).toMatchObject({ ok: true });
+    expect(copiar).toHaveBeenCalledTimes(1);
+  });
+
   it("cópia que falha NÃO degrada para texto: o material não é enviado", async () => {
     const { resultado } = preparar(MATERIAL_PRONTO, { copiar: async () => false });
     expect(await resultado).toMatchObject({ ok: false, code: "material_nao_copiado" });
@@ -462,13 +492,21 @@ describe("prepararMaterialDaEmpresa — os freios", () => {
 
 describe("historicoDoMaterial — consulta na organização e na conversa certas", () => {
   it("conta só outbound com o mesmo material_id no metadata", async () => {
-    const { db, query } = banco(null, { nas_ultimas_24h: "2", ultimo: "2026-11-06T12:00:00.000Z" });
+    const { db, query } = banco(null, {
+      nas_ultimas_24h: "2",
+      ultimo: "2026-11-06T12:00:00.000Z",
+      todos_nas_ultimas_24h: "4",
+    });
     const r = await historicoDoMaterial(db, {
       tenantId: ORG,
       conversationId: CONVERSA,
       materialId: MATERIAL,
     });
-    expect(r).toEqual({ nasUltimas24h: 2, ultimo: new Date("2026-11-06T12:00:00.000Z") });
+    expect(r).toEqual({
+      nasUltimas24h: 2,
+      ultimo: new Date("2026-11-06T12:00:00.000Z"),
+      todosNasUltimas24h: 4,
+    });
     const [sql, valores] = query.mock.calls[0]!;
     expect(sql).toContain("metadata->>'material_id'");
     expect(sql).toContain("direction = 'outbound'");

@@ -6261,8 +6261,9 @@ async function executarTurnoDoAgente(
             // (H) só os ids externos que a montagem aprovou como consulta.
             mcpExternasDeConsulta,
             // O material da empresa: a MESMA `prepararMaterialDaEmpresa` do
-            // caminho de produção, com destino na pasta `dry-run` (nunca a
-            // conversa do cliente). O pedido entra como explícito: os freios de
+            // caminho de produção: a cópia é a ÚNICA do material, na pasta
+            // `materiais` da organização (nunca a conversa do cliente), e a
+            // conversa é a pasta de teste. O pedido entra como explícito: os freios de
             // reenvio dependem do histórico REAL da conversa, que o teste não lê
             // (ver `historicoDoMaterial`). Sem agente resolvido não há lista a
             // respeitar: falha, em vez de abrir o catálogo inteiro.

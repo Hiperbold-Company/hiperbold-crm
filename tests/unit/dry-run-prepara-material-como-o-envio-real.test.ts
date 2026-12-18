@@ -3,7 +3,7 @@
  *
  * O `send_message` da prévia chama a MESMA `prepararMaterialDaEmpresa` do caminho
  * de produção (injetada pelo turno, último slot de `applyPreviewPolicy`), com a
- * cópia indo para a pasta `dry-run` da organização. O executor original do envio
+ * cópia única do material na pasta `materiais` da organização (nunca numa conversa). O executor original do envio
  * — o que falaria com o canal — NUNCA roda aqui: nenhuma mensagem sai.
  *
  * Material que não prepara (fora da lista, cópia falhou, sem preparador) é
@@ -128,7 +128,7 @@ function cenario(opts: { copiar?: () => Promise<boolean>; semPreparador?: boolea
 }
 
 describe("dry-run do material da empresa", () => {
-  it("material ligado: prepara na pasta `dry-run`, registra o anexo e NÃO envia", async () => {
+  it("material ligado: prepara a cópia do material, registra o anexo e NÃO envia", async () => {
     const { p, chamar, original, copiar, query } = cenario();
     const r = await chamar({ body: "Segue o catálogo", material_id: MATERIAL });
 
@@ -140,7 +140,7 @@ describe("dry-run do material da empresa", () => {
         materialId: MATERIAL,
         nome: "Catálogo 2026",
         anexo: {
-          storagePath: `${ORG}/${PASTA_DE_TESTE_DE_MIDIA}/material-11111111-2222-4333-8444-555555555555.pdf`,
+          storagePath: `${ORG}/materiais/${MATERIAL}-11111111-2222-4333-8444-555555555555.pdf`,
           mime: "application/pdf",
           type: "document",
           filename: "Catálogo 2026.pdf",

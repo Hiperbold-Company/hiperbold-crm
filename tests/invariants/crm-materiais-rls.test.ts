@@ -322,7 +322,7 @@ describe("o preparo do envio só acha material da PRÓPRIA organização e da li
     expect(copiar).not.toHaveBeenCalled();
   });
 
-  it("controle positivo: o material ligado ao agente sai para a pasta da conversa da org dele", async () => {
+  it("controle positivo: o material ligado ao agente sai para a pasta de materiais da org dele", async () => {
     const copiar = vi.fn(async () => true);
     const r = await prepararMaterialDaEmpresa(pool, copiar, {
       tenantId: ORG_A,
@@ -332,6 +332,6 @@ describe("o preparo do envio só acha material da PRÓPRIA organização e da li
       canal: "whatsapp",
     });
     expect(r).toMatchObject({ ok: true, material: { id: MATERIAL_A } });
-    expect(copiar).toHaveBeenCalledWith(ARQUIVO_A, expect.stringMatching(new RegExp(`^${ORG_A}/${CONVERSA_A}/material-`)));
+    expect(copiar).toHaveBeenCalledWith(ARQUIVO_A, `${ORG_A}/materiais/${MATERIAL_A}-11111111-2222-4333-8444-55555555555a.pdf`);
   });
 });

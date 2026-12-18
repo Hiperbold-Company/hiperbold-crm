@@ -11,8 +11,9 @@
  *
  *   - acha o material ATIVO e da lista DESTE agente (mesma organização);
  *   - confere o tipo pela régua única (`classificarMidiaComLegenda`) e o canal;
- *   - aplica os freios de reenvio (pedido do cliente, 7 dias, 3 em 24 h);
- *   - copia para `whatsapp-media/<org>/<conversa>/material-<arquivo>`, nome
+ *   - aplica os freios de reenvio (pedido do cliente, 7 dias, 3 em 24 h do mesmo
+ *     material, 5 arquivos em 24 h somando todos);
+ *   - copia UMA vez por material para `whatsapp-media/<org>/materiais/<material>-<arquivo>`, nome
  *     determinístico (replay não duplica arquivo);
  *   - devolve o anexo pronto ou um erro de ENSINO para o modelo.
  *
@@ -27,7 +28,7 @@
  */
 import type { Queryable } from '../queue/queue';
 import {
-  destinoDoMaterialNoConversa,
+  destinoDoMaterialParaEnvio,
   materialCompativelComCanal,
   materialPertenceAOrganizacao,
   motivoIncompativelComCanal,
@@ -58,7 +59,7 @@ export interface MaterialOferecivel {
 
 /** O anexo como o caminho de envio o consome (`SendMessageInput.media`). */
 export interface AnexoDeMaterial {
-  /** caminho em `whatsapp-media`, já na pasta da conversa */
+  /** caminho em `whatsapp-media`, na pasta dos materiais da organização */
   storagePath: string;
   mime: string;
   type: TipoDeMaterial;
@@ -190,29 +191,56 @@ export async function canalDaConversa(
   return rows[0]?.channel ?? null;
 }
 
-/** Quantas vezes o mesmo material já saiu nesta conversa, e quando foi a última. */
+/**
+ * Teto de ARQUIVOS da empresa por conversa em 24 h, somando TODOS os materiais.
+ * Vale mesmo com `cliente_pediu`: é o freio contra o laço que manda o catálogo
+ * inteiro, um arquivo diferente de cada vez.
+ */
+export const TETO_DE_MATERIAIS_POR_CONVERSA_EM_24H = 5;
+
+/** Histórico de materiais nesta conversa: o deste material e o de todos somados. */
+export interface HistoricoDoMaterial {
+  /** Envios DESTE material nas últimas 24 h. */
+  nasUltimas24h: number;
+  /** Último envio DESTE material nos últimos 7 dias. */
+  ultimo: Date | null;
+  /** Envios de QUALQUER material nesta conversa nas últimas 24 h. */
+  todosNasUltimas24h: number;
+}
+
+/** Quantas vezes o mesmo material já saiu nesta conversa, quando foi a última, e o total de materiais em 24 h. */
 export async function historicoDoMaterial(
   db: Queryable,
   input: { tenantId: string; conversationId: string; materialId: string },
-): Promise<{ nasUltimas24h: number; ultimo: Date | null }> {
+): Promise<HistoricoDoMaterial> {
   // #6422 — a pasta de teste do dry-run não é conversa: `messages.conversation_id`
   // é uuid e o cast de 'dry-run' falhava com 22P02. Mesma guarda de
   // `canalDaConversa`: sem conversa não há histórico, e histórico vazio deixa os
   // freios de reenvio passarem — o contrato do ensaio, que nunca escreve nem lê
   // o histórico real (declarado no caminho da prévia, #4129).
   if (input.conversationId === PASTA_DE_TESTE_DE_MIDIA) {
-    return { nasUltimas24h: 0, ultimo: null };
+    return { nasUltimas24h: 0, ultimo: null, todosNasUltimas24h: 0 };
   }
-  const { rows } = await db.query<{ nas_ultimas_24h: string | number; ultimo: Date | string | null }>(
+  const { rows } = await db.query<{
+    nas_ultimas_24h: string | number;
+    ultimo: Date | string | null;
+    todos_nas_ultimas_24h: string | number;
+  }>(
     `select count(*) filter (
-              where coalesce(sent_at, created_at) >= now() - interval '24 hours'
+              where metadata->>'material_id' = $3
+                and coalesce(sent_at, created_at) >= now() - interval '24 hours'
             ) as nas_ultimas_24h,
-            max(coalesce(sent_at, created_at)) as ultimo
+            max(coalesce(sent_at, created_at)) filter (
+              where metadata->>'material_id' = $3
+            ) as ultimo,
+            count(*) filter (
+              where coalesce(sent_at, created_at) >= now() - interval '24 hours'
+            ) as todos_nas_ultimas_24h
        from messages
       where organization_id = $1
         and conversation_id = $2
         and direction = 'outbound'
-        and coalesce(metadata->>'material_id', '') = $3
+        and coalesce(metadata->>'material_id', '') <> ''
         and coalesce(sent_at, created_at) >= now() - interval '7 days'`,
     [input.tenantId, input.conversationId, input.materialId],
   );
@@ -224,11 +252,12 @@ export async function historicoDoMaterial(
   return {
     nasUltimas24h: Number(linha?.nas_ultimas_24h ?? 0),
     ultimo: ultimoIso === null ? null : new Date(ultimoIso),
+    todosNasUltimas24h: Number(linha?.todos_nas_ultimas_24h ?? 0),
   };
 }
 
 /**
- * Acha o material, aplica os freios e deixa o arquivo pronto na pasta da conversa.
+ * Acha o material, aplica os freios e deixa o arquivo pronto para o envio.
  *
  * Todo desfecho que não seja `ok` é erro de ENSINO: o modelo corrige (ou
  * responde sem o material) e tenta de novo. Nada é enviado por este módulo.
@@ -239,11 +268,10 @@ export async function prepararMaterialDaEmpresa(
   input: {
     tenantId: string;
     /**
-     * O agente que envia — e a lista dele é o freio. `null` só para a chamada
-     * por TOKEN/MCP (`crm_send_material`), que é da ORGANIZAÇÃO: não há agente
-     * no caminho, e a lista dele não teria a quem se aplicar.
+     * O agente que envia — e a lista dele é o freio. Obrigatório: sem agente
+     * não há lista, e sem lista nenhum material é permitido.
      */
-    agentId: string | null;
+    agentId: string;
     conversationId: string;
     materialId: string;
     canal?: string | null;
@@ -255,14 +283,11 @@ export async function prepararMaterialDaEmpresa(
     `select m.id, m.nome, m.legenda, m.mime, m.storage_path, m.tamanho, m.ativo
        from crm_materiais m
       where m.id = $1 and m.organization_id = $2 and m.ativo
-        and (
-          $3::uuid is null
-          or exists (
-            select 1 from crm_materiais_do_agente x
-             where x.material_id = m.id
-               and x.organization_id = m.organization_id
-               and x.agent_id = $3
-          )
+        and exists (
+          select 1 from crm_materiais_do_agente x
+           where x.material_id = m.id
+             and x.organization_id = m.organization_id
+             and x.agent_id = $3::uuid
         )`,
     [input.materialId, input.tenantId, input.agentId],
   );
@@ -321,6 +346,16 @@ export async function prepararMaterialDaEmpresa(
     conversationId: input.conversationId,
     materialId: material.id,
   });
+  if (historico.todosNasUltimas24h >= TETO_DE_MATERIAIS_POR_CONVERSA_EM_24H) {
+    return {
+      ok: false,
+      code: 'materiais_limite_da_conversa',
+      message:
+        `esta conversa já recebeu ${historico.todosNasUltimas24h} arquivos da empresa nas últimas 24 horas — ` +
+        `o limite é ${TETO_DE_MATERIAIS_POR_CONVERSA_EM_24H}, mesmo que o cliente peça. NÃO envie mais arquivos agora; ` +
+        'responda em texto e diga que a equipe envia o que faltar.',
+    };
+  }
   if (historico.nasUltimas24h >= 3) {
     return {
       ok: false,
@@ -344,15 +379,11 @@ export async function prepararMaterialDaEmpresa(
 
   // ── A cópia ──────────────────────────────────────────────────────────────
   //
-  // Nome determinístico: reenviar o mesmo material, ou replay de um job que caiu
-  // depois da cópia, reaproveita o arquivo. Se a cópia falhar, o envio NÃO
-  // degrada para texto: mandar "segue o catálogo" sem o catálogo é pior que não
-  // mandar.
-  const destino = destinoDoMaterialNoConversa(
-    input.tenantId,
-    input.conversationId,
-    material.storage_path,
-  );
+  // UMA cópia por material, em `whatsapp-media/<org>/materiais/`, com nome
+  // determinístico: qualquer conversa, reenvio ou replay reaproveita o arquivo.
+  // Se a cópia falhar, o envio NÃO degrada para texto: mandar "segue o
+  // catálogo" sem o catálogo é pior que não mandar.
+  const destino = destinoDoMaterialParaEnvio(input.tenantId, material.id, material.storage_path);
   if (!(await copiar(material.storage_path, destino))) {
     return {
       ok: false,
