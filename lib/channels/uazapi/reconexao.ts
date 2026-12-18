@@ -44,7 +44,13 @@ import {
   gravarWebhookDaConexao,
   registrarWebhookUazapi,
 } from "./conexao";
-import { lerInstancia, pedirConexao, type InstanciaLida } from "./pareamento";
+import {
+  FRASE_CODIGO_NAO_SAIU,
+  lerInstancia,
+  pedirCodigoDePareamento,
+  pedirConexao,
+  type InstanciaLida,
+} from "./pareamento";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -196,8 +202,16 @@ export async function iniciarReconexao(
     return concluir(admin, linha, acesso, antes, input.urlDoWebhook);
   }
 
-  const conexao = await pedirConexao(acesso.baseUrl, acesso.token, telefone);
-  if (!conexao.ok) return falha(502, "upstream_unavailable", FRASE_SERVIDOR_FORA);
+  // Com o número, o pedido de código reinicia o fluxo de QR em andamento quando preciso (ver
+  // `pedirCodigoDePareamento`); se ainda assim não vier código, a tela diz, em vez de ficar calada.
+  const conexao = telefone
+    ? await pedirCodigoDePareamento(acesso.baseUrl, acesso.token, telefone)
+    : await pedirConexao(acesso.baseUrl, acesso.token, null);
+  if (!conexao.ok) {
+    return conexao.motivo === "sem_codigo"
+      ? falha(409, "state_conflict", FRASE_CODIGO_NAO_SAIU)
+      : falha(502, "upstream_unavailable", FRASE_SERVIDOR_FORA);
+  }
   return { id: linha.id, estado: "aguardando", qr: conexao.qr, codigo: conexao.codigo };
 }
 
