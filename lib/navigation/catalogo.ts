@@ -939,6 +939,17 @@ export const NAV_CATALOG = [
     // navegável. Para voltar a mostrá-la, basta devolver `sidebar: true`.
   },
   {
+    // Módulo Calendly: a mesma família de integração da Nuvemshop, fora do menu
+    // lateral e alcançável pelo ⌘K e por Configurações › Recursos opcionais.
+    href: "/app/integrations/calendly",
+    label: "Calendly",
+    description: "Traga para a Agenda as reuniões que os clientes marcam no Calendly.",
+    icon: "CalendarBlank",
+    group: "canais",
+    termos: ["calendly", "reunião", "agendamento externo"],
+    minRole: "manager",
+  },
+  {
     href: "/app/webhooks",
     label: "Webhooks e regras",
     description:

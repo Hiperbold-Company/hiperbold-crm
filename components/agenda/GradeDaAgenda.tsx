@@ -506,6 +506,8 @@ function BlocoDeAgendamento({
   const trilha = pessoa?.trilha ?? 1;
   const doGoogle = agendamento.origem === "google_sync";
   const cancelado = agendamento.situacao === "cancelled";
+  // Reunião do Calendly se remarca lá: abre (para registrar presença), mas não se arrasta.
+  const doCalendly = agendamento.origem === "calendly";
 
   return (
     <button
@@ -521,7 +523,7 @@ function BlocoDeAgendamento({
       // clique disponível prometeria uma ação que não existe — o defeito do
       // "controle decorativo" que esta base já pagou uma vez.
       disabled={doGoogle}
-      data-arrastavel={arraste !== undefined && !doGoogle && !cancelado}
+      data-arrastavel={arraste !== undefined && !doGoogle && !cancelado && !doCalendly}
       data-arrastando={arraste?.ativo === true}
       // ⚠️ O CLIQUE QUE FECHA UM ARRASTE NÃO ABRE O COMPROMISSO.
       //
@@ -531,10 +533,10 @@ function BlocoDeAgendamento({
       // tela ao mesmo tempo, e a de baixo é a que o usuário pediu.
       onClick={doGoogle ? undefined : () => { if (!arraste?.moveu()) onAbrir?.(agendamento.id); }}
       onPointerDown={
-        arraste && !doGoogle && !cancelado ? (e) => arraste.aoApontar(e, agendamento) : undefined
+        arraste && !doGoogle && !cancelado && !doCalendly ? (e) => arraste.aoApontar(e, agendamento) : undefined
       }
       onKeyDown={
-        arraste && !doGoogle && !cancelado ? (e) => arraste.aoTeclar(e, agendamento) : undefined
+        arraste && !doGoogle && !cancelado && !doCalendly ? (e) => arraste.aoTeclar(e, agendamento) : undefined
       }
       // "com" nesta tela significa QUEM SERÁ ATENDIDO — é o vocabulário do
       // próprio subtítulo ("O que está marcado, com quem, e quem atende"). O
@@ -556,7 +558,7 @@ function BlocoDeAgendamento({
         // `grab` só quando remarcar é possível: o cursor é a única pista de que
         // o card se move, e prometê-la num card que não se move (ocupação do
         // Google, compromisso cancelado) é o controle decorativo de novo.
-        arraste && !doGoogle && !cancelado && "cursor-grab active:cursor-grabbing touch-none",
+        arraste && !doGoogle && !cancelado && !doCalendly && "cursor-grab active:cursor-grabbing touch-none",
         // ⚠️ CANCELADO NÃO INTERCEPTA O PONTEIRO — e isto é conserto de produto,
         // achado pela spec em tela.
         //

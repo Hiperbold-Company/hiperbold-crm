@@ -20,6 +20,7 @@ import { listaAgendamentos, type AgendamentoListado } from "@/lib/agenda/consult
 import { DURACAO_MAXIMA_MIN, DURACAO_MINIMA_MIN } from "@/lib/agenda/duracao-escolhida";
 import { donosDaAgenda } from "@/lib/agenda/donos-da-agenda";
 import { lerOcupacaoExterna } from "@/lib/agenda/ocupacao-externa";
+import { aplicarOrigemDoCalendly, idsDoCalendly } from "@/lib/agenda/ocupado-do-calendly";
 import { resolveAuthDual, tetoDeEscritaDoToken } from "@/lib/api/auth-dual";
 import type { Actor } from "@/lib/api/handlers/types";
 import { ApiError } from "@/lib/api/types";
@@ -45,7 +46,7 @@ import {
  * A tela precisa distinguir, porque bloco vindo do Google não abre, não arrasta
  * e não se clica.
  */
-type AgendamentoDaResposta = AgendamentoListado & { origem?: "google_sync" };
+type AgendamentoDaResposta = AgendamentoListado & { origem?: "google_sync" | "calendly" };
 
 const listarSchema = z.object({
   collective_only: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
@@ -344,7 +345,20 @@ export async function GET(req: NextRequest): Promise<Response> {
     }
   }
 
-  return ok([...resultado.agendamentos, ...externos], { requestId });
+  // A REUNIÃO DO CALENDLY: origem "calendly" (a grade não deixa arrastar e a
+  // lista não oferece remarcar/cancelar) e sem o "Ocupado" do Google que é a
+  // mesma reunião. Mesma regra da semente do servidor (`lib/agenda/ocupado-do-calendly.ts`).
+  const doCalendly = await idsDoCalendly(
+    supabase,
+    activeOrg.orgId,
+    resultado.agendamentos.map((a) => a.id),
+  );
+  const final = aplicarOrigemDoCalendly(
+    resultado.agendamentos as AgendamentoDaResposta[],
+    externos,
+    doCalendly,
+  );
+  return ok([...final.agendamentos, ...final.externos], { requestId });
 }
 
 export async function POST(req: NextRequest): Promise<Response> {

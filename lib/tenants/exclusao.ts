@@ -77,6 +77,7 @@ import {
 import { sincronizar } from "@/lib/cobranca/sincronizar";
 import { reguaDaCobrancaPermiteExcluir } from "@/lib/tenants/regua-de-cobranca";
 import { logger } from "@/lib/logger";
+import { apagarAssinatura } from "@/lib/calendly/cliente";
 import { NuvemshopApiClient } from "@/lib/nuvemshop/api-client";
 import { desligarSessaoDeVozNoTransporte } from "@/lib/voice/desparear";
 import { getWacallsClient } from "@/lib/wacalls/client";
@@ -92,6 +93,8 @@ export interface ResultadoDaExclusao {
   canais: Array<{ id: string; provedor: string; desfecho: DesfechoExterno; motivo?: string }>;
   voz: DesfechoExterno;
   nuvemshop: DesfechoExterno;
+  /** A assinatura de avisos do Calendly. Ausente em resultados antigos. */
+  calendly?: DesfechoExterno;
   arquivos: { encontrados: number; removidos: number; falhas: number };
   usuarios: { removidos: string[]; mantidos: Array<{ id: string; motivo: string }> };
 }
@@ -228,6 +231,53 @@ async function inventariarNuvemshop(
     .map((a) => a?.id)
     .filter((id): id is number => typeof id === "number");
   return { storeId: String(linha.store_metadata.store_id), accessToken, webhookIds };
+}
+
+interface CalendlyInventariado {
+  /** Decifrado antes da transação; `null` quando a credencial não abriu. */
+  token: string | null;
+  webhookUri: string;
+}
+
+/** Passo 1 — a assinatura do Calendly, lida antes da transação (só leitura). */
+async function inventariarCalendly(admin: SupabaseClient, orgId: string): Promise<CalendlyInventariado | null> {
+  const { data } = await admin
+    .from("tenant_integrations")
+    .select("status, oauth_access_token_encrypted, store_metadata")
+    .eq("organization_id", orgId)
+    .eq("provider", "calendly")
+    .maybeSingle();
+  const linha = data as {
+    status: string;
+    oauth_access_token_encrypted: string | null;
+    store_metadata: { webhook_uri?: string | null } | null;
+  } | null;
+  const webhookUri = linha?.store_metadata?.webhook_uri;
+  if (!linha || linha.status === "disconnected" || !webhookUri || !linha.oauth_access_token_encrypted) return null;
+  let token: string | null = null;
+  try {
+    token = await decryptWebhookSecret(admin, linha.oauth_access_token_encrypted);
+  } catch (err) {
+    logger.warn("[exclusao] credencial do Calendly ilegível", { organization_id: orgId, erro: mensagemDe(err) });
+  }
+  return { token, webhookUri };
+}
+
+/**
+ * Passo 3 — a assinatura de avisos do Calendly aponta para cá. Falha não
+ * bloqueia a exclusão: sem a organização, o caminho do webhook responde 404 e o
+ * Calendly desiste sozinho.
+ */
+async function desligarCalendly(orgId: string, cal: CalendlyInventariado | null | undefined): Promise<DesfechoExterno> {
+  if (!cal) return "nao_se_aplica";
+  if (!cal.token) return "falhou";
+  try {
+    await apagarAssinatura(cal.token, cal.webhookUri);
+    return "ok";
+  } catch (err) {
+    logger.warn("[exclusao] falha ao remover a assinatura do Calendly", { organization_id: orgId, erro: mensagemDe(err) });
+    return "falhou";
+  }
 }
 
 /** Passo 3 — os webhooks que a conexão registrou na loja apontam para cá. */
@@ -388,6 +438,7 @@ export async function excluirOrganizacao(
   // apague as linhas. Nada externo é tocado aqui.
   const inventario = await inventariarCanaisDaOrganizacao(admin, entrada.orgId);
   const loja = await inventariarNuvemshop(admin, entrada.orgId);
+  const calendly = await inventariarCalendly(admin, entrada.orgId);
 
   // 2. O banco, numa transação.
   let rpc: { data: unknown; error: { code?: string; message: string } | null };
@@ -431,6 +482,7 @@ export async function excluirOrganizacao(
     contagens: banco.contagens ?? {},
     inventario,
     loja,
+    calendly,
     removiveis: banco.usuarios_removiveis ?? [],
     retomada: false,
   });
@@ -489,6 +541,7 @@ async function concluirDepoisDoCommit(
     contagens: Record<string, number>;
     inventario: InventarioDeCanais;
     loja: LojaInventariada | null;
+    calendly?: CalendlyInventariado | null;
     removiveis: string[];
     retomada: boolean;
   },
@@ -498,6 +551,7 @@ async function concluirDepoisDoCommit(
     const canais = await desligarCanaisInventariados(depois.inventario);
     const voz = await desligarVoz(entrada.orgId, depois.inventario.sessaoDeVoz);
     const nuvemshop = await desligarNuvemshop(entrada.orgId, depois.loja);
+    const calendly = await desligarCalendly(entrada.orgId, depois.calendly);
 
     // 4 e 5. Registrados.
     const arquivos = await limparArquivos(admin, entrada.orgId);
@@ -510,6 +564,7 @@ async function concluirDepoisDoCommit(
       canais,
       voz,
       nuvemshop,
+      calendly,
       arquivos,
       usuarios,
     };
@@ -533,6 +588,7 @@ async function concluirDepoisDoCommit(
         canais: saida.canais,
         voz: saida.voz,
         nuvemshop: saida.nuvemshop,
+        calendly: saida.calendly,
         arquivos: saida.arquivos,
         usuarios_removidos: saida.usuarios.removidos.length,
         usuarios_mantidos: saida.usuarios.mantidos.length,

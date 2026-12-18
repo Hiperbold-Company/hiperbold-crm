@@ -1175,6 +1175,10 @@ const HOSTS_DECLARADOS: Record<string, EntradaDeHost> = {
     motivo:
       "tela de consentimento do OAuth do Google: é para lá que o usuário é REDIRECIONADO para autorizar a agenda. Endereço do fornecedor por definição.",
   },
+  "api.calendly.com": {
+    categoria: "FORNECEDOR",
+    motivo: "endpoint da API do Calendly (lib/calendly/cliente.ts): conta do token, assinatura de webhook e reuniões futuras.",
+  },
   "api.tiendanube.com": {
     categoria: "FORNECEDOR",
     motivo: "endpoint da API da Nuvemshop/Tiendanube (ordens e catálogo do e-commerce do cliente).",
