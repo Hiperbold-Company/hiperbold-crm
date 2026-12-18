@@ -12,13 +12,23 @@ import { isPublicPath } from "@/lib/auth/public-paths";
 
 import { ROTULO_DO_CICLO, idiomaDaEmpresa, idiomaDoNavegador } from "./apresentacao";
 import { FORMATO_DO_CODIGO, hashDoCodigo, novoCodigo } from "./codigo";
-import { estadoDoLink, pagarPeloLink, type DbDoLink, type DependenciasDoLink, type VendaDoLink } from "./link";
+import {
+  LIMITE_DA_PAGINA_POR_IP,
+  LIMITE_SEM_IP,
+  estadoDoLink,
+  pagarPeloLink,
+  type DbDoLink,
+  type DependenciasDoLink,
+  type VendaDoLink,
+} from "./link";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const OUTRA_ORG = "44444444-4444-4444-8444-444444444444";
 const CRIADOR = "22222222-2222-4222-8222-222222222222";
 const LINK_ID = "55555555-5555-4555-8555-555555555555";
-const PLANO: PlanoEmDolar = { id: "33333333-3333-4333-8333-333333333333", code: "pro", name: "Pro", usd: { monthly: 4900, semiannual: null, yearly: 49000 } };
+const PLANO_ID = "33333333-3333-4333-8333-333333333333";
+const VERSAO_ANTIGA = "66666666-6666-4666-8666-666666666666";
+const PLANO: PlanoEmDolar = { id: PLANO_ID, code: "pro", name: "Pro", usd: { monthly: 4900, semiannual: null, yearly: 49000 } };
 const TERMOS = "2026-10-29";
 const CODIGO = novoCodigo();
 const REVOGADO = novoCodigo();
@@ -32,11 +42,17 @@ function montar(over: {
   db?: Partial<DbDoLink>;
   venda?: "stripe" | "asaas" | "desligada";
   limite?: (chave: string) => boolean;
+  /** O e-mail que o customer já existente tem na Stripe (`GET /customers/{id}`). */
+  emailNaStripe?: string | null;
   email?: () => Promise<string | null>;
 } = {}) {
   const fetch = vi.fn(async (url: string, _init?: RequestInit) => {
     if (url.endsWith("/customers")) return resposta(200, { id: "cus_novo" });
-    if (url.includes("/customers/")) return resposta(200, { id: "cus_existente" });
+    if (url.includes("/customers/")) {
+      return (_init?.method ?? "GET") === "GET"
+        ? resposta(200, { id: "cus_existente", email: over.emailNaStripe ?? null })
+        : resposta(200, { id: "cus_existente" });
+    }
     return resposta(200, { id: "cs_1", url: "https://checkout.stripe.com/c/pay/cs_1" });
   });
   const cliente = criarClienteStripePlanos({ chave: "sk_test_0123456789abcdef", fetch: fetch as unknown as typeof globalThis.fetch });
@@ -45,7 +61,7 @@ function montar(over: {
   const db: DbDoLink = {
     resolver: vi.fn(async (hash: string) => vivos.get(hash) ?? null),
     empresa: vi.fn(async (org: string) => (org === ORG ? { nome: "Gilson Realtor", pais: "US" } : null)),
-    contrato: vi.fn(async () => ({ planCode: "pro", cycle: "monthly" })),
+    contrato: vi.fn(async () => ({ planId: PLANO_ID, planCode: "pro", cycle: "monthly" })),
     ...over.db,
   };
   const stripe: DbDaStripePlanos = {
@@ -58,7 +74,7 @@ function montar(over: {
     ...over.stripe,
   };
   const venda = over.venda ?? "stripe";
-  const limitar = vi.fn(async (chave: string) => (over.limite ? over.limite(chave) : true));
+  const limitar = vi.fn(async (chave: string, _teto: number) => (over.limite ? over.limite(chave) : true));
   const deps: DependenciasDoLink = {
     db,
     stripe,
@@ -75,7 +91,7 @@ function montar(over: {
 
 function corpos(fetch: { mock: { calls: unknown[][] } }, trecho: string): URLSearchParams[] {
   return fetch.mock.calls
-    .filter(([url]) => String(url).includes(trecho))
+    .filter(([url, init]) => String(url).includes(trecho) && (init as RequestInit | undefined)?.method === "POST")
     .map(([, init]) => new URLSearchParams(String((init as RequestInit).body)));
 }
 
@@ -132,17 +148,47 @@ describe("estadoDoLink (a página)", () => {
   });
 
   it("plano sob medida (fora da venda) ou sem preço em dólar: indisponível sem_plano", async () => {
-    const sobMedida = montar({ db: { contrato: vi.fn(async () => ({ planCode: "sob_medida", cycle: "monthly" })) } });
+    const sobMedida = montar({ db: { contrato: vi.fn(async () => ({ planId: VERSAO_ANTIGA, planCode: "sob_medida", cycle: "monthly" })) } });
     expect(await estadoDoLink(sobMedida.deps, { codigo: CODIGO, ip: "1" })).toMatchObject({ tipo: "indisponivel", motivo: "sem_plano" });
     const semContrato = montar({ db: { contrato: vi.fn(async () => null) } });
     expect(await estadoDoLink(semContrato.deps, { codigo: CODIGO, ip: "1" })).toMatchObject({ tipo: "indisponivel", motivo: "sem_plano" });
   });
 
+  it("cobra a VERSÃO do contrato: versão antiga do mesmo code (a ativa é outra) dá sem_plano, sem checkout", async () => {
+    const antiga = montar({ db: { contrato: vi.fn(async () => ({ planId: VERSAO_ANTIGA, planCode: "pro", cycle: "monthly" })) } });
+    expect(await estadoDoLink(antiga.deps, { codigo: CODIGO, ip: "1" })).toMatchObject({ tipo: "indisponivel", motivo: "sem_plano" });
+    expect(await antiga.pagar(CODIGO)).toEqual({ tipo: "voltar" });
+    expect(antiga.fetch).not.toHaveBeenCalled();
+  });
+
+  it("versão do contrato sem preço em USD em ciclo nenhum: sem_plano", async () => {
+    const semUsd = montar({
+      stripe: { lerPlanoAVenda: vi.fn(async () => ({ ...PLANO, usd: { monthly: null, semiannual: null, yearly: null } })) },
+    });
+    expect(await estadoDoLink(semUsd.deps, { codigo: CODIGO, ip: "1" })).toMatchObject({ tipo: "indisponivel", motivo: "sem_plano" });
+  });
+
   it("ciclo semestral sem preço em dólar cai no mensal; anual usa o anual", async () => {
-    const semestral = montar({ db: { contrato: vi.fn(async () => ({ planCode: "pro", cycle: "semiannual" })) } });
+    const semestral = montar({ db: { contrato: vi.fn(async () => ({ planId: PLANO_ID, planCode: "pro", cycle: "semiannual" })) } });
     expect(await estadoDoLink(semestral.deps, { codigo: CODIGO, ip: "1" })).toMatchObject({ ciclo: "monthly", precoCents: 4900 });
-    const anual = montar({ db: { contrato: vi.fn(async () => ({ planCode: "pro", cycle: "yearly" })) } });
+    const anual = montar({ db: { contrato: vi.fn(async () => ({ planId: PLANO_ID, planCode: "pro", cycle: "yearly" })) } });
     expect(await estadoDoLink(anual.deps, { codigo: CODIGO, ip: "1" })).toMatchObject({ ciclo: "yearly", precoCents: 49000 });
+  });
+
+  it("sem IP confiável: balde próprio `sem-ip` com teto ALTO, não o teto de 30 de um IP", async () => {
+    const pagina = montar();
+    await estadoDoLink(pagina.deps, { codigo: CODIGO, ip: null });
+    expect(pagina.limitar).toHaveBeenCalledWith("pagar-link:sem-ip", LIMITE_SEM_IP);
+    expect(LIMITE_SEM_IP).toBeGreaterThanOrEqual(300);
+    const comIp = montar();
+    await estadoDoLink(comIp.deps, { codigo: CODIGO, ip: "203.0.113.9" });
+    expect(comIp.limitar).toHaveBeenCalledWith("pagar-link:203.0.113.9", LIMITE_DA_PAGINA_POR_IP);
+    const botao = montar();
+    await pagarPeloLink(
+      { ...botao.deps, urlDoApp: "https://crm.exemplo.com", emailDoAdmin: async () => "a@b.com", termosVigentes: TERMOS },
+      { codigo: CODIGO, ip: null, termosAceitos: TERMOS },
+    );
+    expect(botao.limitar).toHaveBeenCalledWith("pagar-link-checkout:sem-ip", LIMITE_SEM_IP);
   });
 
   it("limite por IP vem ANTES de qualquer leitura", async () => {
@@ -175,7 +221,14 @@ describe("pagarPeloLink (o botão Pagar)", () => {
     expect(tudo).not.toContain(hashDoCodigo(CODIGO));
   });
 
-  it("customer que já existia ganha o e-mail do admin, para o Checkout não pedir o de quem abriu", async () => {
+  it("customer que já tem e-mail na Stripe: lê antes e NÃO sobrescreve", async () => {
+    const { pagar, fetch } = montar({ stripe: { lerCliente: vi.fn(async () => "cus_existente") }, emailNaStripe: "financeiro@gilson.com" });
+    expect((await pagar(CODIGO)).tipo).toBe("checkout");
+    expect(corpos(fetch, "/customers/cus_existente")).toHaveLength(0);
+    expect(fetch.mock.calls.some(([u, i]) => String(u).includes("/customers/cus_existente") && (i?.method ?? "GET") === "GET")).toBe(true);
+  });
+
+  it("customer que já existia sem e-mail ganha o do admin, para o Checkout não pedir o de quem abriu", async () => {
     const { pagar, fetch } = montar({ stripe: { lerCliente: vi.fn(async () => "cus_existente") } });
     expect((await pagar(CODIGO)).tipo).toBe("checkout");
     const [atualizado] = corpos(fetch, "/customers/cus_existente");

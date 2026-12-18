@@ -8,19 +8,7 @@ import { vendaPelaStripe } from "@/lib/billing/stripe/rota";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 import { dbDoLink } from "./db-supabase";
-import {
-  JANELA_DO_LIMITE_S,
-  LIMITE_DA_PAGINA_POR_IP,
-  LIMITE_DO_PAGAMENTO_POR_IP,
-  LIMITE_DO_PAGAMENTO_POR_ORG,
-  type DependenciasDoLink,
-} from "./link";
-
-function tetoDaChave(chave: string): number {
-  if (chave.startsWith("pagar-link-checkout-org:")) return LIMITE_DO_PAGAMENTO_POR_ORG;
-  if (chave.startsWith("pagar-link-checkout:")) return LIMITE_DO_PAGAMENTO_POR_IP;
-  return LIMITE_DA_PAGINA_POR_IP;
-}
+import { JANELA_DO_LIMITE_S, type DependenciasDoLink } from "./link";
 
 export function dependenciasDoLink(admin: ReturnType<typeof createAdminClient>): DependenciasDoLink {
   return {
@@ -31,8 +19,8 @@ export function dependenciasDoLink(admin: ReturnType<typeof createAdminClient>):
       if (!v.ok) return v;
       return { ok: true, modo: v.config.modo, cliente: criarClienteStripePlanos({ chave: v.config.chave }) };
     },
-    async limitar(chave) {
-      return (await checkRateLimit(chave, tetoDaChave(chave), JANELA_DO_LIMITE_S)).allowed;
+    async limitar(chave, teto) {
+      return (await checkRateLimit(chave, teto, JANELA_DO_LIMITE_S)).allowed;
     },
   };
 }

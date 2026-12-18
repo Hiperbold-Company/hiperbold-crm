@@ -36,7 +36,8 @@ export default async function PagarPeloLinkPage({
   const consulta = await searchParams;
   const erro = typeof consulta.erro === "string" ? consulta.erro : null;
   const hdrs = await headers();
-  const ip = ipDoCliente(hdrs) ?? "sem-ip";
+  // Sem IP confiável: `null`, e `estadoDoLink` usa o balde `sem-ip` de teto alto.
+  const ip = ipDoCliente(hdrs);
 
   let estado: EstadoDoLink | null;
   try {

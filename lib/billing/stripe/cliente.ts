@@ -48,6 +48,7 @@ function ler<T>(schema: z.ZodType<T>, dados: unknown): T {
 }
 
 const comId = z.object({ id: z.string().regex(/^cus_[A-Za-z0-9]{1,64}$/) });
+const comEmail = comId.extend({ email: z.string().nullish() });
 const sessao = z.object({ id: z.string().min(1), url: z.string().url() });
 const portal = z.object({ url: z.string().url() });
 
@@ -154,8 +155,9 @@ export interface ClienteStripePlanos {
   /** `email` (opcional): o do admin mais antigo da empresa, no link de pagamento. Sem ele, a Stripe pede no Checkout. */
   criarCliente(dados: { organizationId: string; nome: string; email?: string | null }, chaveDeIdempotencia: string): Promise<string>;
   /**
-   * Grava o e-mail no customer já existente (`POST /customers/{id}`). Opcional na interface: só o link de
-   * pagamento usa, para o Checkout não pedir (e gravar) o e-mail de quem abriu o link.
+   * Grava o e-mail no customer já existente SÓ se ele não tiver nenhum: lê antes (`GET /customers/{id}`) e não
+   * sobrescreve o e-mail que a empresa já deu à Stripe. Opcional na interface: só o link de pagamento usa,
+   * para o Checkout não pedir (e gravar) o e-mail de quem abriu o link.
    */
   definirEmailDoCliente?(customer: string, email: string, chaveDeIdempotencia: string): Promise<void>;
   criarSessaoDeCheckout(corpo: Record<string, unknown>, chaveDeIdempotencia: string): Promise<{ id: string; url: string }>;
@@ -270,6 +272,8 @@ export function criarClienteStripePlanos(dep: DependenciasDoClienteStripe): Clie
     },
     async definirEmailDoCliente(customer, email, chaveDeIdempotencia) {
       if (!/^cus_[A-Za-z0-9]{1,64}$/.test(customer)) throw new ErroDaStripePlanos(null, "customer_invalido", false);
+      const atual = ler(comEmail, await chamar("GET", `/customers/${customer}`));
+      if (atual.email && atual.email.trim() !== "") return;
       ler(comId, await chamar("POST", `/customers/${customer}`, { email: email.slice(0, 200) }, chaveDeIdempotencia));
     },
     async criarSessaoDeCheckout(corpo, chaveDeIdempotencia) {

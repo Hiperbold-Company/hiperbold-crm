@@ -36,6 +36,8 @@ export interface EmpresaDoLink {
 }
 
 export interface ContratoDoLink {
+  /** A VERSÃO contratada (`billing_contracts.plan_id`): é ela que se cobra, nunca outra versão do mesmo code. */
+  planId: string;
   planCode: string | null;
   cycle: string | null;
 }
@@ -58,8 +60,8 @@ export interface DependenciasDoLink {
   stripe: DbDaStripePlanos;
   /** `vendaPelaStripe` mais o cliente HTTP da chave: a mesma régua do checkout logado. */
   venda(organizationId: string): Promise<VendaDoLink>;
-  /** `true` = pode seguir. A chave já vem com o prefixo do uso. */
-  limitar(chave: string): Promise<boolean>;
+  /** `true` = pode seguir. A chave já vem com o prefixo do uso; o teto (por janela) é decidido aqui. */
+  limitar(chave: string, teto: number): Promise<boolean>;
 }
 
 export type MotivoIndisponivel = "provedor_diferente" | "stripe_desligada" | "sem_plano";
@@ -85,6 +87,16 @@ export const LIMITE_DO_PAGAMENTO_POR_IP = 10;
 /** O mesmo teto por organização do checkout logado (`stripe-planos-checkout:<org>`). */
 export const LIMITE_DO_PAGAMENTO_POR_ORG = 10;
 export const JANELA_DO_LIMITE_S = 60;
+/**
+ * Sem IP confiável (proxy sem cabeçalho declarado) TODO visitante cai no MESMO balde `sem-ip`: com o teto de
+ * 30, um só varredor travaria o link de todas as empresas. Esse balde tem teto alto; a proteção que sobra é a
+ * do código (256 bits) e o teto por organização no pagamento.
+ */
+export const LIMITE_SEM_IP = 300;
+
+function balde(prefixo: string, ip: string | null, teto: number): [string, number] {
+  return ip ? [`${prefixo}:${ip}`, teto] : [`${prefixo}:sem-ip`, LIMITE_SEM_IP];
+}
 
 interface Preparado {
   estado: EstadoDoLink;
@@ -121,7 +133,9 @@ async function preparar(deps: DependenciasDoLink, codigo: string | null | undefi
   // o valor mostrado e o cobrado saem da mesma leitura.
   const contrato = await deps.db.contrato(link.organizationId);
   const plano = contrato?.planCode ? await deps.stripe.lerPlanoAVenda(contrato.planCode) : null;
-  if (!plano) return { estado: { tipo: "indisponivel", motivo: "sem_plano", ...base }, link };
+  // O checkout vende a versão ATIVA e à venda do code (`lerPlanoAVenda`). Só segue quando ela É a versão do
+  // contrato: versão antiga, sob medida ou fora da venda não vira cobrança de outro preço.
+  if (!plano || !contrato || plano.id !== contrato.planId) return { estado: { tipo: "indisponivel", motivo: "sem_plano", ...base }, link };
   let ciclo = cicloDoContrato(contrato?.cycle ?? null);
   let precoCents = precoDoCiclo(plano, ciclo);
   if (precoCents === null && ciclo !== "monthly") {
@@ -140,9 +154,9 @@ async function preparar(deps: DependenciasDoLink, codigo: string | null | undefi
 /** O que a página `/pagar/<código>` mostra. Lança só no erro de leitura do banco (a página mostra a falha). */
 export async function estadoDoLink(
   deps: DependenciasDoLink,
-  entrada: { codigo: string | null | undefined; ip: string },
+  entrada: { codigo: string | null | undefined; ip: string | null },
 ): Promise<EstadoDoLink> {
-  if (!(await deps.limitar(`pagar-link:${entrada.ip}`))) return { tipo: "limitado" };
+  if (!(await deps.limitar(...balde("pagar-link", entrada.ip, LIMITE_DA_PAGINA_POR_IP)))) return { tipo: "limitado" };
   return (await preparar(deps, entrada.codigo)).estado;
 }
 
@@ -173,13 +187,13 @@ export async function pagarPeloLink(
     emailDoAdmin(organizationId: string): Promise<string | null>;
     termosVigentes: string;
   },
-  entrada: { codigo: string | null | undefined; ip: string; termosAceitos: string | null | undefined },
+  entrada: { codigo: string | null | undefined; ip: string | null; termosAceitos: string | null | undefined },
 ): Promise<ResultadoDoPagamento> {
-  if (!(await deps.limitar(`pagar-link-checkout:${entrada.ip}`))) return { tipo: "limitado" };
+  if (!(await deps.limitar(...balde("pagar-link-checkout", entrada.ip, LIMITE_DO_PAGAMENTO_POR_IP)))) return { tipo: "limitado" };
   const { estado, link, venda } = await preparar(deps, entrada.codigo);
   if (estado.tipo !== "pagavel" || !link || !venda) return { tipo: "voltar" };
   if (entrada.termosAceitos !== deps.termosVigentes) return { tipo: "termos" };
-  if (!(await deps.limitar(`pagar-link-checkout-org:${link.organizationId}`))) return { tipo: "limitado" };
+  if (!(await deps.limitar(`pagar-link-checkout-org:${link.organizationId}`, LIMITE_DO_PAGAMENTO_POR_ORG))) return { tipo: "limitado" };
 
   let email: string | null;
   try {

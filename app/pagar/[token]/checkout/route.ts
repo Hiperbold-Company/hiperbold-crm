@@ -11,7 +11,7 @@ import { dependenciasDoLink } from "@/lib/billing/link-de-pagamento/dependencias
 import { pagarPeloLink } from "@/lib/billing/link-de-pagamento/link";
 import { emailDoAdminDaEmpresa } from "@/lib/cobranca/emails";
 import { env } from "@/lib/env";
-import { ipDoCliente } from "@/lib/http/ip-do-cliente";
+import { ipDoCliente, ipDoClienteParaInet } from "@/lib/http/ip-do-cliente";
 import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -31,7 +31,9 @@ export async function POST(request: Request, contexto: { params: Promise<{ token
   if (!codigoBemFormado(token)) return new Response(null, { status: 404, headers: { "Referrer-Policy": "no-referrer" } });
   const pagina = `/pagar/${token}`;
   const requestId = request.headers.get("x-request-id") ?? undefined;
-  const ip = ipDoCliente(request.headers) ?? "sem-ip";
+  // O limite usa o IP como chave (sem IP: o balde `sem-ip` de teto alto, em `pagarPeloLink`); a auditoria
+  // grava numa coluna `inet`, e só recebe IP válido ou `null`, nunca o texto do balde.
+  const ip = ipDoCliente(request.headers);
   const form = await request.formData().catch(() => null);
   const termos = form?.get("termos");
 
@@ -56,7 +58,7 @@ export async function POST(request: Request, contexto: { params: Promise<{ token
         // Nunca o código nem o hash: só o id da linha do link.
         metadata: { link_id: r.linkId, plan_code: r.planCode, ciclo: r.ciclo, modo: r.modo, termos_versao: VERSAO_DOS_TERMOS },
         requestId,
-        ip,
+        ip: ipDoClienteParaInet(request.headers),
         userAgent: request.headers.get("user-agent"),
       });
       return para(r.url);

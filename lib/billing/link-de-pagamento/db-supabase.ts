@@ -41,13 +41,13 @@ export function dbDoLink(admin: SupabaseClient): DbDoLink {
     async contrato(organizationId): Promise<ContratoDoLink | null> {
       const { data, error } = await admin
         .from("billing_contracts")
-        .select("cycle, billing_plans(code)")
+        .select("plan_id, cycle, billing_plans(code)")
         .eq("organization_id", organizationId)
         .maybeSingle();
       if (error) throw new Error(`ler billing_contracts (link): ${error.code ?? ""}`);
       if (!data) return null;
-      const c = data as unknown as { cycle: string | null; billing_plans: { code: string } | null };
-      return { planCode: c.billing_plans?.code ?? null, cycle: c.cycle };
+      const c = data as unknown as { plan_id: string; cycle: string | null; billing_plans: { code: string } | null };
+      return { planId: c.plan_id, planCode: c.billing_plans?.code ?? null, cycle: c.cycle };
     },
   };
 }
