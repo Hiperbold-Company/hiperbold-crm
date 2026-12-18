@@ -479,7 +479,7 @@ describe("listar marcadores", () => {
   it("junta o vocabulário oficial com o que está em uso, os mais usados primeiro", async () => {
     const db = makeDb();
     (db.tabelas as unknown as Record<string, unknown[]>).organizations = [
-      { id: ORG_ID, settings: { canonical_conversation_tags: ["urgente", "nunca-usado"] } },
+      { id: ORG_ID, settings: { canonical_conversation_tags: ["urgente", "nunca-usado"], redesign: { ligado: false } } },
     ];
     (db.tabelas as unknown as Record<string, unknown[]>).conversations = [
       { id: "c1", organization_id: ORG_ID, tags: ["urgente", "vip"] },
@@ -490,7 +490,7 @@ describe("listar marcadores", () => {
     const lista = await listarMarcadores(deps(db));
 
     expect(lista).toEqual([
-      // Visual antigo (sem `settings.redesign.ligado`): a régua da 1046 não vale, a IA aplica tudo.
+      // Visual antigo (`redesign.ligado: false`): a régua da 1046 não vale, a IA aplica tudo.
       { marcador: "urgente", conversas: 2, oficial: true, ia_aplica: true },
       { marcador: "vip", conversas: 1, oficial: false, ia_aplica: true },
       { marcador: "nunca-usado", conversas: 0, oficial: true, ia_aplica: true },

@@ -12,7 +12,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * O redesign exclusivo da Hiperbold está ligado NESTA requisição?
  *
  * Regra: chave geral da instalação (`REDESIGN_HIPERBOLD=ligado`) OU
- * `organizations.settings.redesign.ligado === true` da empresa ativa de quem
+ * a empresa ativa de quem está logado não ter `settings.redesign.ligado === false`
+ * (o novo visual é o padrão; ver `redesignDaEmpresa`), da empresa ativa de quem
  * está logado (fase 1: só o admin da plataforma liga, empresa por empresa).
  *
  * Só o SERVIDOR lê: o layout e as páginas decidem e passam o resultado por
@@ -65,12 +66,17 @@ export function dentroDoCrm(caminho: string): boolean {
   return caminho === "/app" || caminho.startsWith("/app/");
 }
 
-/** A regra pura da empresa: só `settings.redesign.ligado === true` liga. */
+/**
+ * A regra pura da empresa: o novo visual é o PADRÃO (decisão do dono do
+ * produto, 17/12/2026, com o App Review da Meta aprovado). Toda empresa,
+ * existente ou nova, nasce nele; só `settings.redesign.ligado === false`
+ * (o admin da plataforma desligou aquela empresa) volta ao visual antigo.
+ */
 export function redesignDaEmpresa(settings: unknown): boolean {
-  if (!settings || typeof settings !== "object") return false;
+  if (!settings || typeof settings !== "object") return true;
   const redesign = (settings as { redesign?: unknown }).redesign;
-  if (!redesign || typeof redesign !== "object") return false;
-  return (redesign as { ligado?: unknown }).ligado === true;
+  if (!redesign || typeof redesign !== "object") return true;
+  return (redesign as { ligado?: unknown }).ligado !== false;
 }
 
 /**

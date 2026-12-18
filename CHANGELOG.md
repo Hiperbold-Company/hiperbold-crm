@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.20.4] — 2026-12-17
+
+### Alterado
+
+- **Visual novo para todas as empresas e Conversões de volta às Configurações** O visual novo passa a ser o padrão de toda empresa, das que já existem e das que forem criadas. Quem administra a plataforma ainda pode voltar uma empresa ao visual antigo. A tela Configurações › Conversões, que devolve à Meta e ao Google os anúncios que geraram venda, volta a aparecer no menu e na busca. Não é preciso mudar nada para atualizar.
+
 ## [2.20.3] — 2026-12-17
 
 ### Corrigido
@@ -15580,7 +15586,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.3...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.4...HEAD
+[2.20.4]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.3...v2.20.4
 [2.20.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.2...v2.20.3
 [2.20.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.1...v2.20.2
 [2.20.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.0...v2.20.1

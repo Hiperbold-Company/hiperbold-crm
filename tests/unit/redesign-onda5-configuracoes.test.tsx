@@ -326,9 +326,11 @@ describe("gruposDasConfiguracoes — as quatro seções do v2 (decisão de 08/12
       expect(hrefs).not.toContain(h);
     }
     // Funções ocultas seguem fora.
-    for (const h of ["/app/settings/conversoes", "/app/settings/meta-ads", "/app/settings/voip-trunk", "/app/extensions"]) {
+    for (const h of ["/app/settings/meta-ads", "/app/settings/voip-trunk", "/app/extensions"]) {
       expect(hrefs).not.toContain(h);
     }
+    // Conversões saiu das funções ocultas (17/12/2026): volta a aparecer.
+    expect(hrefs).toContain("/app/settings/conversoes");
     expect(hrefs).toContain("/app/connections");
     expect(hrefs).toContain("/app/webhooks");
   });
