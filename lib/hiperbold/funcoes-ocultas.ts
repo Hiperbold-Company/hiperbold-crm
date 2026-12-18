@@ -57,7 +57,6 @@ export const FUNCOES_OCULTAS: readonly FuncaoId[] = [
   "comandas", // 16/10/2026 · CRM › Comandas e Configurações › Comandas
   "meta-ads", // 16/10/2026 · Análise › Meta Ads e Configurações › Meta Ads
   "trunk-sip", // 16/10/2026 · Configurações › Trunk SIP
-  "conversoes", // 16/10/2026 · Configurações › Conversões
   "extensoes", // 16/10/2026 · Configurações › Extensões e "Orientações instaladas" no hub do CRM
   "contas-e-recebimentos", // 16/10/2026 · Configurações › Contas e recebimentos
   "provedores-ia", // 16/10/2026 · IA › Provedores

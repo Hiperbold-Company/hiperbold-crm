@@ -18,6 +18,7 @@ A lista de ocultas mora num único arquivo: [`lib/hiperbold/funcoes-ocultas.ts`]
 | Inbox | As conversas de WhatsApp, com a equipe e a IA atendendo lado a lado. |
 | Radar | Quem esfriou e ainda está aberto. |
 | Agenda e Tipos de agendamento | O que está marcado, com quem, e o que se pode marcar. |
+| Conversões | Avisar o Google e o Facebook quais anúncios geraram venda, e marcar de onde veio quem chegou pelo site (Configurações › Conversões). Religada em 17/12/2026. |
 | Respostas rápidas | Textos salvos para responder mais rápido. |
 | Funis (quadro de clientes) e Etapas do funil | O funil de vendas em colunas. |
 | Contatos | As pessoas e o histórico de cada uma. |
@@ -49,7 +50,6 @@ Todas: **16/10/2026, decisão do Filipe: validar antes de lançar.** Id é o nom
 | `comandas` | Registro do que foi feito para cada cliente, por quem, e quanto ele paga (serviços, como em salão ou clínica). | CRM › Comandas e Configurações › Comandas (`/app/comandas`) |
 | `meta-ads` | Ver quanto custou cada resultado dos anúncios do Facebook e Instagram, e conectar a conta de anúncios. | Análise › Meta Ads (`/app/ads/meta`) e Configurações › Conectar Meta Ads (`/app/settings/meta-ads`) |
 | `trunk-sip` | Dados de uma linha telefônica comum para a IA fazer ligações. | Configurações › Linha telefônica (SIP) (`/app/settings/voip-trunk`) |
-| `conversoes` | Avisar o Google e o Facebook quais anúncios geraram venda, e marcar de onde veio quem chegou pelo site. | Configurações › Conversões (`/app/settings/conversoes`) |
 | `extensoes` | Guias extras instalados por cima do sistema para orientar o trabalho. | Configurações › Extensões (`/app/extensions`) e "Orientações instaladas" no hub do CRM |
 | `contas-e-recebimentos` | Cadastro das contas onde o dinheiro das vendas do cliente entra. | Configurações › Contas e recebimentos (`/app/settings/tenant/financeiro`) |
 | `provedores-ia` | Escolher qual "cérebro" de IA atende cada parte do sistema. A instalação já vem configurada. | IA › Provedores (`/app/ai/providers`) |
