@@ -26700,6 +26700,10 @@ export const DICIONARIO: Traducoes = {
   "Campo personalizado": { es: "Campo personalizado" },
   "De onde é o campo": { es: "De dónde es el campo" },
   "Do contato": { es: "Del contacto" },
+  "Mais recente": { es: "Más reciente" },
+  "Esta integração confirma a identidade do contato": { es: "Esta integración confirma la identidad del contacto" },
+  "Ligue só se este sistema confere quem é a pessoa (login, área do cliente). Ligado, quando alguém que já é contato se cadastra de novo com outro e-mail, o e-mail novo passa a ser o principal e o anterior fica na linha do tempo. Desligado, o padrão, o e-mail novo fica só na linha do tempo. O nome nunca é trocado.": { es: "Actívalo solo si este sistema verifica quién es la persona (inicio de sesión, área del cliente). Activado, cuando alguien que ya es contacto se registra de nuevo con otro correo, el correo nuevo pasa a ser el principal y el anterior queda en la línea de tiempo. Desactivado, lo predeterminado, el correo nuevo queda solo en la línea de tiempo. El nombre nunca se cambia." },
+  "Configure a assinatura da fonte antes de confiar na identidade que ela envia. Para remover a assinatura, desligue primeiro a confirmação de identidade.": { es: "Configura la firma de la fuente antes de confiar en la identidad que envía. Para quitar la firma, desactiva primero la confirmación de identidad." },
   "Do negócio": { es: "Del negocio" },
   "Traz o contato que tem algum negócio com esse valor.": {
     es: "Trae el contacto que tiene algún negocio con ese valor.",

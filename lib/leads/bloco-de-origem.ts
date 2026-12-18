@@ -30,7 +30,19 @@
  *
  * Campo vazio não sai. Sem nada em nenhum grupo, `vazio: true` e a tela diz
  * "Origem não registrada" — nunca um dado inventado.
+ *
+ * ─── Último toque e primeiro toque (decisão de 18/12/2026) ───────────────────
+ *
+ * Quem se cadastra de novo grava o ÚLTIMO toque em `source_metadata.ultimo_toque`
+ * (`lib/leads/ultimo-toque.ts`), no negócio e no contato. O rastreamento mostra
+ * o último em destaque (`rastreio`) e o primeiro embaixo (`primeiro_rastreio`),
+ * este só quando os dois diferem. O último toque do negócio é lido ANTES do corte
+ * de `metadataEhDoNegocio`: o negócio que nasceu pela conversa e depois recebeu
+ * um recadastro por formulário tem último toque próprio, mesmo sem
+ * `webhook_source_id` no topo. O do contato só entra quando o negócio não tem
+ * rastreamento próprio nenhum, como o primeiro toque do contato.
  */
+import { lerUltimoToque } from "./ultimo-toque";
 import {
   lerAnuncioDoContato,
   miniaturaPermitida,
@@ -77,7 +89,10 @@ export interface RastreioDaOrigem {
 
 export interface OrigemDoNegocio {
   anuncio: AnuncioDaOrigem | null;
+  /** O rastreamento MAIS RECENTE (o último toque, quando há; senão o único que existe). */
   rastreio: RastreioDaOrigem | null;
+  /** O PRIMEIRO toque, só quando há último toque e ele difere do primeiro. */
+  primeiro_rastreio?: RastreioDaOrigem;
   vazio: boolean;
 }
 
@@ -247,11 +262,33 @@ export function montarOrigemDoNegocio(entrada: EntradaDaOrigem): OrigemDoNegocio
     doNegocio && doContato && doNegocio.ad_id && doNegocio.ad_id === doContato.ad_id
       ? { ...doNegocio, midia: doNegocio.midia ?? doContato.midia, rede: doNegocio.rede ?? doContato.rede }
       : (doNegocio ?? doContato);
-  // Os campos do negócio vêm antes do `source_metadata`: são o que a equipe vê e
-  // edita no bloco "Rastreamento", e a Origem não pode contradizê-lo.
-  const rastreio = rastreioDe([campos, metaDoNegocio], "negocio") ?? rastreioDe([metaDoContato], "contato");
+  // PRIMEIRO TOQUE: os campos do negócio vêm antes do `source_metadata`, porque são o que a
+  // equipe vê e edita no bloco "Rastreamento" (e o recadastro nunca os reescreve).
+  const primeiroToque =
+    rastreioDe([campos, metaDoNegocio], "negocio") ?? rastreioDe([metaDoContato], "contato");
+  // O último toque: o do negócio sempre que houver; o do contato só quando o negócio não tem
+  // rastreamento próprio (o mesmo degrau em que o primeiro toque do contato entra).
+  const ultimoDoNegocio = rastreioDe([lerUltimoToque(entrada.metadataDoNegocio) ?? {}], "negocio");
+  const ultimoDoContato =
+    primeiroToque?.de === "negocio" ? null : rastreioDe([lerUltimoToque(entrada.metadataDoContato) ?? {}], "contato");
+  const ultimoToque = ultimoDoNegocio ?? ultimoDoContato;
 
-  return { anuncio, rastreio, vazio: anuncio === null && rastreio === null };
+  const rastreio = ultimoToque ?? primeiroToque;
+  const mostrarPrimeiro = ultimoToque !== null && primeiroToque !== null && !mesmosValores(ultimoToque, primeiroToque);
+
+  return {
+    anuncio,
+    rastreio,
+    ...(mostrarPrimeiro ? { primeiro_rastreio: primeiroToque } : {}),
+    vazio: anuncio === null && rastreio === null,
+  };
+}
+
+/** Os dois rastreamentos dizem a mesma coisa? A procedência (`de`) não conta. */
+function mesmosValores(a: RastreioDaOrigem, b: RastreioDaOrigem): boolean {
+  const { de: _a, ...va } = a;
+  const { de: _b, ...vb } = b;
+  return (Object.keys(va) as Array<keyof typeof va>).every((k) => va[k] === vb[k]);
 }
 
 /**
