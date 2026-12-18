@@ -16861,6 +16861,7 @@ export type Database = {
           path_token: string;
           redirect_to: string | null;
           reuse_open_lead_on_capture: boolean;
+          confirms_contact_identity: boolean;
           secret_encrypted: string | null;
           update_existing_lead_on_capture: boolean;
           updated_at: string;
@@ -16886,6 +16887,7 @@ export type Database = {
           path_token: string;
           redirect_to?: string | null;
           reuse_open_lead_on_capture?: boolean;
+          confirms_contact_identity?: boolean;
           secret_encrypted?: string | null;
           update_existing_lead_on_capture?: boolean;
           updated_at?: string;
@@ -16910,6 +16912,7 @@ export type Database = {
           path_token?: string;
           redirect_to?: string | null;
           reuse_open_lead_on_capture?: boolean;
+          confirms_contact_identity?: boolean;
           secret_encrypted?: string | null;
           update_existing_lead_on_capture?: boolean;
           updated_at?: string;

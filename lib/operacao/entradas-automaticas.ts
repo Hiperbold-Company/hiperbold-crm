@@ -70,6 +70,8 @@ export interface FonteVisivel {
   update_existing_lead_on_capture: boolean;
   /** Opção do #3101 — reusar o card aberto do contato no funil da fonte. */
   reuse_open_lead_on_capture: boolean;
+  /** A integração confirma a identidade do contato: o e-mail do recadastro assinado vira o principal. */
+  confirms_contact_identity: boolean;
   kind: string;
   path_token: string;
   default_pipeline_id: string;
@@ -100,7 +102,7 @@ export const COLUNAS_DA_FONTE =
   "id, organization_id, name, is_active, kind, default_pipeline_id, default_stage_id, " +
   "redirect_to, field_map, form_fields, last_received_at, secret_encrypted, created_at, updated_at, " +
   "last_change_actor_kind, last_change_at, authorize_ai_on_capture, update_existing_lead_on_capture, " +
-  "reuse_open_lead_on_capture";
+  "reuse_open_lead_on_capture, confirms_contact_identity";
 
 /** O `path_token` das fontes DESTA organização, lido pelo servidor. */
 export async function tokensDasFontes(deps: DepsDaOperacao, ids: string[]): Promise<Map<string, string>> {
