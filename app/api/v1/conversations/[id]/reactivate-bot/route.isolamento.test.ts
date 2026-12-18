@@ -193,7 +193,7 @@ function clienteFalso(estado: Estado) {
           last_handoff_reason: null,
           assignee_kind: "ai",
           status: params.p_status,
-          metadata: { ...((conv.metadata as Linha | undefined) ?? {}), ia_retomada: params.p_marca },
+          metadata: { ...((conv.metadata as Linha | undefined) ?? {}), ia_retomada: { em: "agora", por: params.p_por } },
         });
         return { data: conv.id, error: null };
       }

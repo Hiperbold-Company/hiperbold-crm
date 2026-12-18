@@ -139,18 +139,20 @@ const AUTHENTICATED_PERMITIDO: readonly Excecao[] = [
       "cross-org, viewer e a idempotência.",
   },
   {
-    fn: "fn_conversa_devolvida_ao_agente(uuid,uuid,text,jsonb,timestampwithtimezone)",
+    fn: "fn_conversa_devolvida_ao_agente(uuid,uuid,text,text,timestampwithtimezone)",
     razao:
       "POST app/api/v1/conversations/[id]/reactivate-bot/route.ts usa createClient da " +
       "sessão e chama por lib/escalacao/retomada.ts quando a conversa já está sem dono " +
       "(sem release, todos os passos seguem pela sessão). É a escrita que devolve o " +
       "comando à IA e mescla no banco só `ia_retomada` no metadata (migration 1267, " +
       "D-250): o UPDATE pela REST levava de volta o metadata lido no começo e revertia " +
-      "as chaves de episódio e de aviso gravadas por uma passagem no meio. Mesma régua " +
-      "de fn_passagem_devolvida: com sessão, `agent`+ DAQUELA organização e conversa " +
-      "visível (1078); fora dela, null sem escrever. Update fechado por organization_id " +
+      "as chaves de episódio e de aviso gravadas por uma passagem no meio. Régua de " +
+      "escrita: com sessão, `agent`+ DAQUELA organização, MFA provado, escrita de " +
+      "suporte liberada e fn_can_view_conversation (sem o ramo de participante); fora " +
+      "dela, null sem escrever. Status e autor da marca em conjunto fechado; a marca é " +
+      "montada na função. Update fechado por organization_id " +
       "+ id + dono nulo. tests/invariants/retomada-mescla-metadata.test.ts prova " +
-      "mesclagem, outra organização, viewer e visibilidade.",
+      "mesclagem, outra organização, viewer, visibilidade, participante, MFA e valores fechados.",
   },
   {
     fn: "fn_reply_action(uuid,uuid,text,text,text,text)",

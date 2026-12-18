@@ -18682,8 +18682,8 @@ export type Database = {
       fn_conversa_devolvida_ao_agente: {
         Args: {
           p_conversation_id: string;
-          p_marca: Json;
           p_organization_id: string;
+          p_por: string;
           p_sem_sinal_humano_desde?: string;
           p_status: string;
         };

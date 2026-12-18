@@ -307,13 +307,13 @@ describe("devolver o atendimento ao agente", () => {
     // Nenhuma escrita direta em `conversations` — muito menos uma com `metadata`.
     expect(cap.updates.filter((u) => u.tabela === "conversations")).toEqual([]);
     expect(JSON.stringify(cap.updates)).not.toContain("aviso_handoff");
-    // A única coisa que vai para o jsonb é a marca: { em, por }, e nada mais.
+    // Só valores escalares fechados: nenhum objeto vai para o jsonb.
     const args = devolucaoDe(cap);
     expect(Object.keys(args ?? {}).sort()).toEqual(
-      ["p_conversation_id", "p_marca", "p_organization_id", "p_status"],
+      ["p_conversation_id", "p_organization_id", "p_por", "p_status"],
     );
-    expect(Object.keys((args?.p_marca ?? {}) as object).sort()).toEqual(["em", "por"]);
-    expect(args?.p_marca).toMatchObject({ por: "pessoa" });
+    // Nenhum jsonb livre: a marca é montada na função a partir de `p_por`.
+    expect(args?.p_por).toBe("pessoa");
     expect(JSON.stringify(cap.rpc)).not.toContain("aviso_handoff");
     expect(JSON.stringify(cap.rpc)).not.toContain("handoff_tecnico");
   });
@@ -435,7 +435,7 @@ describe("devolver o atendimento ao agente", () => {
     );
     // As três travas saem do mesmo jeito que no clique: a mesma função, com a
     // marca do sistema.
-    expect(devolucaoDe(cap)).toMatchObject({ p_status: "ai_handling", p_marca: { por: "automatica" } });
+    expect(devolucaoDe(cap)).toMatchObject({ p_status: "ai_handling", p_por: "automatica" });
     // E a linha do tempo diz o prazo, como ato do sistema.
     const atividade = cap.inserts.find((i) => i.tabela === "crm_lead_activities");
     expect(atividade?.valores).toMatchObject({ type: "handoff_resolved", actor_kind: "system" });

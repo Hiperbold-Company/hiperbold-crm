@@ -59,7 +59,7 @@ import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { resolveActiveLeadForContact, type LeadCandidate } from "@/lib/leads/active-lead";
 import { logger } from "@/lib/logger";
 import { autorizarContatoParaIA } from "@/lib/ai/elegibilidade/autorizacao";
-import { marcaDeRetomada } from "@/lib/routing/retomada-da-ia";
+import type { QuemDevolveu } from "@/lib/routing/retomada-da-ia";
 
 import { lerContinuidadeHumana, type ContinuidadeHumana } from "./continuidade";
 
@@ -296,7 +296,8 @@ export async function devolverAtendimentoAoAgente(
     p_organization_id: organizationId,
     p_conversation_id: input.conversationId,
     p_status: proximoStatus,
-    p_marca: marcaDeRetomada(deps.actor.type === "user" ? "pessoa" : "automatica", new Date()),
+    // A marca `{ em, por }` é montada na função, com o relógio do banco.
+    p_por: (deps.actor.type === "user" ? "pessoa" : "automatica") satisfies QuemDevolveu,
     ...(conferirRelogio ? { p_sem_sinal_humano_desde: corte } : {}),
   });
   if (updErr || atualizada !== input.conversationId) {

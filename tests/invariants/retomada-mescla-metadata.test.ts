@@ -16,13 +16,18 @@ import { lastLine, sql } from "./gov-helpers";
  * que se mede é se a escrita as preserva.
  *
  * ─── SABOTAGEM ──────────────────────────────────────────────────────────────
- *   - trocar o `||` por `metadata = jsonb_build_object('ia_retomada', p_marca)`:
+ *   - trocar o `||` por `metadata = jsonb_build_object('ia_retomada', ...)`:
  *     fica vermelho "preserva as chaves da passagem".
  *   - tirar `and organization_id = p_organization_id` do `where`: fica vermelho
  *     "outra organização não alcança a conversa".
  *   - tirar `and assigned_to_user_id is null`: fica vermelho "conversa com dono".
  *   - tirar a guarda `fn_role_at_least(..., 'agent')`: fica vermelho "viewer".
  *   - tirar a guarda de visibilidade: fica vermelho "agent sem visão".
+ *   - voltar a aceitar participante (ramo `conversation_participants`): fica
+ *     vermelho "participante convidado".
+ *   - tirar `fn_session_mfa_proven()`: fica vermelho "aal1 com fator verificado".
+ *   - tirar a lista fechada de `p_status` ou de `p_por`: fica vermelho "valores
+ *     fora do conjunto".
  *   - tirar a linha de `last_outbound_at` do relógio: fica vermelho "relógio".
  *   - esquecer o `revoke ... from public, anon`: fica vermelho "privilégios".
  *
@@ -38,8 +43,8 @@ const AGENTE_B = "dddddddd-1111-4000-8000-000000004267";
 const SESSAO = "dddddddd-2222-4000-8000-000000001267";
 const CONTATO = "dddddddd-3333-4000-8000-000000001267";
 const CONV = "dddddddd-4444-4000-8000-000000001267";
+const FATOR = "dddddddd-5555-4000-8000-000000001267";
 
-const MARCA = `'{"em":"2026-12-18T21:00:00.000Z","por":"pessoa"}'::jsonb`;
 const DA_PASSAGEM = `'{"aviso_handoff_episodio":"ep-novo","aviso_handoff_solicitado":"ep-novo","handoff_tecnico":{"motivo":"x"},"ia_retomada":{"em":"2026-01-01T00:00:00.000Z","por":"automatica"}}'::jsonb`;
 
 beforeAll(() => {
@@ -98,18 +103,38 @@ function conversaDepoisDaPassagem(
 
 /** Chama a função; `null` quando ela não escreveu. */
 function devolver(
-  { org = ORG, como, corte }: { org?: string; como?: string; corte?: string } = {},
+  {
+    org = ORG,
+    como,
+    corte,
+    status = "ai_handling",
+    por = "pessoa",
+    aal = "aal1",
+    antes = "",
+    desfazer = false,
+  }: {
+    org?: string;
+    como?: string;
+    corte?: string;
+    status?: string;
+    por?: string;
+    aal?: string;
+    /** SQL rodado como postgres antes da chamada, na mesma transação. */
+    antes?: string;
+    /** `rollback` no fim: o que `antes` semeou não sobra para o caso seguinte. */
+    desfazer?: boolean;
+  } = {},
 ): string {
   const sessao = como
     ? `set local role authenticated;
-       select set_config('request.jwt.claims', '{"sub":"${como}"}', true) is not null;`
+       select set_config('request.jwt.claims', '{"sub":"${como}","aal":"${aal}"}', true) is not null;`
     : "";
   const relogio = corte ? `, ${corte}` : "";
   return lastLine(
-    sql(`begin; ${sessao}
+    sql(`begin; ${antes} ${sessao}
       select 'R:' || coalesce(public.fn_conversa_devolvida_ao_agente(
-        '${org}'::uuid, '${CONV}'::uuid, 'ai_handling', ${MARCA}${relogio})::text, 'null');
-      commit;`),
+        '${org}'::uuid, '${CONV}'::uuid, '${status}', '${por}'${relogio})::text, 'null');
+      ${desfazer ? "rollback" : "commit"};`),
   );
 }
 
@@ -128,7 +153,10 @@ describe("fn_conversa_devolvida_ao_agente", () => {
     expect(linha(`metadata->>'aviso_handoff_episodio'`)).toBe("ep-novo");
     expect(linha(`metadata->>'aviso_handoff_solicitado'`)).toBe("ep-novo");
     expect(linha(`metadata->'handoff_tecnico'->>'motivo'`)).toBe("x");
-    expect(linha(`metadata->'ia_retomada'->>'em'`)).toBe("2026-12-18T21:00:00.000Z");
+    // `em` sai do relógio do banco, nesta escrita.
+    expect(linha(`((metadata->'ia_retomada'->>'em')::timestamptz > now() - interval '1 minute')::text`)).toBe(
+      "true",
+    );
     expect(linha(`metadata->'ia_retomada'->>'por'`)).toBe("pessoa");
     // O resto da devolução, na mesma escrita.
     expect(
@@ -186,6 +214,41 @@ describe("fn_conversa_devolvida_ao_agente", () => {
     expect(estado()).toBe(antes);
   });
 
+  it("participante convidado em empresa 'só os meus', conversa sem dono: null", () => {
+    const antes = estado();
+    expect(
+      devolver({
+        como: AGENTE,
+        antes: `insert into public.conversation_participants
+                  (organization_id, conversation_id, user_id, invited_by, joined_at, left_at)
+                  values ('${ORG}', '${CONV}', '${AGENTE}', '${GERENTE}', now(), null)
+                  on conflict (conversation_id, user_id) do update set left_at = null;`,
+        desfazer: true,
+      }),
+    ).toBe("R:null");
+    expect(estado()).toBe(antes);
+  });
+
+  it("aal1 com fator verificado: null; a mesma sessão em aal2 devolve", () => {
+    const fator = `insert into auth.mfa_factors (id, user_id, status, factor_type)
+                     values ('${FATOR}', '${GERENTE}', 'verified', 'totp');`;
+    const antes = estado();
+    expect(devolver({ como: GERENTE, antes: fator, desfazer: true })).toBe("R:null");
+    expect(estado()).toBe(antes);
+    expect(devolver({ como: GERENTE, aal: "aal2", antes: fator, desfazer: true })).toBe(`R:${CONV}`);
+  });
+
+  it("valores fora do conjunto: status e autor da marca são recusados", () => {
+    const antes = estado();
+    expect(devolver({ status: "open" })).toBe("R:null");
+    expect(devolver({ status: "pending" })).toBe("R:null");
+    expect(devolver({ por: "hacker" })).toBe("R:null");
+    expect(estado()).toBe(antes);
+    // Controle: os valores que a devolução usa passam.
+    expect(devolver({ status: "closed", por: "automatica" })).toBe(`R:${CONV}`);
+    expect(linha(`status || '|' || (metadata->'ia_retomada'->>'por')`)).toBe("closed|automatica");
+  });
+
   it("CONTROLE: sessão de gerente da organização devolve e preserva as chaves", () => {
     expect(devolver({ como: GERENTE })).toBe(`R:${CONV}`);
     expect(linha(`metadata->>'aviso_handoff_episodio'`)).toBe("ep-novo");
@@ -193,7 +256,7 @@ describe("fn_conversa_devolvida_ao_agente", () => {
   });
 
   it("privilégios: anon não executa; authenticated e service_role executam", () => {
-    const sig = "public.fn_conversa_devolvida_ao_agente(uuid, uuid, text, jsonb, timestamptz)";
+    const sig = "public.fn_conversa_devolvida_ao_agente(uuid, uuid, text, text, timestamptz)";
     expect(
       lastLine(
         sql(`select has_function_privilege('anon', '${sig}', 'execute')::text || ','
