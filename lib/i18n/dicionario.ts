@@ -28123,6 +28123,9 @@ export const DICIONARIO: Traducoes = {
   "Já foram pedidos códigos demais neste pareamento. Leia o QR Code ou comece de novo.": {
     es: "Ya se pidieron demasiados códigos en esta vinculación. Escanea el código QR o empieza de nuevo.",
   },
+  "Não foi possível gerar o código agora. Leia o QR Code ou tente de novo em instantes.": {
+    es: "No fue posible generar el código ahora. Escanea el código QR o inténtalo de nuevo en unos instantes.",
+  },
   "Aguarde 30 segundos para pedir outro código.": {
     es: "Espera 30 segundos para pedir otro código.",
   },

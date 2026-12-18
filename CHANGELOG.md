@@ -14,6 +14,16 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 - **O recadastro guarda a origem mais recente e a primeira** Quando alguém que já é lead se cadastra de novo, o CRM passa a guardar de onde a pessoa veio desta vez (UTMs, fbclid, gclid e página), sem apagar de onde ela veio da primeira vez. O bloco Origem do negócio mostra a origem mais recente em destaque e a do primeiro contato embaixo, quando as duas são diferentes, e a aba Origens do Desempenho passa a contar pela mais recente. O e-mail novo só passa a ser o principal do contato nas integrações marcadas como confiáveis, com a opção nova "Esta integração confirma a identidade do contato" (desligada por padrão, e só para fontes com assinatura); o anterior fica registrado na linha do tempo. Nas outras fontes, o e-mail novo fica só na linha do tempo. O nome nunca é trocado. Não é preciso mudar nada para atualizar.
 
+## [2.22.2] — 2026-12-18
+
+### Corrigido
+
+- **O código para conectar o WhatsApp pelo número volta a aparecer** Ao reconectar um WhatsApp, quem digitava o número e clicava em "Gerar código"
+  depois de o QR Code já estar na tela não recebia código nenhum, e a tela não
+  dizia nada. Agora o CRM encerra o QR em andamento e pede o código de novo. Se
+  mesmo assim o código não vier, a tela avisa para ler o QR Code ou tentar de
+  novo em instantes.
+
 ## [2.22.1] — 2026-12-18
 
 ### Corrigido
@@ -15618,7 +15628,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
 [Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.23.0...HEAD
-[2.23.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.1...v2.23.0
+[2.23.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.2...v2.23.0
+[2.22.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.1...v2.22.2
 [2.22.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.0...v2.22.1
 [2.22.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.21.1...v2.22.0
 [2.21.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.21.0...v2.21.1

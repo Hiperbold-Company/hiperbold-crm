@@ -6289,6 +6289,7 @@
   "Já foram pedidos códigos demais neste pareamento. Leia o QR Code ou comece de novo.": "此次配对已请求过多代码。请扫描二维码或重新开始。",
   "Aguarde 30 segundos para pedir outro código.": "请等待 30 秒后再请求新的代码。",
   "Não foi possível gerar o código agora. Tente de novo.": "现在无法生成代码。请重试。",
+  "Não foi possível gerar o código agora. Leia o QR Code ou tente de novo em instantes.": "现在无法生成代码。请扫描二维码，或稍后再试。",
   "Muitas tentativas de conectar. Aguarde um pouco antes de gerar outro QR Code.": "连接尝试次数过多。请稍等片刻再生成新的二维码。",
   "Sua conta atingiu o limite de {n} conexões do plano {plano}. Remova uma conexão ou mude de plano.": "您的账户已达到 {plano} 套餐的 {n} 个连接上限。请移除一个连接或更换套餐。",
   "Sua conta atingiu o limite de conexões do plano. Remova uma conexão ou mude de plano.": "您的账户已达到套餐的连接上限。请移除一个连接或更换套餐。",
