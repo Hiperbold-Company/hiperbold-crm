@@ -26,6 +26,18 @@ describe("scrubUrl", () => {
     }
   });
 
+  it("redige o código do link de pagamento (página e POST do Pagar), mas não a página fixa /pagar/concluido", () => {
+    const codigo = "Zx9_k-3QmP0aBcDeFgHiJkLmNoPqRsTuVwXyZ012345";
+    expect(codigo).toHaveLength(43);
+    for (const path of [`/pagar/${codigo}`, `/pagar/${codigo}/checkout`, `/pagar/${codigo}?erro=termos`]) {
+      const out = scrubUrl(`https://crm.exemplo.com${path}`);
+      expect(out).not.toContain(codigo);
+      expect(out).toContain("/pagar/[TOKEN]");
+    }
+    expect(scrubUrl(`https://crm.exemplo.com/pagar/${codigo}/checkout`)).toBe("https://crm.exemplo.com/pagar/[TOKEN]/checkout");
+    expect(scrubUrl("https://crm.exemplo.com/pagar/concluido")).toBe("https://crm.exemplo.com/pagar/concluido");
+  });
+
   it("NÃO redige os segmentos [id], que são UUID e servem pra depurar", () => {
     const uuid = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
     const out = scrubUrl(`https://crm.exemplo.com/api/v1/ai/agents/${uuid}/runs`);

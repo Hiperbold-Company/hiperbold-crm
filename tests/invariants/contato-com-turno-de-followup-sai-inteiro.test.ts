@@ -16,8 +16,8 @@ import { GOV_AGENT_A, GOV_MANAGER, GOV_ORG, GOV_SESSION, lastLine, seedGov, sql 
  *     apagada. Conserto (migration 0488): `tg_op='DELETE' and pg_trigger_depth()>1`
  *     → `return old` — só a cascata passa, o `DELETE` direto continua 42501.
  *  2. A rota apagava `messages`, `conversations` e `contacts` em três chamadas.
- *     Conserto: `fn_apagar_contato_com_historico`, `security invoker`, as três
- *     numa transação só.
+ *     Conserto: `fn_apagar_contato_com_historico`, as três numa transação só
+ *     (`security definer` desde a 1269, com a autorização no corpo).
  *
  * Os três casos abaixo são a régua de sucesso da issue, em Postgres de verdade:
  * ficha inteira some junto (a), `DELETE` direto do turno segue recusado para
@@ -230,8 +230,8 @@ delete from public.followup_enrollment_events where id = '${EVENTO_A}';`,
   });
 
   it("(a) a função não alcança ficha de outra organização — o filtro é do banco", () => {
-    // security invoker não é permissão emprestada: a RLS de quem chama e o
-    // p_organization_id fecham a linha nos DOIS lados.
+    // Desde a 1269 a função é definer (a sessão perdeu DELETE em messages): o
+    // corpo confere a organização da sessão e devolve false, como a RLS fazia.
     const fora = lastLine(
       comoUsuario(
         GOV_AGENT_A,

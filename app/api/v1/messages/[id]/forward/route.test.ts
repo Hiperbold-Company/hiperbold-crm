@@ -137,3 +137,22 @@ describe("POST /api/v1/messages/[id]/forward — idempotência", () => {
     expect((await res.json()).error.details).toEqual({ use: "template" });
   });
 });
+
+describe("POST /api/v1/messages/[id]/forward — quem escreve em messages (migration 1269)", () => {
+  it("lê pela sessão e escreve pelo client de serviço: o admin vai como `escrita`", async () => {
+    const sessao = bancoFalso();
+    const admin = bancoFalso();
+    vi.mocked(createClient).mockResolvedValue(sessao as never);
+    vi.mocked(createAdminClient).mockReturnValue(admin as never);
+
+    const res = await POST(pedido(null), ctx);
+
+    expect(res.status).toBe(201);
+    const [lido, ctxRecebido, , escrita] = mockedEncaminhar.mock.calls[0]!;
+    // Sabotagem: não passar o admin deixa `escrita` indefinido (o handler cairia na sessão, que
+    // desde a 1269 não tem INSERT em messages).
+    expect(lido).toBe(sessao);
+    expect(escrita).toBe(admin);
+    expect(ctxRecebido.organization_id).toBe(ORG_ID);
+  });
+});

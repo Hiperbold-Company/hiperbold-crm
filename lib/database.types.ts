@@ -3670,6 +3670,45 @@ export type Database = {
           },
         ];
       };
+      billing_links_de_pagamento: {
+        Row: {
+          created_at: string;
+          criado_por: string;
+          id: string;
+          organization_id: string;
+          revogado_em: string | null;
+          revogado_por: string | null;
+          token_hash: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          criado_por: string;
+          id?: string;
+          organization_id: string;
+          revogado_em?: string | null;
+          revogado_por?: string | null;
+          token_hash: string;
+        };
+        Update: {
+          created_at?: string;
+          criado_por?: string;
+          id?: string;
+          organization_id?: string;
+          revogado_em?: string | null;
+          revogado_por?: string | null;
+          token_hash?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "billing_links_de_pagamento_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       billing_orders: {
         Row: {
           ambiente: string;
@@ -18159,6 +18198,11 @@ export type Database = {
       fn_billing_ia_pode_responder: { Args: { p_org: string }; Returns: Json };
       fn_billing_limites_efetivos: { Args: { p_org: string }; Returns: Json };
       fn_billing_limites_validos: { Args: { l: Json; parcial: boolean }; Returns: boolean };
+      fn_billing_link_de_pagamento_gerar: {
+        Args: { p_actor: string; p_hash: string; p_org: string };
+        Returns: { link_criado_em: string; link_id: string; revogados: number }[];
+      };
+      fn_billing_link_de_pagamento_revogar: { Args: { p_actor: string; p_org: string }; Returns: number };
       fn_billing_livro_caixa_do_ciclo: { Args: { p_ciclo: string; p_org: string }; Returns: Json };
       fn_billing_margem_do_ciclo: { Args: { p_ciclo: string; p_org: string }; Returns: Json };
       fn_billing_modo_leitura: { Args: { p_org: string }; Returns: boolean };

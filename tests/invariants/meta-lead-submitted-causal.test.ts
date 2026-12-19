@@ -131,7 +131,7 @@ describe("LeadSubmitted: prova causal no banco", () => {
     ).toThrow();
   });
 
-  it("authenticated não cria nem muda a chave da mensagem; metadados comuns continuam graváveis", () => {
+  it("authenticated não escreve na mensagem; o servidor grava metadados comuns e não a chave", () => {
     const claims = `select set_config('request.jwt.claims','{"sub":"${GOV_AGENT_A}"}',true);`;
     expect(() =>
       sql(`begin; ${fixture("{}")} set local role authenticated; ${claims}
@@ -148,7 +148,14 @@ describe("LeadSubmitted: prova causal no banco", () => {
       sql(`begin; ${fixture()} set local role authenticated; ${claims}
       update public.messages set conversation_id='${GOV_CONV_UNASSIGNED}' where id='${MESSAGE}'; rollback;`),
     ).toThrow();
-    const out = sql(`begin; ${fixture("{}")} set local role authenticated; ${claims}
+    // Desde a 1269 a sessão não escreve em messages (o toThrow acima é também a recusa de
+    // privilégio). Ocultar (rota `messages/[id]/hide`) grava pelo servidor, e metadado comum segue
+    // gravável por ele.
+    expect(() =>
+      sql(`begin; ${fixture("{}")} set local role authenticated; ${claims}
+      update public.messages set metadata='{"crm_hidden_at":"2026-01-01"}'::jsonb where id='${MESSAGE}'; rollback;`),
+    ).toThrow();
+    const out = sql(`begin; ${fixture("{}")} set local role service_role;
       update public.messages set metadata='{"crm_hidden_at":"2026-01-01"}'::jsonb where id='${MESSAGE}';
       select metadata->>'crm_hidden_at' from public.messages where id='${MESSAGE}'; rollback;`);
     expect(out).toContain("2026-01-01");

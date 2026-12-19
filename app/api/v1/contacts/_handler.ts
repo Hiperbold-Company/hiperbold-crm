@@ -1454,9 +1454,11 @@ export async function deleteContactHandler(
   //
   // Agora a rota chama `fn_apagar_contato_com_historico` (migration 0488), que
   // apaga as três na ordem certa do RESTRICT dentro de uma transação só: ou sai
-  // tudo, ou não sai nada. É `security invoker` — a RLS de quem chama continua
-  // valendo, e o filtro de `organization_id` é do banco (argumento + where), não
-  // do chamador. Nenhum service role entra aqui.
+  // tudo, ou não sai nada. Desde a migration 1269 é `security definer` (a sessão
+  // perdeu DELETE em `messages`), e o corpo repete o que a RLS decidia:
+  // organização da sessão, papel agent, MFA, suporte e conversa visível; fora
+  // disso devolve false. O filtro de `organization_id` é do banco (argumento +
+  // where), não do chamador.
   //
   // A exceção, antes da transação: os acessos OAuth do contato a servidores
   // MCP externos (9095). A cascata apaga o token, e sem ele não há revogação no

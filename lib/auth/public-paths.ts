@@ -49,6 +49,12 @@ export const PUBLIC_PATHS: RegExp[] = [
   // cookie `Strict` não viaja. Documento inerte, sem efeitos e sem ler sessão; o destino sai de uma lista
   // fixa e a navegação seguinte parte dele, já com o cookie. Âncora `$`: nenhum sub-path nasce público.
   /^\/voltar-do-pagamento$/,
+  // Link fixo de pagamento da empresa (migration 1266): quem abre não tem login (a secretária, o atendente).
+  // A autoridade é o código (256 bits, só o hash no banco), resolvido na página; a organização nunca vem do
+  // navegador. Ancorado no MESMO formato de `lib/billing/link-de-pagamento/codigo.ts` (43 caracteres
+  // base64url), com o POST do "Pagar" em `/checkout` e a volta fixa da Stripe em `/pagar/concluido`.
+  /^\/pagar\/[A-Za-z0-9_-]{43}(\/checkout)?$/,
+  /^\/pagar\/concluido$/,
   // Volta da página de cadastro do provedor parceiro (conexão do número por um
   // clique): mesma natureza da linha acima — documento sem efeito que só repassa
   // à tela autenticada. O segmento é o estado assinado, no formato exato de

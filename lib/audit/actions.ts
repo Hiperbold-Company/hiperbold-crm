@@ -1917,6 +1917,10 @@ export const AUDIT_ACTIONS = [
   "contact.etiquetas_da_conversa_levadas_ao_contato",
   // 1130 (D-253): planos pela Stripe para empresas dos EUA.
   "billing.stripe_checkout_created",
+  // 1266: link fixo de pagamento da empresa (/pagar/<código>). Nunca o código nem o hash no metadata.
+  "billing.payment_link_created",
+  "billing.payment_link_revoked",
+  "billing.payment_link_checkout_started",
   "billing.stripe_portal_opened",
   "billing.stripe_event_applied",
   // Evento da Stripe recusado com motivo (livemode divergente da chave; invoice.paid de assinatura encerrada).

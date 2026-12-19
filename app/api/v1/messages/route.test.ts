@@ -261,6 +261,8 @@ describe("POST /api/v1/messages — autoria em nome de (#1613, item C)", () => {
         onBehalfOf: { userId: PESSOA, userName: "Fulano da Silva", tokenName: "ERP Externo" },
       }),
       expect.anything(),
+      // Quem escreve em `messages` é o admin (migration 1269).
+      expect.anything(),
     );
   });
 

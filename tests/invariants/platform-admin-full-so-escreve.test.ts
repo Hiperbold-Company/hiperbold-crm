@@ -183,6 +183,9 @@ describe("0529 — support_readonly não escreve na fatia 1 do #2115", () => {
       insert into public.messages (id, organization_id, conversation_id, channel_session_id, contact_id, type, direction, body)
         values ('${MSG_0529}', '${ORG_0529}', '${CONV_0529}', '${SESSION_0529}', '${CONTACT_0529}', 'text', 'inbound', 'corpo 2115'),
                ('${MSG_PROBE_0529}', '${ORG_0529}', '${CONV_0529}', '${SESSION_0529}', '${CONTACT_0529}', 'text', 'inbound', 'sonda 2115');
+      -- A sonda do DELETE é um eco \`external_device\` de saída (a linha que o envio apaga, hoje pelo admin).
+      update public.messages set direction = 'outbound', sent_via = 'external_device', external_id = 'eco-2115'
+        where id = '${MSG_PROBE_0529}';
       insert into public.crm_pipelines (id, organization_id, name, slug)
         values ('${PIPELINE_0529}', '${ORG_0529}', 'Funil 2115', 'funil-2115');
       insert into public.crm_stages (id, organization_id, pipeline_id, name, slug, position)
@@ -219,31 +222,26 @@ describe("0529 — support_readonly não escreve na fatia 1 do #2115", () => {
     expect(writeCountAs(FULL_0529, `update public.team_invites set inviter_name = 'escrito pelo full' where id = '${INVITE_0529}'`)).toBe(1);
   });
 
-  it("messages: UPDATE 0 como support_readonly; 1 como full", () => {
-    expect(writeCountAs(READONLY_0529, `update public.messages set body = 'hackeado' where id = '${MSG_0529}'`)).toBe(0);
-    expect(writeCountAs(FULL_0529, `update public.messages set body = 'escrito pelo full' where id = '${MSG_0529}'`)).toBe(1);
-  });
-
-  it("messages: DELETE 0 como support_readonly; a sonda some como full", () => {
-    expect(writeCountAs(READONLY_0529, `delete from public.messages where id = '${MSG_PROBE_0529}'`)).toBe(0);
-    expect(writeCountAs(FULL_0529, `delete from public.messages where id = '${MSG_PROBE_0529}'`)).toBe(1);
-  });
-
-  it("messages: INSERT negado por RLS como support_readonly; o full passa da RLS e para na trigger", () => {
-    // Inbound é reservado (`message.received`) e o full não é membro da org: o
-    // insert dele nunca completa. O que se prova é que ele PASSA da RLS
-    // (WITH CHECK) e para na trigger AFTER INSERT `trg_messages_emit_event`.
-    const linha = (id: string, body: string) =>
-      `insert into public.messages (id, organization_id, conversation_id, channel_session_id, contact_id, type, direction, body) values ('${id}', '${ORG_0529}', '${CONV_0529}', '${SESSION_0529}', '${CONTACT_0529}', 'text', 'inbound', '${body}')`;
-    expect(writeCountAs(READONLY_0529, linha("cccccccc-2115-4000-8000-0000000000c1", "sonda readonly"))).toBe(0);
-    let erroDoFull = "";
-    try {
-      writeCountAs(FULL_0529, linha("cccccccc-2115-4000-8000-0000000000c2", "sonda full"));
-    } catch (err) {
-      erroDoFull = (err as { stderr?: string }).stderr ?? String(err);
+  it("messages: desde a 1269 a sessão não escreve, nem support_readonly nem full", () => {
+    // A tabela perdeu INSERT/UPDATE/DELETE para \`authenticated\` (D-258): quem escreve é o servidor,
+    // pelo admin. As policies de escrita seguem no catálogo (caso acima), mas nenhuma sessão chega a
+    // elas — a recusa é de privilégio, antes da RLS. O detalhe é medido em
+    // \`mensagem-sem-reescrita.test.ts\`.
+    const negado = (quem: string, dml: string): string => {
+      try {
+        return String(writeCountAs(quem, dml));
+      } catch (err) {
+        return (err as { stderr?: string }).stderr ?? String(err);
+      }
+    };
+    const insert = (id: string, autor: string) =>
+      `insert into public.messages (id, organization_id, conversation_id, channel_session_id, contact_id, type, direction, body, sent_via, sent_by_user_id) values ('${id}', '${ORG_0529}', '${CONV_0529}', '${SESSION_0529}', '${CONTACT_0529}', 'text', 'outbound', 'sonda', 'user', '${autor}')`;
+    for (const quem of [READONLY_0529, FULL_0529]) {
+      expect(negado(quem, `update public.messages set body = body where id = '${MSG_0529}'`)).toMatch(/permission denied/);
+      expect(negado(quem, `delete from public.messages where id = '${MSG_PROBE_0529}'`)).toMatch(/permission denied/);
     }
-    // Negado por RLS, `writeCountAs` devolveria 0 sem lançar: `erroDoFull` vazio, vermelho.
-    expect(erroDoFull).toMatch(/reserved_message_received/);
+    expect(negado(READONLY_0529, insert("cccccccc-2115-4000-8000-0000000000c3", READONLY_0529))).toMatch(/permission denied/);
+    expect(negado(FULL_0529, insert("cccccccc-2115-4000-8000-0000000000c4", FULL_0529))).toMatch(/permission denied/);
   });
 
   it("conversations: UPDATE 0 como support_readonly; 1 como full", () => {

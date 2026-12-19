@@ -39,6 +39,7 @@ import {
 import { ok, fail, falhaInterna } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { lgpdAnonymizeSchema, validateRequest } from "@/lib/schemas";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -137,10 +138,14 @@ export async function POST(req: NextRequest): Promise<Response> {
   // Estavam escritos aqui dentro, e a regra do corte do título passou a ter
   // duas bocas quando o cron ganhou a varredura. Uma correção que entrasse numa
   // e não na outra produziria títulos redigidos de dois jeitos no mesmo banco.
-  const redacao = await completarRedacaoDoContato(supabase as unknown as ClienteDaCascata, {
-    id: existing.id,
-    organizationId: existing.organization_id,
-  });
+  const redacao = await completarRedacaoDoContato(
+    supabase as unknown as ClienteDaCascata,
+    { id: existing.id, organizationId: existing.organization_id },
+    // A transcrição da mensagem anonimizada sai pelo client de serviço (migration 1269: a sessão
+    // não tem UPDATE em messages). A organização é a do contato lido pela sessão, sob RLS, e o papel
+    // `admin` já foi exigido acima.
+    createAdminClient() as unknown as ClienteDaCascata,
+  );
   for (const falha of redacao.falhas) {
     console.error("[lgpd.anonymize]", falha);
   }

@@ -157,6 +157,11 @@ const SEM_GUARDA_DECLARADAS = new Map<string, string>([
   // 1075: a definição da 1072 é história (o apêndice dela espelha a migration 1072 e não muda); ela
   // aceitava admin da organização pelo núcleo comum, e a 1075 fecha em servidor ou `_full`.
   ["fn_definir_servidor_mcp_externo #1", "núcleo comum de settings (1072); a 1075 trouxe `_full` e tirou o admin da organização"],
+  // 1269: as anteriores eram SECURITY INVOKER, com a RLS fazendo estas conferências (e a sessão já sem
+  // DELETE em `messages` desde o grant). A final é definer, por isso as traz ao corpo.
+  ["fn_apagar_contato_com_historico #1", "invoker, guardada pela RLS; a 1269 a fez definer com as guardas no corpo"],
+  ["fn_excluir_contatos_em_lote #1", "invoker, guardada pela RLS; a 1269 a fez definer com as guardas no corpo"],
+  ["fn_excluir_contatos_em_lote #2", "invoker, guardada pela RLS; a 1269 a fez definer com as guardas no corpo"],
 ]);
 
 const SINTETICO = `

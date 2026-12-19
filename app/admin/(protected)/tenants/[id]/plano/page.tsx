@@ -22,6 +22,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { provedorDaOrganizacao } from "@/lib/billing/stripe/db-supabase";
 import { cobrancaDoSeletor } from "@/lib/billing/planos/preco-no-seletor";
 import { PERFIS_DO_PAIS } from "@/lib/legal/perfil-do-pais";
+import { linkVivoDaEmpresa, type LinkVivo } from "@/lib/billing/link-de-pagamento/db-supabase";
+import { LinkDePagamentoDoPlano } from "@/components/admin/tenants/LinkDePagamentoDoPlano";
 
 import { TenantPlanoClient, type AdicionalAtivo, type CobrancaDaEmpresa, type PlanoAtivo } from "./_client";
 
@@ -152,6 +154,20 @@ export default async function TenantPlanoPage({ params }: TenantPlanoPageProps) 
       return null;
     }),
   ]);
+
+  // O link fixo de pagamento (migration 1266): só a data do vivo, nunca o hash. Falha só desliga o cartão dele.
+  let linkVivo: LinkVivo | null = null;
+  let leituraDoLinkFalhou = false;
+  try {
+    linkVivo = await linkVivoDaEmpresa(admin, id);
+  } catch (err) {
+    leituraDoLinkFalhou = true;
+    log.error("alarme_planos_leitura", {
+      organization_id: id,
+      etapa: "link_de_pagamento",
+      error: (err instanceof Error ? err.message : String(err)).slice(0, 300),
+    });
+  }
 
   const cicloDoSaldo =
     saldoResultadoRaw.status === "leitura_falhou" ? undefined : saldoResultadoRaw.ciclo;
@@ -307,6 +323,15 @@ export default async function TenantPlanoPage({ params }: TenantPlanoPageProps) 
       organizacaoStatus={organizacaoStatus}
       asaas={asaas}
       cobranca={cobranca}
+      cartaoDoLinkDePagamento={
+        <LinkDePagamentoDoPlano
+          organizationId={id}
+          ativoDesde={linkVivo?.criadoEm ?? null}
+          leituraFalhou={leituraDoLinkFalhou}
+          provedor={provedorRes?.provedor ?? null}
+          podeEscrever={platformAdmin.scope === "full"}
+        />
+      }
     />
   );
 }

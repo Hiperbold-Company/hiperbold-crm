@@ -248,6 +248,10 @@ export async function POST(req: NextRequest): Promise<Response> {
           ...(onBehalf ? { onBehalfOf: onBehalf } : {}),
         },
         input as SendMessageInput,
+        // Escrita em `messages` sempre pelo client de serviço (migration 1269: a sessão não tem
+        // INSERT/UPDATE/DELETE ali). A leitura que prova a conversa segue com `supabase`, sob RLS
+        // quando a chamada é de sessão; pelo token ele já é o admin.
+        createAdminClient(),
       );
     } catch (err) {
       // D-167: o envio falhou com a vaga reservada: devolve.

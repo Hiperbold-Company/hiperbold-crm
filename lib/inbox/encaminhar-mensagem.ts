@@ -328,6 +328,8 @@ export async function encaminharMensagem(
   supabase: SB,
   ctx: HandlerCtx,
   params: EncaminharParams,
+  /** Quem escreve em `messages` (ver `sendMessageHandler`): a rota de sessão passa o admin. */
+  escrita: SB = supabase,
 ): Promise<Message> {
   const t = (texto: string) => traduzir(texto, ctx.idioma ?? "pt-BR");
   const origem = await lerOrigem(supabase, ctx, params.messageId);
@@ -363,6 +365,7 @@ export async function encaminharMensagem(
     supabase,
     ctx,
     montarEntradaDeEncaminhamento(origem, params.conversationIdDestino, midia),
+    escrita,
   );
 
   // Encaminhar é responder: a conversa do destino é assumida pela MESMA regra

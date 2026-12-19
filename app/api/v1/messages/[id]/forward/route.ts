@@ -84,6 +84,9 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
       // A rota é de SESSÃO (navegador): é o que permite a regra "a conversa
       // fica com quem atendeu" valer no encaminhamento, como no envio.
       { messageId: id, conversationIdDestino: corpo.conversation_id, via: "session" },
+      // A escrita em `messages` vai pelo client de serviço (migration 1269); a leitura da origem
+      // e do destino segue pela sessão, sob RLS.
+      createAdminClient(),
     );
   try {
     const desfecho: DesfechoIdempotente<Message> =

@@ -10,6 +10,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { lerMencoesDeGrupo, textoComMencoesResolvidas } from "@/lib/messaging/mencoes-de-grupo";
 import { previaDaMensagem } from "@/lib/messaging/previa-da-mensagem";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 interface Ctx { params: Promise<{ id: string }> }
@@ -41,7 +42,11 @@ async function alterar(req: NextRequest, ctx: Ctx, ocultar: boolean): Promise<Re
     delete metadata.crm_hidden_at;
     delete metadata.crm_hidden_by;
   }
-  const { data: updated, error: updateError } = await supabase.from("messages")
+  // Grava pelo client de serviço (migration 1269: a sessão não tem UPDATE em `messages`). Quem
+  // decide é o que veio antes: `requireRole("manager")` e a leitura da mensagem pela sessão, sob
+  // RLS (só alcança a mensagem de conversa que o gerente enxerga). O admin ignora RLS, então
+  // `organization_id` da sessão + `id` exato no filtro.
+  const { data: updated, error: updateError } = await createAdminClient().from("messages")
     .update({ metadata }).eq("id", id).eq("organization_id", authz.org.orgId)
     .select("id, metadata").maybeSingle();
   if (updateError || !updated) {

@@ -17,6 +17,7 @@ import {
 } from "@/lib/channels";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { previaDaMensagem } from "@/lib/messaging/previa-da-mensagem";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { enderecoDaUltimaRecebida } from "@/lib/channels/endereco-da-ultima-recebida";
 
@@ -120,8 +121,15 @@ async function alterar(req: NextRequest, ctx: Ctx, acao: "edit" | "revoke"): Pro
   const update = acao === "edit" && parsed?.success
     ? { body: parsed.data.text, edited_at: new Date().toISOString() }
     : { revoked_at: new Date().toISOString() };
-  const { data: updated, error: updateError } = await supabase.from("messages")
+  // Grava pelo client ADMIN, e só depois que o canal aceitou: desde a migration 1269 a sessão
+  // (`authenticated`) não muda `body`, `edited_at` nem `revoked_at` — senão um atendente reescreveria
+  // a própria mensagem pela REST, sem passar pelo WhatsApp nem pela janela de 15 minutos. O admin
+  // ignora RLS, então os filtros são a guarda: organização resolvida da sessão (`authz.org.orgId`,
+  // nunca do corpo), o id, e o autor que as checagens acima já conferiram.
+  const admin = createAdminClient();
+  const { data: updated, error: updateError } = await admin.from("messages")
     .update(update).eq("id", id).eq("organization_id", authz.org.orgId)
+    .eq("sent_by_user_id", authz.user.id)
     .select("id, body, edited_at, revoked_at").maybeSingle();
   if (updateError || !updated) {
     return fail("internal_error", t("O WhatsApp alterou a mensagem, mas o CRM não conseguiu atualizar o histórico."), 500, { requestId });
