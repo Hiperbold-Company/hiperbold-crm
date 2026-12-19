@@ -34,9 +34,9 @@ export function dbDoLink(admin: SupabaseClient): DbDoLink {
         .eq("id", organizationId)
         .maybeSingle();
       if (error) throw new Error(`ler organizations (link): ${error.code ?? ""}`);
-      const o = data as { display_name: string | null; country: string | null; status: string | null } | null;
-      if (!o || STATUS_SEM_PAGAMENTO.has(o.status ?? "")) return null;
-      return { nome: o.display_name?.trim() || "—", pais: o.country };
+      const org = data as { display_name: string | null; country: string | null; status: string | null } | null;
+      if (!org || STATUS_SEM_PAGAMENTO.has(org.status ?? "")) return null;
+      return { nome: org.display_name?.trim() || "—", pais: org.country };
     },
     async contrato(organizationId): Promise<ContratoDoLink | null> {
       const { data, error } = await admin
