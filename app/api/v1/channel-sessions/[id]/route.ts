@@ -35,6 +35,7 @@ import { desfazerWebhookDoNumero } from "@/lib/channels/meta/webhook-override";
 import { numeroObservadoDaSessao } from "@/lib/channels/numero-observado";
 import { apagarAssinaturaSocial } from "@/lib/channels/social/store";
 import { isChannelStatus } from "@/lib/schemas/channels";
+import { donaSemPapelDeAdmin, numeroDiferenteDoGravado } from "@/lib/channels/dona-da-conexao";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getWahaClient, wahaFriendlyError } from "@/lib/waha/client";
@@ -224,6 +225,71 @@ export async function GET(
     return fail("connection_status_failed", "Não foi possível conferir a conexão. Tente novamente.", 502, { requestId });
   }
 
+  // A RLS de escrita de `channel_sessions` é de admin: no pareamento de "Minha conexão" a dona
+  // (atendente) gravaria o WORKING num no-op calado, e a tela voltaria a dizer "desconectado". Para
+  // ela, o espelho do status ao vivo vai pelo cliente de serviço — só o que veio do transporte, sempre
+  // com a organização da sessão.
+  // A régua é a MESMA da guarda das rotas de reconexão (`dona-da-conexao.ts`): papel ≥ agent,
+  // abaixo de admin, e dona desta conexão nesta organização.
+  const daDona = await donaSemPapelDeAdmin(supabase, {
+    organizationId: activeOrg.orgId,
+    channelSessionId: id,
+    userId: user.id,
+    role: activeOrg.role,
+  });
+  const escritor = daDona ? createAdminClient() : supabase;
+
+  // A dona não troca o número da conexão: se ela pareou OUTRO aparelho, nada do número novo é
+  // gravado, o transporte é deslogado (a sessão não fica atendendo por um número que ninguém
+  // escolheu) e a conexão fica FAILED. Admin e gerente continuam podendo trocar o número.
+  if (
+    daDona &&
+    liveStatus === "WORKING" &&
+    numeroDiferenteDoGravado(session.phone_number as string | null, phoneNumber)
+  ) {
+    try {
+      await waha.logoutSession(nomeSessao);
+    } catch (err) {
+      logger.warn("[minha-conexao] logout do número diferente falhou", {
+        requestId,
+        organization_id: activeOrg.orgId,
+        channel_session_id: id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    const agora = new Date().toISOString();
+    await escritor
+      .from("channel_sessions")
+      .update({ status: "FAILED", last_status_change_at: agora, last_health_check_at: agora })
+      .eq("organization_id", activeOrg.orgId)
+      .eq("id", id);
+    void audit({
+      action: "channel.owner_number_mismatch",
+      actorUserId: user.id,
+      organizationId: activeOrg.orgId,
+      resourceType: "channel_session",
+      resourceId: id,
+      requestId,
+      // Nunca os números: só o fato.
+      metadata: { acesso: "dona" },
+    });
+    return ok(
+      comImpacto({
+        id: session.id,
+        waha_session_name: session.waha_session_name,
+        display_name: session.display_name,
+        phone_number: session.phone_number,
+        status: "FAILED",
+        last_health_check_at: agora,
+        waha_configured: true,
+        phone_number_conflict: false,
+        /** Verdadeiro = a dona pareou outro número; a conexão foi desfeita e o número gravado mantido. */
+        phone_number_mismatch: true,
+      }),
+      { requestId },
+    );
+  }
+
   // Sincroniza o DB: sempre carimba o health check; atualiza status/telefone só se válido.
   const checkedAt = new Date().toISOString();
   const patch: Record<string, unknown> = { last_health_check_at: checkedAt };
@@ -234,7 +300,7 @@ export async function GET(
   if (phoneNumber && phoneNumber !== session.phone_number) patch.phone_number = phoneNumber;
 
   const gravar = (corpo: Record<string, unknown>) =>
-    supabase
+    escritor
       .from("channel_sessions")
       .update(corpo)
       .eq("organization_id", activeOrg.orgId)
