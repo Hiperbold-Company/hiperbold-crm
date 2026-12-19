@@ -166,6 +166,9 @@ function makeAdmin(
         return Promise.resolve({ data: "conv-1", error: null });
       if (fn === "fn_conversation_assign")
         return Promise.resolve({ data: [{ id: "conv-1" }], error: null });
+      // A escrita da devolução (migration 1267): o id da conversa é o recibo.
+      if (fn === "fn_conversa_devolvida_ao_agente")
+        return Promise.resolve({ data: (args as { p_conversation_id?: string }).p_conversation_id ?? null, error: null });
       // `emit_event` (sinal de ai.handoff_resolved) e demais: sucesso.
       return Promise.resolve({ data: null, error: null });
     },
@@ -278,7 +281,8 @@ describe("C-076 · o comando só VALE se o agente aceitar (config da UI)", () =>
     await dispatchWahaEvent(makeAdmin(cap, { aceitaComandos: true }), SESSION, comando("#on"), "req-on-ligado");
 
     expect(cap.rpcs.some((r) => r.fn === "emit_event")).toBe(true);
-    expect(cap.conversationUpdates.some((u) => u.bot_silenced_until === null)).toBe(true);
+    // A devolução escreve pela função da migration 1267 (silêncio limpo lá dentro).
+    expect(cap.rpcs.some((r) => r.fn === "fn_conversa_devolvida_ao_agente")).toBe(true);
     expect(cap.conversationUpdates.some((u) => u.bot_silenced_until === "infinity")).toBe(false);
     expect(deleteMessage).toHaveBeenCalledTimes(1);
     // STOP/opt-out é do CLIENTE: o #on do operador nunca o desfaz.
@@ -294,7 +298,7 @@ describe("C-076 · o comando só VALE se o agente aceitar (config da UI)", () =>
       "req-on-falhou",
     );
 
-    expect(cap.conversationUpdates.some((u) => u.bot_silenced_until === null)).toBe(false);
+    expect(cap.rpcs.some((r) => r.fn === "fn_conversa_devolvida_ao_agente")).toBe(false);
     expect(deleteMessage).not.toHaveBeenCalled();
     expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(
       expect.stringContaining("#on do celular nao devolveu"),
