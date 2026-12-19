@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.27.1] — 2026-12-19
+
+### Corrigido
+
+- **O monitor não acusa mais o worker parado quando a fila está vazia** Com a fila vazia, o worker dormia até 5 minutos e só dava sinal de vida ao acordar, acima do limite de 3 minutos do monitor. Ele aparecia como parado estando saudável. Agora ele acorda pelo menos uma vez por minuto. O atendimento não era afetado, porque uma mensagem nova já acordava a fila na hora. Não é preciso mudar nada para atualizar.
+
 ## [2.27.0] — 2026-12-19
 
 ### Adicionado
@@ -15687,7 +15693,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.27.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.27.1...HEAD
+[2.27.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.27.0...v2.27.1
 [2.27.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.3...v2.27.0
 [2.26.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.2...v2.26.3
 [2.26.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.1...v2.26.2

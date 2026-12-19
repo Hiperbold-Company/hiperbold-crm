@@ -120,7 +120,7 @@ import {
   type CacheAlertKnobs,
 } from "@/lib/agent-engine/obs/metrics";
 import { rodarLoopDaFila } from "@/lib/agent-engine/queue/loop";
-import { criarBatedor, gravarBatimentoPg } from "@/lib/system/batimento";
+import { criarBatedor, gravarBatimentoPg, tetoQueCabeNoBatimento } from "@/lib/system/batimento";
 import { criarSonecaDaFila } from "@/lib/agent-engine/queue/soneca";
 import { createHealthzServer } from "./healthz";
 import { desligarNoPrazo } from "./desligamento-no-prazo";
@@ -613,6 +613,13 @@ export async function startWorker(
     aoFalhar: (err) => log.warn("batimento do worker não gravado", { error: errMsg(err) }),
   });
 
+  // O laço nunca dorme mais do que o batimento aguenta, qualquer que seja o `.env`.
+  const tetoOuvindoDaFila = tetoQueCabeNoBatimento(env.QUEUE_IDLE_MAX_LISTENING_MS);
+  const tetoSemOuvinteDaFila =
+    env.QUEUE_IDLE_MAX_INTERVAL_MS === undefined
+      ? undefined
+      : tetoQueCabeNoBatimento(env.QUEUE_IDLE_MAX_INTERVAL_MS);
+
   const workerLoop = rodarLoopDaFila<JobRow>({
     relogio: () => faltaParaOProximoJob(pool),
     claimar: () => claimJobs(pool, { workerId, maxConcurrency: env.QUEUE_MAX_CONCURRENCY }),
@@ -633,8 +640,8 @@ export async function startWorker(
     intervalos: {
       ociosoMs: env.QUEUE_POLL_INTERVAL_MS,
       retryMs: env.QUEUE_CLAIM_RETRY_INTERVAL_MS,
-      ociosoMaxMs: env.QUEUE_IDLE_MAX_INTERVAL_MS,
-      ociosoMaxOuvindoMs: env.QUEUE_IDLE_MAX_LISTENING_MS,
+      ociosoMaxMs: tetoSemOuvinteDaFila,
+      ociosoMaxOuvindoMs: tetoOuvindoDaFila,
     },
     ouvindo: ouvinte.ouvindo,
     log,
@@ -707,14 +714,14 @@ export async function startWorker(
   // não terminou de conectar.
   const ouvindoNoBoot = await ouvinte.primeiraTentativa;
   // Sem QUEUE_IDLE_MAX_INTERVAL_MS o recuo está desligado: o teto curto é o piso.
-  const tetoCurtoDaFila = env.QUEUE_IDLE_MAX_INTERVAL_MS ?? env.QUEUE_POLL_INTERVAL_MS;
+  const tetoCurtoDaFila = tetoSemOuvinteDaFila ?? env.QUEUE_POLL_INTERVAL_MS;
   log.info("agent-engine pronto", {
     worker_id: workerId,
     healthz_port: port,
     max_concurrency: env.QUEUE_MAX_CONCURRENCY,
     poll_ocioso_ms: env.QUEUE_POLL_INTERVAL_MS,
     poll_ocioso_teto_ms: tetoCurtoDaFila,
-    poll_ocioso_teto_ouvindo_ms: env.QUEUE_IDLE_MAX_LISTENING_MS,
+    poll_ocioso_teto_ouvindo_ms: tetoOuvindoDaFila,
     claim_retry_ms: env.QUEUE_CLAIM_RETRY_INTERVAL_MS,
     ouvinte_do_banco: listenSemSuporte ? "desligado" : ouvindoNoBoot ? "ativo" : "reconectando",
     event_log_teto_ms: env.EVENT_LOG_DRAIN_IDLE_MAX_INTERVAL_MS,
@@ -723,7 +730,7 @@ export async function startWorker(
     event_log_presos_ouvindo_ms: env.EVENT_LOG_DRAIN_STALE_SWEEP_LISTENING_MS,
     // Os tetos que valem AGORA (com o ouvinte caído, os curtos).
     teto_em_vigor_fila_ms: ouvindoNoBoot
-      ? Math.max(env.QUEUE_IDLE_MAX_LISTENING_MS, tetoCurtoDaFila)
+      ? Math.max(tetoOuvindoDaFila, tetoCurtoDaFila)
       : tetoCurtoDaFila,
     teto_em_vigor_event_log_ms: ouvindoNoBoot
       ? Math.max(env.EVENT_LOG_DRAIN_IDLE_MAX_LISTENING_MS, env.EVENT_LOG_DRAIN_IDLE_MAX_INTERVAL_MS)
