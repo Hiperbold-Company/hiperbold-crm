@@ -350,6 +350,12 @@ export function LeadDossier({
             pipelineId={pipelineId}
             leadId={lead.id}
             camposDoNegocio={lead.custom_fields}
+            // "Editar contato": a régua da ficha do contato (fora do suporte só-leitura; o anonimizado
+            // o próprio componente barra) e papel `agent`+, como o PATCH do contato.
+            podeEditarContato={
+              user.support?.access_mode !== "support_readonly" &&
+              Boolean(activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent)
+            }
           />
         </SecaoDoDossie>
 
