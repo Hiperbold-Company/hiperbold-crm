@@ -18,6 +18,7 @@ export function AjudaConteudo() {
     activeOrg?.role ?? null,
     activeOrg?.modulos_ligados ?? [],
     activeOrg?.capacidades_ligadas ?? [],
+    { donaDeConexao: activeOrg?.dona_de_conexao === true },
   );
   // A leitura de Atualização aceita plataforma também em suporte; não é o
   // bypass de papel dos atalhos regulares (settings/atualizacao/page.tsx).

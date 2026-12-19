@@ -23,7 +23,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  */
 import { NextResponse } from "next/server";
 
-import { requireRole } from "@/lib/auth/require-role";
+import { requirePapelOuDonaDaConexao } from "@/lib/channels/dona-da-conexao";
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "@/lib/channels/archived";
 import { createClient } from "@/lib/supabase/server";
 
@@ -39,8 +39,12 @@ export async function GET(
 
   // D-092: gate único (papel efetivo e MFA da sessão), não só a RLS. D-120: o QR religa o
   // número da empresa em outro aparelho, então só admin (como `pairing-code`): um viewer
-  // lia o código com o próprio celular e virava dispositivo vinculado.
-  const authz = await requireRole("admin", { resource: "channel_sessions", allowPlatformAdmin: true });
+  // lia o código com o próprio celular e virava dispositivo vinculado. A exceção é a pessoa
+  // DONA desta conexão ("Minha conexão", `owner_user_id`), conferida no banco: o número é o dela.
+  const authz = await requirePapelOuDonaDaConexao("admin", id, {
+    resource: "channel_sessions",
+    allowPlatformAdmin: true,
+  });
   if (!authz.ok) return authz.response;
   const activeOrg = authz.org;
 

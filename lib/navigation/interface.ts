@@ -116,15 +116,25 @@ export function canSee(
  * por módulo: quem desenha menu (sidebar, hub, ⌘K) passa a lista; quem só
  * pergunta "sobra alguma porta?" não precisa.
  */
+/**
+ * O que a PESSOA tem e a organização não decide: hoje, ser dona de alguma conexão (a porta
+ * "Minha conexão"). Ausente = nada, e a porta que depende disto some.
+ */
+export interface PortasDaPessoa {
+  donaDeConexao?: boolean;
+}
+
 export function permitidos(
   platform: boolean,
   role: Role | null,
   modulos?: readonly ModuloOpcional[],
   capacidades?: readonly CapacidadeDaOrganizacao[],
+  pessoa?: PortasDaPessoa,
 ): NavMetadata[] {
   return (NAV_CATALOG as readonly NavMetadata[]).filter(
     (d) =>
       canSee(d, platform, role) &&
+      (!d.soDonaDeConexao || pessoa?.donaDeConexao === true) &&
       // Hiperbold (16/10/2026): funções ocultas somem de sidebar, hubs e ⌘K (lib/hiperbold/funcoes-ocultas.ts).
       !hrefOculto(d.href) &&
       (!modulos || !d.modulo || modulos.includes(d.modulo)) &&
@@ -172,9 +182,10 @@ export function destinosDaInterface(
   role: Role | null,
   modulos?: readonly ModuloOpcional[],
   capacidades?: readonly CapacidadeDaOrganizacao[],
+  pessoa?: PortasDaPessoa,
 ): NavMetadata[] {
   const { settings } = lerInterface(raw);
-  const allowed = permitidos(platform, role, modulos, capacidades);
+  const allowed = permitidos(platform, role, modulos, capacidades, pessoa);
   const chosen =
     settings.destinos ?? (settings.preset === "simplificada" ? SIMPLIFICADA : undefined);
   /**
@@ -207,6 +218,10 @@ export function destinosDaInterface(
     (d) =>
       essencial(d, role, platform) ||
       deModuloLigado(d) ||
+      // Porta da PESSOA: a lista que a empresa escolheu para o menu não a conhece (nasceu depois),
+      // e esconder da dona a única tela onde ela religa o próprio número a trancaria
+      // fora. `permitidos` já a deixou passar só com o sinal.
+      !!d.soDonaDeConexao ||
       !chosen ||
       chosen.includes(d.href as NavDestinationId),
   );
