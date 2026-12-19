@@ -30,13 +30,13 @@ export function dbDoLink(admin: SupabaseClient): DbDoLink {
     async empresa(organizationId): Promise<EmpresaDoLink | null> {
       const { data, error } = await admin
         .from("organizations")
-        .select("name, country, status")
+        .select("display_name, country, status")
         .eq("id", organizationId)
         .maybeSingle();
       if (error) throw new Error(`ler organizations (link): ${error.code ?? ""}`);
-      const o = data as { name: string | null; country: string | null; status: string | null } | null;
+      const o = data as { display_name: string | null; country: string | null; status: string | null } | null;
       if (!o || STATUS_SEM_PAGAMENTO.has(o.status ?? "")) return null;
-      return { nome: o.name?.trim() || "—", pais: o.country };
+      return { nome: o.display_name?.trim() || "—", pais: o.country };
     },
     async contrato(organizationId): Promise<ContratoDoLink | null> {
       const { data, error } = await admin

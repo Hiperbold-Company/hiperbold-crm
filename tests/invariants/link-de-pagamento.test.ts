@@ -7,6 +7,8 @@
  *   · gerar revoga o vivo anterior na mesma transação (um vivo por empresa), revogar marca e devolve a
  *     contagem; hash fora do formato e ator nulo são recusados.
  */
+import { readFileSync } from "node:fs";
+
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { lastLine, sql } from "./gov-helpers";
@@ -132,5 +134,29 @@ describe("1266: gerar, gerar outro e revogar", () => {
     expect(
       erroDe(`select * from public.fn_billing_link_de_pagamento_gerar('eeeeeeee-1266-4000-8000-0000000000ff', '${"f".repeat(64)}', '${DONO}');`),
     ).toMatch(/billing_organizacao_nao_encontrada/);
+  });
+});
+
+describe("as leituras do link citam colunas que existem", () => {
+  // Os testes unitários dublam o cliente do Supabase: uma coluna inexistente passa neles e derruba
+  // toda página /pagar em produção (foi o caso de `organizations.name`).
+  const fonte = readFileSync("lib/billing/link-de-pagamento/db-supabase.ts", "utf8");
+  const leituras = [...fonte.matchAll(/\.from\("([a-z_]+)"\)\s*\.select\("([^"]+)"\)/g)].map((m) => ({
+    tabela: m[1]!,
+    // O embed (`billing_plans(code)`) é relação, não coluna.
+    colunas: m[2]!.replace(/,?\s*[a-z_]+\([^)]*\)/g, ""),
+  }));
+
+  it("a varredura achou as quatro leituras do arquivo", () => {
+    expect(leituras.map((l) => l.tabela).sort()).toEqual([
+      "billing_contracts",
+      "billing_links_de_pagamento",
+      "billing_links_de_pagamento",
+      "organizations",
+    ]);
+  });
+
+  it.each(leituras)("$tabela: $colunas", ({ tabela, colunas }) => {
+    expect(erroDe(`select ${colunas} from public.${tabela} limit 0;`)).toBe("ok");
   });
 });
