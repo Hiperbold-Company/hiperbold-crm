@@ -36,4 +36,13 @@ describe("migration 1270: a exclusão de uma empresa tem índice nas chaves do c
     expect(plano).toMatch(/Index|Bitmap/);
     expect(plano).not.toMatch(/Seq Scan/);
   });
+
+  it("fn_exclusao_executar tem prazo próprio e conserva o search_path", () => {
+    const config = lastLine(
+      sql(`select array_to_string(proconfig, ';') from pg_proc
+            where oid = 'public.fn_exclusao_executar(uuid, uuid, boolean)'::regprocedure;`),
+    );
+    expect(config).toContain("statement_timeout=120s");
+    expect(config).toContain("search_path=public, pg_temp");
+  });
 });

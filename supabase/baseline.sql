@@ -129953,6 +129953,11 @@ create index if not exists idx_messages_demanda_id
 create index if not exists idx_webhook_events_log_channel_session_id
   on public.webhook_events_log (channel_session_id) where channel_session_id is not null;
 
+-- Com os índices, uma empresa de 238 contatos e 3 mil mensagens ainda leva de 6 a 10 s, e o tempo cresce com o
+-- tamanho dela: o limite de 8 s da API não serve a esta função. O PostgREST aplica o `statement_timeout` declarado
+-- na função antes de chamá-la, então o prazo maior vale só aqui.
+alter function public.fn_exclusao_executar(uuid, uuid, boolean) set statement_timeout = '120s';
+
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --
 -- ⚠️ ESTE É O ÚLTIMO BLOCO DO ARQUIVO, DE PROPÓSITO. A varredura só alcança a definer que já existe quando
