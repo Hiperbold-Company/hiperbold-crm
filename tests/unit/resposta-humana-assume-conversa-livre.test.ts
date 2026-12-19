@@ -136,3 +136,17 @@ describe("POST /messages após resposta humana, com o ajuste DESLIGADO", () => {
     expect(registrarTrocaDeComando).not.toHaveBeenCalled();
   });
 });
+
+describe("POST /messages — quem escreve em messages (migration 1269)", () => {
+  it("o handler lê pela sessão e recebe o client de serviço como `escrita`", async () => {
+    const { POST } = await import("@/app/api/v1/messages/route");
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    await POST(req());
+    const [lido, ctxRecebido, , escrita] = vi.mocked(sendMessageHandler).mock.calls[0]!;
+    // Sabotagem: não passar `createAdminClient()` na rota deixa `escrita` indefinido, e o handler
+    // escreveria pela sessão (que desde a 1269 leva `permission denied` em messages).
+    expect(lido).toEqual(expect.objectContaining({ from }));
+    expect(escrita).toBe(createAdminClient());
+    expect(ctxRecebido.organization_id).toBe(organizationId);
+  });
+});

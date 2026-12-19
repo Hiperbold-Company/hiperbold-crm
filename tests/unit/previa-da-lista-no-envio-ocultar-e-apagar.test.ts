@@ -88,6 +88,11 @@ function consulta(tabela: string) {
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({ from: (t: string) => consulta(t) }),
 }));
+// Desde a migration 1269 a rota de apagar grava `revoked_at` pelo client admin (a sessão não muda
+// mais essa coluna); a prévia da lista segue pela sessão.
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => ({ from: (t: string) => consulta(t) }),
+}));
 
 const pedido = (metodo: string) =>
   new NextRequest(`https://crm.exemplo/api/v1/messages/${MSG}`, { method: metodo });

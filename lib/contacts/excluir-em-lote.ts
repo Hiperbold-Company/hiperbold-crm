@@ -24,8 +24,9 @@
  *    um completo), o do erro e os seguintes não foram tocados.
  *  - Só contato VIVO: anonimizado e lápide de fusão ficam de fora e voltam em `ignorados`.
  *
- * Todo acesso filtra `organization_id`. O cliente é o da sessão (RLS vale): a função é
- * SECURITY INVOKER e confere o piso `manager` por dentro.
+ * Todo acesso filtra `organization_id`. O cliente é o da sessão: desde a migration 1269 a função
+ * é SECURITY DEFINER (a sessão perdeu DELETE em `messages`) e confere por dentro organização da
+ * sessão, piso `manager`, MFA, suporte e conversas visíveis.
  *
  * Reenvio é seguro: o que já foi apagado não existe mais e é contado em `inexistentes`.
  */

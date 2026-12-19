@@ -213,6 +213,12 @@ export function houveRedacao(r: ResultadoDaRedacao): boolean {
 export async function completarRedacaoDoContato(
   db: ClienteDaCascata,
   contato: { id: string; organizationId: string },
+  /**
+   * Quem escreve em `messages` (o passo da transcrição). Desde a migration 1269 a sessão
+   * (`authenticated`) não tem UPDATE em `messages`: a rota de anonimização, que chama com o client
+   * da sessão, passa o admin aqui. O cron já chama com o service role e não passa nada.
+   */
+  escritaDeMensagens: ClienteDaCascata = db,
 ): Promise<ResultadoDaRedacao> {
   const leadsRedigidas: string[] = [];
   const falhas: string[] = [];
@@ -477,7 +483,7 @@ export async function completarRedacaoDoContato(
 
   const comTranscricao = ((transcData ?? []) as { id: string }[]).length;
   if (comTranscricao > 0) {
-    const { error } = await db
+    const { error } = await escritaDeMensagens
       .from("messages")
       .update({ media_derived_text: null })
       .eq("organization_id", contato.organizationId)

@@ -3,7 +3,13 @@ import { NextRequest } from "next/server";
 
 const state = vi.hoisted(() => ({
   message: null as Record<string, unknown> | null,
-  calls: [] as Array<{ table: string; update?: Record<string, unknown> }>,
+  calls: [] as Array<{
+    table: string;
+    update?: Record<string, unknown>;
+    /** Qual client gravou: a sessão (`server`) ou o de serviço (`admin`). */
+    client?: "server" | "admin";
+    filtros?: Array<[string, unknown]>;
+  }>,
   edit: vi.fn(async () => undefined),
   remove: vi.fn(async () => undefined),
   audit: vi.fn(async () => undefined),
@@ -34,12 +40,14 @@ vi.mock("@/lib/channels", async (importOriginal) => ({
     ...(state.semAlterar ? {} : { editMessage: state.edit, revokeMessage: state.remove }),
   }),
 }));
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({
+function clienteFalso(client: "server" | "admin") {
+  return {
     from: (table: string) => {
+      const filtros: Array<[string, unknown]> = [];
       const q = {
-        select: () => q, eq: () => q, is: () => q, order: () => q, limit: () => q,
-        update: (update: Record<string, unknown>) => { state.calls.push({ table, update }); return q; },
+        select: () => q, is: () => q, order: () => q, limit: () => q,
+        eq: (coluna: string, valor: unknown) => { filtros.push([coluna, valor]); return q; },
+        update: (update: Record<string, unknown>) => { state.calls.push({ table, update, client, filtros }); return q; },
         // `await` direto (update sem leitura de volta).
         then: (ok: (v: unknown) => unknown, falha?: (e: unknown) => unknown) =>
           Promise.resolve({ data: null, error: null }).then(ok, falha),
@@ -55,8 +63,10 @@ vi.mock("@/lib/supabase/server", () => ({
       };
       return q;
     },
-  }),
-}));
+  };
+}
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => clienteFalso("server") }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => clienteFalso("admin") }));
 
 import { DELETE, PATCH } from "./route";
 
@@ -111,8 +121,39 @@ describe("alterar mensagem enviada", () => {
     expect(state.edit).toHaveBeenCalledWith({
       organizationId: "org-1", sessionRef: "numero-1", recipient: "chat-1", externalId: "ABC", text: "depois",
     });
-    expect(state.calls).toContainEqual({ table: "messages", update: expect.objectContaining({ body: "depois" }) });
+    expect(state.calls).toContainEqual(expect.objectContaining({
+      table: "messages", update: expect.objectContaining({ body: "depois" }),
+    }));
     expect(state.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "message.edited", resourceId: id }));
+  });
+
+  it.each([
+    ["PATCH", { body: "depois" }, "edited_at"],
+    ["DELETE", {}, "revoked_at"],
+  ] as const)("%s grava o histórico pelo client admin, com organização, id e autor no filtro (migration 1269)", async (metodo, esperado, carimbo) => {
+    const res = metodo === "PATCH"
+      ? await PATCH(new NextRequest(url, { method: "PATCH", body: JSON.stringify({ text: "depois" }) }), ctx)
+      : await DELETE(new NextRequest(url, { method: "DELETE" }), ctx);
+    expect(res.status).toBe(200);
+    const escritas = state.calls.filter((c) => c.table === "messages" && c.update);
+    // Sabotagem: voltar a gravar pelo `supabase` da sessão deixa `client` = "server" e este teste
+    // fica vermelho — e no banco a sessão cairia no 42501 do gatilho da 1269.
+    expect(escritas).toHaveLength(1);
+    expect(escritas[0]!.client).toBe("admin");
+    expect(escritas[0]!.update).toEqual(expect.objectContaining({ ...esperado, [carimbo]: expect.any(String) }));
+    // Sem estes filtros o client de serviço (que ignora RLS) alcançaria a mensagem de outra
+    // organização ou de outro autor.
+    expect(escritas[0]!.filtros).toEqual(expect.arrayContaining([
+      ["id", id], ["organization_id", "org-1"], ["sent_by_user_id", "usuario-1"],
+    ]));
+  });
+
+  it("mensagem de outro autor: 403 antes do canal, e o client admin não grava nada", async () => {
+    state.message = { ...state.message, sent_by_user_id: "outro-usuario" };
+    const res = await PATCH(new NextRequest(url, { method: "PATCH", body: JSON.stringify({ text: "depois" }) }), ctx);
+    expect(res.status).toBe(403);
+    expect(state.edit).not.toHaveBeenCalled();
+    expect(state.calls.some((c) => c.client === "admin")).toBe(false);
   });
 
   it("a trilha do apagamento guarda o EVENTO — e nunca o corpo", async () => {

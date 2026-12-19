@@ -7,7 +7,7 @@ import type { audit } from "@/lib/audit";
 import type { Message } from "@/lib/types/messaging";
 
 type Linha = Message & { updated_at: string };
-interface Chamada { table: string; op: "select" | "update"; payload?: Record<string, unknown>; eqs: Array<[string, unknown]> }
+interface Chamada { table: string; op: "select" | "update"; payload?: Record<string, unknown>; eqs: Array<[string, unknown]>; client: "server" | "admin" }
 
 const state = vi.hoisted(() => ({
   semSessao: false,
@@ -34,10 +34,10 @@ vi.mock("@/lib/auth/require-role", () => ({
 vi.mock("@/lib/audit", () => ({ audit: state.audit }));
 vi.mock("@/lib/ai/dispatcher/rate-limit", () => ({ checkRateLimit: state.rate }));
 vi.mock("@/app/api/v1/messages/_handler", () => ({ sendMessageHandler: state.handler }));
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({
+function clienteFalso(client: "server" | "admin") {
+  return {
     from: (table: string) => {
-      const chamada: Chamada = { table, op: "select", eqs: [] };
+      const chamada: Chamada = { table, op: "select", eqs: [], client };
       state.chamadas.push(chamada);
       const q = {
         select: () => q,
@@ -53,8 +53,11 @@ vi.mock("@/lib/supabase/server", () => ({
       };
       return q;
     },
-  }),
-}));
+  };
+}
+// Migration 1269: a sessão LÊ (prova a mensagem e a conversa sob RLS); quem ESCREVE em messages é o admin.
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => clienteFalso("server") }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => clienteFalso("admin") }));
 
 import { ApiError } from "@/lib/api/types";
 import { POST } from "@/app/api/v1/messages/[id]/retry/route";
@@ -242,5 +245,31 @@ describe("POST /api/v1/messages/{id}/retry", () => {
     const res = await POST(req(), ctx());
     expect(res.status).toBe(429);
     expect(res.headers.get("Retry-After")).toBe("60");
+  });
+});
+
+describe("POST /api/v1/messages/{id}/retry — quem escreve em messages (migration 1269)", () => {
+  it("trava, devolução e hora vão pelo admin, com organization_id e id no filtro; a leitura é da sessão", async () => {
+    state.handler.mockImplementation(async () => ({ ...state.linha, status: "sent" }));
+    const res = await POST(req(), ctx());
+    expect(res.status).toBe(200);
+    const escritas = updates();
+    expect(escritas.length).toBeGreaterThan(0);
+    // Sabotagem: gravar qualquer uma pelo `supabase` da sessão deixa um "server" aqui; no banco a
+    // sessão levaria `permission denied` desde a 1269.
+    for (const e of escritas) {
+      expect(e.client).toBe("admin");
+      expect(e.eqs).toEqual(expect.arrayContaining([["id", id], ["organization_id", "org-1"]]));
+    }
+    const leitura = state.chamadas.find((c) => c.table === "messages" && c.op === "select");
+    expect(leitura?.client).toBe("server");
+  });
+
+  it("o handler recebe a sessão para ler e o admin para escrever", async () => {
+    await POST(req(), ctx());
+    const [lido, , , escrita] = state.handler.mock.calls[0]!;
+    expect((lido as unknown as { from: unknown }).from).toBeTypeOf("function");
+    expect(escrita).toBeDefined();
+    expect(escrita).not.toBe(lido);
   });
 });
