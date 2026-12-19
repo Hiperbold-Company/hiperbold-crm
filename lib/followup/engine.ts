@@ -2,6 +2,7 @@ import type { VariaveisDoModelo } from "@/lib/channels/meta/variaveis-do-fluxo";
 import { instanteDoBanco } from "@/lib/tempo/agora";
 import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import type { JobClaim } from "@/lib/agent-engine/queue/claim";
+import { PRAZO_DOS_AVISOS_MS, temAvisoNoWhatsapp } from "@/lib/automacoes/aviso-ao-atendente";
 import { negocioDaExecucao } from "@/lib/automacoes/fatos";
 import { motivoDoNegocioPerdido } from "@/lib/leads/motivo-da-perda";
 import { assertAgendaEffectSupabase } from "@/lib/agenda/efeito";
@@ -1805,6 +1806,15 @@ async function resolverEfeito(
       return gravarFim({ desfecho: { ok: false, erro }, detalhes: [{ tipo: "http_request", ok: false, erro, metodo: node.config.method }] });
     }
     if (!leaseCobreOHttp(enrollment.claimed_until, deps.clock(), node.config.timeout_ms)) return { ...ADIADO };
+  }
+  // "Avisar atendente no WhatsApp" também é rede: a mesma régua de lease do bloco HTTP.
+  if (
+    !iniciou &&
+    node.type === "crm_action" &&
+    temAvisoNoWhatsapp(node.config) &&
+    !leaseCobreOHttp(enrollment.claimed_until, deps.clock(), PRAZO_DOS_AVISOS_MS)
+  ) {
+    return { ...ADIADO };
   }
   const { inserted } = iniciou
     ? { inserted: false }

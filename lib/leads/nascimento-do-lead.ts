@@ -56,6 +56,7 @@ import { marcaDaOrigem, origemDeCampanhaDaConversa } from "@/lib/campanhas/orige
 import { entradaDoInboxDeclarada } from "@/lib/leads/entrada-do-inbox";
 
 import { logger } from "@/lib/logger";
+import { numeroEhDeConexaoDaOrganizacaoViaSupabase } from "@/lib/ai/elegibilidade/laco-de-robos";
 import { ORIGEM_DO_WHATSAPP } from "@/lib/channels/origem-do-negocio";
 
 import { lerRegrasDeCliente } from "@/lib/contacts/regras-de-cliente";
@@ -130,6 +131,7 @@ export type MotivoSemLead =
   | "sem_funil_de_entrada" // a organização não tem funil padrão — falha de configuração, visível
   | "sem_etapa" // o funil existe e não tem etapa utilizável
   | "limite_do_plano" // PT402: o teto de leads do plano está atingido (F3, decisão 5)
+  | "conexao_da_organizacao" // o telefone é o de uma conexão da própria organização (atendente, número que avisa): não é lead
   | "pos_venda" // #3644: comprou dentro da janela de pós-venda — a conversa não é demanda
   | "erro"; // qualquer falha de escrita
 
@@ -428,6 +430,27 @@ export async function garantirLeadDaConversa(
     .maybeSingle();
 
   if (existente) return { criado: false, motivo: "ja_existe" };
+
+  // 2b · o número é o de uma conexão da PRÓPRIA organização (a atendente que
+  // responde ao aviso, ou o número oficial que avisa): a conversa fica gravada e
+  // visível, mas não abre negócio. Conexão de outra organização não conta.
+  // Depois do passo 2, para não custar consulta quando já há negócio. Falha de
+  // leitura: o card nasce (fail-open, como o resto do arquivo), com log sem dado pessoal.
+  try {
+    if (await numeroEhDeConexaoDaOrganizacaoViaSupabase(db, organizationId, contato?.phone_number)) {
+      logger.info("[nascimento-do-lead] número de conexão da organização: a conversa não abre negócio", {
+        organization_id: organizationId,
+        contact_id: contactId,
+        conversation_id: conversationId,
+      });
+      return { criado: false, motivo: "conexao_da_organizacao" };
+    }
+  } catch {
+    logger.warn("[nascimento-do-lead] leitura das conexões falhou; o negócio nasce", {
+      organization_id: organizationId,
+      contact_id: contactId,
+    });
+  }
 
   // 3 · onde entra
   //

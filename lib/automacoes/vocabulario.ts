@@ -79,6 +79,7 @@ export const ACOES_DE_CRM: Record<CrmActionType, string> = {
   assign_conversation: "Atribuir a conversa e iniciar o atendimento",
   set_carteira: "Definir carteira",
   notify: "Avisar a equipe",
+  notify_whatsapp: "Avisar atendente no WhatsApp",
   create_task: "Criar tarefa",
   add_note: "Adicionar nota",
   start_automation: "Iniciar outra automação",
@@ -234,6 +235,10 @@ export function fraseDaAcao(acao: CrmAction, nomes: NomesDaAutomacao = {}): stri
       return `Atribuir ${acao.todas ? "todas as conversas" : "a conversa"} a ${nomes.pessoa?.(acao.user_id) ?? "pessoa escolhida"}`;
     case "notify":
       return "Avisar a equipe";
+    case "notify_whatsapp":
+      return acao.to === "owner"
+        ? "Avisar o responsável no WhatsApp"
+        : `Avisar no WhatsApp: ${acao.to.map((id) => nomes.pessoa?.(id) ?? "pessoa escolhida").join(", ")}`;
     case "create_task":
       return `Criar tarefa ${aspas(acao.title)}`;
     case "add_note":
@@ -352,6 +357,26 @@ export const ERROS_DO_EFEITO: Record<string, string> = {
   automacao_limite_por_hora: "o contato já entrou 10 vezes na automação escolhida na última hora",
   automacao_limite_da_organizacao: "a conta passou de 5000 automações iniciadas na última hora",
   automacao_sem_inicio: "a automação escolhida não tem bloco de Início",
+  // Ação "Avisar atendente no WhatsApp".
+  aviso_sem_responsavel: "o negócio não tem responsável para avisar",
+  aviso_sem_telefone: "a pessoa não tem conexão própria com número nem WhatsApp no cadastro",
+  aviso_mesmo_numero: "o número da pessoa é o mesmo que envia o aviso, e ela já vê o lead nele",
+  aviso_numero_repetido: "o número já recebeu este aviso por outra pessoa da lista",
+  aviso_conexao_inexistente: "a conexão que envia o aviso não existe mais nesta conta ou não é de WhatsApp",
+  aviso_conexao_desligada: "a conexão que envia o aviso não está conectada",
+  aviso_exige_modelo: "a conexão que envia o aviso só aceita modelo aprovado, e a ação manda texto",
+  aviso_texto_vazio: "o texto do aviso ficou vazio depois de preencher as variáveis",
+  aviso_modelo_inexistente: "o modelo do aviso não existe na conexão que envia",
+  aviso_modelo_nao_aprovado: "o modelo do aviso não está aprovado",
+  aviso_modelo_nao_serve: "o modelo do aviso tem variável que não é texto",
+  aviso_variavel_vazia: "uma variável do modelo do aviso não foi preenchida na ação",
+  aviso_limite_por_hora:
+    "o limite de avisos por hora foi atingido (60 por pessoa, 600 por conta) ou não pôde ser conferido",
+  aviso_limite_do_numero: "o número que envia atingiu o limite de mensagens do dia",
+  aviso_ritmo_indisponivel: "não foi possível conferir o ritmo de envio do número",
+  aviso_tempo_esgotado: "o tempo do bloco acabou antes deste aviso, e ele não foi enviado",
+  aviso_sem_confirmacao: "o WhatsApp não confirmou o envio, e o aviso não foi repetido para não chegar duas vezes",
+  aviso_envio_falhou: "o WhatsApp recusou o envio do aviso",
   // Blocos do Instagram (comentários).
   sem_comentario: "a execução não começou por um comentário do Instagram",
   comentario_nao_encontrado: "o comentário não foi encontrado nesta conta (ou a conexão do Instagram não está ligada)",

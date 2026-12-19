@@ -20,6 +20,8 @@ export interface ReferenciasDoGrafo {
   automacoes: string[];
   /** Chaves do cofre (`automacao_segredos`) citadas pelos blocos "Requisição HTTP": desta organização. */
   segredos: string[];
+  /** Conexões que enviam o "Avisar atendente no WhatsApp": de WhatsApp e desta organização. */
+  conexoesDeAviso: string[];
 }
 
 export function referenciasDoGrafo(graph: FlowGraph): ReferenciasDoGrafo {
@@ -29,6 +31,7 @@ export function referenciasDoGrafo(graph: FlowGraph): ReferenciasDoGrafo {
   const fontes = new Set<string>();
   const automacoes = new Set<string>();
   const segredos = new Set<string>();
+  const conexoesDeAviso = new Set<string>();
   for (const n of graph.nodes) {
     if (n.type === "http_request") segredosDoBloco(n.config).forEach((id) => segredos.add(id));
     if (n.type === "crm_action") {
@@ -44,6 +47,10 @@ export function referenciasDoGrafo(graph: FlowGraph): ReferenciasDoGrafo {
         if (a.type === "assign_conversation") pessoas.add(a.user_id);
         if (a.type === "set_carteira") pessoas.add(a.user_id);
         if (a.type === "notify" && Array.isArray(a.to)) a.to.forEach((id) => pessoas.add(id));
+        if (a.type === "notify_whatsapp") {
+          if (Array.isArray(a.to)) a.to.forEach((id) => pessoas.add(id));
+          conexoesDeAviso.add(a.channel_session_id);
+        }
         if (a.type === "create_task" && a.assignee !== "owner") pessoas.add(a.assignee);
         if (a.type === "start_automation") automacoes.add(a.pointer_id);
       }
@@ -65,7 +72,7 @@ export function referenciasDoGrafo(graph: FlowGraph): ReferenciasDoGrafo {
       }
     }
   }
-  return { funis: [...funis], etapas: [...etapas], pessoas: [...pessoas], fontes: [...fontes], automacoes: [...automacoes], segredos: [...segredos] };
+  return { funis: [...funis], etapas: [...etapas], pessoas: [...pessoas], fontes: [...fontes], automacoes: [...automacoes], segredos: [...segredos], conexoesDeAviso: [...conexoesDeAviso] };
 }
 
 /** Grafo com que uma automação nova nasce: Início (gatilho manual) → Fim. */

@@ -40,6 +40,7 @@ import {
   lerEtiquetasDoContato,
 } from "@/lib/tags/etiquetas-do-contato";
 
+import { PRAZO_DOS_AVISOS_MS } from "../aviso-ao-atendente";
 import { aplicarOperacao, campoSoLeitura } from "../campos";
 import { carregarFatosDaAutomacao } from "../carregar-fatos";
 import { lerCampo } from "../condicoes";
@@ -48,6 +49,7 @@ import type { CrmAction, FieldOp } from "../schemas";
 import { renderizar } from "../template-vars";
 import { CAMPOS_PADRAO_DO_CONTATO, CAMPOS_PADRAO_DO_NEGOCIO } from "../vocabulario";
 import { executarAtribuirConversa } from "./atribuir-conversa";
+import { executarAvisarAtendente } from "./avisar-atendente";
 import { executarConversa } from "./conversa";
 import { executarDefinirCarteira } from "./definir-carteira";
 import { executarIniciarAutomacao } from "./iniciar-automacao";
@@ -75,6 +77,8 @@ export interface Contexto {
   vars?: Record<string, unknown>;
   handler: HandlerCtx;
   agora: Date;
+  /** Instante (ms) até o qual os avisos no WhatsApp deste bloco podem sair (`PRAZO_DOS_AVISOS_MS`). */
+  avisosAte?: number;
 }
 
 function codigoDoErro(err: unknown): string {
@@ -408,6 +412,8 @@ async function executarAcao(c: Contexto, acao: CrmAction, indice: number): Promi
       }
       return { ok: true, detalhe: { ...base, destinatarios: para.length } };
     }
+    case "notify_whatsapp":
+      return executarAvisarAtendente(c, acao, { membroAtivo, ate: c.avisosAte ?? Date.now() + PRAZO_DOS_AVISOS_MS });
     case "create_task": {
       const dono = c.fatos?.negocio?.owner_user_id ?? null;
       const responsavel = acao.assignee === "owner" ? dono : (await membroAtivo(c, acao.assignee)) ? acao.assignee : null;
@@ -723,6 +729,7 @@ function contextoDe(admin: SupabaseClient, pedido: PedidoDeEfeito, agora: Date):
     fatos: pedido.fatos,
     vars: enrollment.vars ?? pedido.fatos?.vars,
     agora,
+    avisosAte: Date.now() + PRAZO_DOS_AVISOS_MS,
     handler: {
       organization_id: enrollment.organization_id,
       actor: { type: "webhook_source", id: enrollment.pointer_id },
