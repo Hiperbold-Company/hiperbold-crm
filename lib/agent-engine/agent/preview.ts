@@ -31,6 +31,7 @@ import { ehFerramentaExterna } from '@/lib/ai/mcp-externo/ids';
 import type { Logger } from '../obs/logger';
 import type { Citation } from '@/lib/ai/citations/types';
 import type { FotosPreparadas, MidiaPreparada } from './fotos-do-produto';
+import type { AnexoDeMaterial, MaterialPreparado } from './materiais-da-empresa';
 
 export interface TurnPreview {
   kind: 'sandbox' | 'assisted';
@@ -67,6 +68,26 @@ export interface PreviewResult {
    * Falha aqui vira `falha` no registro E impedimento no teste — nunca candidato.
    */
   midia: MidiaPreparada[];
+  /**
+   * O material da empresa que a resposta USARIA, preparado pelo MESMO
+   * `prepararMaterialDaEmpresa` do envio real — mesma query, mesmos freios,
+   * mesma cópia. `anexo` é o que sairia; `falha` presente reprova o teste, como
+   * no #2490: mídia que ninguém preparou não atravessa o dry-run como aprovada.
+   */
+  materiais: MaterialPreparadoNoTeste[];
+}
+/**
+ * O que o dry-run apurou sobre o MATERIAL que a resposta usaria.
+ *
+ * `anexo` é o que sairia no envio real; `falha` presente significa teste
+ * VERMELHO — a mesma régua do #2490 para as fotos do produto.
+ */
+export interface MaterialPreparadoNoTeste {
+  materialId: string;
+  /** Nome do material, quando o preparo chegou a resolvê-lo. */
+  nome: string | null;
+  anexo: AnexoDeMaterial | null;
+  falha?: { code: string; message: string };
 }
 export function newPreviewResult(): PreviewResult {
   return {
@@ -75,6 +96,7 @@ export function newPreviewResult(): PreviewResult {
     impediments: [],
     warnings: [],
     midia: [],
+    materiais: [],
     restrictions: [
       'preview_no_client_effects',
       'writes_require_separate_authorization',
@@ -303,6 +325,15 @@ export function applyPreviewPolicy(
   // opcional, para não quebrar quem ainda não repassa o conjunto) é
   // fail-closed por construção — sem o Set, nenhuma externa passa.
   externasDeConsulta: ReadonlySet<string> = new Set(),
+  /**
+   * A `prepararMaterialDaEmpresa` do caminho de produção, injetada pelo turno
+   * que tem banco e Storage. Sem ela o `material_id` NÃO passa: o teste falha a
+   * mídia em vez de aprovar texto com o arquivo pendente.
+   *
+   * Fica por ÚLTIMO: os slots acima são chamados por POSIÇÃO, e enfiar este no
+   * meio deles deslocaria os que já eram chamados assim.
+   */
+  prepararMaterial?: (materialId: string) => Promise<MaterialPreparado>,
 ): ToolSet {
   return Object.fromEntries(
     Object.entries(tools).map(([name, definition]) => {
@@ -345,6 +376,35 @@ export function applyPreviewPolicy(
                     ? args.produto_codigo
                     : undefined
                   : undefined;
+              const materialId =
+                args && typeof args === 'object' && 'material_id' in args
+                  ? typeof args.material_id === 'string'
+                    ? args.material_id.trim()
+                    : undefined
+                  : undefined;
+              if (materialId !== undefined && materialId !== '') {
+                // As MESMAS recusas do turno real: o teste não aprova o que a
+                // produção recusa.
+                const temOpcoes = args && typeof args === 'object' && 'opcoes' in args && args.opcoes !== undefined;
+                const conflito =
+                  produtoCodigo !== undefined && produtoCodigo.trim() !== ''
+                    ? {
+                        code: 'material_e_produto_juntos',
+                        message:
+                          'Escolha UM anexo: `material_id` (arquivo da empresa) OU `produto_codigo` (fotos do catálogo).',
+                      }
+                    : temOpcoes
+                      ? {
+                          code: 'material_e_opcoes_juntos',
+                          message:
+                            'material_id não combina com opcoes: mande o arquivo numa mensagem e a pergunta com opções em outra.',
+                        }
+                      : null;
+                if (conflito !== null) {
+                  p.result.impediments.push(conflito);
+                  return { ok: false, error: conflito };
+                }
+              }
               if (produtoCodigo !== undefined && produtoCodigo.trim() !== '') {
                 const midia = await prepararMidiaNoDryRun(prepararMidia, produtoCodigo);
                 p.result.midia.push(midia);
@@ -366,6 +426,36 @@ export function applyPreviewPolicy(
                       `O produto ${JSON.stringify(midia.codigo)} não tem fotos cadastradas: ` +
                       'nenhuma imagem seria enviada no envio real — só o texto.',
                   });
+              }
+              if (materialId !== undefined && materialId !== '') {
+                // A MESMA `prepararMaterialDaEmpresa` do envio real: a lista do
+                // agente, a organização e a cópia única do material (pasta `materiais`), como
+                // as fotos em #2490. Nada sai pelo canal e nada é gravado em
+                // conversa nenhuma.
+                const preparado: MaterialPreparado = prepararMaterial
+                  ? await prepararMaterial(materialId)
+                  : {
+                      ok: false,
+                      code: 'material_nao_preparado',
+                      message:
+                        'A mídia desta resposta não foi preparada no teste — não há como afirmar ' +
+                        'que o material sairia no envio real. Corrija a preparação e execute o teste de novo.',
+                    };
+                if (!preparado.ok) {
+                  p.result.materiais.push({
+                    materialId,
+                    nome: null,
+                    anexo: null,
+                    falha: { code: preparado.code, message: preparado.message },
+                  });
+                  p.result.impediments.push({ code: preparado.code, message: preparado.message });
+                  return { ok: false, error: { code: preparado.code, message: preparado.message } };
+                }
+                p.result.materiais.push({
+                  materialId,
+                  nome: preparado.material.nome,
+                  anexo: preparado.anexo,
+                });
               }
               const avisos: Array<{ code: string; message: string }> = [];
               // #2923 — as duas perguntas ao Jev da cadeia (promessa semântica,

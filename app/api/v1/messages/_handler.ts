@@ -63,7 +63,11 @@ import {
   type OpcoesGravadas,
 } from "@/lib/channels/opcoes-numeradas";
 import type { ChannelProvider, OutboundInteractive } from "@/lib/channels/types";
-import { isCampaignMediaPathOwnedBy, isMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
+import {
+  isCampaignMediaPathOwnedBy,
+  isMaterialMediaPathOwnedBy,
+  isMediaPathOwnedBy,
+} from "@/lib/messaging/media/upload-validation";
 import { assertUrlDeMidiaSegura } from "@/lib/messaging/media/url-de-midia-externa";
 import { CHAVE_DO_NOME_NA_METADATA } from "@/lib/messaging/media/nome-de-arquivo";
 import {
@@ -912,6 +916,12 @@ export async function sendMessageHandler(
     !(
       ctx.midiaDaCampanha &&
       isCampaignMediaPathOwnedBy(input.media_storage_path, c.organization_id, ctx.midiaDaCampanha.campaignId)
+    ) &&
+    // A cópia única do material da empresa: só com o `ctx.midiaDoMaterial` que
+    // o SERVIDOR montou, e só a cópia daquele material nesta organização.
+    !(
+      ctx.midiaDoMaterial &&
+      isMaterialMediaPathOwnedBy(input.media_storage_path, c.organization_id, ctx.midiaDoMaterial.materialId)
     )
   ) {
     throw new ApiError(
