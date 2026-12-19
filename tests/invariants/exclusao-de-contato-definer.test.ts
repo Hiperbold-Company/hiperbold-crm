@@ -134,9 +134,11 @@ describe("1269 — exclusão de contato como definer confere organização, pape
     });
   });
 
+// Mensagem ENVIADA: a recebida de um contato na conversa de outro o banco já recusa
+// (`service_scope_mismatch`, em `fn_service_inbound`), e o caso nunca chegaria à exclusão.
 const mensagemNaConversaDaColega = `
   insert into public.messages (id, organization_id, conversation_id, channel_session_id, contact_id, type, direction, status, body, sent_via)
-    values ('${MENSAGEM_NA_CONVERSA_DA_COLEGA}', '${ORG}', '${CONVERSA_DA_COLEGA}', '${SESSAO}', '${CONTATO}', 'text', 'inbound', 'received', 'oi', 'external_device');`;
+    values ('${MENSAGEM_NA_CONVERSA_DA_COLEGA}', '${ORG}', '${CONVERSA_DA_COLEGA}', '${SESSAO}', '${CONTATO}', 'text', 'outbound', 'sent', 'oi', 'external_device');`;
 
 function erroComMensagemNaConversaDaColega(quem: string, chamada: string): string {
   try {
