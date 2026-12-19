@@ -8,6 +8,16 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.27.0] — 2026-12-19
+
+### Adicionado
+
+- **Link fixo de pagamento da empresa, sem login** Na aba Plano do painel da plataforma, o botão "Gerar link de pagamento" cria um endereço fixo do CRM (`/pagar/<código>`) ligado àquela empresa. Quem abre o link (a secretária, o atendente) vê a empresa, o plano e o valor, aceita os Termos e vai ao pagamento seguro da Stripe, sem entrar no CRM; a assinatura ativa pelo mesmo webhook do "Assinar". O link não vence: o checkout é criado na hora do clique. O endereço aparece uma vez só, com botão de copiar; depois a tela mostra "link ativo desde" e as opções "Gerar novo" (o anterior deixa de valer) e "Revogar". Empresa já em dia vê "Assinatura em dia". A página fala o idioma do país da empresa (inglês para os EUA). Por enquanto vale só para empresas cobradas pela Stripe; as do Asaas seguem assinando em Meu plano.
+
+### Corrigido
+
+- **O histórico de mensagens não pode mais ser reescrito com o login de um atendente** Com o próprio login, um atendente conseguia, pelo banco e sem passar pela tela, mudar o texto, a mídia, a direção e o autor de qualquer mensagem da empresa, apagar uma mensagem e inserir outra no lugar, ou inserir uma mensagem recebida que o cliente nunca mandou. Agora o login de quem usa o CRM só lê mensagens: quem grava é o próprio servidor, depois de conferir as mesmas regras de sempre (conversa que a pessoa vê, autor da mensagem, edição em até 15 minutos, reenvio e ocultar conforme o papel). Enviar, encaminhar, reenviar, editar, apagar e ocultar continuam iguais na tela. Excluir um contato, um por um ou em lote, segue com as mesmas permissões; a diferença é que a exclusão agora é recusada quando o contato tem conversa que a pessoa não enxerga.
+
 ## [2.26.3] — 2026-12-19
 
 ### Corrigido
@@ -15677,7 +15687,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.3...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.27.0...HEAD
+[2.27.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.3...v2.27.0
 [2.26.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.2...v2.26.3
 [2.26.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.1...v2.26.2
 [2.26.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.0...v2.26.1
