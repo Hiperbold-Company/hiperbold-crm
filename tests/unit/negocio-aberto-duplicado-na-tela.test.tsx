@@ -28,6 +28,15 @@ import type { Lead } from "@/lib/types/leads";
 import type { Stage } from "@/lib/kanban/types";
 
 const criarLead = vi.hoisted(() => vi.fn());
+// O diálogo lê o vocabulário de tags e a cor delas (D-256); este arquivo não monta
+// QueryClientProvider e não mede tags, então as duas consultas são dubladas.
+vi.mock("@/hooks/contacts/useContactTagVocabulary", () => ({
+  useContactTagVocabulary: () => ({ data: [], isError: false, isLoading: false }),
+}));
+vi.mock("@/hooks/tags/useDefinirCorDaEtiqueta", () => ({
+  useDefinirCorDaEtiqueta: () => ({ definirCor: vi.fn() }),
+}));
+
 vi.mock("@/hooks/kanban/useCreateLead", () => ({
   useCreateLead: () => ({ mutateAsync: criarLead, isPending: false }),
 }));

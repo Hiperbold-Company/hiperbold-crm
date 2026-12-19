@@ -4680,6 +4680,11 @@ GRANT ALL ON TABLE "public"."messages" TO "anon";
 GRANT ALL ON TABLE "public"."messages" TO "authenticated";
 GRANT ALL ON TABLE "public"."messages" TO "service_role";
 
+-- Hiperbold: I/U/D/T de `anon` e `authenticated` saem junto dos grants. A decisão mora no bloco da
+-- 1269 (a sessão não escreve em messages), que repete esta revogação; colada aqui, a sessão não
+-- recupera a escrita a cada passada até lá (tests/unit/baseline-nao-constroi-o-que-derruba).
+revoke insert, update, delete, truncate on public.messages from authenticated, anon;
+
 
 
 GRANT ALL ON TABLE "public"."nuvemshop_products" TO "anon";
@@ -123742,6 +123747,188 @@ $$;
 revoke execute on function public.fn_definir_dono_da_conexao(uuid, uuid, uuid) from public, anon;
 grant execute on function public.fn_definir_dono_da_conexao(uuid, uuid, uuid) to authenticated;
 
+-- ---- a sessão não escreve em messages (migration 1269, fork Hiperbold, D-258) ----
+-- Ver o cabeçalho da migration 1269. O revoke explícito é o que protege no Supabase real (default ACL
+-- de tabelas), como na 0258; as duas exclusões de contato viram definer com a autorização no corpo.
+set lock_timeout = '3s';
+
+-- 1. A versão anterior desta mesma migration (gatilho de colunas + duas restritivas) sai: a trava
+--    passa a ser de privilégio, não de linha nem de coluna.
+drop trigger if exists trg_messages_sessao_nao_reescreve_historico on public.messages;
+drop function if exists public.fn_messages_sessao_nao_reescreve_historico();
+drop policy if exists message_sessao_insere_so_a_propria_saida on public.messages;
+drop policy if exists message_sessao_apaga_so_o_eco on public.messages;
+
+-- 2. A sessão não escreve em `messages`. Explícito, como na 0258: o default ACL de TABELAS do
+--    Supabase concede tudo a anon/authenticated, e o `GRANT ALL` do dump só acrescenta.
+revoke insert, update, delete, truncate on table public.messages from authenticated, anon;
+
+-- A tabela virou "só do servidor": as travas `support_write_*` dela saem (a função só as mantém
+-- onde a sessão escreve; ver tests/invariants/travas-de-suporte-cobrem-toda-tabela-na-instalacao).
+do $hb_1269_travas$ begin perform public.fn_aplicar_travas_de_suporte(); end $hb_1269_travas$;
+
+-- 3. As duas exclusões de contato chamadas pela sessão apagavam `messages` como invoker. Passam a
+--    definer e repetem, no corpo, o que a RLS decidia: organização da sessão, papel mínimo da rota,
+--    prova de MFA, suporte só leitura e conversa fora do alcance. `auth.uid()` nulo (service_role,
+--    rota por token) segue sem esse filtro, como antes.
+create or replace function public.fn_apagar_contato_com_historico(p_contact_id uuid, p_organization_id uuid)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if auth.uid() is not null then
+    -- O que a RLS fazia: fora do alcance, nada sai e a rota responde 404.
+    if not public.fn_session_mfa_proven() then
+      return false;
+    end if;
+    if not (
+      public.fn_is_platform_admin_full()
+      or (p_organization_id in (select public.fn_user_org_ids())
+          and public.fn_role_at_least(p_organization_id, 'agent'))
+    ) then
+      return false;
+    end if;
+    if not public.fn_support_write_allowed(p_organization_id) then
+      raise exception using errcode = '42501', message = 'support_readonly';
+    end if;
+    -- Conversa que a pessoa não enxerga não sai por ela (antes a RLS a deixava de fora e o
+    -- RESTRICT da ficha abortava tudo).
+    if exists (
+      select 1 from public.conversations c
+       where c.organization_id = p_organization_id and c.contact_id = p_contact_id
+         and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
+    ) then
+      raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
+    end if;
+    -- A mensagem do contato pode estar numa conversa de OUTRO contato (fusão, grupo): a
+    -- visibilidade se mede pela conversa de cada mensagem que vai sair, não só pelas do contato.
+    if exists (
+      select 1 from public.messages m
+        join public.conversations c on c.id = m.conversation_id
+       where m.contact_id = p_contact_id and m.organization_id = p_organization_id
+         and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
+    ) then
+      raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
+    end if;
+  end if;
+
+  delete from public.messages where contact_id = p_contact_id and organization_id = p_organization_id;
+  delete from public.conversations where contact_id = p_contact_id and organization_id = p_organization_id;
+  delete from public.contacts where id = p_contact_id and organization_id = p_organization_id;
+  return found;
+end;
+$$;
+
+revoke execute on function public.fn_apagar_contato_com_historico(uuid, uuid) from public, anon;
+grant execute on function public.fn_apagar_contato_com_historico(uuid, uuid) to authenticated, service_role;
+
+comment on function public.fn_apagar_contato_com_historico(uuid, uuid) is
+  'Apaga o contato com mensagens e conversas numa transação. SECURITY DEFINER desde a 1269 (a sessão não tem DELETE em messages): com sessão exige organização da sessão, papel agent (ou platform admin full), MFA provada, suporte com escrita e toda conversa do contato visível; fora disso devolve false (404) ou recusa 42501.';
+
+create or replace function public.fn_excluir_contatos_em_lote(
+  p_organization_id uuid,
+  p_contact_ids uuid[]
+)
+returns uuid[]
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_alvo uuid[];
+  v_apagados uuid[];
+begin
+  if auth.uid() is not null then
+    if p_organization_id is null
+       or p_organization_id not in (select public.fn_user_org_ids())
+       or not public.fn_role_at_least(p_organization_id, 'manager') then
+      raise exception using errcode = '42501', message = 'insufficient_role';
+    end if;
+    if not public.fn_session_mfa_proven() then
+      return '{}'::uuid[];
+    end if;
+    if not public.fn_support_write_allowed(p_organization_id) then
+      raise exception using errcode = '42501', message = 'support_readonly';
+    end if;
+  end if;
+
+  if p_organization_id is null or p_contact_ids is null or cardinality(p_contact_ids) = 0 then
+    return '{}'::uuid[];
+  end if;
+  if cardinality(p_contact_ids) > 100 then
+    raise exception using errcode = '22023', message = 'lote_grande_demais';
+  end if;
+
+  select coalesce(array_agg(c.id), '{}'::uuid[]) into v_alvo
+    from public.contacts c
+   where c.organization_id = p_organization_id
+     and c.id = any (p_contact_ids)
+     and c.is_merged_into is null
+     and c.is_anonymized = false
+     and not exists (
+       select 1 from public.calendar_appointments a
+        where a.contact_id = c.id and a.organization_id = p_organization_id
+     )
+     -- 1019: negócio em aberto barra a ficha (o gatilho recusaria e abortaria o bloco inteiro).
+     and not exists (
+       select 1 from public.crm_leads l
+        where l.contact_id = c.id and l.organization_id = p_organization_id and l.status = 'open'
+     );
+  if cardinality(v_alvo) = 0 then
+    return '{}'::uuid[];
+  end if;
+
+  -- O que a RLS dava: conversa fora do alcance de quem pede não sai por ele.
+  if auth.uid() is not null and exists (
+    select 1 from public.conversations c
+     where c.organization_id = p_organization_id and c.contact_id = any (v_alvo)
+       and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
+  ) then
+    raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
+  end if;
+  -- E pela conversa de cada mensagem que vai sair (pode ser conversa de outro contato).
+  if auth.uid() is not null and exists (
+    select 1 from public.messages m
+      join public.conversations c on c.id = m.conversation_id
+     where m.contact_id = any (v_alvo) and m.organization_id = p_organization_id
+       and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
+  ) then
+    raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
+  end if;
+
+  delete from public.messages
+   where organization_id = p_organization_id and contact_id = any (v_alvo);
+  delete from public.conversations
+   where organization_id = p_organization_id and contact_id = any (v_alvo);
+
+  with d as (
+    delete from public.contacts
+     where organization_id = p_organization_id and id = any (v_alvo)
+    returning id
+  )
+  select coalesce(array_agg(id), '{}'::uuid[]) into v_apagados from d;
+
+  if cardinality(v_apagados) <> cardinality(v_alvo) then
+    raise exception using errcode = 'P0001', message = 'lote_nao_apagou_tudo';
+  end if;
+
+  return v_apagados;
+end;
+$$;
+
+revoke execute on function public.fn_excluir_contatos_em_lote(uuid, uuid[]) from public, anon;
+grant execute on function public.fn_excluir_contatos_em_lote(uuid, uuid[]) to authenticated, service_role;
+
+comment on function public.fn_excluir_contatos_em_lote(uuid, uuid[]) is
+  'Exclui até 100 contatos vivos de uma organização (mensagens, conversas e ficha) numa só transação: tudo-ou-nada. SECURITY DEFINER desde a 1269 (a sessão não tem DELETE em messages): com sessão exige organização da sessão, piso manager, MFA provada, suporte com escrita e conversas visíveis. Deixa de fora contato com compromisso na agenda, com negócio em aberto (1019), anonimizado e lápide de fusão. Devolve os ids apagados.';
+
+reset lock_timeout;
+
+notify pgrst, 'reload schema';
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria
@@ -129886,187 +130073,77 @@ alter table public.meta_social_fila_de_envio
 alter table public.meta_social_fila_de_envio
   add column if not exists metadados jsonb not null default '{}'::jsonb;
 
--- ---- a sessão não escreve em messages (migration 1269, fork Hiperbold, D-258) ----
--- Ver o cabeçalho da migration 1269. O revoke explícito é o que protege no Supabase real (default ACL
--- de tabelas), como na 0258; as duas exclusões de contato viram definer com a autorização no corpo.
-set lock_timeout = '3s';
+-- ---- índices das chaves que a exclusão de um negócio percorre (migration 1265) ----
+-- Apagar um negócio procura, em cada tabela que aponta para ele (e em messages, para cada atividade
+-- apagada em cascata), as linhas da chave. Sem índice que comece pela coluna, cada procura varria a
+-- tabela inteira e a exclusão estourava o statement_timeout de 8 s de authenticated. Mesmo corpo da
+-- migration 1265; idempotente.
+create index if not exists idx_crm_lead_activities_lead_id
+  on public.crm_lead_activities (lead_id);
 
--- 1. A versão anterior desta mesma migration (gatilho de colunas + duas restritivas) sai: a trava
---    passa a ser de privilégio, não de linha nem de coluna.
-drop trigger if exists trg_messages_sessao_nao_reescreve_historico on public.messages;
-drop function if exists public.fn_messages_sessao_nao_reescreve_historico();
-drop policy if exists message_sessao_insere_so_a_propria_saida on public.messages;
-drop policy if exists message_sessao_apaga_so_o_eco on public.messages;
+create index if not exists idx_messages_activity_id
+  on public.messages (activity_id) where activity_id is not null;
 
--- 2. A sessão não escreve em `messages`. Explícito, como na 0258: o default ACL de TABELAS do
---    Supabase concede tudo a anon/authenticated, e o `GRANT ALL` do dump só acrescenta.
-revoke insert, update, delete, truncate on table public.messages from authenticated, anon;
+create index if not exists idx_agent_cases_lead_id
+  on public.agent_cases (lead_id);
 
--- A tabela virou "só do servidor": as travas `support_write_*` dela saem (a função só as mantém
--- onde a sessão escreve; ver tests/invariants/travas-de-suporte-cobrem-toda-tabela-na-instalacao).
-do $hb_1269_travas$ begin perform public.fn_aplicar_travas_de_suporte(); end $hb_1269_travas$;
+create index if not exists idx_demandas_lead_id
+  on public.demandas (lead_id);
 
--- 3. As duas exclusões de contato chamadas pela sessão apagavam `messages` como invoker. Passam a
---    definer e repetem, no corpo, o que a RLS decidia: organização da sessão, papel mínimo da rota,
---    prova de MFA, suporte só leitura e conversa fora do alcance. `auth.uid()` nulo (service_role,
---    rota por token) segue sem esse filtro, como antes.
-create or replace function public.fn_apagar_contato_com_historico(p_contact_id uuid, p_organization_id uuid)
-returns boolean
-language plpgsql
-volatile
-security definer
-set search_path = public, pg_temp
-as $$
-begin
-  if auth.uid() is not null then
-    -- O que a RLS fazia: fora do alcance, nada sai e a rota responde 404.
-    if not public.fn_session_mfa_proven() then
-      return false;
-    end if;
-    if not (
-      public.fn_is_platform_admin_full()
-      or (p_organization_id in (select public.fn_user_org_ids())
-          and public.fn_role_at_least(p_organization_id, 'agent'))
-    ) then
-      return false;
-    end if;
-    if not public.fn_support_write_allowed(p_organization_id) then
-      raise exception using errcode = '42501', message = 'support_readonly';
-    end if;
-    -- Conversa que a pessoa não enxerga não sai por ela (antes a RLS a deixava de fora e o
-    -- RESTRICT da ficha abortava tudo).
-    if exists (
-      select 1 from public.conversations c
-       where c.organization_id = p_organization_id and c.contact_id = p_contact_id
-         and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
-    ) then
-      raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
-    end if;
-    -- A mensagem do contato pode estar numa conversa de OUTRO contato (fusão, grupo): a
-    -- visibilidade se mede pela conversa de cada mensagem que vai sair, não só pelas do contato.
-    if exists (
-      select 1 from public.messages m
-        join public.conversations c on c.id = m.conversation_id
-       where m.contact_id = p_contact_id and m.organization_id = p_organization_id
-         and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
-    ) then
-      raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
-    end if;
-  end if;
+create index if not exists idx_ad_conversion_dispatches_lead_id
+  on public.ad_conversion_dispatches (lead_id);
 
-  delete from public.messages where contact_id = p_contact_id and organization_id = p_organization_id;
-  delete from public.conversations where contact_id = p_contact_id and organization_id = p_organization_id;
-  delete from public.contacts where id = p_contact_id and organization_id = p_organization_id;
-  return found;
-end;
-$$;
+create index if not exists idx_automation_rodizio_atribuicoes_lead_id
+  on public.automation_rodizio_atribuicoes (lead_id);
 
-revoke execute on function public.fn_apagar_contato_com_historico(uuid, uuid) from public, anon;
-grant execute on function public.fn_apagar_contato_com_historico(uuid, uuid) to authenticated, service_role;
+create index if not exists idx_prospecting_candidates_lead_id
+  on public.prospecting_candidates (lead_id);
 
-comment on function public.fn_apagar_contato_com_historico(uuid, uuid) is
-  'Apaga o contato com mensagens e conversas numa transação. SECURITY DEFINER desde a 1269 (a sessão não tem DELETE em messages): com sessão exige organização da sessão, papel agent (ou platform admin full), MFA provada, suporte com escrita e toda conversa do contato visível; fora disso devolve false (404) ou recusa 42501.';
+create index if not exists idx_ai_tag_suggestions_lead_id
+  on public.ai_tag_suggestions (lead_id);
 
-create or replace function public.fn_excluir_contatos_em_lote(
-  p_organization_id uuid,
-  p_contact_ids uuid[]
-)
-returns uuid[]
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-  v_alvo uuid[];
-  v_apagados uuid[];
-begin
-  if auth.uid() is not null then
-    if p_organization_id is null
-       or p_organization_id not in (select public.fn_user_org_ids())
-       or not public.fn_role_at_least(p_organization_id, 'manager') then
-      raise exception using errcode = '42501', message = 'insufficient_role';
-    end if;
-    if not public.fn_session_mfa_proven() then
-      return '{}'::uuid[];
-    end if;
-    if not public.fn_support_write_allowed(p_organization_id) then
-      raise exception using errcode = '42501', message = 'support_readonly';
-    end if;
-  end if;
+create index if not exists idx_lead_field_proposals_lead_id
+  on public.lead_field_proposals (lead_id);
 
-  if p_organization_id is null or p_contact_ids is null or cardinality(p_contact_ids) = 0 then
-    return '{}'::uuid[];
-  end if;
-  if cardinality(p_contact_ids) > 100 then
-    raise exception using errcode = '22023', message = 'lote_grande_demais';
-  end if;
+create index if not exists idx_lead_field_proposals_attachment_id
+  on public.lead_field_proposals (attachment_id);
 
-  select coalesce(array_agg(c.id), '{}'::uuid[]) into v_alvo
-    from public.contacts c
-   where c.organization_id = p_organization_id
-     and c.id = any (p_contact_ids)
-     and c.is_merged_into is null
-     and c.is_anonymized = false
-     and not exists (
-       select 1 from public.calendar_appointments a
-        where a.contact_id = c.id and a.organization_id = p_organization_id
-     )
-     -- 1019: negócio em aberto barra a ficha (o gatilho recusaria e abortaria o bloco inteiro).
-     and not exists (
-       select 1 from public.crm_leads l
-        where l.contact_id = c.id and l.organization_id = p_organization_id and l.status = 'open'
-     );
-  if cardinality(v_alvo) = 0 then
-    return '{}'::uuid[];
-  end if;
+create index if not exists idx_crm_proposals_lead_id
+  on public.crm_proposals (lead_id);
 
-  -- O que a RLS dava: conversa fora do alcance de quem pede não sai por ele.
-  if auth.uid() is not null and exists (
-    select 1 from public.conversations c
-     where c.organization_id = p_organization_id and c.contact_id = any (v_alvo)
-       and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
-  ) then
-    raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
-  end if;
-  -- E pela conversa de cada mensagem que vai sair (pode ser conversa de outro contato).
-  if auth.uid() is not null and exists (
-    select 1 from public.messages m
-      join public.conversations c on c.id = m.conversation_id
-     where m.contact_id = any (v_alvo) and m.organization_id = p_organization_id
-       and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
-  ) then
-    raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
-  end if;
+-- O índice único de `lead_id` é parcial (só `status = 'pending'`) e não
+-- serve à cascata da chave estrangeira, que procura todas as linhas.
+create index if not exists idx_crm_lead_reactivations_lead_id
+  on public.crm_lead_reactivations (lead_id);
 
-  delete from public.messages
-   where organization_id = p_organization_id and contact_id = any (v_alvo);
-  delete from public.conversations
-   where organization_id = p_organization_id and contact_id = any (v_alvo);
+-- ---- índices das chaves que a exclusão de uma empresa percorre (migration 1270) ----
+-- Complementa a 1265; idempotente.
 
-  with d as (
-    delete from public.contacts
-     where organization_id = p_organization_id and id = any (v_alvo)
-    returning id
-  )
-  select coalesce(array_agg(id), '{}'::uuid[]) into v_apagados from d;
+create index if not exists idx_crm_lead_activities_contact_id
+  on public.crm_lead_activities (contact_id) where contact_id is not null;
 
-  if cardinality(v_apagados) <> cardinality(v_alvo) then
-    raise exception using errcode = 'P0001', message = 'lote_nao_apagou_tudo';
-  end if;
+create index if not exists idx_crm_lead_activities_actor_agent_id
+  on public.crm_lead_activities (actor_agent_id) where actor_agent_id is not null;
 
-  return v_apagados;
-end;
-$$;
+create index if not exists idx_crm_leads_contact_id
+  on public.crm_leads (contact_id) where contact_id is not null;
 
-revoke execute on function public.fn_excluir_contatos_em_lote(uuid, uuid[]) from public, anon;
-grant execute on function public.fn_excluir_contatos_em_lote(uuid, uuid[]) to authenticated, service_role;
+create index if not exists idx_contacts_is_merged_into
+  on public.contacts (is_merged_into) where is_merged_into is not null;
 
-comment on function public.fn_excluir_contatos_em_lote(uuid, uuid[]) is
-  'Exclui até 100 contatos vivos de uma organização (mensagens, conversas e ficha) numa só transação: tudo-ou-nada. SECURITY DEFINER desde a 1269 (a sessão não tem DELETE em messages): com sessão exige organização da sessão, piso manager, MFA provada, suporte com escrita e conversas visíveis. Deixa de fora contato com compromisso na agenda, com negócio em aberto (1019), anonimizado e lápide de fusão. Devolve os ids apagados.';
+create index if not exists idx_contacts_person_id
+  on public.contacts (person_id) where person_id is not null;
 
-reset lock_timeout;
+create index if not exists idx_messages_demanda_id
+  on public.messages (demanda_id) where demanda_id is not null;
 
-notify pgrst, 'reload schema';
+create index if not exists idx_webhook_events_log_channel_session_id
+  on public.webhook_events_log (channel_session_id) where channel_session_id is not null;
+
+-- Com os índices, uma empresa de 238 contatos e 3 mil mensagens ainda leva de 6 a 10 s, e o tempo cresce com o
+-- tamanho dela: o limite de 8 s da API não serve a esta função. O PostgREST aplica o `statement_timeout` declarado
+-- na função antes de chamá-la, então o prazo maior vale só aqui.
+alter function public.fn_exclusao_executar(uuid, uuid, boolean) set statement_timeout = '120s';
 
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --

@@ -13,6 +13,7 @@
  * `lib/api/idempotency.ts`): o assistente da tela repete o pedido quando a
  * resposta se perde, e sem a chave a repetição criava uma segunda campanha.
  */
+import { legendaDoTextoPassaDoTeto } from "@/lib/campanhas/imagem";
 import { randomUUID } from "node:crypto";
 
 import type { NextRequest } from "next/server";
@@ -147,6 +148,21 @@ export async function POST(req: NextRequest): Promise<Response> {
   });
   if (!conteudo.ok) {
     return fail(conteudo.codigo, t(conteudo.mensagem), conteudo.status, { requestId });
+  }
+  // Com imagem a caminho, o texto vira legenda e a legenda do WhatsApp vai até
+  // 1024 caracteres (D-251). Sem imagem o teto segue 4096 (schema). Mesma régua
+  // do PATCH; no modelo aprovado não há texto livre para medir.
+  if (
+    entrada.imagem_a_seguir === true &&
+    conteudo.modo !== "template" &&
+    legendaDoTextoPassaDoTeto(entrada.message_body ?? "", entrada.split_messages === true)
+  ) {
+    return fail(
+      "campanha_conteudo_invalido",
+      t("Com imagem, o texto vira legenda e vai até 1024 caracteres."),
+      422,
+      { requestId, details: { motivo: "legenda_longa" } },
+    );
   }
   // Rápida só com modelo aprovado (migration 0711).
   const velocidade = decidirVelocidade({ pedida: entrada.velocidade, atual: "gradual", modo: conteudo.modo });

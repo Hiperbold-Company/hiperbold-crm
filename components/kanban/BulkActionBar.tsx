@@ -222,16 +222,14 @@ export function BulkActionBar({
     );
   };
 
+  // Fecha e limpa a seleção NO CLIQUE: os cards saem do quadro na hora
+  // (`useBulkAction`, `onMutate`) e, se a exclusão falhar, voltam com o erro
+  // num aviso. Esperar a resposta com a janela aberta era o "fica processando".
   const runDelete = () => {
-    bulk.mutate(
-      { action: "delete", lead_ids: selectedIds, params: {} },
-      {
-        onSuccess: () => {
-          setConfirmDelete(false);
-          onClear();
-        },
-      },
-    );
+    const ids = selectedIds;
+    setConfirmDelete(false);
+    onClear();
+    bulk.mutate({ action: "delete", lead_ids: ids, params: {} });
   };
 
   // F2 (#2484): "Marcar como perdido" em lote = mover para a etapa de PERDA do

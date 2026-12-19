@@ -157,11 +157,28 @@ describe("menu do card — Excluir", () => {
 
     const confirmar = screen.getByRole("button", { name: "Excluir" });
     await user.click(confirmar);
-    // Segundo clique no MESMO botão: enquanto a rota não responde ele está
-    // `disabled`, e excluir em dobro é o erro que não tem desfazer.
+    // Segundo clique no MESMO botão: a janela fecha no primeiro (o card sai do
+    // quadro na hora) e o botão fica `disabled` enquanto fecha; excluir em
+    // dobro é o erro que não tem desfazer.
     await user.click(confirmar);
 
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("confirmar fecha a janela no clique, sem esperar o servidor responder", async () => {
+    // O servidor nunca responde neste caso. Antes, a janela só fechava no
+    // `onSuccess` e ficava aberta "processando" até a resposta chegar.
+    post.mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    renderMenu();
+
+    await user.click(screen.getByRole("button", { name: "Ações do negócio" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Excluir" }));
+    await screen.findByText('Excluir "Proposta da ACME"?');
+    await user.click(screen.getByRole("button", { name: "Excluir" }));
+
+    await waitFor(() => expect(screen.queryByText('Excluir "Proposta da ACME"?')).toBeNull());
     expect(post).toHaveBeenCalledTimes(1);
   });
 
