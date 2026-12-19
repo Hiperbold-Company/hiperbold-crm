@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.25.1] — 2026-12-18
+
+### Corrigido
+
+- **Campo do contato que chega pela captação fica no contato** Campo personalizado de contato (como "Cargo") que chega por uma fonte de captação (formulário, integração, anúncio de formulário) passa a ser gravado na ficha do contato, e não mais no negócio, e por isso aparece na exportação de contatos. Valor vazio não apaga o que a ficha tem; contato que já existia só tem o campo vazio preenchido, e um valor diferente só substitui o anterior quando a fonte usa assinatura. No card do negócio, a seção "Contato" mostra o valor da ficha do contato e ganhou o botão "Editar contato". Campos de negócio seguem como estavam.
+
 ## [2.25.0] — 2026-12-18
 
 ### Adicionado
@@ -15641,7 +15647,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.25.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.25.1...HEAD
+[2.25.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.25.0...v2.25.1
 [2.25.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.24.0...v2.25.0
 [2.24.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.23.0...v2.24.0
 [2.23.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.2...v2.23.0
