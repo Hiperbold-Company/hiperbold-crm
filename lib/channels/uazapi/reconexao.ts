@@ -45,6 +45,7 @@ import {
   registrarWebhookUazapi,
 } from "./conexao";
 import {
+  desconectarFluxo,
   FRASE_CODIGO_NAO_SAIU,
   lerInstancia,
   pedirCodigoDePareamento,
@@ -53,6 +54,10 @@ import {
 } from "./pareamento";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A mesma frase de `FRASE_NUMERO_DIFERENTE` (lib/channels/dona-da-conexao.ts), que a rota traduz. */
+export const FRASE_NUMERO_DIFERENTE_DA_RECONEXAO =
+  "Este é outro número de WhatsApp. A conexão só pode voltar com o mesmo número; para trocar o número, fale com o administrador.";
 
 const FRASE_SERVIDOR_FORA =
   "Não foi possível falar com o servidor de WhatsApp. Tente de novo em instantes.";
@@ -64,7 +69,8 @@ export type CodigoDeFalhaDaReconexao =
   | "state_conflict"
   | "invalid_request"
   | "internal_error"
-  | "upstream_unavailable";
+  | "upstream_unavailable"
+  | "connection_number_mismatch";
 
 export interface FalhaDaReconexao {
   ok: false;
@@ -184,6 +190,8 @@ export async function iniciarReconexao(
     telefone?: string | null;
     /** Monta a URL pública de entrega a partir do token de caminho; `null` sem endereço público. */
     urlDoWebhook: ((pathToken: string) => string) | null;
+    /** A dona ("Minha conexão") reconecta: concluir com OUTRO número é recusado e desfeito. */
+    manterNumero?: boolean;
   },
 ): Promise<EstadoDaReconexao | FalhaDaReconexao> {
   const linha = await acharConexao(admin, input.organizationId, input.id);
@@ -199,7 +207,7 @@ export async function iniciarReconexao(
   const antes = await lerInstancia(acesso.baseUrl, acesso.token);
   if (!antes) return falha(502, "upstream_unavailable", FRASE_SERVIDOR_FORA_AGORA);
   if (antes.estado === "connected") {
-    return concluir(admin, linha, acesso, antes, input.urlDoWebhook);
+    return concluir(admin, linha, acesso, antes, input.urlDoWebhook, input.manterNumero === true);
   }
 
   // Com o número, o pedido de código reinicia o fluxo de QR em andamento quando preciso (ver
@@ -225,6 +233,8 @@ export async function verificarReconexao(
     organizationId: string;
     id: string;
     urlDoWebhook: ((pathToken: string) => string) | null;
+    /** A dona ("Minha conexão") reconecta: concluir com OUTRO número é recusado e desfeito. */
+    manterNumero?: boolean;
   },
 ): Promise<EstadoDaReconexao | FalhaDaReconexao> {
   const linha = await acharConexao(admin, input.organizationId, input.id);
@@ -237,7 +247,7 @@ export async function verificarReconexao(
   if (!lida) return falha(502, "upstream_unavailable", FRASE_SERVIDOR_FORA);
 
   if (lida.estado === "connected") {
-    return concluir(admin, linha, acesso, lida, input.urlDoWebhook);
+    return concluir(admin, linha, acesso, lida, input.urlDoWebhook, input.manterNumero === true);
   }
   // Logo depois do pedido o servidor ainda pode dizer "desconectado": a tela tem
   // a carência dela e segue perguntando. Aqui só se traduz o que o servidor disse.
@@ -256,10 +266,28 @@ async function concluir(
   acesso: { baseUrl: string; token: string },
   lida: InstanciaLida,
   urlDoWebhook: ((pathToken: string) => string) | null,
+  manterNumero = false,
 ): Promise<ReconexaoConcluida | FalhaDaReconexao> {
   const numeroAnterior = soDigitos(linha.phone_number);
   const numeroNovo = soDigitos(lida.telefone);
   const numeroMudou = !!numeroAnterior && !!numeroNovo && numeroAnterior !== numeroNovo;
+  if (manterNumero && numeroMudou) {
+    // A dona pareou OUTRO aparelho: nada do número novo é gravado, a instância é desconectada (não
+    // fica atendendo por um número que ninguém escolheu) e a conexão fica FAILED. Só admin/gerente
+    // trocam o número da conexão.
+    if (!(await desconectarFluxo(acesso.baseUrl, acesso.token))) {
+      logger.warn("[reconexao] desconectar o número diferente falhou", { channel_session_id: linha.id });
+    }
+    const { error: erroDaFalha } = await admin
+      .from("channel_sessions")
+      .update({ status: "FAILED", last_status_change_at: new Date().toISOString() })
+      .eq("organization_id", linha.organization_id)
+      .eq("id", linha.id)
+      .eq("provider", CHANNEL_PROVIDER_UAZAPI)
+      .is("archived_at", null);
+    if (erroDaFalha) return falhaDaGravacao(erroDaFalha);
+    return falha(409, "connection_number_mismatch", FRASE_NUMERO_DIFERENTE_DA_RECONEXAO);
+  }
   const telefoneFinal = lida.telefone ?? linha.phone_number;
   // O apelido que o cliente deu à conexão fica: o nome do perfil só entra quando não há apelido.
   const apelidoAtual = aparado(linha.display_name);

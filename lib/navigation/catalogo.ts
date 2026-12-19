@@ -82,6 +82,13 @@ export interface NavMetadata {
    * ⌘K. Apresentação, como `modulo`: quem recusa é a tela e a rota.
    */
   capacidade?: CapacidadeDaOrganizacao;
+  /**
+   * A porta é da PESSOA, não da organização: só aparece para quem é DONA de alguma
+   * conexão (`channel_sessions.owner_user_id`, `lib/channels/dona-da-conexao.ts`) — o layout de `/app` calcula
+   * `dona_de_conexao` e o menu, o hub e o ⌘K o recebem em `PortasDaPessoa`. Sem o sinal,
+   * some. Apresentação, como `modulo`: quem recusa é a rota de reconectar.
+   */
+  soDonaDeConexao?: true;
 }
 
 /**
@@ -913,6 +920,20 @@ export const NAV_CATALOG = [
     minRole: "manager",
     configuracoes: "Canais",
     healthDot: true,
+  },
+  {
+    // A atendente com número próprio (decisão do dono do produto, 18/12/2026): ela não vê
+    // Conexões (piso `manager`), mas precisa religar o PRÓPRIO WhatsApp quando cai. Só as conexões
+    // de que é dona (o admin escolhe em Conexões), com o Reconectar do número caído e nada além.
+    href: "/app/minha-conexao",
+    label: "Minha conexão",
+    description: "O seu número de WhatsApp: veja se está conectado e reconecte com o QR Code quando cair.",
+    termos: ["reconectar", "qr code", "whatsapp", "meu número"],
+    icon: "PlugsConnected",
+    group: "canais",
+    minRole: "agent",
+    soDonaDeConexao: true,
+    sidebar: true,
   },
   {
     // Não tinha link nenhum no app inteiro: só se chegava digitando a URL.

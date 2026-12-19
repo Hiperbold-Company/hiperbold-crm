@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.26.0] — 2026-12-18
+
+### Adicionado
+
+- **Cada atendente reconecta o próprio WhatsApp em "Minha conexão"** Em Conexões, o administrador agora escolhe a "Dona do número" de cada WhatsApp conectado por QR Code. A dona passa a ver o item "Minha conexão" no menu. Ali aparecem só os números dela, com nome, número e status, e o botão Reconectar, com QR Code ou código no celular, quando o número cai. Se o aparelho foi desvinculado, ela também pode gerar um QR Code novo. Ela não mexe em número conectado, não cria, não exclui, não renomeia nem configura conexões, e não vê os números dos colegas. A dona que sai da equipe ou vira leitora deixa de ser dona sozinha. A lista de quem recebe as conversas (Configurações › Atendimento) continua separada e não dá esse poder. Não é preciso mudar nada para atualizar.
+
 ## [2.25.1] — 2026-12-18
 
 ### Corrigido
@@ -15647,7 +15653,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.25.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.0...HEAD
+[2.26.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.25.1...v2.26.0
 [2.25.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.25.0...v2.25.1
 [2.25.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.24.0...v2.25.0
 [2.24.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.23.0...v2.24.0

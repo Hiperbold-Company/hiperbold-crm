@@ -138,6 +138,7 @@ export function useNavegacaoDaMoldura(): NavegacaoDaMoldura {
     activeOrg?.interface_settings,
     activeOrg?.modulos_ligados ?? [],
     activeOrg?.capacidades_ligadas ?? [],
+    { donaDeConexao: activeOrg?.dona_de_conexao === true },
   ] as const;
 
   const grupos = sidebarGroups(...args);
