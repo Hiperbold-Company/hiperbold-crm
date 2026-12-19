@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.26.2] — 2026-12-19
+
+### Corrigido
+
+- **Devolver ao automático não desfaz mais o aviso de uma transferência feita no mesmo instante** Quando a conversa voltava ao agente de IA ao mesmo tempo em que uma nova passagem para humano acontecia, a devolução podia apagar o registro dessa passagem, e o aviso de transferência saía de novo. Agora a devolução grava só a própria marca e preserva o resto. Não é preciso mudar nada para atualizar.
+
 ## [2.26.1] — 2026-12-19
 
 ### Corrigido
@@ -15665,7 +15671,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.2...HEAD
+[2.26.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.1...v2.26.2
 [2.26.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.0...v2.26.1
 [2.26.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.25.1...v2.26.0
 [2.25.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.25.0...v2.25.1
