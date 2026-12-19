@@ -177,6 +177,26 @@ function clienteFalso(estado: Estado) {
         conv.assignee_kind = params.p_to_user_id ? "user" : null;
         return { data: [{ ...conv }], error: null };
       }
+      if (nome === "fn_conversa_devolvida_ao_agente") {
+        // Contrato da função do banco (migration 1267): casa `id`, `organization_id`
+        // e dono nulo; mescla só `ia_retomada` no metadata; devolve o id, ou null.
+        const conv = (estado.tabelas.conversations ?? []).find(
+          (c) =>
+            c.id === params.p_conversation_id &&
+            c.organization_id === params.p_organization_id &&
+            (c.assigned_to_user_id ?? null) === null,
+        );
+        if (!conv) return { data: null, error: null };
+        Object.assign(conv, {
+          bot_silenced_until: null,
+          last_handoff_at: null,
+          last_handoff_reason: null,
+          assignee_kind: "ai",
+          status: params.p_status,
+          metadata: { ...((conv.metadata as Linha | undefined) ?? {}), ia_retomada: { em: "agora", por: params.p_por } },
+        });
+        return { data: conv.id, error: null };
+      }
       return { data: null, error: null };
     },
   };

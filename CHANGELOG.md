@@ -8,6 +8,24 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.26.2] — 2026-12-19
+
+### Corrigido
+
+- **Devolver ao automático não desfaz mais o aviso de uma transferência feita no mesmo instante** Quando a conversa voltava ao agente de IA ao mesmo tempo em que uma nova passagem para humano acontecia, a devolução podia apagar o registro dessa passagem, e o aviso de transferência saía de novo. Agora a devolução grava só a própria marca e preserva o resto. Não é preciso mudar nada para atualizar.
+
+## [2.26.1] — 2026-12-19
+
+### Corrigido
+
+- **Campanha com imagem respeita o limite da legenda já na criação** Ao criar uma campanha com imagem, o texto vira legenda e passa a ser recusado acima de 1024 caracteres, como já acontecia na edição — antes a campanha era criada e o WhatsApp recusava o envio. Sem imagem, o limite continua 4096.
+
+- **Excluir uma empresa suspensa volta a funcionar** A exclusão definitiva de uma empresa percorria o histórico inteiro da instalação a cada contato apagado e parava no tempo limite, sem excluir. Agora as consultas do caminho usam índice.
+
+- **Excluir negócio no funil volta a ser rápido** Apagar um negócio fazia o banco percorrer tabelas grandes sem índice e podia passar do tempo limite, e o cartão continuava no quadro sem aviso. Agora a exclusão usa índice, o cartão sai do quadro na hora e, se der erro, volta com a mensagem.
+
+- **O "Novo negócio" agora sugere e busca as tags que a empresa já tem** No botão **Novo negócio** do funil, o campo de tags era um texto livre separado por vírgula. Agora é o mesmo seletor com busca da ficha do contato: ao digitar, aparecem as tags que a empresa já usa, e escolher uma a inclui no negócio. Nenhuma ação necessária na VPS.
+
 ## [2.26.0] — 2026-12-18
 
 ### Adicionado
@@ -15653,7 +15671,9 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.2...HEAD
+[2.26.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.1...v2.26.2
+[2.26.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.0...v2.26.1
 [2.26.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.25.1...v2.26.0
 [2.25.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.25.0...v2.25.1
 [2.25.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.24.0...v2.25.0

@@ -123742,6 +123742,90 @@ $$;
 revoke execute on function public.fn_definir_dono_da_conexao(uuid, uuid, uuid) from public, anon;
 grant execute on function public.fn_definir_dono_da_conexao(uuid, uuid, uuid) to authenticated;
 
+-- ---- a devolução ao automático mescla só ia_retomada no metadata (migration 1267, D-250) ----
+-- Cria função: fica ANTES da VARREDURA anon. Mesmo corpo da migration.
+create or replace function public.fn_conversa_devolvida_ao_agente(
+  p_organization_id uuid,
+  p_conversation_id uuid,
+  p_status text,
+  p_por text,
+  p_sem_sinal_humano_desde timestamptz default null
+) returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_id uuid;
+begin
+  -- Valores fechados: o status que `proximoStatus` (lib/escalacao/retomada.ts)
+  -- produz e quem devolveu (`QuemDevolveu`, lib/routing/retomada-da-ia.ts).
+  -- Fora deles, nenhuma linha.
+  if p_status is null or p_status not in ('ai_handling', 'resolved', 'closed', 'archived') then
+    return null;
+  end if;
+  if p_por is null or p_por not in ('pessoa', 'automatica') then
+    return null;
+  end if;
+
+  -- Com sessão: a régua de ESCRITA da conversa. Membro `agent`+ da organização,
+  -- MFA provado e escrita de suporte liberada (padrão de `fn_reply_action`), e a
+  -- conversa visível por `fn_can_view_conversation` — sem o ramo de participante,
+  -- porque a policy `conversation_participant_read_is_not_control_update` nega
+  -- UPDATE a quem só foi convidado. Sem sessão (service key) nada disto se aplica.
+  -- Fora da régua a resposta é "nenhuma linha" (null), e não erro: é o que o
+  -- UPDATE pela sessão devolvia sob a RLS, e é a ausência de detalhe que separa a
+  -- corrida do defeito em quem chama.
+  if auth.uid() is not null
+     and (not public.fn_role_at_least(p_organization_id, 'agent')
+          or not public.fn_session_mfa_proven()
+          or not public.fn_support_write_allowed(p_organization_id)) then
+    return null;
+  end if;
+
+  if auth.uid() is not null
+     and not exists (
+       select 1 from public.conversations c
+        where c.organization_id = p_organization_id
+          and c.id = p_conversation_id
+          and public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)) then
+    return null;
+  end if;
+
+  -- Só a chave da retomada entra no jsonb, montada aqui com o relógio do banco;
+  -- as outras ficam como estão NO MOMENTO DA ESCRITA, e não como estavam quando
+  -- a aplicação leu a conversa.
+  update public.conversations
+     set bot_silenced_until = null,
+         metadata = (case when jsonb_typeof(metadata) = 'object' then metadata else '{}'::jsonb end)
+                    || jsonb_build_object('ia_retomada', jsonb_build_object('em', now(), 'por', p_por)),
+         last_handoff_at = null,
+         last_handoff_reason = null,
+         assignee_kind = 'ai',
+         status = p_status,
+         status_changed_at = now()
+   where id = p_conversation_id
+     and organization_id = p_organization_id
+     and assigned_to_user_id is null
+     and (p_sem_sinal_humano_desde is null
+          or (coalesce(last_handoff_at, '-infinity') <= p_sem_sinal_humano_desde
+              and coalesce(assigned_at, '-infinity') <= p_sem_sinal_humano_desde
+              and coalesce(last_outbound_at, '-infinity') <= p_sem_sinal_humano_desde))
+  returning id into v_id;
+
+  return v_id;
+end;
+$$;
+
+-- A assinatura com `p_marca jsonb` existiu só na branch deste PR; derrubá-la
+-- deixa a reaplicação idempotente num banco que chegou a recebê-la.
+drop function if exists public.fn_conversa_devolvida_ao_agente(uuid, uuid, text, jsonb, timestamptz);
+
+revoke execute on function public.fn_conversa_devolvida_ao_agente(uuid, uuid, text, text, timestamptz)
+  from public, anon;
+grant execute on function public.fn_conversa_devolvida_ao_agente(uuid, uuid, text, text, timestamptz)
+  to authenticated, service_role;
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria
@@ -129885,6 +129969,78 @@ alter table public.meta_social_fila_de_envio
     check (botoes is null or (jsonb_typeof(botoes) = 'array' and jsonb_array_length(botoes) between 1 and 3));
 alter table public.meta_social_fila_de_envio
   add column if not exists metadados jsonb not null default '{}'::jsonb;
+
+-- ---- índices das chaves que a exclusão de um negócio percorre (migration 1265) ----
+-- Apagar um negócio procura, em cada tabela que aponta para ele (e em messages, para cada atividade
+-- apagada em cascata), as linhas da chave. Sem índice que comece pela coluna, cada procura varria a
+-- tabela inteira e a exclusão estourava o statement_timeout de 8 s de authenticated. Mesmo corpo da
+-- migration 1265; idempotente.
+create index if not exists idx_crm_lead_activities_lead_id
+  on public.crm_lead_activities (lead_id);
+
+create index if not exists idx_messages_activity_id
+  on public.messages (activity_id) where activity_id is not null;
+
+create index if not exists idx_agent_cases_lead_id
+  on public.agent_cases (lead_id);
+
+create index if not exists idx_demandas_lead_id
+  on public.demandas (lead_id);
+
+create index if not exists idx_ad_conversion_dispatches_lead_id
+  on public.ad_conversion_dispatches (lead_id);
+
+create index if not exists idx_automation_rodizio_atribuicoes_lead_id
+  on public.automation_rodizio_atribuicoes (lead_id);
+
+create index if not exists idx_prospecting_candidates_lead_id
+  on public.prospecting_candidates (lead_id);
+
+create index if not exists idx_ai_tag_suggestions_lead_id
+  on public.ai_tag_suggestions (lead_id);
+
+create index if not exists idx_lead_field_proposals_lead_id
+  on public.lead_field_proposals (lead_id);
+
+create index if not exists idx_lead_field_proposals_attachment_id
+  on public.lead_field_proposals (attachment_id);
+
+create index if not exists idx_crm_proposals_lead_id
+  on public.crm_proposals (lead_id);
+
+-- O índice único de `lead_id` é parcial (só `status = 'pending'`) e não
+-- serve à cascata da chave estrangeira, que procura todas as linhas.
+create index if not exists idx_crm_lead_reactivations_lead_id
+  on public.crm_lead_reactivations (lead_id);
+
+-- ---- índices das chaves que a exclusão de uma empresa percorre (migration 1270) ----
+-- Complementa a 1265; idempotente.
+
+create index if not exists idx_crm_lead_activities_contact_id
+  on public.crm_lead_activities (contact_id) where contact_id is not null;
+
+create index if not exists idx_crm_lead_activities_actor_agent_id
+  on public.crm_lead_activities (actor_agent_id) where actor_agent_id is not null;
+
+create index if not exists idx_crm_leads_contact_id
+  on public.crm_leads (contact_id) where contact_id is not null;
+
+create index if not exists idx_contacts_is_merged_into
+  on public.contacts (is_merged_into) where is_merged_into is not null;
+
+create index if not exists idx_contacts_person_id
+  on public.contacts (person_id) where person_id is not null;
+
+create index if not exists idx_messages_demanda_id
+  on public.messages (demanda_id) where demanda_id is not null;
+
+create index if not exists idx_webhook_events_log_channel_session_id
+  on public.webhook_events_log (channel_session_id) where channel_session_id is not null;
+
+-- Com os índices, uma empresa de 238 contatos e 3 mil mensagens ainda leva de 6 a 10 s, e o tempo cresce com o
+-- tamanho dela: o limite de 8 s da API não serve a esta função. O PostgREST aplica o `statement_timeout` declarado
+-- na função antes de chamá-la, então o prazo maior vale só aqui.
+alter function public.fn_exclusao_executar(uuid, uuid, boolean) set statement_timeout = '120s';
 
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --
