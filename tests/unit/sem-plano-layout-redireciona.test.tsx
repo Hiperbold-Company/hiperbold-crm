@@ -67,6 +67,10 @@ vi.mock("@/lib/auth/server", () => ({
   exigirProvaDeMfa: async () => undefined,
 }));
 vi.mock("@/lib/auth/vinculo-revogado", () => ({ acessoFoiRevogado: async () => false }));
+// O modal da assinatura inativa lê o contrato em toda tela (a rota ele decide no navegador); fica de
+// fora aqui para a contagem de leituras medir só a guarda do sem-plano. Provado em
+// `tests/unit/assinatura-inativa-modal.test.tsx`.
+vi.mock("@/lib/billing/assinatura/assinatura-inativa", () => ({ lerAssinaturaInativa: async () => null }));
 vi.mock("@/lib/navigation/interface", () => ({ homeDaInterface: () => "/app/inbox" }));
 vi.mock("next/navigation", () => ({
   redirect: (destino: string) => {

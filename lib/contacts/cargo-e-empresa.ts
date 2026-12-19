@@ -7,6 +7,11 @@
  * digitado ("Empresa", "Cargo / Posição") para essas chaves. Vem do CONTATO
  * quando ele tem; se não tem, vale o que o formulário gravou no NEGÓCIO, que é
  * onde a CBEXS os recebe. Só texto: número ou objeto solto não vira "cargo".
+ *
+ * Quando o funil declara o campo como do CONTATO (`escopo: "contato"`, passado em
+ * `chavesDoContato`), o recuo para o negócio NÃO acontece: o dado é da pessoa, a
+ * captação o grava na ficha dela, e um valor antigo esquecido no card mostraria
+ * na tela algo que a edição do contato não alcança.
  */
 import { normalizarChaveDeCampo } from "@/lib/campos/recorte-por-papel";
 
@@ -32,12 +37,20 @@ function ler(campos: Record<string, unknown> | null | undefined, chaves: string[
   return null;
 }
 
+function ehDoContato(chaves: string[], chavesDoContato: ReadonlySet<string> | undefined): boolean {
+  if (!chavesDoContato || chavesDoContato.size === 0) return false;
+  for (const chave of chavesDoContato) if (chaves.includes(normalizar(chave))) return true;
+  return false;
+}
+
 export function cargoEEmpresa(
   doContato: Record<string, unknown> | null | undefined,
   doNegocio?: Record<string, unknown> | null,
+  chavesDoContato?: ReadonlySet<string>,
 ): CargoEEmpresa {
+  const recuo = (chaves: string[]) => (ehDoContato(chaves, chavesDoContato) ? null : ler(doNegocio, chaves));
   return {
-    cargo: ler(doContato, CHAVES_DE_CARGO) ?? ler(doNegocio, CHAVES_DE_CARGO),
-    empresa: ler(doContato, CHAVES_DE_EMPRESA) ?? ler(doNegocio, CHAVES_DE_EMPRESA),
+    cargo: ler(doContato, CHAVES_DE_CARGO) ?? recuo(CHAVES_DE_CARGO),
+    empresa: ler(doContato, CHAVES_DE_EMPRESA) ?? recuo(CHAVES_DE_EMPRESA),
   };
 }

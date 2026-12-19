@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { requireSupportWrite } from "@/lib/impersonate/support";
-import { requireRole } from "@/lib/auth/require-role";
+import {
+  FRASE_NUMERO_DIFERENTE,
+  numeroDiferenteDoGravado,
+  requirePapelOuDonaDaConexao,
+  STATUS_CONECTADO,
+} from "@/lib/channels/dona-da-conexao";
+import { dentroDoLimiteDoPareamentoQr } from "@/lib/channels/pareamento-qr-limite";
 import { mfaEmDivida } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { ok, fail } from "@/lib/api/wrappers";
@@ -24,7 +30,8 @@ export async function POST(
   const headers = { "Cache-Control": "no-store, max-age=0" };
   const supportDenied = await requireSupportWrite();
   if (supportDenied) return supportDenied;
-  const authz = await requireRole("admin", {
+  // Admin, ou a DONA desta conexão ("Minha conexão"), conferida no banco.
+  const authz = await requirePapelOuDonaDaConexao("admin", (await params).id, {
     requestId,
     resource: "channel_sessions",
     allowPlatformAdmin: true,
@@ -45,6 +52,26 @@ export async function POST(
       400,
       { requestId, headers },
     );
+  if (authz.via === "dona") {
+    // A dona só reconecta número CAÍDO, e a cota de códigos dela é por CONEXÃO.
+    if (authz.conexao.status === STATUS_CONECTADO)
+      return fail(
+        "connection_working",
+        t("Este número já está conectado. A reconexão só vale para número desconectado."),
+        409,
+        { requestId, headers },
+      );
+    // O código pareia o aparelho do número digitado: a dona não troca o número da conexão.
+    if (numeroDiferenteDoGravado(authz.conexao.phone_number, body.data.phone_number))
+      return fail("connection_number_mismatch", t(FRASE_NUMERO_DIFERENTE), 409, { requestId, headers });
+    if (!(await dentroDoLimiteDoPareamentoQr("reconectar_codigo", `${authz.org.orgId}:${path.data.id}`)))
+      return fail(
+        "rate_limited",
+        t("Já foram pedidos códigos demais. Leia o QR Code ou tente mais tarde."),
+        429,
+        { requestId, headers: { ...headers, "Retry-After": "3600" } },
+      );
+  }
   try {
     const result = await requestChannelPairingCode(
       await createClient(),
@@ -59,6 +86,7 @@ export async function POST(
       resourceType: "channel_session",
       resourceId: path.data.id,
       requestId,
+      metadata: { acesso: authz.via },
     });
     return ok(result, { requestId, headers });
   } catch (error) {
