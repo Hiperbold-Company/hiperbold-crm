@@ -7086,6 +7086,7 @@ export type Database = {
           meta_webhook_override_uri: string | null;
           metadata: NonNullable<Json>;
           organization_id: string;
+          owner_user_id: string | null;
           pareamento_qr_codigo_em: string | null;
           pareamento_qr_codigos: number;
           pareamento_qr_estado: string | null;
@@ -7147,6 +7148,7 @@ export type Database = {
           meta_webhook_override_uri?: string | null;
           metadata?: NonNullable<Json>;
           organization_id: string;
+          owner_user_id?: string | null;
           pareamento_qr_codigo_em?: string | null;
           pareamento_qr_codigos?: number;
           pareamento_qr_estado?: string | null;
@@ -7207,6 +7209,7 @@ export type Database = {
           meta_webhook_override_uri?: string | null;
           metadata?: NonNullable<Json>;
           organization_id?: string;
+          owner_user_id?: string | null;
           pareamento_qr_codigo_em?: string | null;
           pareamento_qr_codigos?: number;
           pareamento_qr_estado?: string | null;
@@ -18872,6 +18875,10 @@ export type Database = {
       fn_definir_cliente_pela_agenda: { Args: { p_ligado: boolean; p_org: string }; Returns: Json };
       fn_definir_colegas_podem_mexer_na_agenda: {
         Args: { p_ligado: boolean; p_org: string };
+        Returns: Json;
+      };
+      fn_definir_dono_da_conexao: {
+        Args: { p_channel: string; p_org: string; p_user: string | null };
         Returns: Json;
       };
       fn_definir_google_meet_acesso_aberto: {

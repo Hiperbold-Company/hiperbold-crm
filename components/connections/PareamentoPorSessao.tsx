@@ -58,6 +58,8 @@ export function PareamentoPorSessao({
   const [status, setStatus] = useState<string>("STARTING");
   const [tick, setTick] = useState(0);
   const [pairing, setPairing] = useState(false);
+  // A dona pareou outro aparelho: o servidor desfez a conexão e manteve o número gravado.
+  const [numeroDiferente, setNumeroDiferente] = useState(false);
   const done = useRef(false);
   // Em ref: quem monta recria a função a cada render, e o polling não pode reiniciar por isso.
   const onConnectedRef = useRef(onConnected);
@@ -70,11 +72,12 @@ export function PareamentoPorSessao({
     let cancelled = false;
     const poll = async () => {
       try {
-        const res = await apiClient.get<{ data: { status: string } }>(
+        const res = await apiClient.get<{ data: { status: string; phone_number_mismatch?: boolean } }>(
           `/api/v1/channel-sessions/${sessionId}`,
         );
         if (cancelled) return;
         const s = res.data.status;
+        if (res.data.phone_number_mismatch) setNumeroDiferente(true);
         setStatus(s);
         if (s === "WORKING" && !done.current) {
           done.current = true;
@@ -139,9 +142,13 @@ export function PareamentoPorSessao({
         // sozinho. A tela oferece a única ação que de fato resolve.
         <div className="flex flex-col items-center gap-3 text-center">
           <p className="text-sm text-error-fg">
-            {t(
-              "Este número foi desvinculado do WhatsApp. Para usá-lo de novo é preciso parear outra vez.",
-            )}
+            {numeroDiferente
+              ? t(
+                  "Este é outro número de WhatsApp. A conexão só pode voltar com o mesmo número; para trocar o número, fale com o administrador.",
+                )
+              : t(
+                  "Este número foi desvinculado do WhatsApp. Para usá-lo de novo é preciso parear outra vez.",
+                )}
           </p>
           <Button
             size="sm"

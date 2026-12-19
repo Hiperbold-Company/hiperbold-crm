@@ -44,6 +44,10 @@ describe("send_message leva a foto do produto", () => {
 
   it("a foto sai de DENTRO do `send` do guardrail, com o corpo que a cadeia aprovou", () => {
     const send = corpoDoSend.slice(corpoDoSend.indexOf("send: (finalBody: string) =>"));
-    expect(send).toContain("enviarComFotos(finalBody, fotosDoProduto,");
+    // O material da empresa ocupa o lugar das fotos na MESMA cadeia (os dois
+    // disputam a legenda); a cerca continua prendendo o envio DENTRO do `send`
+    // do guardrail, com o `finalBody` aprovado pela cadeia.
+    expect(send).toMatch(/enviarComFotos\(\s*finalBody,/);
+    expect(send).toContain("anexoDoMaterial !== null ? [anexoDoMaterial] : fotosDoProduto");
   });
 });

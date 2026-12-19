@@ -13150,6 +13150,13 @@ export const DICIONARIO: Traducoes = {
   "Sua conta está suspensa. Avise o administrador da sua empresa.": {
     es: "Tu cuenta está suspendida. Avisa a quien administra tu empresa.",
   },
+  // Modal da assinatura suspensa (`AssinaturaInativaModal`) e faixa do pagamento atrasado (`PagamentoAtrasadoBanner`).
+  "Pagamento da assinatura atrasado. Regularize em Meu plano para não ter o acesso suspenso.": { es: "Pago de la suscripción atrasado. Regulariza en Mi plan para que no se suspenda el acceso." },
+  "Avise o administrador da empresa.": { es: "Avisa a quien administra la empresa." },
+  "Assinatura suspensa": { es: "Suscripción suspendida" },
+  "A assinatura desta empresa foi suspensa por falta de pagamento. O CRM fica bloqueado até a assinatura ser regularizada.": { es: "La suscripción de esta empresa fue suspendida por falta de pago. El CRM queda bloqueado hasta que se regularice la suscripción." },
+  "Peça ao administrador da empresa para regularizar a assinatura.": { es: "Pide a quien administra la empresa que regularice la suscripción." },
+  "Regularizar em Meu plano": { es: "Regularizar en Mi plan" },
   "Os pedidos de LGPD dos seus clientes continuam com prazo durante a suspensão.": {
     es: "Las solicitudes LGPD de tus clientes siguen con plazo durante la suspensión.",
   },
@@ -26272,6 +26279,24 @@ export const DICIONARIO: Traducoes = {
   "Peça a um administrador ou gerente para revisar a conexão do WhatsApp.": {
     es: "Pide a un administrador o gerente que revise la conexión de WhatsApp.",
   },
+  "Minha conexão": { es: "Mi conexión" },
+  "O seu número de WhatsApp: veja se está conectado e reconecte com o QR Code quando cair.": { es: "Tu número de WhatsApp: mira si está conectado y reconéctalo con el código QR cuando se caiga." },
+  "O WhatsApp ligado a você. Se ele cair, reconecte por aqui com o QR Code ou com o código no celular.": { es: "El WhatsApp vinculado a ti. Si se cae, reconéctalo desde aquí con el código QR o con el código en el celular." },
+  "Não foi possível carregar a sua conexão. Recarregue a página.": { es: "No fue posible cargar tu conexión. Recarga la página." },
+  "Esta conexão não se reconecta por QR Code. Fale com o administrador.": { es: "Esta conexión no se reconecta con código QR. Habla con el administrador." },
+  "Ver minha conexão": { es: "Ver mi conexión" },
+  "Este é outro número de WhatsApp. A conexão só pode voltar com o mesmo número; para trocar o número, fale com o administrador.": { es: "Este es otro número de WhatsApp. La conexión solo puede volver con el mismo número; para cambiar el número, habla con el administrador." },
+  "Nenhum número está com você. Peça ao administrador para escolher você como dona do número em Conexões.": { es: "Ningún número está contigo. Pide al administrador que te elija como dueña del número en Conexiones." },
+  "Este número já está conectado. A reconexão só vale para número desconectado.": { es: "Este número ya está conectado. La reconexión solo vale para un número desconectado." },
+  "Não foi possível reconectar agora. Tente de novo em instantes; se repetir, avise o administrador.": { es: "No fue posible reconectar ahora. Intenta de nuevo en unos instantes; si se repite, avisa al administrador." },
+  "Dona do número": { es: "Dueña del número" },
+  "Dona do número atualizada.": { es: "Dueña del número actualizada." },
+  "Não foi possível ler a dona do número.": { es: "No fue posible leer la dueña del número." },
+  "Quem usa este WhatsApp no próprio celular. Ela vê o número em \"Minha conexão\" e consegue reconectá-lo quando cair, sem ver as outras conexões.": { es: "Quien usa este WhatsApp en su propio celular. Ve el número en \"Mi conexión\" y puede reconectarlo cuando se caiga, sin ver las demás conexiones." },
+  "Canal inválido.": { es: "Canal inválido." },
+  "Escolha uma pessoa da equipe.": { es: "Elige a una persona del equipo." },
+  "A equipe mudou. Atualize a página e escolha de novo.": { es: "El equipo cambió. Actualiza la página y elige de nuevo." },
+  "Só o administrador escolhe a dona do número.": { es: "Solo el administrador elige a la dueña del número." },
   "Contas e recebimentos": { es: "Cuentas y cobros" },
   "Onde entra o dinheiro das vendas que você registra nas comandas: contas, formas de pagamento e categorias.":
     {
