@@ -104,7 +104,9 @@ const envSchema = z.object({
   QUEUE_IDLE_MAX_INTERVAL_MS: z.coerce.number().int().positive().optional(),
   // Teto do recuo da fila vazia ENQUANTO o ouvinte do banco (LISTEN na mesma
   // SUPABASE_DB_URL) está vivo. Com o ouvinte caído vale o teto de cima.
-  QUEUE_IDLE_MAX_LISTENING_MS: z.coerce.number().int().positive().default(300_000),
+  // 60 s, e o worker corta valor maior: o batimento sai na volta do laço, e sono
+  // acima disso faz o worker saudável parecer parado (lib/system/batimento.ts).
+  QUEUE_IDLE_MAX_LISTENING_MS: z.coerce.number().int().positive().default(60_000),
   // Ritmo do "havia trabalho e eu não peguei" — cap QUEUE_MAX_CONCURRENCY cheio ou
   // lane do contato ocupada. Aqui há job vencido esperando vaga, então recolher o
   // ritmo custaria throughput no pico sem economizar nada no ocioso: é o único

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-import { rodarLoopDaFila } from "@/lib/agent-engine/queue/loop";
+import { intervaloDeEspera, rodarLoopDaFila } from "@/lib/agent-engine/queue/loop";
 import type { Logger } from "@/lib/agent-engine/obs/logger";
 import type { SonecaDaFila } from "@/lib/agent-engine/queue/soneca";
 import {
@@ -10,6 +10,7 @@ import {
   criarBatedor,
   gravarBatimentoPg,
   LIMITE_DE_IDADE_SEGUNDOS,
+  tetoQueCabeNoBatimento,
 } from "@/lib/system/batimento";
 
 /**
@@ -199,6 +200,30 @@ describe("o batimento do worker está amarrado à volta do laço da fila", () =>
       log: logSpy(),
     });
     expect(voltas).toBe(3);
+  });
+
+  it("fila vazia por horas: o laço saudável nunca passa do limite, nem com 300 s no .env", () => {
+    const teto = tetoQueCabeNoBatimento(300_000);
+    const esperas = Array.from({ length: 40 }, (_, n) =>
+      intervaloDeEspera(
+        null,
+        { ociosoMs: 2_000, retryMs: 250, ociosoMaxMs: teto, ociosoMaxOuvindoMs: teto },
+        n,
+        true,
+      ),
+    );
+    // Cabe uma batida perdida entre duas voltas sem o serviço ser dado como parado.
+    expect(Math.max(...esperas) * 2).toBeLessThan(LIMITE_DE_IDADE_SEGUNDOS.worker * 1000);
+    // Teto menor configurado pelo operador é respeitado.
+    expect(tetoQueCabeNoBatimento(5_000)).toBe(5_000);
+  });
+
+  it("o main do worker passa os dois tetos de sono pelo corte do batimento", () => {
+    const fonte = readFileSync(resolve(process.cwd(), "workers/agent-worker/main.ts"), "utf8");
+    expect(fonte).toContain("tetoQueCabeNoBatimento(env.QUEUE_IDLE_MAX_LISTENING_MS)");
+    expect(fonte).toContain("tetoQueCabeNoBatimento(env.QUEUE_IDLE_MAX_INTERVAL_MS)");
+    expect(fonte).toContain("ociosoMaxMs: tetoSemOuvinteDaFila");
+    expect(fonte).toContain("ociosoMaxOuvindoMs: tetoOuvindoDaFila");
   });
 
   it("o main do worker liga o batedor ao laço (cerca contra trocar por setInterval)", () => {

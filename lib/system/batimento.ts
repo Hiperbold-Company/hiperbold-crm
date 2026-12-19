@@ -29,6 +29,19 @@ export const LIMITE_DE_IDADE_SEGUNDOS: Record<ServicoDeFundo, number> = {
   scheduler: 180,
 };
 
+/**
+ * O maior sono que o laço da fila pode tirar sem parecer morto. O batimento sai
+ * na VOLTA do laço: com a fila vazia e o teto de 300 s da D-229, o worker batia
+ * a cada 5 min contra um limite de 3 e era dado como parado estando saudável.
+ * Um terço do limite tolera uma batida perdida.
+ */
+export const TETO_DO_SONO_DO_LACO_MS = (LIMITE_DE_IDADE_SEGUNDOS.worker * 1000) / 3;
+
+/** Corta um teto de sono configurado (inclusive pelo `.env`) no que o batimento aguenta. */
+export function tetoQueCabeNoBatimento(tetoMs: number): number {
+  return Math.min(tetoMs, TETO_DO_SONO_DO_LACO_MS);
+}
+
 export type MotivoDoBatimento = "sem_batimento" | "batimento_atrasado" | "leitura_indisponivel";
 
 export interface EstadoDoBatimento {
