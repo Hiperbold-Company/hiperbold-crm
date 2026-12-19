@@ -129818,6 +129818,16 @@ begin
     ) then
       raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
     end if;
+    -- A mensagem do contato pode estar numa conversa de OUTRO contato (fusão, grupo): a
+    -- visibilidade se mede pela conversa de cada mensagem que vai sair, não só pelas do contato.
+    if exists (
+      select 1 from public.messages m
+        join public.conversations c on c.id = m.conversation_id
+       where m.contact_id = p_contact_id and m.organization_id = p_organization_id
+         and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
+    ) then
+      raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
+    end if;
   end if;
 
   delete from public.messages where contact_id = p_contact_id and organization_id = p_organization_id;
@@ -129890,6 +129900,15 @@ begin
   if auth.uid() is not null and exists (
     select 1 from public.conversations c
      where c.organization_id = p_organization_id and c.contact_id = any (v_alvo)
+       and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
+  ) then
+    raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
+  end if;
+  -- E pela conversa de cada mensagem que vai sair (pode ser conversa de outro contato).
+  if auth.uid() is not null and exists (
+    select 1 from public.messages m
+      join public.conversations c on c.id = m.conversation_id
+     where m.contact_id = any (v_alvo) and m.organization_id = p_organization_id
        and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
   ) then
     raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';

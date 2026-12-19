@@ -36,6 +36,8 @@ const CONVERSA = U(13);
 const CONVERSA_DA_COLEGA = U(14);
 const MENSAGEM = U(15);
 const MENSAGEM_DA_COLEGA = U(16);
+/** Mensagem do CONTATO gravada na conversa da colega (fusão, grupo): só existe no caso que a semeia. */
+const MENSAGEM_NA_CONVERSA_DA_COLEGA = U(17);
 
 const como = (quem: string) => `set local role authenticated;
   select set_config('request.jwt.claims', '{"sub":"${quem}","role":"authenticated","aal":"aal2"}', true);`;
@@ -131,6 +133,37 @@ describe("1269 — exclusão de contato como definer confere organização, pape
       expect(erroDe(AGENTE, individual(CONTATO_DA_COLEGA))).toContain("conversa_fora_do_alcance");
     });
   });
+
+const mensagemNaConversaDaColega = `
+  insert into public.messages (id, organization_id, conversation_id, channel_session_id, contact_id, type, direction, status, body, sent_via)
+    values ('${MENSAGEM_NA_CONVERSA_DA_COLEGA}', '${ORG}', '${CONVERSA_DA_COLEGA}', '${SESSAO}', '${CONTATO}', 'text', 'inbound', 'received', 'oi', 'external_device');`;
+
+function erroComMensagemNaConversaDaColega(quem: string, chamada: string): string {
+  try {
+    sql(`begin; ${fixture} ${mensagemNaConversaDaColega} ${como(quem)} select ${chamada}; rollback;`);
+    return "";
+  } catch (err) {
+    return motivoDoErro(err);
+  }
+}
+
+describe("1269 — a visibilidade se mede pela conversa de CADA mensagem que vai sair", () => {
+  // O contato tem a própria conversa visível ao agent, mas uma mensagem dele está na conversa da
+  // colega (visibility own). Conferir só as conversas DO contato deixaria essa mensagem sair.
+  it("individual: o agent é recusado", () => {
+    expect(erroComMensagemNaConversaDaColega(AGENTE, individual())).toContain("conversa_fora_do_alcance");
+  });
+
+  it("controle: sem essa mensagem, o mesmo agent apaga", () => {
+    expect(chamar(AGENTE, individual()).retorno).toBe("true");
+  });
+
+  it("lote: o gerente, que enxerga toda conversa, apaga mesmo com a mensagem na conversa da colega", () => {
+    // O piso do lote é manager, e manager vê toda conversa: a recusa por alcance no lote só
+    // apareceria com visibilidade restrita a gerente, que o produto não tem. Este é o controle.
+    expect(erroComMensagemNaConversaDaColega(GERENTE, lote())).toBe("");
+  });
+});
 
   describe("lote (POST /contacts/bulk-delete, papel manager)", () => {
     it("o manager da organização apaga a ficha e as mensagens", () => {
