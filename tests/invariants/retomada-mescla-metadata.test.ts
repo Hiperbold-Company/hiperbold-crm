@@ -130,12 +130,14 @@ function devolver(
        select set_config('request.jwt.claims', '{"sub":"${como}","aal":"${aal}"}', true) is not null;`
     : "";
   const relogio = corte ? `, ${corte}` : "";
-  return lastLine(
-    sql(`begin; ${antes} ${sessao}
+  // A última linha do psql é a etiqueta do COMMIT/ROLLBACK; o resultado é a linha "R:".
+  const saida = sql(`begin; ${antes} ${sessao}
       select 'R:' || coalesce(public.fn_conversa_devolvida_ao_agente(
         '${org}'::uuid, '${CONV}'::uuid, '${status}', '${por}'${relogio})::text, 'null');
-      ${desfazer ? "rollback" : "commit"};`),
-  );
+      ${desfazer ? "rollback" : "commit"};`);
+  const resultado = saida.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("R:"));
+  expect(resultado, `saída sem uma única linha de resultado: ${saida}`).toHaveLength(1);
+  return resultado[0]!;
 }
 
 const linha = (expr: string): string =>
