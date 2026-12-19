@@ -567,6 +567,16 @@ test.describe("atender pelo celular", () => {
       expect(r!.height, `"${nome}" com ${r!.height}px de altura`).toBeGreaterThanOrEqual(44);
       if (largura) expect(r!.width, `"${nome}" com ${r!.width}px de largura`).toBeGreaterThanOrEqual(44);
     };
+    // No celular os ícones secundários ficam atrás do "Mais" (D-257). O nome se
+    // repete na navegação, por isso o botão é achado pela marca do compositor.
+    await expect(page.getByRole("button", { name: "Anexar", exact: true })).toBeHidden();
+    const mais = page.locator("[data-composer-mais]");
+    const caixaDoMais = await mais.boundingBox();
+    expect(caixaDoMais, '"Mais" não está na tela').not.toBeNull();
+    expect(caixaDoMais!.width).toBeGreaterThanOrEqual(44);
+    expect(caixaDoMais!.height).toBeGreaterThanOrEqual(44);
+    await mais.tap();
+    await expect(mais).toHaveAttribute("aria-expanded", "true");
     await medir("Anexar", true);
     await medir("Gravar áudio", true);
     await medir("Responder", false);
