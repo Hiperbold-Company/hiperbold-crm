@@ -140,7 +140,7 @@ describe.each(ICONES)("dica do ícone de $nome (#3268)", ({ rotulo, dica, alheia
 });
 
 describe("a dica não muda a linha de ações do compositor", () => {
-  it("os três gatilhos seguem filhos DIRETOS da linha, com a classe de antes", () => {
+  it("os três gatilhos seguem na linha, só com o grupo sm:contents no meio", () => {
     const qc = new QueryClient();
     render(
       <QueryClientProvider client={qc}>
@@ -152,7 +152,10 @@ describe("a dica não muda a linha de ações do compositor", () => {
     const linha = anexos.parentElement;
     // A fileira é a mesma (`flex items-end gap-2`) e nada foi inserido entre ela
     // e os botões: Provider/Tooltip/Trigger do Radix não criam nó no DOM.
-    expect(linha?.className).toContain("items-end");
+    // O único nó no meio é o grupo que some no celular; no computador ele é
+    // `sm:contents`, sem caixa própria, e a fileira segue sendo o pai do layout.
+    expect(linha?.className).toContain("sm:contents");
+    expect(linha?.parentElement?.className).toContain("items-end");
     expect(screen.getByRole("button", { name: /emoji/i }).parentElement).toBe(linha);
     expect(screen.getByRole("button", { name: /sugerir resposta/i }).parentElement).toBe(linha);
 
