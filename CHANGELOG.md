@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.26.3] — 2026-12-19
+
+### Corrigido
+
+- **No celular, o campo de mensagem da conversa volta a ter espaço para digitar** Em telas estreitas, os ícones de anexo, emoji, modelos e sugestão ocupavam a linha inteira e sobravam poucos caracteres no campo de texto. Agora eles ficam atrás de um botão "Mais", e o campo, o envio e o áudio continuam à vista. No computador nada muda.
+
 ## [2.26.2] — 2026-12-19
 
 ### Corrigido
@@ -15671,7 +15677,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.2...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.3...HEAD
+[2.26.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.2...v2.26.3
 [2.26.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.1...v2.26.2
 [2.26.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.0...v2.26.1
 [2.26.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.25.1...v2.26.0
