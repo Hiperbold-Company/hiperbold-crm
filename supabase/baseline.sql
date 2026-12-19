@@ -129762,121 +129762,168 @@ alter table public.meta_social_fila_de_envio
 alter table public.meta_social_fila_de_envio
   add column if not exists metadados jsonb not null default '{}'::jsonb;
 
--- ---- a sessão não reescreve o histórico de messages (migration 1269, fork Hiperbold, D-258) ----
--- UPDATE por gatilho invoker fechado por padrão (colunas e chaves de metadata); INSERT e DELETE por
--- policies restritivas. Ver o cabeçalho da migration 1269. service_role, conexão direta e security
--- definer passam.
-create or replace function public.fn_messages_sessao_nao_reescreve_historico()
-returns trigger
+-- ---- a sessão não escreve em messages (migration 1269, fork Hiperbold, D-258) ----
+-- Ver o cabeçalho da migration 1269. O revoke explícito é o que protege no Supabase real (default ACL
+-- de tabelas), como na 0258; as duas exclusões de contato viram definer com a autorização no corpo.
+set lock_timeout = '3s';
+
+-- 1. A versão anterior desta mesma migration (gatilho de colunas + duas restritivas) sai: a trava
+--    passa a ser de privilégio, não de linha nem de coluna.
+drop trigger if exists trg_messages_sessao_nao_reescreve_historico on public.messages;
+drop function if exists public.fn_messages_sessao_nao_reescreve_historico();
+drop policy if exists message_sessao_insere_so_a_propria_saida on public.messages;
+drop policy if exists message_sessao_apaga_so_o_eco on public.messages;
+
+-- 2. A sessão não escreve em `messages`. Explícito, como na 0258: o default ACL de TABELAS do
+--    Supabase concede tudo a anon/authenticated, e o `GRANT ALL` do dump só acrescenta.
+revoke insert, update, delete, truncate on table public.messages from authenticated, anon;
+
+-- A tabela virou "só do servidor": as travas `support_write_*` dela saem (a função só as mantém
+-- onde a sessão escreve; ver tests/invariants/travas-de-suporte-cobrem-toda-tabela-na-instalacao).
+do $hb_1269_travas$ begin perform public.fn_aplicar_travas_de_suporte(); end $hb_1269_travas$;
+
+-- 3. As duas exclusões de contato chamadas pela sessão apagavam `messages` como invoker. Passam a
+--    definer e repetem, no corpo, o que a RLS decidia: organização da sessão, papel mínimo da rota,
+--    prova de MFA, suporte só leitura e conversa fora do alcance. `auth.uid()` nulo (service_role,
+--    rota por token) segue sem esse filtro, como antes.
+create or replace function public.fn_apagar_contato_com_historico(p_contact_id uuid, p_organization_id uuid)
+returns boolean
 language plpgsql
+volatile
+security definer
 set search_path = public, pg_temp
 as $$
-declare
-  v_entrega boolean;
-  v_propria_na_fila boolean;
-  v_livres text[] := array['updated_at', 'metadata'];
-  v_antes jsonb;
-  v_depois jsonb;
-  v_meta_antes jsonb;
-  v_meta_depois jsonb;
-  v_coluna text;
 begin
-  if current_user not in ('authenticated', 'anon') then
-    return new;
-  end if;
-
-  -- Saída do CRM: a única que o reenvio e o envio por sessão tocam.
-  v_entrega := coalesce(old.direction = 'outbound' and old.sent_via in ('user', 'crm'), false);
-  -- A linha que o próprio envio acabou de inserir e ainda não saiu (opções numeradas).
-  v_propria_na_fila := v_entrega
-    and coalesce(old.sent_by_user_id = auth.uid(), false)
-    and coalesce(old.status in ('queued', 'sending'), false);
-
-  if v_entrega then
-    v_livres := v_livres || array['status', 'ack', 'error_code', 'error_message', 'external_id',
-      'sent_at', 'template_name', 'template_language'];
-  end if;
-  if v_propria_na_fila then
-    v_livres := v_livres || array['body'];
-  end if;
-  if new.media_derived_text is null and old.body = '[mensagem anonimizada]' then
-    v_livres := v_livres || array['media_derived_text'];
-  end if;
-
-  v_antes := to_jsonb(old) - v_livres;
-  v_depois := to_jsonb(new) - v_livres;
-  if v_depois is distinct from v_antes then
-    select k into v_coluna
-      from jsonb_object_keys(v_depois) as k
-     where (v_depois -> k) is distinct from (v_antes -> k)
-     order by k
-     limit 1;
-    raise exception 'a sessão não pode reescrever o histórico da mensagem (coluna %)', coalesce(v_coluna, '?')
-      using errcode = '42501';
-  end if;
-
-  -- `metadata`, chave por chave.
-  v_meta_antes := coalesce(old.metadata, '{}'::jsonb);
-  v_meta_depois := coalesce(new.metadata, '{}'::jsonb);
-  if v_meta_depois is distinct from v_meta_antes then
-    if jsonb_typeof(v_meta_antes) <> 'object' or jsonb_typeof(v_meta_depois) <> 'object' then
-      raise exception 'a sessão não pode reescrever o histórico da mensagem (coluna metadata)'
-        using errcode = '42501';
+  if auth.uid() is not null then
+    -- O que a RLS fazia: fora do alcance, nada sai e a rota responde 404.
+    if not public.fn_session_mfa_proven() then
+      return false;
     end if;
-    for v_coluna in
-      select k
-        from (select jsonb_object_keys(v_meta_antes) union select jsonb_object_keys(v_meta_depois)) as t(k)
-       where (v_meta_antes -> k) is distinct from (v_meta_depois -> k)
-       order by k
-    loop
-      if v_coluna in ('crm_hidden_at', 'crm_hidden_by') then
-        continue when old.direction = 'inbound' and public.fn_role_at_least(old.organization_id, 'manager');
-      elsif v_coluna in ('queued_reason', 'pulo_da_agenda') then
-        continue when v_entrega;
-      elsif v_coluna = 'interactive' then
-        continue when v_propria_na_fila;
-      end if;
-      raise exception 'a sessão não pode reescrever o histórico da mensagem (coluna metadata.%)', v_coluna
-        using errcode = '42501';
-    end loop;
+    if not (
+      public.fn_is_platform_admin_full()
+      or (p_organization_id in (select public.fn_user_org_ids())
+          and public.fn_role_at_least(p_organization_id, 'agent'))
+    ) then
+      return false;
+    end if;
+    if not public.fn_support_write_allowed(p_organization_id) then
+      raise exception using errcode = '42501', message = 'support_readonly';
+    end if;
+    -- Conversa que a pessoa não enxerga não sai por ela (antes a RLS a deixava de fora e o
+    -- RESTRICT da ficha abortava tudo).
+    if exists (
+      select 1 from public.conversations c
+       where c.organization_id = p_organization_id and c.contact_id = p_contact_id
+         and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
+    ) then
+      raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
+    end if;
   end if;
 
-  return new;
+  delete from public.messages where contact_id = p_contact_id and organization_id = p_organization_id;
+  delete from public.conversations where contact_id = p_contact_id and organization_id = p_organization_id;
+  delete from public.contacts where id = p_contact_id and organization_id = p_organization_id;
+  return found;
 end;
 $$;
 
-comment on function public.fn_messages_sessao_nao_reescreve_historico() is
-  '1269 (D-258): recusa à sessão do PostgREST (current_user anon/authenticated) mudar coluna ou chave de metadata de messages fora do que as rotas de sessão gravam: status/ack/error_*/external_id/sent_at/template_* e metadata.queued_reason/pulo_da_agenda só em outbound user/crm; body e metadata.interactive só na outbound própria ainda queued/sending; metadata.crm_hidden_* só em inbound e por manager; media_derived_text só para nulo com body anonimizado; edited_at/revoked_at nunca. Fechada por padrão. SECURITY INVOKER de propósito: service_role, a conexão direta e as funções security definer passam. errcode 42501.';
+revoke execute on function public.fn_apagar_contato_com_historico(uuid, uuid) from public, anon;
+grant execute on function public.fn_apagar_contato_com_historico(uuid, uuid) to authenticated, service_role;
 
-revoke execute on function public.fn_messages_sessao_nao_reescreve_historico() from public, anon, authenticated;
+comment on function public.fn_apagar_contato_com_historico(uuid, uuid) is
+  'Apaga o contato com mensagens e conversas numa transação. SECURITY DEFINER desde a 1269 (a sessão não tem DELETE em messages): com sessão exige organização da sessão, papel agent (ou platform admin full), MFA provada, suporte com escrita e toda conversa do contato visível; fora disso devolve false (404) ou recusa 42501.';
 
-drop trigger if exists trg_messages_sessao_nao_reescreve_historico on public.messages;
-create trigger trg_messages_sessao_nao_reescreve_historico
-  before update on public.messages
-  for each row
-  execute function public.fn_messages_sessao_nao_reescreve_historico();
+create or replace function public.fn_excluir_contatos_em_lote(
+  p_organization_id uuid,
+  p_contact_ids uuid[]
+)
+returns uuid[]
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_alvo uuid[];
+  v_apagados uuid[];
+begin
+  if auth.uid() is not null then
+    if p_organization_id is null
+       or p_organization_id not in (select public.fn_user_org_ids())
+       or not public.fn_role_at_least(p_organization_id, 'manager') then
+      raise exception using errcode = '42501', message = 'insufficient_role';
+    end if;
+    if not public.fn_session_mfa_proven() then
+      return '{}'::uuid[];
+    end if;
+    if not public.fn_support_write_allowed(p_organization_id) then
+      raise exception using errcode = '42501', message = 'support_readonly';
+    end if;
+  end if;
 
--- INSERT: a sessão só insere a própria saída, em conversa que ela enxerga.
-drop policy if exists message_sessao_insere_so_a_propria_saida on public.messages;
-create policy message_sessao_insere_so_a_propria_saida
-  on public.messages as restrictive for insert to authenticated
-  with check (
-    direction = 'outbound'
-    and sent_via = 'user'
-    and sent_by_user_id = (select auth.uid())
-    and exists (select 1 from public.conversations c
-      where c.id = messages.conversation_id and c.organization_id = messages.organization_id)
-  );
+  if p_organization_id is null or p_contact_ids is null or cardinality(p_contact_ids) = 0 then
+    return '{}'::uuid[];
+  end if;
+  if cardinality(p_contact_ids) > 100 then
+    raise exception using errcode = '22023', message = 'lote_grande_demais';
+  end if;
 
--- DELETE: a sessão só apaga o eco `external_device` de uma saída (o do próprio envio).
-drop policy if exists message_sessao_apaga_so_o_eco on public.messages;
-create policy message_sessao_apaga_so_o_eco
-  on public.messages as restrictive for delete to authenticated
-  using (
-    sent_via = 'external_device'
-    and direction = 'outbound'
-    and external_id is not null
-  );
+  select coalesce(array_agg(c.id), '{}'::uuid[]) into v_alvo
+    from public.contacts c
+   where c.organization_id = p_organization_id
+     and c.id = any (p_contact_ids)
+     and c.is_merged_into is null
+     and c.is_anonymized = false
+     and not exists (
+       select 1 from public.calendar_appointments a
+        where a.contact_id = c.id and a.organization_id = p_organization_id
+     )
+     -- 1019: negócio em aberto barra a ficha (o gatilho recusaria e abortaria o bloco inteiro).
+     and not exists (
+       select 1 from public.crm_leads l
+        where l.contact_id = c.id and l.organization_id = p_organization_id and l.status = 'open'
+     );
+  if cardinality(v_alvo) = 0 then
+    return '{}'::uuid[];
+  end if;
+
+  -- O que a RLS dava: conversa fora do alcance de quem pede não sai por ele.
+  if auth.uid() is not null and exists (
+    select 1 from public.conversations c
+     where c.organization_id = p_organization_id and c.contact_id = any (v_alvo)
+       and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
+  ) then
+    raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
+  end if;
+
+  delete from public.messages
+   where organization_id = p_organization_id and contact_id = any (v_alvo);
+  delete from public.conversations
+   where organization_id = p_organization_id and contact_id = any (v_alvo);
+
+  with d as (
+    delete from public.contacts
+     where organization_id = p_organization_id and id = any (v_alvo)
+    returning id
+  )
+  select coalesce(array_agg(id), '{}'::uuid[]) into v_apagados from d;
+
+  if cardinality(v_apagados) <> cardinality(v_alvo) then
+    raise exception using errcode = 'P0001', message = 'lote_nao_apagou_tudo';
+  end if;
+
+  return v_apagados;
+end;
+$$;
+
+revoke execute on function public.fn_excluir_contatos_em_lote(uuid, uuid[]) from public, anon;
+grant execute on function public.fn_excluir_contatos_em_lote(uuid, uuid[]) to authenticated, service_role;
+
+comment on function public.fn_excluir_contatos_em_lote(uuid, uuid[]) is
+  'Exclui até 100 contatos vivos de uma organização (mensagens, conversas e ficha) numa só transação: tudo-ou-nada. SECURITY DEFINER desde a 1269 (a sessão não tem DELETE em messages): com sessão exige organização da sessão, piso manager, MFA provada, suporte com escrita e conversas visíveis. Deixa de fora contato com compromisso na agenda, com negócio em aberto (1019), anonimizado e lápide de fusão. Devolve os ids apagados.';
+
+reset lock_timeout;
+
+notify pgrst, 'reload schema';
 
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --

@@ -170,13 +170,16 @@ describe("participação não herda o controle da conversa", () => {
     expect(contarComo(SEM_CONVITE, MENSAGEM)).toBe(0);
   });
 
-  it("a convidada pode persistir uma resposta sob seu JWT, sem enviar ao canal", () => {
+  // Desde a 1269 (D-258) nenhuma sessão escreve em messages: a resposta da convidada é gravada pelo
+  // servidor (client admin) DEPOIS de a rota ler a conversa sob o JWT dela — a leitura acima é o
+  // que a autoriza. Sob o próprio JWT, a escrita é recusada por privilégio.
+  it("a convidada não persiste a resposta sob o próprio JWT (o servidor grava, depois de ler)", () => {
     expect(afetarComo(CONVIDADA, `insert into public.messages
       (id, organization_id, conversation_id, channel_session_id, contact_id,
        type, direction, status, body, sent_via, sent_by_user_id)
       values ('${RESPOSTA}', '${ORG_A}', '${CONVERSA_A}', '${SESSAO_A}', '${CONTATO_A}',
               'text', 'outbound', 'queued', 'Resposta sintética', 'user', '${CONVIDADA}')`))
-      .toBe(1);
+      .toBe(0);
   });
 
   it("a convidada não edita o corpo de uma mensagem alheia", () => {
@@ -196,7 +199,7 @@ describe("participação não herda o controle da conversa", () => {
     expect(contarComo(CONVIDADA, MENSAGEM)).toBe(1);
   });
 
-  it("a convidada edita a própria resposta, mas não ganha hard delete", () => {
+  it("a convidada não edita nem apaga a própria resposta pelo JWT (editar vai pelo servidor)", () => {
     // Preparação server-side de uma mensagem já persistida. A escrita medida
     // acontece depois de assumir o JWT da autora, em transação própria, e não
     // chama a API nem o canal. A persistência pelo JWT tem caso próprio acima.
@@ -206,7 +209,7 @@ describe("participação não herda o controle da conversa", () => {
       values ('${RESPOSTA}', '${ORG_A}', '${CONVERSA_A}', '${SESSAO_A}', '${CONTATO_A}',
               'text', 'outbound', 'queued', 'Resposta sintética', 'user', '${CONVIDADA}');`;
     expect(afetarComo(CONVIDADA, `update public.messages set body = 'Minha resposta revisada'
-      where organization_id = '${ORG_A}' and id = '${RESPOSTA}'`, respostaPersistida)).toBe(1);
+      where organization_id = '${ORG_A}' and id = '${RESPOSTA}'`, respostaPersistida)).toBe(0);
     expect(afetarComo(CONVIDADA, `delete from public.messages
       where organization_id = '${ORG_A}' and id = '${RESPOSTA}'`, respostaPersistida)).toBe(0);
   });

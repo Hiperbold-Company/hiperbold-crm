@@ -30,6 +30,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 import { nomeOriginalDaMensagem } from "@/lib/messaging/media/nome-de-arquivo";
 import { reenvioDaMensagem } from "@/lib/messaging/reenvio";
 import type { SendMessageInput } from "@/lib/schemas";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -104,7 +105,12 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
   const metadataSemMotivo = Object.fromEntries(
     Object.entries((lida.metadata ?? {}) as Record<string, unknown>).filter(([k]) => k !== "queued_reason"),
   );
-  const { data: travada } = await supabase.from("messages")
+  // Toda escrita em `messages` vai pelo client de serviço (migration 1269: a sessão não tem
+  // INSERT/UPDATE/DELETE ali). A autorização já foi decidida acima, pela leitura da sessão sob RLS
+  // (`lida`) e por `reenvioDaMensagem` (autor, ou gerente para a de outra pessoa); os filtros
+  // `organization_id` (da sessão) + `id` são a guarda do client que ignora RLS.
+  const admin = createAdminClient();
+  const { data: travada } = await admin.from("messages")
     .update({
       status: "queued",
       error_code: null,
@@ -144,14 +150,14 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
       requestId,
       idioma: authz.user.idioma,
       internalMessageId: id,
-    }, input);
+    }, input, admin);
   } catch (err) {
     // Recusa ANTES de tocar na linha (contato bloqueado, pessoal, citação de
     // fora) ou erro inesperado: devolve o estado lido. Qualquer erro, e não só
     // `ApiError` — sem isto a linha ficava `queued` sem motivo, sem marca de
     // falha na tela. A mesma trava garante que, se o handler chegou a mexer na
     // linha, nada é desfeito por cima.
-    await supabase.from("messages")
+    await admin.from("messages")
       .update({
         status: lida.status,
         external_id: lida.external_id,
@@ -170,7 +176,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
   // lugar de antes — senão cada toque com o canal caído mudaria a hora exibida.
   if (message.status !== "queued" && message.status !== "failed") {
     const agora = new Date().toISOString();
-    const { error: erroAoMover } = await supabase.from("messages")
+    const { error: erroAoMover } = await admin.from("messages")
       .update({ sent_at: agora })
       .eq("id", id).eq("organization_id", orgId);
     if (!erroAoMover) message = { ...message, sent_at: agora };

@@ -326,6 +326,26 @@ const AUTHENTICATED_PERMITIDO: readonly Excecao[] = [
       "regra do agente; tests/invariants/tags-cor-de-etiqueta.test.ts prova a " +
       "cor.",
   },
+  {
+    fn: "fn_apagar_contato_com_historico(uuid,uuid)",
+    razao:
+      "Chamada pela sessão em app/api/v1/contacts/_handler.ts (DELETE /contacts/{id}). " +
+      "Definer desde a 1269 (D-258): a sessão perdeu DELETE em messages, e a função apaga " +
+      "mensagens, conversas e a ficha numa transação. O corpo repete o que a RLS decidia: " +
+      "organização em fn_user_org_ids() e papel agent (ou fn_is_platform_admin_full), MFA " +
+      "provada, suporte com escrita e toda conversa do contato visível (fn_can_view_conversation). " +
+      "Fora disso devolve false (404) ou recusa 42501. auth.uid() nulo (service_role) segue. " +
+      "Prova em tests/invariants/exclusao-de-contato-definer.test.ts.",
+  },
+  {
+    fn: "fn_excluir_contatos_em_lote(uuid,uuid[])",
+    razao:
+      "Chamada pela sessão em lib/contacts/excluir-em-lote.ts (POST /contacts/bulk-delete). " +
+      "Definer desde a 1269 (D-258), pelo mesmo motivo: apaga mensagens. O corpo exige " +
+      "organização em fn_user_org_ids() e piso manager (42501 insufficient_role), MFA provada, " +
+      "suporte com escrita e conversas visíveis; até 100 ids, tudo-ou-nada. " +
+      "Prova em tests/invariants/exclusao-de-contato-definer.test.ts.",
+  },
 ];
 
 interface Definer {
