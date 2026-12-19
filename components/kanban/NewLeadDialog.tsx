@@ -45,6 +45,11 @@ import { AbrirConversaAposSalvar } from "@/components/channels/AbrirConversaApos
 import type { AlvoDeConversa } from "@/components/channels/SeletorDeCanalParaConversa";
 import { EcoDoValor } from "./EcoDoValor";
 import { SeletorDeContato } from "./SeletorDeContato";
+import { EtiquetasDoContato } from "@/components/contacts/EtiquetasDoContato";
+import { useContactTagVocabulary } from "@/hooks/contacts/useContactTagVocabulary";
+import { useDefinirCorDaEtiqueta } from "@/hooks/tags/useDefinirCorDaEtiqueta";
+import { normalizarTags } from "@/lib/contacts/tag-normalizada";
+import { roleAtLeast } from "@/lib/auth/types";
 
 interface FormShape {
   title: string;
@@ -58,7 +63,6 @@ interface FormShape {
    */
   valorRecorrenteReais: string;
   recorrenciaMeses: string;
-  tagsRaw: string;
   expected_close_date: string;
 }
 
@@ -127,6 +131,23 @@ export function NewLeadDialog({
   const initialStage = useMemo(() => defaultStageId(stages), [stages]);
   // Quem abre o diálogo já sabendo o contato (Inbox) não escolhe de novo.
   const [contato, setContato] = useState<Contact | null>(null);
+  // AS TAGS DO NEGÓCIO: o MESMO seletor com busca da ficha do contato
+  // (`EtiquetasDoContato`), com o mesmo vocabulário da organização. O texto
+  // ainda não confirmado (`etiquetaPendente`) entra no envio, como na ficha.
+  const [tags, setTags] = useState<string[]>([]);
+  const [etiquetaPendente, setEtiquetaPendente] = useState<string | null>(null);
+  const [buscaDeEtiqueta, setBuscaDeEtiqueta] = useState("");
+  const buscaNoVocabulario = useContactTagVocabulary(
+    org?.orgId ?? null,
+    buscaDeEtiqueta.trim(),
+  );
+  const semBusca = useContactTagVocabulary(org?.orgId ?? null, "");
+  const { definirCor } = useDefinirCorDaEtiqueta();
+  const podeDefinirCor = roleAtLeast(org?.role, "manager");
+  const canonicalTags = useMemo(() => {
+    const raw = settings?.canonical_tags;
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : null;
+  }, [settings]);
   /**
    * OS CAMPOS PERSONALIZADOS QUE A ETAPA EXIGE (issue #3038) — o valor que o
    * funil cobra para o negócio ENTRAR na etapa escolhida, digitado AQUI.
@@ -182,7 +203,6 @@ export function NewLeadDialog({
       valueReais: "",
       valorRecorrenteReais: "",
       recorrenciaMeses: "",
-      tagsRaw: "",
       expected_close_date: "",
     },
   });
@@ -300,10 +320,10 @@ export function NewLeadDialog({
     // não mostrava.
     if (faltandoNaEtapa.length > 0) return;
 
-    const tags = values.tagsRaw
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const tagsParaEnviar = normalizarTags([
+      ...tags,
+      ...(etiquetaPendente ? [etiquetaPendente] : []),
+    ]);
 
     const reais = values.valueReais.trim();
     let valueCents: number | null = null;
@@ -349,7 +369,7 @@ export function NewLeadDialog({
       // real. Omitir é o conserto: quem decide é o servidor, que lê a
       // organização (`moedaDaOrganizacao`, em `createLeadHandler`).
       source: "manual",
-      tags,
+      tags: tagsParaEnviar,
     };
     const idDoContato = contactId ?? contato?.id ?? null;
     if (idDoContato) payload.contact_id = idDoContato;
@@ -412,10 +432,12 @@ export function NewLeadDialog({
         valueReais: "",
         valorRecorrenteReais: "",
         recorrenciaMeses: "",
-        tagsRaw: "",
         expected_close_date: "",
       });
       setContato(null);
+      setTags([]);
+      setEtiquetaPendente(null);
+      setBuscaDeEtiqueta("");
       setAviso(null);
       setCamposDoNegocio({});
       onOpenChange(false);
@@ -601,11 +623,21 @@ export function NewLeadDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="tagsRaw">{t("Tags (separadas por vírgula)")}</Label>
-            <Input
-              id="tagsRaw"
-              placeholder="vip, recompra"
-              {...form.register("tagsRaw")}
+            <Label htmlFor="tagsRaw">{t("Tags")}</Label>
+            <EtiquetasDoContato
+              inputId="tagsRaw"
+              value={tags}
+              onChange={setTags}
+              onPendente={setEtiquetaPendente}
+              vocabulario={semBusca.data}
+              canonicalTags={canonicalTags}
+              disabled={create.isPending}
+              onDefinirCor={
+                podeDefinirCor ? (tag, cor) => void definirCor(tag, cor) : undefined
+              }
+              encontradas={buscaNoVocabulario.data}
+              onDigitar={setBuscaDeEtiqueta}
+              erroNoVocabulario={buscaNoVocabulario.isError}
             />
           </div>
 
