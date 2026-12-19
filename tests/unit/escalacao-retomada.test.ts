@@ -50,7 +50,10 @@ interface CenarioBanco {
   contato?: Record<string, unknown> | null;
   /** Falha na LEITURA do contato — a retomada tem de recusar sem escrever nada. */
   erroAoLerContato?: { message: string } | null;
-  /** 0 linhas no UPDATE da conversa = alguém assumiu na corrida. */
+  /**
+   * A devolução (`fn_conversa_devolvida_ao_agente`, migration 1267) volta sem
+   * recibo = alguém assumiu na corrida.
+   */
   updateDaConversaCasa?: boolean;
   chamados?: Array<Record<string, unknown>>;
   eventosDeChamado?: Array<Record<string, unknown>>;
@@ -69,8 +72,8 @@ interface CenarioBanco {
   marcaNaEscrita?: boolean;
   /**
    * Sinal humano DEPOIS do corte do cron, como está na hora da escrita (cron
-   * handoff-devolucao). Na conversa sem dono, o dublê só recusa o UPDATE se ele
-   * trouxer o filtro do relógio em `last_outbound_at`; na conversa com dono,
+   * handoff-devolucao). Na conversa sem dono, o dublê só recusa a devolução se
+   * ela trouxer o corte (`p_sem_sinal_humano_desde`); na conversa com dono,
    * `fn_conversation_release_if_idle` responde `false`.
    */
   respostaDepoisDoCorte?: boolean;
@@ -119,9 +122,7 @@ function fazerSupabase(cenario: CenarioBanco, cap: Captura) {
           return Promise.resolve({ data: casa ? { id: CONTATO } : null, error: null });
         }
         if (ehUpdate) {
-          const relogio = filtros.some(([c, v]) => c === "or" && String(v).startsWith("last_outbound_at."));
-          const casa = (cenario.updateDaConversaCasa ?? true) && !(relogio && cenario.respostaDepoisDoCorte);
-          return Promise.resolve({ data: casa ? { id: CONV } : null, error: null });
+          return Promise.resolve({ data: { id: CONV }, error: null });
         }
         if (tabela === "conversations") {
           return Promise.resolve({ data: cenario.conversa, error: null });
@@ -162,6 +163,13 @@ function fazerSupabase(cenario: CenarioBanco, cap: Captura) {
       }
       if (fn === "fn_conversation_release_if_idle") {
         return Promise.resolve({ data: cenario.respostaDepoisDoCorte !== true, error: null });
+      }
+      if (fn === "fn_conversa_devolvida_ao_agente") {
+        // O contrato da função: o id como recibo, ou null quando os guardas
+        // (sem dono; relógio, quando pedido) não casam.
+        const relogio = args.p_sem_sinal_humano_desde !== undefined;
+        const casa = (cenario.updateDaConversaCasa ?? true) && !(relogio && cenario.respostaDepoisDoCorte);
+        return Promise.resolve({ data: casa ? CONV : null, error: null });
       }
       return Promise.resolve({ data: [{ id: CONV }], error: null });
     },
@@ -219,6 +227,11 @@ function novaCaptura(): Captura {
   return { updates: [], inserts: [], rpc: [] };
 }
 
+/** Os argumentos da escrita que devolve o comando (migration 1267), ou undefined. */
+function devolucaoDe(cap: Captura): Record<string, unknown> | undefined {
+  return cap.rpc.find((r) => r.fn === "fn_conversa_devolvida_ao_agente")?.args;
+}
+
 async function retomar(
   cenario: CenarioBanco,
   cap: Captura,
@@ -263,14 +276,46 @@ describe("devolver o atendimento ao agente", () => {
     const cap = novaCaptura();
     await retomar(cenarioComAtendimentoHumano(), cap);
 
-    const naConversa = cap.updates.find((u) => u.tabela === "conversations");
-    expect(naConversa?.valores).toMatchObject({
-      bot_silenced_until: null,
-      last_handoff_at: null,
-      last_handoff_reason: null,
-      assignee_kind: "ai",
-      status: "ai_handling",
+    // As colunas (silêncio, passagem, dono `ai`) são o corpo da função, provado
+    // no banco por `tests/invariants/retomada-mescla-metadata.test.ts`. Aqui: a
+    // devolução sai por ela, desta organização, desta conversa, no status certo.
+    expect(devolucaoDe(cap)).toMatchObject({
+      p_organization_id: ORG,
+      p_conversation_id: CONV,
+      p_status: "ai_handling",
     });
+  });
+
+  it("não regrava chaves do metadata que não são dela (D-250)", async () => {
+    // A passagem para humano grava episódio e aviso no `metadata` DEPOIS de a
+    // retomada ler a conversa. A retomada não pode levar o objeto lido de volta.
+    const cap = novaCaptura();
+    const res = await retomar(
+      cenarioComAtendimentoHumano({
+        conversa: conversaPassadaAHumano({
+          metadata: {
+            aviso_handoff_episodio: "episodio-velho",
+            aviso_handoff_solicitado: "episodio-velho",
+            handoff_tecnico: { motivo: "lido antes" },
+          },
+        }),
+      }),
+      cap,
+    );
+
+    expect(res.ok).toBe(true);
+    // Nenhuma escrita direta em `conversations` — muito menos uma com `metadata`.
+    expect(cap.updates.filter((u) => u.tabela === "conversations")).toEqual([]);
+    expect(JSON.stringify(cap.updates)).not.toContain("aviso_handoff");
+    // Só valores escalares fechados: nenhum objeto vai para o jsonb.
+    const args = devolucaoDe(cap);
+    expect(Object.keys(args ?? {}).sort()).toEqual(
+      ["p_conversation_id", "p_organization_id", "p_por", "p_status"],
+    );
+    // Nenhum jsonb livre: a marca é montada na função a partir de `p_por`.
+    expect(args?.p_por).toBe("pessoa");
+    expect(JSON.stringify(cap.rpc)).not.toContain("aviso_handoff");
+    expect(JSON.stringify(cap.rpc)).not.toContain("handoff_tecnico");
   });
 
   it("solta o dono humano pela regra que já existe, em vez de escrever a coluna na mão", async () => {
@@ -292,8 +337,8 @@ describe("devolver o atendimento ao agente", () => {
     ]);
     // A coluna do dono NUNCA é escrita direto: quem escreve é a função, que grava
     // o evento de atribuição na mesma transação.
-    const naConversa = cap.updates.find((u) => u.tabela === "conversations");
-    expect(Object.keys(naConversa?.valores ?? {})).not.toContain("assigned_to_user_id");
+    expect(cap.updates.filter((u) => u.tabela === "conversations")).toEqual([]);
+    expect(Object.keys(devolucaoDe(cap) ?? {})).not.toContain("p_to_user_id");
   });
 
   it("conversa sem dono humano não gera release inútil", async () => {
@@ -388,11 +433,9 @@ describe("devolver o atendimento ao agente", () => {
         valores: expect.objectContaining({ ai_authorized_reason: "automacao:devolucao_apos_prazo" }),
       }),
     );
-    // As três travas saem do mesmo jeito que no clique.
-    expect(cap.updates.find((u) => u.tabela === "conversations")?.valores).toMatchObject({
-      bot_silenced_until: null,
-      assignee_kind: "ai",
-    });
+    // As três travas saem do mesmo jeito que no clique: a mesma função, com a
+    // marca do sistema.
+    expect(devolucaoDe(cap)).toMatchObject({ p_status: "ai_handling", p_por: "automatica" });
     // E a linha do tempo diz o prazo, como ato do sistema.
     const atividade = cap.inserts.find((i) => i.tabela === "crm_lead_activities");
     expect(atividade?.valores).toMatchObject({ type: "handoff_resolved", actor_kind: "system" });
@@ -545,6 +588,7 @@ describe("devolver o atendimento ao agente", () => {
     expect(res).toMatchObject({ ok: false, erro: "assignment_conflict" });
     if (!res.ok) expect(res.detalhe).toBeUndefined();
     expect(cap.updates.filter((u) => u.tabela === "conversations")).toEqual([]);
+    expect(devolucaoDe(cap)).toBeUndefined();
     expect(cap.rpc.some((r) => r.fn === "emit_event")).toBe(false);
     expect(cap.updates.filter((u) => u.tabela === "contacts")).toEqual([
       { tabela: "contacts", valores: { force_human: false } },
@@ -558,6 +602,7 @@ describe("devolver o atendimento ao agente", () => {
     const res = await retomarPeloCron(cenarioComAtendimentoHumano({ conversa: semDono, respostaDepoisDoCorte: true }), cap);
     expect(res).toMatchObject({ ok: false, erro: "assignment_conflict" });
     if (!res.ok) expect(res.detalhe).toBeUndefined();
+    expect(devolucaoDe(cap)).toMatchObject({ p_sem_sinal_humano_desde: CORTE });
     expect(cap.rpc.some((r) => r.fn === "emit_event")).toBe(false);
 
     // Controle: sem resposta depois do corte, a mesma conversa é devolvida.
@@ -590,8 +635,7 @@ describe("devolver o atendimento ao agente", () => {
       }),
       cap,
     );
-    const naConversa = cap.updates.find((u) => u.tabela === "conversations");
-    expect(naConversa?.valores.status).toBe("closed");
+    expect(devolucaoDe(cap)?.p_status).toBe("closed");
   });
 
   // ─── A TRAVA PERMANENTE "SEMPRE ATENDIMENTO HUMANO" (issue 2379) ──────────
@@ -709,12 +753,7 @@ describe("devolver o atendimento ao agente", () => {
       tabela: "contacts",
       valores: { force_human: false },
     });
-    const naConversa = cap.updates.find((u) => u.tabela === "conversations");
-    expect(naConversa?.valores).toMatchObject({
-      status: "closed",
-      bot_silenced_until: null,
-      assignee_kind: "ai",
-    });
+    expect(devolucaoDe(cap)).toMatchObject({ p_status: "closed" });
   });
 
   it("fechar com o contato marcado 'sempre atendimento humano': segue com a equipe, nada é escrito", async () => {

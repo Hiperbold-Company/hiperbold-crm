@@ -59,37 +59,9 @@ import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { resolveActiveLeadForContact, type LeadCandidate } from "@/lib/leads/active-lead";
 import { logger } from "@/lib/logger";
 import { autorizarContatoParaIA } from "@/lib/ai/elegibilidade/autorizacao";
-import {
-  CHAVE_DA_RETOMADA_DA_IA,
-  marcaDeRetomada,
-  type QuemDevolveu,
-} from "@/lib/routing/retomada-da-ia";
+import type { QuemDevolveu } from "@/lib/routing/retomada-da-ia";
 
 import { lerContinuidadeHumana, type ContinuidadeHumana } from "./continuidade";
-
-/**
- * Os campos que TODA devolução ao automático grava na conversa, num lugar só.
- *
- * #5568: a tela já escrevia `metadata.ia_retomada`; o caminho por token e o MCP
- * só limpavam `bot_silenced_until`, e a amostra do #4714 voltava a enxergar as
- * mensagens que causaram o silêncio. A função devolve os dois campos JUNTOS para
- * que cada caminho os ponha na sua própria update, sem copiar o merge do jsonb.
- */
-export function camposDaRetomadaDaConversa(
-  metadata: unknown,
-  por: QuemDevolveu,
-  agora: Date,
-): { bot_silenced_until: null; metadata: Record<string, unknown> } {
-  return {
-    bot_silenced_until: null,
-    metadata: {
-      ...(metadata && typeof metadata === "object"
-        ? (metadata as Record<string, unknown>)
-        : {}),
-      [CHAVE_DA_RETOMADA_DA_IA]: marcaDeRetomada(por, agora),
-    },
-  };
-}
 
 export interface RetomadaDeps {
   /**
@@ -169,7 +141,6 @@ interface ConversaRow {
   assigned_to_user_id: string | null;
   assignee_kind: string | null;
   bot_silenced_until: string | null;
-  metadata?: unknown;
 }
 
 export async function devolverAtendimentoAoAgente(
@@ -192,7 +163,7 @@ export async function devolverAtendimentoAoAgente(
 
   const { data: convData, error: convErr } = await supabase
     .from("conversations")
-    .select("id, contact_id, status, assigned_to_user_id, assignee_kind, bot_silenced_until, metadata")
+    .select("id, contact_id, status, assigned_to_user_id, assignee_kind, bot_silenced_until")
     .eq("id", input.conversationId)
     .eq("organization_id", organizationId)
     .maybeSingle();
@@ -306,8 +277,8 @@ export async function devolverAtendimentoAoAgente(
   }
 
   // (2) Devolve o comando. `assignee_kind='ai'` exige `assigned_to_user_id is
-  // null` (CHECK conversations_assignee_kind_coherence) — o filtro `.is(...)` é o
-  // guarda otimista: se alguém assumiu entre o release e aqui, 0 linhas e a gente
+  // null` (CHECK conversations_assignee_kind_coherence) — o filtro de dono nulo na
+  // função é o guarda otimista: se alguém assumiu entre o release e aqui, 0 linhas e a gente
   // reporta o conflito em vez de estourar a constraint.
   // Sem dono não houve release: esta é a única escrita, e o relógio vai nela.
   const conferirRelogio = corte !== undefined && conv.assigned_to_user_id === null;
@@ -316,33 +287,20 @@ export async function devolverAtendimentoAoAgente(
     : (conv.status ?? "open");
   // A marca da devolução (`lib/routing/retomada-da-ia.ts`), na MESMA escrita: é o
   // piso da amostra do interlocutor automático — as mensagens de antes da
-  // devolução não silenciam a conversa de novo. `camposDaRetomadaDaConversa` é a
-  // regra única que o token e o MCP também usam (#5568).
-  const camposDaRetomada = camposDaRetomadaDaConversa(
-    conv.metadata,
-    deps.actor.type === "user" ? "pessoa" : "automatica",
-    new Date(),
-  );
-  let devolucao = escritor
-    .from("conversations")
-    .update({
-      ...camposDaRetomada,
-      last_handoff_at: null,
-      last_handoff_reason: null,
-      assignee_kind: "ai",
-      status: proximoStatus,
-      status_changed_at: new Date().toISOString(),
-    })
-    .eq("id", input.conversationId)
-    .eq("organization_id", organizationId)
-    .is("assigned_to_user_id", null);
-  if (conferirRelogio) {
-    for (const coluna of ["last_handoff_at", "assigned_at", "last_outbound_at"]) {
-      devolucao = devolucao.or(`${coluna}.is.null,${coluna}.lte.${corte}`);
-    }
-  }
-  const { data: atualizada, error: updErr } = await devolucao.select("id").maybeSingle();
-  if (updErr || !atualizada) {
+  // devolução não silenciam a conversa de novo. A escrita inteira é a função
+  // `fn_conversa_devolvida_ao_agente` (migration 1267), que mescla no banco só a
+  // chave `ia_retomada`: o resto do `metadata` fica como está na hora da escrita,
+  // inclusive o que uma passagem para humano gravou depois da leitura acima
+  // (D-250). Os guardas são os de antes: sem dono e, no cron, o relógio.
+  const { data: atualizada, error: updErr } = await escritor.rpc("fn_conversa_devolvida_ao_agente", {
+    p_organization_id: organizationId,
+    p_conversation_id: input.conversationId,
+    p_status: proximoStatus,
+    // A marca `{ em, por }` é montada na função, com o relógio do banco.
+    p_por: (deps.actor.type === "user" ? "pessoa" : "automatica") satisfies QuemDevolveu,
+    ...(conferirRelogio ? { p_sem_sinal_humano_desde: corte } : {}),
+  });
+  if (updErr || atualizada !== input.conversationId) {
     await restaurarTrava(deps, conv.contact_id, travaEstavaLigada);
     return updErr
       ? { ok: false, erro: "assignment_conflict", detalhe: updErr.message }
