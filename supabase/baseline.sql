@@ -129929,6 +129929,30 @@ create index if not exists idx_crm_proposals_lead_id
 create index if not exists idx_crm_lead_reactivations_lead_id
   on public.crm_lead_reactivations (lead_id);
 
+-- ---- índices das chaves que a exclusão de uma empresa percorre (migration 1270) ----
+-- Complementa a 1265; idempotente.
+
+create index if not exists idx_crm_lead_activities_contact_id
+  on public.crm_lead_activities (contact_id) where contact_id is not null;
+
+create index if not exists idx_crm_lead_activities_actor_agent_id
+  on public.crm_lead_activities (actor_agent_id) where actor_agent_id is not null;
+
+create index if not exists idx_crm_leads_contact_id
+  on public.crm_leads (contact_id) where contact_id is not null;
+
+create index if not exists idx_contacts_is_merged_into
+  on public.contacts (is_merged_into) where is_merged_into is not null;
+
+create index if not exists idx_contacts_person_id
+  on public.contacts (person_id) where person_id is not null;
+
+create index if not exists idx_messages_demanda_id
+  on public.messages (demanda_id) where demanda_id is not null;
+
+create index if not exists idx_webhook_events_log_channel_session_id
+  on public.webhook_events_log (channel_session_id) where channel_session_id is not null;
+
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --
 -- ⚠️ ESTE É O ÚLTIMO BLOCO DO ARQUIVO, DE PROPÓSITO. A varredura só alcança a definer que já existe quando
