@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.25.0] — 2026-12-18
+
+### Adicionado
+
+- **Aviso de assinatura suspensa em todas as telas e faixa de pagamento atrasado** Com a cobrança em modo de bloqueio, a empresa com a assinatura suspensa por falta de pagamento passa a ver, em qualquer tela do CRM, um aviso que não fecha. Ele explica o motivo e, para quem administra a empresa, leva a Meu plano para regularizar; os outros usuários veem o pedido para falar com o administrador. Meu plano, a tela de assinar, a conta, a segurança, os avisos e os dados da empresa continuam abertos. Com o pagamento atrasado, o CRM continua funcionando e mostra uma faixa no topo pedindo para regularizar antes da suspensão. Planos ativos e em avaliação não mudam, e o acesso de suporte da plataforma não é bloqueado. Não é preciso mudar nada para atualizar.
+
 ## [2.24.0] — 2026-12-18
 
 ### Adicionado
@@ -15635,7 +15641,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.24.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.25.0...HEAD
+[2.25.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.24.0...v2.25.0
 [2.24.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.23.0...v2.24.0
 [2.23.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.2...v2.23.0
 [2.22.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.1...v2.22.2
