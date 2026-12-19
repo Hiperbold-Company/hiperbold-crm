@@ -63,7 +63,9 @@ describe("Composer + anexos", () => {
     // do botão é a MESMA de um Button size="icon" sem Tooltip — comparada
     // inteira, e não por um pedaço como "h-9", que segue presente quando alguém
     // força um tamanho fixo e tira o alvo de 44px do toque.
-    expect(botao.parentElement?.className).toContain("items-end");
+    // O grupo que some no celular é `sm:contents`: no computador não tem caixa.
+    expect(botao.parentElement?.className).toContain("sm:contents");
+    expect(botao.parentElement?.parentElement?.className).toContain("items-end");
     const { getByRole } = render(
       <Button type="button" size="icon" variant="ghost" className="shrink-0" aria-label="referência" />,
     );
