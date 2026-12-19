@@ -112,6 +112,17 @@ export interface HandlerCtx {
    * têm como preenchê-lo, então não alcançam arquivo fora da conversa.
    */
   midiaDaCampanha?: { campaignId: string };
+  /**
+   * O material da empresa que este envio do AGENTE carrega.
+   *
+   * A cópia do material mora em `{org}/materiais/{material}-{arquivo}`, fora da
+   * pasta da conversa (uma cópia por material, não por conversa). Com este
+   * campo o handler aceita também a cópia DAQUELE material, nesta organização —
+   * e só dela. Mesmo desenho de `midiaDaCampanha`: vive no CTX, que só o
+   * servidor monta (`sendTurnMessage`, depois de o preparo resolver o material
+   * na lista do agente), e a rota pública e as tools MCP não o alcançam.
+   */
+  midiaDoMaterial?: { materialId: string };
   /** Chave HTTP validada na borda para replay de uma criação. */
   idempotencyKey?: string;
   /** Identidade estável do job interno; não usar claim, que muda em cada reclaim. */

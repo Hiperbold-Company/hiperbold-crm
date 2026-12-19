@@ -31,30 +31,16 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { logger } from "@/lib/logger";
 import { modoDeBillingCacheado } from "@/lib/billing/planos/modo-cacheado";
 
+import { caminhoLivreSemPlano } from "./caminhos-livres";
+
 /** Para onde a organização sem plano é levada. */
 export const CAMINHO_DA_ASSINATURA = "/app/settings/plano/assinar";
 
 /**
- * O que a organização sem plano alcança: a tela de assinatura (e o pedido que ela abre), as
- * configurações básicas (conta do usuário, segurança, avisos, dados da empresa) e o índice delas.
- * O onboarding mora fora de /app e não passa por aqui. Prefixo por segmento inteiro:
- * `/app/settings/plano-x` não herda a permissão de `/app/settings/plano`.
+ * O que a organização sem plano alcança mora em `caminhos-livres.ts` (puro, também usado no
+ * navegador pelo modal da assinatura inativa). Reexportado aqui para quem já importava daqui.
  */
-const PREFIXOS_LIVRES = [
-  "/app/settings/plano",
-  "/app/settings/profile",
-  "/app/settings/security",
-  "/app/settings/notifications",
-];
-const CAMINHOS_EXATOS_LIVRES = ["/app/settings", "/app/settings/tenant"];
-
-/** O caminho (sem query) pode ser aberto por uma organização sem plano? */
-export function caminhoLivreSemPlano(pathname: string): boolean {
-  const caminho = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
-  if (CAMINHOS_EXATOS_LIVRES.includes(caminho)) return true;
-  return PREFIXOS_LIVRES.some((prefixo) => caminho === prefixo || caminho.startsWith(`${prefixo}/`));
-}
-
+export { caminhoLivreSemPlano } from "./caminhos-livres";
 export interface ContratoParaSemPlano {
   status: string;
   currentPeriodEnd: string | null;

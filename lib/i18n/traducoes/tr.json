@@ -13191,5 +13191,11 @@
   "Escolha uma pessoa da equipe.": "Ekipten bir kişi seçin.",
   "A equipe mudou. Atualize a página e escolha de novo.": "Ekip değişti. Sayfayı yenileyip tekrar seçin.",
   "Só o administrador escolhe a dona do número.": "Numara sahibini yalnızca yönetici seçer.",
-  "Este é outro número de WhatsApp. A conexão só pode voltar com o mesmo número; para trocar o número, fale com o administrador.": "Bu farklı bir WhatsApp numarası. Bağlantı yalnızca aynı numarayla geri gelebilir; numarayı değiştirmek için yöneticiyle konuşun."
+  "Este é outro número de WhatsApp. A conexão só pode voltar com o mesmo número; para trocar o número, fale com o administrador.": "Bu farklı bir WhatsApp numarası. Bağlantı yalnızca aynı numarayla geri gelebilir; numarayı değiştirmek için yöneticiyle konuşun.",
+  "Assinatura suspensa": "Abonelik askıya alındı",
+  "A assinatura desta empresa foi suspensa por falta de pagamento. O CRM fica bloqueado até a assinatura ser regularizada.": "Bu şirketin aboneliği ödeme yapılmadığı için askıya alındı. Abonelik düzenlenene kadar CRM kilitli kalır.",
+  "Peça ao administrador da empresa para regularizar a assinatura.": "Aboneliği düzenlemesi için şirketinizin yöneticisine başvurun.",
+  "Regularizar em Meu plano": "Planım'da düzenle",
+  "Pagamento da assinatura atrasado. Regularize em Meu plano para não ter o acesso suspenso.": "Abonelik ödemesi gecikti. Erişiminizin askıya alınmaması için Planım'da düzenleyin.",
+  "Avise o administrador da empresa.": "Şirketinizin yöneticisine haber verin."
 }

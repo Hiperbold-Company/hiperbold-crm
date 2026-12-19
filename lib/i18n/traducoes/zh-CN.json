@@ -8357,5 +8357,11 @@
   "Escolha uma pessoa da equipe.": "请选择一位团队成员。",
   "A equipe mudou. Atualize a página e escolha de novo.": "团队已变化。请刷新页面后重新选择。",
   "Só o administrador escolhe a dona do número.": "只有管理员可以选择号码所有者。",
-  "Este é outro número de WhatsApp. A conexão só pode voltar com o mesmo número; para trocar o número, fale com o administrador.": "这是另一个 WhatsApp 号码。连接只能用同一个号码恢复；如需更换号码，请联系管理员。"
+  "Este é outro número de WhatsApp. A conexão só pode voltar com o mesmo número; para trocar o número, fale com o administrador.": "这是另一个 WhatsApp 号码。连接只能用同一个号码恢复；如需更换号码，请联系管理员。",
+  "Assinatura suspensa": "订阅已暂停",
+  "A assinatura desta empresa foi suspensa por falta de pagamento. O CRM fica bloqueado até a assinatura ser regularizada.": "该公司的订阅因未付款已被暂停。在订阅恢复正常之前，CRM 将保持锁定。",
+  "Peça ao administrador da empresa para regularizar a assinatura.": "请联系公司管理员处理订阅。",
+  "Regularizar em Meu plano": "前往我的套餐处理",
+  "Pagamento da assinatura atrasado. Regularize em Meu plano para não ter o acesso suspenso.": "订阅付款已逾期。请在“我的套餐”中处理，以免访问被暂停。",
+  "Avise o administrador da empresa.": "请通知公司管理员。"
 }
