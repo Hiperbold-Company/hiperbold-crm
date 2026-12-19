@@ -65,6 +65,15 @@ vi.mock("@/hooks/auth/AuthProvider", () => ({
   useActiveOrg: () => ({ currency: "BRL", country: null }),
 }));
 
+// O seletor de tags (D-256) consulta o vocabulário por React Query; este teste
+// não monta QueryClientProvider e não mede tags, então as duas consultas são dubladas.
+vi.mock("@/hooks/contacts/useContactTagVocabulary", () => ({
+  useContactTagVocabulary: () => ({ data: [], isError: false, isLoading: false }),
+}));
+vi.mock("@/hooks/tags/useDefinirCorDaEtiqueta", () => ({
+  useDefinirCorDaEtiqueta: () => ({ definirCor: vi.fn() }),
+}));
+
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));

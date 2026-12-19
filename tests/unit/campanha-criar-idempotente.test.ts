@@ -154,3 +154,29 @@ describe("POST /campaigns com Idempotency-Key", () => {
     expect(tabelas.campaigns).toHaveLength(0);
   });
 });
+
+describe("POST /campaigns com imagem: o texto vira legenda de até 1024 (D-251)", () => {
+  it("⭐ imagem a seguir + texto de 1025: 422 legenda_longa e nada é criado", async () => {
+    const tabelas = banco();
+    const r = await post({ ...CORPO, message_body: "a".repeat(1025), imagem_a_seguir: true });
+    expect(r.status).toBe(422);
+    const corpo = await r.json();
+    expect(corpo.error.code).toBe("campanha_conteudo_invalido");
+    expect(corpo.error.message).toContain("1024");
+    expect(corpo.error.details).toMatchObject({ motivo: "legenda_longa" });
+    expect(tabelas.campaigns).toHaveLength(0);
+  });
+
+  it("CONTROLE: imagem a seguir + exatamente 1024 cria", async () => {
+    const tabelas = banco();
+    expect((await post({ ...CORPO, message_body: "a".repeat(1024), imagem_a_seguir: true })).status).toBe(201);
+    expect(tabelas.campaigns).toHaveLength(1);
+  });
+
+  it("CONTROLE: sem imagem o teto segue 4096", async () => {
+    const tabelas = banco();
+    expect((await post({ ...CORPO, message_body: "a".repeat(4000) })).status).toBe(201);
+    expect((await post({ ...CORPO, message_body: "a".repeat(4097) })).status).toBe(422);
+    expect(tabelas.campaigns).toHaveLength(1);
+  });
+});

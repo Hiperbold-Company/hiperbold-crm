@@ -274,21 +274,18 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
           <AlertDialogFooter>
             <AlertDialogCancel>{t("Cancelar")}</AlertDialogCancel>
             {/*
-              `preventDefault` porque o `AlertDialogAction` fecha o diálogo no
-              próprio clique: sem ele a janela sumiria ANTES de o servidor
-              responder, e um erro chegaria sobre uma tela que já diz "pronto".
-              Quem fecha é o `onSuccess`; quem impede o envio em dobro enquanto
-              isso é o `disabled`.
+              Fecha NO CLIQUE: o card sai do quadro na hora (`useBulkAction`,
+              `onMutate`) e, se a exclusão falhar, volta com o erro num aviso —
+              quem conta o desfecho é o hook, não esta janela. Esperar o
+              servidor com a janela aberta era o "fica processando um tempão".
+              O `disabled` segue barrando o segundo envio enquanto ela fecha.
             */}
             <AlertDialogAction
               variant="destructive"
               disabled={bulk.isPending}
-              onClick={(e) => {
-                e.preventDefault();
-                bulk.mutate(
-                  { action: "delete", lead_ids: [lead.id], params: {} },
-                  { onSuccess: () => setDeleteOpen(false) },
-                );
+              onClick={() => {
+                setDeleteOpen(false);
+                bulk.mutate({ action: "delete", lead_ids: [lead.id], params: {} });
               }}
             >
               {t("Excluir")}
