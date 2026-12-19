@@ -129800,6 +129800,11 @@ create index if not exists idx_lead_field_proposals_attachment_id
 create index if not exists idx_crm_proposals_lead_id
   on public.crm_proposals (lead_id);
 
+-- O índice único de `lead_id` é parcial (só `status = 'pending'`) e não
+-- serve à cascata da chave estrangeira, que procura todas as linhas.
+create index if not exists idx_crm_lead_reactivations_lead_id
+  on public.crm_lead_reactivations (lead_id);
+
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --
 -- ⚠️ ESTE É O ÚLTIMO BLOCO DO ARQUIVO, DE PROPÓSITO. A varredura só alcança a definer que já existe quando
