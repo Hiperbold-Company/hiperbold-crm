@@ -8,6 +8,20 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.25.0] — 2026-12-18
+
+### Adicionado
+
+- **Aviso de assinatura suspensa em todas as telas e faixa de pagamento atrasado** Com a cobrança em modo de bloqueio, a empresa com a assinatura suspensa por falta de pagamento passa a ver, em qualquer tela do CRM, um aviso que não fecha. Ele explica o motivo e, para quem administra a empresa, leva a Meu plano para regularizar; os outros usuários veem o pedido para falar com o administrador. Meu plano, a tela de assinar, a conta, a segurança, os avisos e os dados da empresa continuam abertos. Com o pagamento atrasado, o CRM continua funcionando e mostra uma faixa no topo pedindo para regularizar antes da suspensão. Planos ativos e em avaliação não mudam, e o acesso de suporte da plataforma não é bloqueado. Não é preciso mudar nada para atualizar.
+
+## [2.24.0] — 2026-12-18
+
+### Adicionado
+
+- **A IA envia ao cliente os arquivos cadastrados em "Arquivos para enviar"** O agente de IA passa a enviar na conversa os arquivos cadastrados em **Configurações › Arquivos para enviar** (PDF, imagem ou vídeo). Ele só vê e só envia os arquivos ativos da própria empresa que estão ligados a ele, e o arquivo sai com o nome que a empresa deu, com o texto da mensagem como legenda. Para não insistir, o mesmo arquivo não é reenviado na mesma conversa em 7 dias sem o cliente pedir, e nunca mais de 3 vezes em 24 horas. No Instagram só saem PDF e imagem. O **Testar** do agente prepara o arquivo como no atendimento real, sem enviar nada, e reprova o teste se o arquivo não puder ser preparado. Nenhuma ação necessária na VPS.
+
+  Porte do oficial: PR #4145 (issue #4129) e consertos seguintes (contribuição de webtecnica).
+
 ## [2.23.0] — 2026-12-18
 
 ### Adicionado
@@ -15627,7 +15641,9 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.23.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.25.0...HEAD
+[2.25.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.24.0...v2.25.0
+[2.24.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.23.0...v2.24.0
 [2.23.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.2...v2.23.0
 [2.22.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.1...v2.22.2
 [2.22.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.0...v2.22.1

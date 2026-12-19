@@ -13173,5 +13173,11 @@
   "Página de captura": "Yakalama sayfası",
   "Origem não registrada": "Kaynak kaydedilmedi",
   "Este negócio não tem origem própria registrada: estes dados são de quando a pessoa chegou pela primeira vez.": "Bu fırsatın kendine ait kayıtlı bir kaynağı yok: bu veriler kişinin ilk geldiği zamandan.",
-  "Do contato": "Kişiden"
+  "Do contato": "Kişiden",
+  "Assinatura suspensa": "Abonelik askıya alındı",
+  "A assinatura desta empresa foi suspensa por falta de pagamento. O CRM fica bloqueado até a assinatura ser regularizada.": "Bu şirketin aboneliği ödeme yapılmadığı için askıya alındı. Abonelik düzenlenene kadar CRM kilitli kalır.",
+  "Peça ao administrador da empresa para regularizar a assinatura.": "Aboneliği düzenlemesi için şirketinizin yöneticisine başvurun.",
+  "Regularizar em Meu plano": "Planım'da düzenle",
+  "Pagamento da assinatura atrasado. Regularize em Meu plano para não ter o acesso suspenso.": "Abonelik ödemesi gecikti. Erişiminizin askıya alınmaması için Planım'da düzenleyin.",
+  "Avise o administrador da empresa.": "Şirketinizin yöneticisine haber verin."
 }
