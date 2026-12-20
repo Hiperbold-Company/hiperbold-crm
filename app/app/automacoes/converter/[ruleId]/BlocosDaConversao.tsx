@@ -54,14 +54,14 @@ export function BlocosDaConversao({
                       ((n.config as { combinator: string }).combinator === "or"
                         ? `${t("ou")} `
                         : `${t("e")} `)}
-                    {fraseDaRegraNova(c, nomes)}
+                    {fraseDaRegraNova(c, nomes, t)}
                   </p>
                 ),
               )}
             {n.type === "crm_action" &&
               (n.config as CrmActionConfig).actions.map((a, i) => (
                 <p key={i} className="text-sm">
-                  {fraseDaAcao(a, nomes)}
+                  {fraseDaAcao(a, nomes, t)}
                 </p>
               ))}
           </Card>

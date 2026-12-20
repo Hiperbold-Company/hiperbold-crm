@@ -12,7 +12,7 @@ import type { PersonalizacaoProspeccao } from "@/lib/prospecting/personalizar";
 import { useAuth, usePermission } from "@/hooks/auth/AuthProvider";
 import { roleAtLeast } from "@/lib/auth/types";
 import { papelPode } from "@/lib/permissoes/resolver";
-import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
+import { useLocaleDeData, useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 
 import type { Locale } from "date-fns";
 import Link from "next/link";
@@ -320,11 +320,12 @@ function MarcarProximoPasso({ demandaId, onPronto }: { demandaId: string; onPron
   );
 }
 
-function formatMoney(cents: number | null, currency: string | null): string {
+/** `tag` é o idioma da tela (`useTagDeIdioma()`): em pt-BR sai "US$ 550,00", em inglês "$550.00". */
+function formatMoney(cents: number | null, currency: string | null, tag: string): string {
   if (cents == null) return "—";
   const cur = currency ?? "BRL";
   try {
-    return new Intl.NumberFormat("pt-BR", { style: "currency", currency: cur }).format(
+    return new Intl.NumberFormat(tag, { style: "currency", currency: cur }).format(
       cents / 100,
     );
   } catch {
@@ -441,6 +442,7 @@ function InboxLeadEditor({
   onTrocouDeNegocio: () => void;
 }) {
   const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
   const rd = useMarcaDoChat();
   const ativo = leads.find((l) => l.id === selecionadoId) ?? leads[0]!;
   const status = (l: LeadRow) => t(STATUS_DO_LEAD[l.status] ?? l.status);
@@ -480,7 +482,7 @@ function InboxLeadEditor({
                     {ondeEstaOLead(l)}
                   </div>
                   <div className="text-muted-foreground">
-                    {status(l)} · {formatMoney(l.value_cents, l.currency)}
+                    {status(l)} · {formatMoney(l.value_cents, l.currency, tagDoIdioma)}
                     {/* A MENSALIDADE ao lado do valor único (fatia 1 da #3602):
                         os dois aparecem, e o negócio de valor único fica sem
                         este trecho — nada de "/mês" inventado. */}
@@ -503,7 +505,7 @@ function InboxLeadEditor({
           <div data-rd-chat={rd("negocio-linha")} className="flex items-start justify-between gap-3 text-sm font-semibold text-text">
             <span className="min-w-0 wrap-anywhere">{ativo.title}</span>
             <span data-testid="inbox-lead-unico-valor" className="shrink-0 text-right tabular-nums">
-              {formatMoney(ativo.value_cents, ativo.currency)}
+              {formatMoney(ativo.value_cents, ativo.currency, tagDoIdioma)}
               {recorrenteDoNegocio(ativo) && <> + {recorrenteDoNegocio(ativo)}</>}
             </span>
           </div>
@@ -520,7 +522,7 @@ function InboxLeadEditor({
               negócio, que antes não mostrava valor nenhum no painel (fatia 1
               da #3602: quem atende precisa ver o contrato sem abrir o quadro). */}
           <p data-testid="inbox-lead-unico-valor">
-            {formatMoney(ativo.value_cents, ativo.currency)}
+            {formatMoney(ativo.value_cents, ativo.currency, tagDoIdioma)}
             {recorrenteDoNegocio(ativo) && <> + {recorrenteDoNegocio(ativo)}</>}
           </p>
           <p className={CLASSES_DE_ONDE_ESTA} title={ondeEstaOLead(ativo)}>
@@ -588,6 +590,7 @@ function InboxLeadEditor({
  */
 function NegocioEmDestaque({ lead, onMovido }: { lead: LeadRow; onMovido: () => void }) {
   const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
   const rd = useMarcaDoChat();
   const corCrua = lead.etapas_do_funil?.find((e) => e.id === lead.stage_id)?.cor;
   const cor = corDaEtapaValida(corCrua) ? corCrua : undefined;
@@ -602,7 +605,7 @@ function NegocioEmDestaque({ lead, onMovido }: { lead: LeadRow; onMovido: () => 
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-xs font-semibold text-text">{t("Negócio em destaque")}</h3>
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-          {formatMoney(lead.value_cents, lead.currency)}
+          {formatMoney(lead.value_cents, lead.currency, tagDoIdioma)}
         </span>
       </div>
       <p className="mt-1 truncate text-sm font-medium" title={lead.title}>
@@ -1005,6 +1008,7 @@ export function CRMSidePanel({
   // `pode_alterar` do GET, e o `CartaoDaCarteira` lê essa resposta (#3746).
   const podeVerCarteira = (user.is_platform_admin && !user.support) || roleAtLeast(activeOrg?.role, "agent");
   const localeDaData = useLocaleDeData();
+  const tagDoIdioma = useTagDeIdioma();
   const t = useT();
   const rd = useMarcaDoChat();
   const contact = conversation?.contacts ?? null;
@@ -1789,7 +1793,7 @@ export function CRMSidePanel({
                       {o.external_id ?? o.id.slice(0, 8)}
                     </div>
                     <div className="text-muted-foreground">
-                      {o.status ?? "—"} · {formatMoney(o.total_cents, o.currency)}
+                      {o.status ?? "—"} · {formatMoney(o.total_cents, o.currency, tagDoIdioma)}
                     </div>
                   </div>
                 </li>
