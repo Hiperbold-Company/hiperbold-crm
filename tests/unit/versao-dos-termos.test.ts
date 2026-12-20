@@ -7,7 +7,8 @@
  *
  * Desde 10/11/2026 a impressão é só do TEXTO (o que está dentro de `<main>`): o menu e o rodapé do
  * site mudam sem mudar os Termos, e trocar a versão por causa do menu diria ao cliente que o
- * contrato mudou quando não mudou.
+ * contrato mudou quando não mudou. Pela mesma razão, 20/12/2026 trocou só a impressão: saiu a faixa
+ * "Rascunho para revisão jurídica" e mudou a marcação do site novo; nenhuma cláusula mudou.
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -18,7 +19,7 @@ import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
 
 const REGISTRO = {
   versao: "2026-10-29",
-  impressaoDaPagina: "f002fe830d215838fe4b458b5d0a39c5edcac70241f9d6443ebb83d9bd2f64dd",
+  impressaoDaPagina: "0157138aea5430fcb4760421da78a4bff293727abf28ce92ffc4d1268a0f6c07",
 };
 
 describe("versão dos Termos de Uso", () => {
