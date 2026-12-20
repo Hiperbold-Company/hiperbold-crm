@@ -12,7 +12,7 @@ import { pagarPeloLink } from "@/lib/billing/link-de-pagamento/link";
 import { emailDoAdminDaEmpresa } from "@/lib/cobranca/emails";
 import { env } from "@/lib/env";
 import { ipDoCliente, ipDoClienteParaInet } from "@/lib/http/ip-do-cliente";
-import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
+import { termosDoPais } from "@/lib/legal/termos-do-pais";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -44,7 +44,7 @@ export async function POST(request: Request, contexto: { params: Promise<{ token
         ...dependenciasDoLink(admin),
         urlDoApp: env.NEXT_PUBLIC_APP_URL,
         emailDoAdmin: (orgId) => emailDoAdminDaEmpresa(admin, orgId),
-        termosVigentes: VERSAO_DOS_TERMOS,
+        termosVigentes: (pais) => termosDoPais(pais).versao,
       },
       { codigo: token, ip, termosAceitos: typeof termos === "string" ? termos : null },
     );
@@ -56,7 +56,7 @@ export async function POST(request: Request, contexto: { params: Promise<{ token
         resourceType: "organization",
         resourceId: r.organizationId,
         // Nunca o código nem o hash: só o id da linha do link.
-        metadata: { link_id: r.linkId, plan_code: r.planCode, ciclo: r.ciclo, modo: r.modo, termos_versao: VERSAO_DOS_TERMOS },
+        metadata: { link_id: r.linkId, plan_code: r.planCode, ciclo: r.ciclo, modo: r.modo, termos_versao: r.termosVersao },
         requestId,
         ip: ipDoClienteParaInet(request.headers),
         userAgent: request.headers.get("user-agent"),

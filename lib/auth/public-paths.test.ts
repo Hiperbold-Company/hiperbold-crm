@@ -108,6 +108,46 @@ describe("isPublicPath", () => {
     expect(isPublicPath("/precos/qualquer")).toBe(false);
   });
 
+  /**
+   * Versão em inglês do site (public/site/en/, rewrites em next.config.ts). Endereço sem arquivo deve dar
+   * 404, nunca o login: por isso cada rota é ancorada e as funcionalidades têm um nível só.
+   */
+  it("libera as páginas do site em inglês, com e sem barra final", () => {
+    const rotas = [
+      "/en",
+      "/en/pricing",
+      ...["crm", "ai-agent", "inbox", "automations", "instagram-automations", "integrations", "reports"].map(
+        (slug) => `/en/features/${slug}`,
+      ),
+      "/en/legal/terms",
+      "/en/legal/privacy",
+    ];
+    for (const rota of rotas) {
+      expect(isPublicPath(rota), rota).toBe(true);
+      expect(isPublicPath(`${rota}/`), `${rota}/`).toBe(true);
+    }
+  });
+
+  it("mas nada além delas em /en", () => {
+    for (const rota of [
+      "/en/qualquer",
+      "/en/features",
+      "/en/features/",
+      "/en/features/a/b",
+      "/en/features/crm.png",
+      "/en/features/CRM",
+      "/en/legal",
+      "/en/legal/outra",
+      "/en/legal/data-deletion",
+      "/en/legal/terms/x",
+      "/en/pricing/x",
+      "/enx",
+      "/en-us",
+    ]) {
+      expect(isPublicPath(rota), rota).toBe(false);
+    }
+  });
+
   it("libera o sitemap do site de vendas (.xml não cai na exceção de extensão do proxy)", () => {
     expect(isPublicPath("/sitemap-index.xml")).toBe(true);
     expect(isPublicPath("/sitemap-0.xml")).toBe(true);

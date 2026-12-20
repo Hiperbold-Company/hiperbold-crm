@@ -33,7 +33,7 @@ import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { cn } from "@/lib/utils";
 import { randomId } from "@/lib/random-id";
-import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
+import { termosDoPais } from "@/lib/legal/termos-do-pais";
 
 import type { PlanoParaVenda } from "@/lib/billing/asaas/leitura";
 import type { ResultadoIniciarCompra } from "@/lib/billing/asaas/compra";
@@ -89,6 +89,7 @@ export function AssinarPlanoPassoAPasso({
   cicloInicial,
   depoisDePago,
   pixDisponivel,
+  pais = null,
 }: {
   /** O plano a deixar marcado ao abrir (o `?plano=` do site ou o do cadastro), já validado contra os à venda. Só marca: quem avança é o botão. */
   planoInicial?: string | null;
@@ -104,6 +105,8 @@ export function AssinarPlanoPassoAPasso({
   planoAtualCode: string | null;
   /** A conta Asaas tem chave Pix ativa? Falso: só o cartão aparece (o servidor também recusa o Pix). */
   pixDisponivel: boolean;
+  /** O país da empresa (lido no servidor): decide qual texto dos Termos a tela mostra e envia (`termosDoPais`). */
+  pais?: string | null;
 }) {
   const t = useT();
   const tagDoIdioma = useTagDeIdioma();
@@ -303,7 +306,7 @@ export function AssinarPlanoPassoAPasso({
         ...(cupomDestaCompra ? { cupom: cupomDestaCompra } : {}),
         chave: chaveDestaTentativa,
         pagador: entradaDoPagador,
-        termosVersao: VERSAO_DOS_TERMOS,
+        termosVersao: termosDoPais(pais).versao,
       });
       tentativaAnteriorRef.current = { escolha: escolhaAtual, desfecho: classificarDesfechoDaTentativa(r) };
 
@@ -582,7 +585,7 @@ export function AssinarPlanoPassoAPasso({
 
           <FormularioDoPagador pagador={pagador} onChange={setPagador} idPrefixo={`pagador-plano-${plano.code}`} />
 
-          <AceiteDosTermos id={`termos-plano-${plano.code}`} aceito={aceitouTermos} onChange={setAceitouTermos} />
+          <AceiteDosTermos id={`termos-plano-${plano.code}`} aceito={aceitouTermos} onChange={setAceitouTermos} pais={pais} />
 
           {alertaDeErro}
 

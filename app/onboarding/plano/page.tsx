@@ -130,6 +130,7 @@ export default async function PlanoPage({
         {campoDePais}
         <AssinarPelaStripeClient
           {...dadosStripe}
+          pais={activeOrg.country}
           planoInicial={planoPreSelecionado(
             dadosStripe.planos.filter((p) => p.temPrecoUsd).map((p) => p.code),
             [planoDaUrl, sessao.user?.user_metadata?.plano_escolhido],
@@ -191,6 +192,7 @@ export default async function PlanoPage({
           planoInicial={planoInicial}
           cicloInicial={cicloInicial}
           depoisDePago={{ href: "/onboarding" }}
+          pais={activeOrg.country}
         />
       )}
     </div>

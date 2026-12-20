@@ -29,6 +29,7 @@ import { Eye, EyeSlash } from "@/lib/ui/icons";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
 import { AvisoSemResposta, useEnvioComTeto } from "@/components/auth/teto-da-espera";
 import type { PlanoDoCadastro } from "@/lib/cobranca/cadastro";
+import { termosDoPais } from "@/lib/legal/termos-do-pais";
 
 /**
  * Convite em curso: a conta está sendo criada para ACEITAR um convite, não para
@@ -410,11 +411,11 @@ export function SignupForm({
             />
             <span>
               {t("Li e aceito os")}{" "}
-              <a className="underline" href="/legal/terms" target="_blank" rel="noreferrer">
+              <a className="underline" href={termosDoPais(pais).linkDosTermos} target="_blank" rel="noreferrer">
                 {t("Termos de Uso")}
               </a>{" "}
               {t("e a")}{" "}
-              <a className="underline" href="/legal/privacy" target="_blank" rel="noreferrer">
+              <a className="underline" href={termosDoPais(pais).linkDaPrivacidade} target="_blank" rel="noreferrer">
                 {t("Política de Privacidade")}
               </a>
               .

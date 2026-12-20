@@ -11,6 +11,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import Link from "next/link";
 import { useState } from "react";
 
+import { termosDoPais } from "@/lib/legal/termos-do-pais";
+
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/hooks/i18n/useT";
@@ -27,8 +29,21 @@ export function formatarReais(centavos: number, tagDoIdioma: string): string {
   return (centavos / 100).toLocaleString(tagDoIdioma, { style: "currency", currency: "BRL" });
 }
 
-/** D-133: o aceite obrigatório dos Termos de Uso, em cada fluxo de compra. */
-export function AceiteDosTermos({ id, aceito, onChange }: { id: string; aceito: boolean; onChange: (v: boolean) => void }) {
+/**
+ * D-133: o aceite obrigatório dos Termos de Uso, em cada fluxo de compra. O texto linkado é o do país da
+ * empresa (`termosDoPais`): Estados Unidos, o inglês; os demais, o português.
+ */
+export function AceiteDosTermos({
+  id,
+  aceito,
+  onChange,
+  pais = null,
+}: {
+  id: string;
+  aceito: boolean;
+  onChange: (v: boolean) => void;
+  pais?: string | null;
+}) {
   const t = useT();
   return (
     <label htmlFor={id} className="flex items-start gap-2 text-sm">
@@ -41,7 +56,7 @@ export function AceiteDosTermos({ id, aceito, onChange }: { id: string; aceito: 
       />
       <span>
         {t("Li e aceito os")}{" "}
-        <Link className="underline" href="/legal/terms" target="_blank" rel="noreferrer">
+        <Link className="underline" href={termosDoPais(pais).linkDosTermos} target="_blank" rel="noreferrer">
           {t("Termos de Uso")}
         </Link>
         .

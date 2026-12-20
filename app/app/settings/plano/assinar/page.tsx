@@ -80,7 +80,7 @@ export default async function AssinarPage() {
     });
   if (provedor === "stripe") {
     const dadosStripe = await dadosDaAssinaturaPelaStripe(admin, activeOrg.orgId, logger);
-    return <AssinarPelaStripeClient {...dadosStripe} />;
+    return <AssinarPelaStripeClient {...dadosStripe} pais={activeOrg.country} />;
   }
 
   let habilitado = false;
@@ -125,6 +125,7 @@ export default async function AssinarPage() {
       leituraFalhou={dados.leituraFalhou}
       planoAtualCode={dados.planoAtualCode}
       pixDisponivel={dados.pixDisponivel}
+      pais={activeOrg.country}
     />
   );
 }

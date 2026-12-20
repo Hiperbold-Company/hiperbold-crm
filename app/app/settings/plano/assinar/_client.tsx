@@ -34,7 +34,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { cn } from "@/lib/utils";
 import { randomId } from "@/lib/random-id";
 import { useMarcaDasConfiguracoes } from "@/lib/redesign/configuracoes";
-import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
+import { termosDoPais } from "@/lib/legal/termos-do-pais";
 
 import type { PlanoParaVenda } from "@/lib/billing/asaas/leitura";
 import type { ResultadoIniciarCompra } from "@/lib/billing/asaas/compra";
@@ -74,6 +74,7 @@ export function AssinarOuComprarClient({
   leituraFalhou,
   planoAtualCode = null,
   pixDisponivel,
+  pais = null,
 }: {
   /** D-177: calculadas no servidor (parâmetros de `billing_settings`); o cliente só escolhe o número de parcelas. */
   opcoesDeParcelas?: OpcoesDeParcelasPorPlano;
@@ -87,6 +88,8 @@ export function AssinarOuComprarClient({
   planoAtualCode?: string | null;
   /** A conta Asaas tem chave Pix ativa? Falso: a tela só oferece o cartão. */
   pixDisponivel: boolean;
+  /** O país da empresa (lido no servidor): decide qual texto dos Termos a tela mostra e envia (`termosDoPais`). */
+  pais?: string | null;
 }) {
   const t = useT();
   const nadaAVenda = planos.length === 0 && pacotes.length === 0;
@@ -121,6 +124,7 @@ export function AssinarOuComprarClient({
             pagadorInicial={pagadorInicial}
             planoAtualCode={planoAtualCode}
             pixDisponivel={pixDisponivel}
+            pais={pais}
           />
         </section>
       )}
@@ -130,7 +134,13 @@ export function AssinarOuComprarClient({
           <h2 className="text-lg font-medium">{t("Pacotes de tokens")}</h2>
           <div className="grid gap-4 md:grid-cols-2">
             {pacotes.map((pacote) => (
-              <PacoteParaComprar key={pacote.codigo} pacote={pacote} pagadorInicial={pagadorInicial} pixDisponivel={pixDisponivel} />
+              <PacoteParaComprar
+                key={pacote.codigo}
+                pacote={pacote}
+                pagadorInicial={pagadorInicial}
+                pixDisponivel={pixDisponivel}
+                pais={pais}
+              />
             ))}
           </div>
         </section>
@@ -145,10 +155,12 @@ function PacoteParaComprar({
   pacote,
   pagadorInicial,
   pixDisponivel,
+  pais,
 }: {
   pacote: PacoteParaVenda;
   pagadorInicial: Partial<CamposDoFormularioDoPagador> | null;
   pixDisponivel: boolean;
+  pais: string | null;
 }) {
   const t = useT();
   const tagDoIdioma = useTagDeIdioma();
@@ -184,7 +196,7 @@ function PacoteParaComprar({
         metodo,
         chave: chaveDestaTentativa,
         pagador: entradaDoPagador,
-        termosVersao: VERSAO_DOS_TERMOS,
+        termosVersao: termosDoPais(pais).versao,
       });
       tentativaAnteriorRef.current = { escolha: escolhaAtual, desfecho: classificarDesfechoDaTentativa(r) };
 
@@ -260,7 +272,7 @@ function PacoteParaComprar({
 
         <FormularioDoPagador pagador={pagador} onChange={setPagador} idPrefixo={`pagador-pacote-${pacote.codigo}`} />
 
-        <AceiteDosTermos id={`termos-pacote-${pacote.codigo}`} aceito={aceitouTermos} onChange={setAceitouTermos} />
+        <AceiteDosTermos id={`termos-pacote-${pacote.codigo}`} aceito={aceitouTermos} onChange={setAceitouTermos} pais={pais} />
 
         <Button data-testid={`comprar-${pacote.codigo}`} disabled={pendente || !aceitouTermos} onClick={() => void comprar()}>
           {pendente ? t("Enviando...") : t("Comprar")}

@@ -17,7 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
-import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
+import { termosDoPais } from "@/lib/legal/termos-do-pais";
 import { randomId } from "@/lib/random-id";
 import { useMarcaDosAjustes } from "@/lib/redesign/ajustes";
 import { useMarcaDasConfiguracoes } from "@/lib/redesign/configuracoes";
@@ -44,7 +44,8 @@ function mensagemDoErro(err: unknown, padrao: string): string {
 
 export function AssinarPelaStripeClient(
   // O plano do link de cadastro (`/signup?plano=`), já conferido contra os que estão à venda: só destaca o cartão.
-  p: DadosDaAssinaturaPelaStripe & { planoInicial?: string | null },
+  // `pais`: o da empresa, lido no servidor; decide qual texto dos Termos a tela mostra e envia (`termosDoPais`).
+  p: DadosDaAssinaturaPelaStripe & { planoInicial?: string | null; pais?: string | null },
 ) {
   const t = useT();
   const router = useRouter();
@@ -103,7 +104,7 @@ export function AssinarPelaStripeClient(
       const r = await apiClient.post<{ data: { url: string } }>("/api/v1/billing/stripe/checkout", {
         plan_code: plano.code,
         ciclo,
-        termos_versao: VERSAO_DOS_TERMOS,
+        termos_versao: termosDoPais(p.pais).versao,
         chave: randomId(),
       });
       window.location.assign(r.data.url);
@@ -157,7 +158,7 @@ export function AssinarPelaStripeClient(
         </p>
       ) : (
         <>
-          <AceiteDosTermos id="aceite-stripe" aceito={aceito} onChange={setAceito} />
+          <AceiteDosTermos id="aceite-stripe" aceito={aceito} onChange={setAceito} pais={p.pais} />
           <div className="grid gap-4 lg:grid-cols-3">
             {p.planos.map((plano) => (
               <Card
