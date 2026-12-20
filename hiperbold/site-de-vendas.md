@@ -15,7 +15,7 @@ mudança de texto, preço ou layout da página de vendas é feita no
 Arquivos que vivem em `public/site/`:
 - `index.html` (home)
 - `precos/index.html` (/precos)
-- `_hipercrm/` (CSS e JS do build do Astro, nome escolhido para não colidir
+- `_hipercrm/` (CSS, JS, fontes e prints `.webp` do build do Astro, nome escolhido para não colidir
   com `_next`)
 - `public/site/og.png`, `public/site/favicon.svg`
 - `sitemap-index.xml`, `sitemap-0.xml`
@@ -31,12 +31,11 @@ CRM já tem as páginas legais dele em `/legal/terms` e `/legal/privacy`
 No repositório `hipercrm-site`:
 
 ```
-npm run exportar:crm
+node scripts/exportar-para-crm.mjs <pasta public/site deste repositório>
 ```
 
 Isso builda o Astro com `SITE_URL=https://crm.hiperbold.com.br` e copia o
-resultado para `public/site/` deste repositório (por padrão, pelo caminho UNC
-do WSL; aceita um caminho de destino como argumento). O script
+resultado para `public/site/` deste repositório (o destino é obrigatório). O script
 (`scripts/exportar-para-crm.mjs`) limpa antes só os itens que ele mesmo copia,
 não a pasta inteira.
 
