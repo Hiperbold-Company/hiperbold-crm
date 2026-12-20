@@ -40,6 +40,8 @@ export interface EnvioDeModeloDireto {
   name: string;
   language: string;
   values: Record<string, string>;
+  /** Volta nos status da mensagem, no canal que sabe devolvê-lo; nos outros é ignorado. */
+  rastreio?: string;
 }
 
 export async function enviarModeloDireto(
@@ -74,6 +76,7 @@ export async function enviarModeloDireto(
     name: envio.name,
     language: envio.language,
     values: envio.values,
+    ...(envio.rastreio ? { rastreio: envio.rastreio } : {}),
   });
   return { externalId };
 }

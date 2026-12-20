@@ -31,6 +31,7 @@ import {
   TITULOS_DO_DESFECHO_DA_RESPOSTA,
   VALIDACOES_DA_PERGUNTA,
 } from "@/lib/automacoes/vocabulario";
+import { fraseDaFalha } from "@/lib/channels/erro-da-plataforma";
 import {
   CONDITION_FALSE_BRANCH_ID,
   CONDITION_TRUE_BRANCH_ID,
@@ -851,6 +852,19 @@ export function descreveEvento(
         autor: "motor",
       };
     }
+    // O que o WhatsApp informou depois de aceitar o aviso (`entrega-do-aviso.ts`).
+    case "aviso_entregue":
+    case "aviso_nao_entregue": {
+      const noDoAviso = texto(p.no_id) ? refDoNo(texto(p.no_id), nos) : onde;
+      return evento.event_type === "aviso_entregue"
+        ? { titulo: "Aviso entregue ao atendente no WhatsApp", detalhe: null, onde: noDoAviso, autor: "motor" }
+        : {
+            titulo: "O aviso não chegou ao atendente",
+            detalhe: fraseDoAvisoNaoEntregue(texto(p.codigo)),
+            onde: noDoAviso,
+            autor: "motor",
+          };
+    }
     // O vínculo do negócio (#3363): a execução do roteiro passou a ter um card
     // EXPLÍCITO, e o roteiro continua nele até terminar. Sem frase, a escolha
     // aparecia como "Passo registrado pelo motor, código: roteiro_negocio" — o
@@ -918,6 +932,12 @@ function fraseDaRequisicao(d: Record<string, unknown>): string {
   return `${chamada}${resposta}${guardou}${faltou}`;
 }
 
+/** Por que o aviso aceito não chegou, pelo código que a plataforma devolveu. */
+function fraseDoAvisoNaoEntregue(codigo: string | null): string {
+  if (!codigo) return "o WhatsApp não informou o motivo";
+  return fraseDaFalha(codigo, null) ?? `o WhatsApp devolveu o erro ${codigo}`;
+}
+
 /** "Avisar atendente no WhatsApp": quantos receberam e, sem citar ninguém, por que os outros não. */
 function fraseDoAvisoNoWhatsapp(d: Record<string, unknown>): string {
   const nome = ACOES_DE_CRM.notify_whatsapp;
@@ -928,7 +948,11 @@ function fraseDoAvisoNoWhatsapp(d: Record<string, unknown>): string {
     [...new Set(rs.map((r) => fraseDoErro(texto(r.motivo) ?? undefined)))].join("; ");
   const partes: string[] = [];
   const [enviados, pulados, falhas] = [de("enviado"), de("pulado"), de("falhou")];
-  if (enviados.length > 0) partes.push(`${enviados.length} ${enviados.length === 1 ? "enviado" : "enviados"}`);
+  // Com referência, a entrega chega depois, em linha própria: aqui só se sabe que foi aceito.
+  const aceitos = enviados.filter((r) => texto(r.aviso));
+  const semRetorno = enviados.length - aceitos.length;
+  if (aceitos.length > 0) partes.push(`${aceitos.length} ${aceitos.length === 1 ? "aceito" : "aceitos"} pelo WhatsApp`);
+  if (semRetorno > 0) partes.push(`${semRetorno} ${semRetorno === 1 ? "enviado" : "enviados"}`);
   if (pulados.length > 0) {
     partes.push(`${pulados.length} ${pulados.length === 1 ? "pulado" : "pulados"} (${motivos(pulados)})`);
   }

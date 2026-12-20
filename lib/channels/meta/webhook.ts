@@ -157,6 +157,8 @@ export interface MessageStatusEvent {
   recipient: string | null;
   errorCode: number | null;
   errorTitle: string | null;
+  /** O `biz_opaque_callback_data` que mandamos no envio, quando houve. */
+  rastreio?: string;
 }
 
 /**
@@ -553,6 +555,7 @@ export function parseMetaWebhook(envelope: MetaWebhookEnvelope): MetaWebhookEven
             ? (raw.errors as Record<string, unknown>[])
             : [];
           const first = errors[0] ?? {};
+          const rastreio = str(raw.biz_opaque_callback_data);
           out.push({
             kind: "message_status",
             wabaId,
@@ -561,6 +564,7 @@ export function parseMetaWebhook(envelope: MetaWebhookEnvelope): MetaWebhookEven
             recipient: str(raw.recipient_id),
             errorCode: typeof first.code === "number" ? first.code : null,
             errorTitle: str(first.title),
+            ...(rastreio ? { rastreio } : {}),
           });
         }
       }
