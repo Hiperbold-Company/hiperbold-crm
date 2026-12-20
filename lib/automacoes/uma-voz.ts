@@ -34,6 +34,8 @@ import type pg from "pg";
 import { instanteDoBanco } from "@/lib/tempo/agora";
 import {
   AUTOMACAO_GATILHOS_HANDLER_KEY,
+  EVENTO_DA_EXECUCAO_AVISO_ENTREGUE,
+  EVENTO_DA_EXECUCAO_AVISO_NAO_ENTREGUE,
   EVENTO_DA_EXECUCAO_RESPOSTA_FALHOU,
   EVENTO_DA_EXECUCAO_RESPOSTA_SAIU,
 } from "./chaves";
@@ -111,6 +113,9 @@ const EVENTOS_DENTRO_DA_ESPERA = new Set([
   // gravado no nó ATUAL, muitas vezes depois do `wait_started`: só história.
   EVENTO_DA_EXECUCAO_RESPOSTA_SAIU,
   EVENTO_DA_EXECUCAO_RESPOSTA_FALHOU,
+  // A entrega do aviso ao atendente (`entrega-do-aviso.ts`): mesmo caso.
+  EVENTO_DA_EXECUCAO_AVISO_ENTREGUE,
+  EVENTO_DA_EXECUCAO_AVISO_NAO_ENTREGUE,
 ]);
 
 /**

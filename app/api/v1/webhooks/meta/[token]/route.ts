@@ -30,6 +30,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { fail } from "@/lib/api/wrappers";
+import { registrarEntregaDoAviso } from "@/lib/automacoes/entrega-do-aviso";
 import { appDaMeta } from "@/lib/channels/meta/app";
 import { lerEnvelopeMeta } from "@/lib/channels/meta/envelope";
 import { parseMetaWebhook, verificationChallenge, verifyMetaSignature } from "@/lib/channels/meta/webhook";
@@ -262,6 +263,16 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
         });
       }
       continue;
+    }
+
+    // O aviso ao atendente não tem linha em `messages`: o retorno dele vai para o
+    // histórico da automação. Sem rastreio nosso, não faz nada.
+    if (e.kind === "message_status" && e.rastreio) {
+      await registrarEntregaDoAviso(admin, session.organizationId, {
+        rastreio: e.rastreio,
+        status: e.status,
+        codigoDoErro: e.errorCode,
+      });
     }
 
     if (e.kind === "template_status") {

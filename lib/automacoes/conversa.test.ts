@@ -22,6 +22,7 @@ import {
   chaveDaResposta,
   conferirRespostaDaPergunta,
   estadoDaEspera,
+  pisoDaRespostaNoDirect,
   pisoDaEspera,
 } from "./conversa";
 import { renderizar } from "./template-vars";
@@ -296,6 +297,22 @@ describe("estado da espera lido dos eventos", () => {
     });
     expect(estadoDaEspera([ev("node_advanced", {}, "outro")], "message-1").aguardando).toBe(false);
   });
+  it.each(["aviso_entregue", "aviso_nao_entregue", "instagram_resposta_saiu", "instagram_resposta_falhou"])(
+    "`%s` gravado com o nó de antes não faz a espera esquecer que estacionou",
+    (tipo) => {
+      const eventos = [
+        ev("effect_done", { detalhes: [{ envio: "mensagem" }] }),
+        ev("wait_started", { next_eval_at: "2026-11-03T12:10:00.000Z" }),
+        // O webhook leu o nó do aviso, e a execução andou antes de ele gravar.
+        ev(tipo, {}, "aviso"),
+      ];
+      expect(estadoDaEspera(eventos, "message-1")).toMatchObject({
+        aguardando: true,
+        prazo: "2026-11-03T12:10:00.000Z",
+      });
+      expect(pisoDaRespostaNoDirect(eventos, "message-1", "2026-11-03T11:00:00.000Z")).toBeNull();
+    },
+  );
   it("o piso é o início da espera em curso", () => {
     expect(pisoDaEspera("2026-11-03T12:10:00.000Z", 600_000, "x")).toBe("2026-11-03T12:00:00.000Z");
     expect(pisoDaEspera(null, 600_000, "x")).toBe("x");

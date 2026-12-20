@@ -57,6 +57,8 @@ export interface SendTemplateForSessionInput {
   };
   /** Conexão dona da definição — restringe o `meta_templates` a ela. */
   channelSessionId?: string | null;
+  /** Devolvido nos status da mensagem. Só vale na Meta direta: no parceiro (`transport`) não vai. */
+  rastreio?: string;
 }
 
 /**
@@ -133,6 +135,7 @@ export async function sendTemplateForSession(
     graphVersion: creds.graphVersion,
     ...(input.transport?.graphBase ? { graphBase: input.transport.graphBase } : {}),
     to: input.to,
+    ...(input.rastreio && !input.transport ? { rastreio: input.rastreio } : {}),
     binding: {
       name: input.name,
       language: input.language,

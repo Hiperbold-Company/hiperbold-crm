@@ -42,6 +42,8 @@ export interface SendTemplateInput {
   /** Destinatário em dígitos E.164, sem `+` — é o que a Graph API aceita. */
   to: string;
   binding: TemplateBinding;
+  /** Texto nosso que a Meta devolve em cada status desta mensagem (até 512). Nunca dado pessoal. */
+  rastreio?: string;
   /**
    * A linha do espelho local. `null` = template não existe mais na Meta.
    *
@@ -126,6 +128,7 @@ export async function sendTemplate(input: SendTemplateInput): Promise<SendTempla
       messaging_product: "whatsapp",
       to: input.to,
       type: "template",
+      ...(input.rastreio ? { biz_opaque_callback_data: input.rastreio } : {}),
       template: {
         name: input.binding.name,
         language: { code: input.binding.language },

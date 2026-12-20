@@ -54,6 +54,7 @@ import { modelosQueOFluxoEnvia, type LinhaDeModeloDoCanal } from "@/lib/followup
 import { logger } from "@/lib/logger";
 
 import { textoDaVariavel, type AcaoDeAvisoNoWhatsapp } from "../aviso-ao-atendente";
+import { impressaoDaMensagem, rastreioDoAviso, referenciaDoAviso } from "../entrega-do-aviso";
 import { renderizar } from "../template-vars";
 import type { Contexto, Passo } from "./index";
 
@@ -98,6 +99,10 @@ interface Resultado {
   user_id: string;
   resultado: "enviado" | "pulado" | "falhou";
   motivo?: string;
+  /** Referência do envio que a entrega repete (`entrega-do-aviso.ts`); só no canal que a devolve. */
+  aviso?: string;
+  /** Impressão do id da mensagem na plataforma: o id cru carrega o telefone. */
+  mensagem?: string;
 }
 
 /** O envio passou do prazo: pode ter saído. */
@@ -266,7 +271,10 @@ export async function executarAvisarAtendente(
     [...ativos].filter((id) => !daConexao.has(id)),
   );
 
-  const enviar = async (to: string): Promise<void> => {
+  // Só a plataforma oficial devolve o rastreio nos status da mensagem.
+  const rastreavel = conteudo.m === "template" && !adapter.sendTemplate;
+
+  const enviar = async (to: string, referencia: string): Promise<string | null> => {
     if (conteudo.m === "text") {
       await adapter.send({
         organizationId: c.org,
@@ -275,10 +283,10 @@ export async function executarAvisarAtendente(
         kind: "text",
         body: conteudo.body,
       } as never);
-      return;
+      return null;
     }
     const { enviarModeloDireto } = await import("@/lib/channels/modelo-direto");
-    await enviarModeloDireto(c.admin, {
+    const { externalId } = await enviarModeloDireto(c.admin, {
       organizationId: c.org,
       channelSessionId: conexao.id,
       provider: conexao.provider,
@@ -287,11 +295,13 @@ export async function executarAvisarAtendente(
       name: conteudo.name,
       language: conteudo.language,
       values: conteudo.values,
+      ...(rastreavel ? { rastreio: rastreioDoAviso(c.enrollmentId, referencia, c.chave) } : {}),
     });
+    return externalId;
   };
 
   /** Corre contra o que resta do prazo: o transporte do modelo não tem limite próprio. */
-  const comPrazo = async (envio: Promise<void>): Promise<void> => {
+  const comPrazo = async <T>(envio: Promise<T>): Promise<T> => {
     let alarme: ReturnType<typeof setTimeout> | undefined;
     const estouro = new Promise<never>((_, recusar) => {
       alarme = setTimeout(
@@ -300,7 +310,7 @@ export async function executarAvisarAtendente(
       );
     });
     try {
-      await Promise.race([envio, estouro]);
+      return await Promise.race([envio, estouro]);
     } finally {
       clearTimeout(alarme);
     }
@@ -383,10 +393,16 @@ export async function executarAvisarAtendente(
       return falhou("aviso_tempo_esgotado");
     }
 
+    const referencia = referenciaDoAviso(c.enrollmentId, c.chave, userId);
+    const rastro = rastreavel ? { aviso: referencia } : {};
     try {
-      await comPrazo(enviar(to));
+      const externalId = await comPrazo(enviar(to, referencia));
       jaAvisados.push(telefone);
-      return { resultado: "enviado" };
+      return {
+        resultado: "enviado",
+        ...rastro,
+        ...(rastreavel && externalId ? { mensagem: impressaoDaMensagem(externalId) } : {}),
+      };
     } catch (err) {
       const recusado = envioFoiRecusado(err);
       const codigo = codigoDoEnvio(err);
@@ -399,7 +415,8 @@ export async function executarAvisarAtendente(
       if (!recusado) {
         jaAvisados.push(telefone);
         if (err instanceof SemConfirmacao) encerrado = true;
-        return falhou("aviso_sem_confirmacao");
+        // Pode ter saído: com a referência, a entrega que chegar depois ainda se explica.
+        return { ...falhou("aviso_sem_confirmacao"), ...rastro };
       }
       await devolverVaga();
       return falhou(codigo === "template_not_approved" ? "aviso_modelo_nao_aprovado" : `aviso_envio_falhou:${codigo}`);
