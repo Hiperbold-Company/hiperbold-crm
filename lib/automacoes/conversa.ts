@@ -35,6 +35,7 @@ import type { EnrollmentEventRef } from "@/lib/followup/node-handlers";
 import type { FlowNode, QuestionValidation } from "@/lib/followup/graph-schema";
 
 import { EMAIL_RX, coagirPeloTipo, dataIso } from "./campos";
+import { EVENTOS_SO_DE_HISTORICO } from "./chaves";
 
 /** Namespace das respostas em `vars` (e em `{{...}}`). */
 export const NAMESPACE_DA_RESPOSTA = "resposta";
@@ -195,6 +196,7 @@ export function estadoDaEspera(
   let novasTentativas = 0;
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i]!;
+    if (EVENTOS_SO_DE_HISTORICO.has(e.event_type ?? "")) continue;
     if (e.node_id !== nodeId) break;
     if (e.event_type === "node_advanced") break;
     if (e.event_type === "wait_started") {
@@ -284,6 +286,7 @@ export function pisoDaRespostaNoDirect(
   let fimDasAnteriores = events.length;
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i]!;
+    if (EVENTOS_SO_DE_HISTORICO.has(e.event_type ?? "")) continue;
     if (e.node_id !== nodeId || e.event_type === "node_advanced") break;
     fimDasAnteriores = i;
     // Bloco que ENVIOU nesta estadia (Mensagem com opções, Pergunta): a

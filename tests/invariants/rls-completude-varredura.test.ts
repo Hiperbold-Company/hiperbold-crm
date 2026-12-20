@@ -509,6 +509,14 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "tests/invariants/planos-stripe.test.ts (fork Hiperbold, 1130): mesmo describe.each da linha " +
       "acima. organization_id NULLABLE (evento que não casou com organização nenhuma), mesmo deny-all.",
   },
+  // ─── billing_stripe_sessoes_checkout (migration 1268, fork Hiperbold, D-254) ───
+  {
+    tabela: "billing_stripe_sessoes_checkout",
+    razao:
+      "tests/invariants/checkout-stripe-na-trava.test.ts (fork Hiperbold, 1268): RLS ligada sem policy, " +
+      "`anon` e `authenticated` barrados por `permission denied`, `service_role` só com SELECT; escrita só " +
+      "por fn_billing_stripe_registrar_sessao_checkout, que recusa sessão já gravada para outra organização.",
+  },
   // ─── billing_avisos_de_renovacao (migration 0946, fork Hiperbold, D-177 parte 2) ───
   //
   // Mesmo desenho deny-all das tabelas de billing acima: RLS ligada, ZERO policy, privilégio NENHUM

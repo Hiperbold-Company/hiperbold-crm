@@ -71,6 +71,8 @@ function montar(over: {
     lerCliente: vi.fn(async () => null),
     vincularCliente: vi.fn(async (_o: string, _m: string, c: string) => c),
     nomeDaOrganizacao: vi.fn(async () => "Gilson Realtor"),
+    registrarSessaoDeCheckout: vi.fn(async () => "registrada"),
+    encerrarSessaoDeCheckout: vi.fn(async () => undefined),
     ...over.stripe,
   };
   const venda = over.venda ?? "stripe";
@@ -140,6 +142,15 @@ describe("estadoDoLink (a página)", () => {
     expect((await estadoDoLink(viva.deps, { codigo: CODIGO, ip: "1" })).tipo).toBe("em_dia");
     const periodo = montar({ stripe: { lerImpedimento: vi.fn(async () => "periodo_pago_vigente") } });
     expect((await estadoDoLink(periodo.deps, { codigo: CODIGO, ip: "1" })).tipo).toBe("em_dia");
+  });
+
+  it("checkout aberto pelo próprio link (D-254) não é 'em dia': quem voltou sem pagar paga de novo", async () => {
+    const aberto = montar({ stripe: { lerImpedimento: vi.fn(async () => "checkout_stripe_aberto") } });
+    expect((await estadoDoLink(aberto.deps, { codigo: CODIGO, ip: "1" })).tipo).toBe("pagavel");
+    expect((await aberto.pagar(CODIGO)).tipo).toBe("checkout");
+    expect(aberto.stripe.registrarSessaoDeCheckout).toHaveBeenCalledWith(ORG, "teste", "cs_1", expect.any(Date), CRIADOR);
+    const pago = montar({ stripe: { lerImpedimento: vi.fn(async () => "checkout_stripe_pago") } });
+    expect((await estadoDoLink(pago.deps, { codigo: CODIGO, ip: "1" })).tipo).toBe("em_dia");
   });
 
   it("empresa do Asaas ou Stripe desligada: indisponível, com o motivo", async () => {

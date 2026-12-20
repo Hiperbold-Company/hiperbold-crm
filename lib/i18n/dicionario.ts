@@ -27611,6 +27611,7 @@ export const DICIONARIO: Traducoes = {
   "anual": { es: "anual" },
   "A assinatura desta empresa é pela Stripe. Abra Meu plano para assinar ou gerenciar o pagamento.": { es: "La suscripción de esta empresa es por Stripe. Abre Mi plan para suscribirte o gestionar el pago." },
   "Esta empresa tem uma assinatura ativa, um período pago em vigor ou uma cobrança em aberto. Para mudar de país, cancele a assinatura atual, troque o país e assine de novo na moeda do país novo.": { es: "Esta empresa tiene una suscripción activa, un período pagado vigente o un cobro pendiente. Para cambiar de país, cancela la suscripción actual, cambia el país y vuelve a suscribirte en la moneda del país nuevo." },
+  "Há um pagamento aberto pela Stripe. Tente de novo em alguns minutos.": { es: "Hay un pago abierto por Stripe. Inténtalo de nuevo en unos minutos." },
   "Sua empresa tem um período pago em vigor ou uma cobrança em aberto. Assine pela Stripe quando o período acabar, ou fale com o suporte.": { es: "Tu empresa tiene un período pagado vigente o un cobro pendiente. Suscríbete por Stripe cuando termine el período, o habla con soporte." },
   "A compra pela tela ainda não está disponível. Fale com o suporte.": {
     es: "La compra por la pantalla todavía no está disponible. Habla con soporte.",
@@ -29617,6 +29618,9 @@ export const DICIONARIO: Traducoes = {
   },
   "Conta não encontrada": { es: "Cuenta no encontrada" },
   "Resposta privada saiu": { es: "Respuesta privada enviada" },
+  "Aviso entregue ao atendente no WhatsApp": { es: "Aviso entregado al agente por WhatsApp" },
+  "O aviso não chegou ao atendente": { es: "El aviso no llegó al agente" },
+  "o WhatsApp não informou o motivo": { es: "WhatsApp no informó el motivo" },
   "Resposta privada falhou": { es: "Respuesta privada fallida" },
   "Resposta pública saiu": { es: "Respuesta pública enviada" },
   "Resposta pública falhou": { es: "Respuesta pública fallida" },

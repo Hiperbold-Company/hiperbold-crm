@@ -1,0 +1,1 @@
+var e=document.querySelector(`[data-figura]`);if(e&&e.getBoundingClientRect().top>innerHeight*.8){e.classList.add(`espera`);let t=new IntersectionObserver(n=>{n.some(e=>e.isIntersecting)&&(e.classList.remove(`espera`),t.disconnect())},{threshold:.35});t.observe(e)}

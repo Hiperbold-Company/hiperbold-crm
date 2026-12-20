@@ -8,6 +8,34 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.29.0] — 2026-12-20
+
+### Adicionado
+
+- **O histórico mostra se o aviso chegou ao atendente** Quando a automação avisa o atendente por um número oficial do WhatsApp, o histórico da execução agora mostra o que aconteceu depois do envio. Primeiro aparece que o WhatsApp aceitou o aviso. Em seguida, quando o retorno chega, aparece **Aviso entregue ao atendente no WhatsApp** ou **O aviso não chegou ao atendente**, com o motivo.
+
+  Antes, um aviso aceito e depois recusado aparecia só como enviado.
+
+  Nos avisos por conexão de QR Code, o histórico continua mostrando só o envio. Os avisos feitos antes desta versão não ganham o retorno.
+
+  Não é preciso mudar nada para atualizar.
+
+### Alterado
+
+- **Página de vendas com visual novo** A página inicial, a de preços e as de funcionalidades do site de vendas ganharam visual novo, com animações e textos revistos. Os endereços continuam os mesmos. Nada muda dentro do CRM.
+
+### Corrigido
+
+- **Checkout da Stripe aberto impede trocar o país e assinar pelo Asaas ao mesmo tempo** O pagamento da Stripe fica disponível por cerca de 30 a 40 minutos depois que a empresa abre o checkout. Antes, nesse intervalo, dava para voltar, trocar o país para Brasil, pagar o Pix e ainda concluir a Stripe em outra aba, pagando duas vezes. Agora o CRM registra cada checkout da Stripe aberto. Ao trocar o país, ele encerra esse checkout na Stripe antes de seguir. Se a Stripe não responder, a troca espera e aparece o aviso "Há um pagamento aberto pela Stripe. Tente de novo em alguns minutos."; se o checkout já foi pago, a troca é recusada como assinatura ativa. Enquanto houver checkout da Stripe aberto, a assinatura pelo Asaas também espera. Clicar em "Assinar" de novo pela Stripe continua funcionando.
+
+- **Automações usam o nome do perfil do WhatsApp quando falta o do cadastro** Um lead novo costuma chegar sem nome no cadastro, só com o nome do perfil do WhatsApp. O CRM já mostrava esse nome na tela, mas a variável `{{contact.name}}` das automações saía vazia, e o aviso ao atendente chegava sem o nome do lead.
+
+  Agora a variável usa o nome do cadastro e, se ele estiver vazio, o nome do perfil. As condições que verificam se o contato tem nome continuam olhando só o cadastro.
+
+  Não é preciso mudar nada para atualizar.
+
+- **O campo País aparece no idioma da tela** Com o CRM em inglês, o campo País do cadastro e de Configurações › Empresa mostrava "Estados Unidos" e "Brasil". Agora o nome segue o idioma da tela. Não é preciso mudar nada.
+
 ## [2.28.1] — 2026-12-20
 
 ### Alterado
@@ -15720,7 +15748,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.28.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.29.0...HEAD
+[2.29.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.28.1...v2.29.0
 [2.28.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.28.0...v2.28.1
 [2.28.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.27.1...v2.28.0
 [2.27.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.27.0...v2.27.1

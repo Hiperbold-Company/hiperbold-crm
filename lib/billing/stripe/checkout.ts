@@ -12,7 +12,10 @@ import { createHash, randomUUID } from "node:crypto";
 
 import type { ModoDaChaveStripe } from "@/lib/stripe/comum";
 
+import { logger } from "@/lib/logger";
+
 import { ErroDaStripePlanos, type ClienteStripePlanos } from "./cliente";
+import { IMPEDIMENTO_CHECKOUT_STRIPE_ABERTO, IMPEDIMENTO_CHECKOUT_STRIPE_PAGO } from "./impedimento";
 import { assinaturaVivaEmAlgumGateway, type ContratoDoProvedor } from "./provedor";
 
 export const CICLOS_STRIPE = ["monthly", "semiannual", "yearly"] as const;
@@ -149,11 +152,25 @@ export type ContratoParaStripe = ContratoDoProvedor;
 export interface DbDaStripePlanos {
   lerPlanoAVenda(code: string): Promise<PlanoEmDolar | null>;
   lerContrato(organizationId: string): Promise<ContratoParaStripe | null>;
-  /** `fn_billing_impedimento_de_troca_de_gateway`: período pago vigente ou pedido do Asaas em aberto. */
+  /** `fn_billing_impedimento_de_troca_de_gateway`: período pago vigente, pedido do Asaas em aberto ou checkout aberto. */
   lerImpedimento(organizationId: string): Promise<string | null>;
   lerCliente(organizationId: string, modo: ModoDaChaveStripe): Promise<string | null>;
   vincularCliente(organizationId: string, modo: ModoDaChaveStripe, customer: string, actorId: string): Promise<string>;
   nomeDaOrganizacao(organizationId: string): Promise<string>;
+  /**
+   * `fn_billing_stripe_registrar_sessao_checkout` (1268, D-254): sob a trava `billing_assinatura:<org>`, relê o
+   * impedimento (menos `checkout_stripe_aberto`) e o país e grava a sessão. Devolve `registrada` ou o código da
+   * recusa (`assinatura_viva`, `periodo_pago_vigente`, `pedido_de_assinatura_aberto`, `provedor_diferente`).
+   */
+  registrarSessaoDeCheckout(
+    organizationId: string,
+    modo: ModoDaChaveStripe,
+    sessaoId: string,
+    expiraEm: Date,
+    actorId: string,
+  ): Promise<string>;
+  /** `fn_billing_stripe_encerrar_sessao_checkout` (1268): só depois de a Stripe confirmar a sessão expirada. */
+  encerrarSessaoDeCheckout(organizationId: string, sessaoId: string): Promise<void>;
 }
 
 export interface DependenciasDoCheckout {
@@ -216,8 +233,12 @@ export async function iniciarCheckoutStripe(
     return { ok: false, codigo: "assinatura_ativa" };
   }
   // Período pago vigente (Pix anual, parcelado) ou pedido do Asaas com cobrança em aberto: a assinatura da
-  // Stripe somaria outra cobrança por cima. Mesma régua do Asaas, no banco.
-  if ((await deps.db.lerImpedimento(entrada.organizationId)) !== null) {
+  // Stripe somaria outra cobrança por cima. Mesma régua do Asaas, no banco. Outra sessão de checkout da Stripe
+  // aberta não impede (mesmo gateway): quem voltou do checkout pode clicar "Assinar" de novo.
+  const impedimento = await deps.db.lerImpedimento(entrada.organizationId);
+  // Checkout da Stripe já pago (1268): a assinatura está a caminho pelo webhook, como uma assinatura viva.
+  if (impedimento === IMPEDIMENTO_CHECKOUT_STRIPE_PAGO) return { ok: false, codigo: "assinatura_ativa" };
+  if (impedimento !== null && impedimento !== IMPEDIMENTO_CHECKOUT_STRIPE_ABERTO) {
     return { ok: false, codigo: "periodo_ou_cobranca_em_aberto" };
   }
 
@@ -241,23 +262,81 @@ export async function iniciarCheckoutStripe(
     }
 
     const validade = validadeDaSessao((deps.agora ?? (() => new Date()))());
-    const sessao = await deps.cliente.criarSessaoDeCheckout(
-      corpoDaSessaoDeCheckout({
-        customer,
-        organizationId: entrada.organizationId,
-        plano,
-        ciclo: entrada.ciclo,
-        precoCents,
-        urlDeSucesso: urls.sucesso,
-        urlDeCancelamento: urls.cancelado,
-        termosVersao: entrada.termosVersao,
-        expiraEm: validade.expiraEm,
-      }),
-      `hc-planos-checkout-${entrada.chave ?? randomUUID()}-${validade.janela}`,
-    );
-    return { ok: true, url: sessao.url, sessaoId: sessao.id };
+    const corpo = corpoDaSessaoDeCheckout({
+      customer,
+      organizationId: entrada.organizationId,
+      plano,
+      ciclo: entrada.ciclo,
+      precoCents,
+      urlDeSucesso: urls.sucesso,
+      urlDeCancelamento: urls.cancelado,
+      termosVersao: entrada.termosVersao,
+      expiraEm: validade.expiraEm,
+    });
+
+    // 1268 (D-254): a sessão segue pagável até expirar, e a trava de troca de gateway só a enxerga gravada. A
+    // verificação e a gravação são uma chamada só, sob a trava do banco; URL de sessão não gravada nunca sai.
+    // A mesma chave na mesma janela devolve a MESMA sessão, inclusive a que já expiramos (`sessao_encerrada`):
+    // aí cria outra com chave nova, numa tentativa só.
+    let chave = `hc-planos-checkout-${entrada.chave ?? randomUUID()}-${validade.janela}`;
+    for (let tentativa = 1; ; tentativa += 1) {
+      const sessao = await deps.cliente.criarSessaoDeCheckout(corpo, chave);
+      let registro: string;
+      try {
+        registro = await deps.db.registrarSessaoDeCheckout(
+          entrada.organizationId,
+          deps.modo,
+          sessao.id,
+          new Date(validade.expiraEm * 1000),
+          entrada.actorId,
+        );
+      } catch (e) {
+        await descartarSessao(deps, entrada.organizationId, sessao.id);
+        throw e;
+      }
+      if (registro === "registrada") return { ok: true, url: sessao.url, sessaoId: sessao.id };
+      if (registro === "sessao_encerrada") {
+        // A sessão devolvida já está expirada na Stripe e encerrada no banco: nada a descartar.
+        if (tentativa < 2) {
+          chave = `hc-planos-checkout-${randomUUID()}-${validade.janela}`;
+          continue;
+        }
+        return { ok: false, codigo: "provedor_indisponivel" };
+      }
+      await descartarSessao(deps, entrada.organizationId, sessao.id);
+      if (registro === "assinatura_viva" || registro === IMPEDIMENTO_CHECKOUT_STRIPE_PAGO) return { ok: false, codigo: "assinatura_ativa" };
+      // O país mudou entre a leitura e a gravação: a próxima tentativa já cai no portão do provedor.
+      if (registro === "provedor_diferente") return { ok: false, codigo: "provedor_indisponivel" };
+      return { ok: false, codigo: "periodo_ou_cobranca_em_aberto" };
+    }
   } catch (e) {
     if (e instanceof ErroDaStripePlanos) return { ok: false, codigo: "provedor_indisponivel" };
     throw e;
   }
+}
+
+/**
+ * A sessão recém-criada que não pôde ser entregue: expira na Stripe e, confirmado, encerra no banco (se já
+ * estava gravada). Melhor esforço: a falha aqui não troca a resposta de quem chamou; a sessão não gravada
+ * expira sozinha em 31 a 41 min.
+ */
+async function descartarSessao(deps: DependenciasDoCheckout, organizationId: string, sessaoId: string): Promise<void> {
+  try {
+    const desfecho = await deps.cliente.expirarSessaoDeCheckout(sessaoId);
+    if (desfecho === "expirada") {
+      await deps.db.encerrarSessaoDeCheckout(organizationId, sessaoId);
+      return;
+    }
+    // Paga no segundo entre criar e gravar: o webhook a aplica como qualquer outra compra; fica o rastro no log.
+    logger.warn("stripe_checkout_descartado_ja_pago", { organizationId, sessaoId });
+  } catch (e) {
+    logger.warn("stripe_checkout_descartar_falhou", { organizationId, sessaoId, codigo: codigoDoErro(e) });
+  }
+}
+
+/** Só o código e o status do erro, nunca a mensagem (a da Stripe pode ecoar pedaço da chave). */
+export function codigoDoErro(e: unknown): string {
+  if (e instanceof ErroDaStripePlanos) return `stripe_${e.status ?? "sem_resposta"}_${e.codigo}`;
+  if (e instanceof Error) return e.message.slice(0, 80);
+  return "desconhecido";
 }

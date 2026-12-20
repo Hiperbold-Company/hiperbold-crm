@@ -19,7 +19,14 @@ export type AcceptWelcomeResult =
   | { ok: true }
   | {
       ok: false;
-      error: "auth_required" | "no_active_org" | "forbidden" | "invalid_input" | "db_error" | "pais_com_assinatura_viva";
+      error:
+        | "auth_required"
+        | "no_active_org"
+        | "forbidden"
+        | "invalid_input"
+        | "db_error"
+        | "pais_com_assinatura_viva"
+        | "pais_com_checkout_stripe_aberto";
       details?: unknown;
     };
 
@@ -68,8 +75,8 @@ export async function acceptWelcome(formData: FormData): Promise<AcceptWelcomeRe
       // #2146: aba antiga numa empresa já configurada segue para a caixa de entrada, como a
       // recusa do `soNoWizard` abaixo — e não vê um aviso de país que não se aplica.
       if (decisao.error === "org_ja_configurada") redirect("/app/inbox");
-      return decisao.error === "pais_com_assinatura_viva"
-        ? { ok: false, error: "pais_com_assinatura_viva" }
+      return decisao.error === "pais_com_assinatura_viva" || decisao.error === "pais_com_checkout_stripe_aberto"
+        ? { ok: false, error: decisao.error }
         : { ok: false, error: "db_error", details: decisao.details };
     }
     if (decisao.troca) {

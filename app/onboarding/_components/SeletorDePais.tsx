@@ -3,6 +3,8 @@
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useT } from "@/hooks/i18n/useT";
+import { useIdioma } from "@/lib/i18n/IdiomaProvider";
+import { nomeDoPais } from "@/lib/i18n/nome-do-pais";
 import { paisesOferecidos } from "@/lib/legal/perfil-do-pais";
 
 /**
@@ -23,6 +25,7 @@ export function SeletorDePais({
   desabilitado?: boolean;
 }) {
   const t = useT();
+  const idioma = useIdioma();
   return (
     <div className="space-y-2">
       <Label htmlFor="country">{t("País")}</Label>
@@ -33,7 +36,7 @@ export function SeletorDePais({
         <SelectContent>
           {paisesOferecidos().map((pais) => (
             <SelectItem key={pais.codigo} value={pais.codigo}>
-              {pais.nome}
+              {nomeDoPais(pais, idioma)}
             </SelectItem>
           ))}
         </SelectContent>

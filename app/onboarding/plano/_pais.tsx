@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { escolherPaisDoOnboarding } from "@/app/actions/onboarding/escolherPais";
 import { SeletorDePais } from "@/app/onboarding/_components/SeletorDePais";
 import { useT } from "@/hooks/i18n/useT";
-import { MENSAGEM_PAIS_COM_ASSINATURA_VIVA } from "@/lib/billing/stripe/provedor";
+import { MENSAGEM_CHECKOUT_STRIPE_ABERTO, MENSAGEM_PAIS_COM_ASSINATURA_VIVA } from "@/lib/billing/stripe/provedor";
 
 /**
  * O país no passo de pagamento, antes da escolha do plano. Trocar grava país e
@@ -32,7 +32,9 @@ export function PaisDoPassoPlano({ paisInicial, orgId }: { paisInicial: string; 
         toast.error(
           r.error === "pais_com_assinatura_viva"
             ? t(MENSAGEM_PAIS_COM_ASSINATURA_VIVA)
-            : t("Não foi possível salvar o país agora. Tente novamente."),
+            : r.error === "pais_com_checkout_stripe_aberto"
+              ? t(MENSAGEM_CHECKOUT_STRIPE_ABERTO)
+              : t("Não foi possível salvar o país agora. Tente novamente."),
         );
         return;
       }

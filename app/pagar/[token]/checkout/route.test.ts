@@ -41,6 +41,8 @@ vi.mock("@/lib/billing/link-de-pagamento/dependencias", () => ({
         lerCliente: async () => null,
         vincularCliente: async (_o, _m, c) => c,
         nomeDaOrganizacao: async () => "Gilson Realtor",
+        registrarSessaoDeCheckout: async () => "registrada",
+        encerrarSessaoDeCheckout: async () => undefined,
       },
       venda: async () => ({ ok: true, modo: "teste", cliente }),
       limitar: async () => true,

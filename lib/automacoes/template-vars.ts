@@ -10,6 +10,7 @@
  */
 import { CAMPOS_RESTRITOS_NO_CONTEXTO } from "@/lib/automation/campos-do-render";
 import { renderTemplate } from "@/lib/automation/template";
+import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { tagDeIdioma } from "@/lib/i18n/datas";
 import { IDIOMA_PADRAO, type Idioma } from "@/lib/i18n/idiomas";
 
@@ -19,6 +20,17 @@ const TZ_PADRAO = "America/Sao_Paulo";
 
 function parte(agora: Date, opcoes: Intl.DateTimeFormatOptions, tz: string, idioma: Idioma): string {
   return new Intl.DateTimeFormat(tagDeIdioma(idioma), { timeZone: tz, ...opcoes }).format(agora);
+}
+
+/**
+ * `{{contact.name}}` é o nome que o CRM mostra: sem nome no cadastro, vale o do
+ * perfil do WhatsApp (`nomeDoContato`). Só o TEXTO: as condições sobre o nome
+ * continuam lendo a coluna (lead novo segue "sem nome" até alguém preencher).
+ */
+function contatoDoTemplate(fatos: FatosDaAutomacao | null) {
+  const contato = fatos?.contato ?? null;
+  if (!contato || contato.name?.trim()) return contato;
+  return { ...contato, name: nomeDoContato(contato) };
 }
 
 export function contextoDoTemplate(
@@ -32,7 +44,7 @@ export function contextoDoTemplate(
   return {
     // 1015: as chaves que o render deixa vazias (campo não público nunca vira texto).
     ...(fatos?.camposRestritos !== undefined ? { [CAMPOS_RESTRITOS_NO_CONTEXTO]: fatos.camposRestritos } : {}),
-    contact: fatos?.contato ?? null,
+    contact: contatoDoTemplate(fatos),
     lead: fatos?.negocio ?? null,
     gatilho: (vars.gatilho as Record<string, unknown> | undefined) ?? {},
     // Respostas dos blocos de conversa: `{{resposta.<chave do nó>}}` (`lib/automacoes/conversa.ts`).

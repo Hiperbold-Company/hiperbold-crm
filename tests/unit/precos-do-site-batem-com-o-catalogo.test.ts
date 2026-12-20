@@ -36,9 +36,24 @@ const ESPERADO: Record<string, Precos> = {
 
 const CODIGO_NO_CATALOGO: Record<string, string> = { pro: "pro", max: "max", scale: "escale" };
 
+/** O bloco traz o preço como o visitante o lê ("R$ 1.049 a cada 6 meses"), não em centavos. */
 interface DadosDaPagina {
-  cicloPadrao: string;
-  planos: { codigo: string; precos: Precos }[];
+  planos: { codigo: string; ciclos: Record<Ciclo, { porMes: string; total: string }> }[];
+}
+
+function centavos(texto: string): number {
+  const m = /^R\$\s*([\d.]+)(?:,(\d{2}))?(?:\s|$)/.exec(texto);
+  if (!m) throw new Error(`preço ilegível na página: "${texto}"`);
+  return Number((m[1] ?? "").replace(/\./g, "")) * 100 + Number(m[2] ?? 0);
+}
+
+/** O que a pessoa paga: o mês no plano mensal, o total do ciclo nos outros dois. */
+function precosDoPlano(plano: DadosDaPagina["planos"][number]): Precos {
+  return {
+    monthly: centavos(plano.ciclos.monthly.porMes),
+    semiannual: centavos(plano.ciclos.semiannual.total),
+    yearly: centavos(plano.ciclos.yearly.total),
+  };
 }
 
 function lerDados(arquivo: string): DadosDaPagina {
@@ -80,7 +95,9 @@ describe.each(["index.html", "precos/index.html"])("preços do site em public/si
   const dados = lerDados(arquivo);
 
   it("abre no ciclo anual", () => {
-    expect(dados.cicloPadrao).toBe("yearly");
+    const html = readFileSync(join(RAIZ, "public/site", arquivo), "utf8");
+    const marcados = [...html.matchAll(/<button[^>]*data-ciclo="([a-z]+)"[^>]*aria-checked="true"/g)].map((m) => m[1]);
+    expect(marcados).toEqual(["yearly"]);
   });
 
   it("traz os três planos, na ordem Pro, Max, Scale", () => {
@@ -89,7 +106,13 @@ describe.each(["index.html", "precos/index.html"])("preços do site em public/si
 
   it("os centavos de cada ciclo batem com os decididos pelo dono do produto", () => {
     for (const plano of dados.planos) {
-      expect(plano.precos, `${arquivo} · ${plano.codigo}`).toEqual(ESPERADO[plano.codigo]);
+      const precos = precosDoPlano(plano);
+      expect(precos, `${arquivo} · ${plano.codigo}`).toEqual(ESPERADO[plano.codigo]);
+      // A parcela mostrada em destaque é o total dividido pelos meses (arredondada para baixo ou para cima).
+      for (const [ciclo, meses] of [["semiannual", 6], ["yearly", 12]] as const) {
+        const porMes = centavos(plano.ciclos[ciclo].porMes);
+        expect(Math.abs(porMes * meses - precos[ciclo]), `${arquivo} · ${plano.codigo} · ${ciclo} por mês`).toBeLessThan(meses);
+      }
     }
   });
 
@@ -101,15 +124,15 @@ describe.each(["index.html", "precos/index.html"])("preços do site em public/si
       // a v2 do baseline continua sendo o catálogo de quem instala do zero.
       if (plano.codigo === "pro") continue;
       const codigoNoCatalogo = CODIGO_NO_CATALOGO[plano.codigo] ?? plano.codigo;
-      expect(plano.precos, `${arquivo} · ${plano.codigo} vs baseline v2`).toEqual(BASELINE_V2[codigoNoCatalogo]);
+      expect(precosDoPlano(plano), `${arquivo} · ${plano.codigo} vs baseline v2`).toEqual(BASELINE_V2[codigoNoCatalogo]);
     }
   });
 });
 
 describe("o link de assinatura leva plano e ciclo", () => {
-  it.each(["index.html", "precos/index.html"])("%s: três botões Assinar com plano e ciclo anual", (arquivo) => {
+  it.each(["index.html", "precos/index.html"])("%s: três botões dos planos com plano e ciclo anual", (arquivo) => {
     const html = readFileSync(join(RAIZ, "public/site", arquivo), "utf8");
-    const links = [...html.matchAll(/href="(\/signup\?plano=[^"]+)"/g)].map((m) => (m[1] ?? "").replace(/&amp;/g, "&"));
+    const links = [...html.matchAll(/<a href="(\/signup\?plano=[^"]+)" data-campo="href"/g)].map((m) => (m[1] ?? "").replace(/&amp;/g, "&"));
     expect(links).toEqual([
       "/signup?plano=pro&ciclo=yearly",
       "/signup?plano=max&ciclo=yearly",

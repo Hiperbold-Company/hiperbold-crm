@@ -20,6 +20,7 @@
  */
 import { CICLOS_STRIPE, assinaturaViva, iniciarCheckoutStripe, precoDoCiclo, type CicloStripe, type CodigoDaRecusa, type DbDaStripePlanos } from "@/lib/billing/stripe/checkout";
 import type { ClienteStripePlanos } from "@/lib/billing/stripe/cliente";
+import { IMPEDIMENTO_CHECKOUT_STRIPE_ABERTO } from "@/lib/billing/stripe/impedimento";
 import type { ModoDaChaveStripe } from "@/lib/stripe/comum";
 
 import { codigoBemFormado, hashDoCodigo } from "./codigo";
@@ -122,7 +123,10 @@ async function preparar(deps: DependenciasDoLink, codigo: string | null | undefi
   if (assinaturaViva(await deps.stripe.lerContrato(link.organizationId))) {
     return { estado: { tipo: "em_dia", ...base }, link };
   }
-  if ((await deps.stripe.lerImpedimento(link.organizationId)) !== null) {
+  // O checkout que o próprio link abriu (1268, D-254) trava a troca de país, não o pagamento: quem voltou sem
+  // pagar tem de conseguir abrir o link de novo. A mesma exceção de `iniciarCheckoutStripe`.
+  const impedimento = await deps.stripe.lerImpedimento(link.organizationId);
+  if (impedimento !== null && impedimento !== IMPEDIMENTO_CHECKOUT_STRIPE_ABERTO) {
     return { estado: { tipo: "em_dia", ...base }, link };
   }
 

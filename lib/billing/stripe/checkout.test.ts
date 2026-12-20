@@ -35,6 +35,8 @@ function db(over: Partial<DbDaStripePlanos> = {}): DbDaStripePlanos {
     lerCliente: vi.fn(async () => null),
     vincularCliente: vi.fn(async (_o, _m, c: string) => c),
     nomeDaOrganizacao: vi.fn(async () => "Hand Roll Sushi"),
+    registrarSessaoDeCheckout: vi.fn(async () => "registrada"),
+    encerrarSessaoDeCheckout: vi.fn(async () => undefined),
     ...over,
   };
 }
@@ -173,6 +175,115 @@ describe("iniciarCheckoutStripe (fetch mockado)", () => {
       { organizationId: ORG, actorId: ATOR, planCode: "pro", ciclo: "monthly", termosVersao: "v1" },
     );
     expect(r).toEqual({ ok: false, codigo: "provedor_indisponivel" });
+  });
+});
+
+describe("iniciarCheckoutStripe grava a sessão na trava (1268, D-254)", () => {
+  const SESSAO = "cs_test_a1B2c3";
+  const URL_DA_SESSAO = `https://checkout.stripe.com/c/pay/${SESSAO}`;
+
+  /** A Stripe dublada no fetch: cria a sessão e responde ao expire. Guarda cada chamada. */
+  function stripeFalsa(expire: () => Response = () => resposta(200, { id: SESSAO, status: "expired" })) {
+    const chamadas: Array<{ url: string; method: string }> = [];
+    const fetch = vi.fn(async (url: string, init: RequestInit) => {
+      chamadas.push({ url, method: String(init.method) });
+      if (url.endsWith(`/checkout/sessions/${SESSAO}/expire`)) return expire();
+      return resposta(200, { id: SESSAO, url: URL_DA_SESSAO });
+    }) as unknown as typeof globalThis.fetch;
+    return { chamadas, cliente: criarClienteStripePlanos({ chave: CHAVE, fetch }) };
+  }
+
+  const entrada = { organizationId: ORG, actorId: ATOR, planCode: "pro", ciclo: "monthly" as const, termosVersao: "v1", chave: "k1" };
+
+  it("grava o id e o expires_at que foram à Stripe, e só então devolve a URL", async () => {
+    const banco = db({ lerCliente: vi.fn(async () => "cus_existente") });
+    const { cliente, chamadas } = stripeFalsa();
+    const agora = new Date(Date.UTC(2026, 11, 18, 21, 4, 0));
+    const r = await iniciarCheckoutStripe({ db: banco, cliente, modo: "teste", urlDoApp: "https://crm.exemplo.com", agora: () => agora }, entrada);
+    expect(r).toEqual({ ok: true, url: URL_DA_SESSAO, sessaoId: SESSAO });
+    const { expiraEm } = validadeDaSessao(agora);
+    expect(banco.registrarSessaoDeCheckout).toHaveBeenCalledWith(ORG, "teste", SESSAO, new Date(expiraEm * 1000), ATOR);
+    expect(chamadas.some((c) => c.url.endsWith("/expire"))).toBe(false);
+  });
+
+  it("outro checkout da Stripe aberto não impede clicar Assinar de novo (mesmo gateway)", async () => {
+    const banco = db({ lerCliente: vi.fn(async () => "cus_existente"), lerImpedimento: vi.fn(async () => "checkout_stripe_aberto") });
+    const r = await iniciarCheckoutStripe({ db: banco, cliente: stripeFalsa().cliente, modo: "teste", urlDoApp: "https://crm.exemplo.com" }, entrada);
+    expect(r.ok).toBe(true);
+    expect(banco.registrarSessaoDeCheckout).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["pedido_de_assinatura_aberto", "periodo_ou_cobranca_em_aberto"],
+    ["periodo_pago_vigente", "periodo_ou_cobranca_em_aberto"],
+    ["assinatura_viva", "assinatura_ativa"],
+    ["checkout_stripe_pago", "assinatura_ativa"],
+    ["provedor_diferente", "provedor_indisponivel"],
+  ])("o banco recusa a gravação (%s): a sessão recém-criada é expirada na Stripe e a URL não sai", async (recusa, codigo) => {
+    const banco = db({ lerCliente: vi.fn(async () => "cus_existente"), registrarSessaoDeCheckout: vi.fn(async () => recusa) });
+    const { cliente, chamadas } = stripeFalsa();
+    const r = await iniciarCheckoutStripe({ db: banco, cliente, modo: "teste", urlDoApp: "https://crm.exemplo.com" }, entrada);
+    expect(r).toEqual({ ok: false, codigo });
+    expect(chamadas.at(-1)).toEqual({ url: `https://api.stripe.com/v1/checkout/sessions/${SESSAO}/expire`, method: "POST" });
+    expect(banco.encerrarSessaoDeCheckout).toHaveBeenCalledWith(ORG, SESSAO);
+  });
+
+  it("checkout da Stripe já pago (trava): recusa como assinatura ativa, sem chamar a Stripe", async () => {
+    const banco = db({ lerImpedimento: vi.fn(async () => "checkout_stripe_pago") });
+    const { cliente, chamadas } = stripeFalsa();
+    const r = await iniciarCheckoutStripe({ db: banco, cliente, modo: "teste", urlDoApp: "https://crm.exemplo.com" }, entrada);
+    expect(r).toEqual({ ok: false, codigo: "assinatura_ativa" });
+    expect(chamadas).toEqual([]);
+  });
+
+  /** Fetch que devolve uma sessão por chave de idempotência e guarda as chaves usadas. */
+  function stripePorChave() {
+    const chaves: string[] = [];
+    const fetch = vi.fn(async (url: string, init: RequestInit) => {
+      if (url.endsWith("/expire")) return resposta(200, { id: "x", status: "expired" });
+      const chave = (init.headers as Record<string, string>)["idempotency-key"] ?? "";
+      chaves.push(chave);
+      const id = `cs_test_sessao${chaves.length}`;
+      return resposta(200, { id, url: `https://checkout.stripe.com/c/pay/${id}` });
+    }) as unknown as typeof globalThis.fetch;
+    return { chaves, fetch, cliente: criarClienteStripePlanos({ chave: CHAVE, fetch }) };
+  }
+
+  it("a chave idempotente devolveu a sessão já encerrada: cria outra com chave NOVA e entrega a nova", async () => {
+    const registrar = vi.fn(async (_o: string, _m: string, id: string) => (id === "cs_test_sessao1" ? "sessao_encerrada" : "registrada"));
+    const banco = db({ lerCliente: vi.fn(async () => "cus_existente"), registrarSessaoDeCheckout: registrar });
+    const s = stripePorChave();
+    const agora = new Date(Date.UTC(2026, 11, 18, 21, 4, 0));
+    const r = await iniciarCheckoutStripe({ db: banco, cliente: s.cliente, modo: "teste", urlDoApp: "https://crm.exemplo.com", agora: () => agora }, entrada);
+    expect(r).toEqual({ ok: true, url: "https://checkout.stripe.com/c/pay/cs_test_sessao2", sessaoId: "cs_test_sessao2" });
+    const { janela } = validadeDaSessao(agora);
+    expect(s.chaves).toHaveLength(2);
+    expect(s.chaves[0]).toBe(`hc-planos-checkout-k1-${janela}`);
+    expect(s.chaves[1]).not.toBe(s.chaves[0]);
+    expect(s.chaves[1]).toMatch(new RegExp(`^hc-planos-checkout-[0-9a-f-]{36}-${janela}$`));
+    expect(registrar).toHaveBeenCalledTimes(2);
+  });
+
+  it("sessão encerrada de novo na segunda tentativa: para (uma tentativa só) e não entrega URL", async () => {
+    const banco = db({ lerCliente: vi.fn(async () => "cus_existente"), registrarSessaoDeCheckout: vi.fn(async () => "sessao_encerrada") });
+    const s = stripePorChave();
+    const r = await iniciarCheckoutStripe({ db: banco, cliente: s.cliente, modo: "teste", urlDoApp: "https://crm.exemplo.com" }, entrada);
+    expect(r).toEqual({ ok: false, codigo: "provedor_indisponivel" });
+    expect(s.chaves).toHaveLength(2);
+  });
+
+  it("a gravação falha: expira a sessão e lança, nunca entrega URL de sessão não gravada", async () => {
+    const banco = db({
+      lerCliente: vi.fn(async () => "cus_existente"),
+      registrarSessaoDeCheckout: vi.fn(async () => {
+        throw new Error("fn_billing_stripe_registrar_sessao_checkout: 57014");
+      }),
+    });
+    const { cliente, chamadas } = stripeFalsa();
+    await expect(iniciarCheckoutStripe({ db: banco, cliente, modo: "teste", urlDoApp: "https://crm.exemplo.com" }, entrada)).rejects.toThrow(
+      "fn_billing_stripe_registrar_sessao_checkout",
+    );
+    expect(chamadas.some((c) => c.url.endsWith(`/checkout/sessions/${SESSAO}/expire`))).toBe(true);
   });
 });
 

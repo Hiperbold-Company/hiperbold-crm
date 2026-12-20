@@ -16,7 +16,8 @@
  */
 import { audit } from "@/lib/audit";
 import { invalidarOrg } from "@/lib/auth/cache-curto";
-import { impedimentoDeTrocaDeGateway } from "@/lib/billing/stripe/impedimento";
+import { expirarCheckoutsStripeAbertos, type StripeParaExpirar } from "@/lib/billing/stripe/expirar-checkout";
+import { IMPEDIMENTO_CHECKOUT_STRIPE_ABERTO, impedimentoDeTrocaDeGateway } from "@/lib/billing/stripe/impedimento";
 import { paisNormalizado } from "@/lib/billing/stripe/provedor";
 import { paisesOferecidos } from "@/lib/legal/perfil-do-pais";
 import { interfaceTemDestino, lerInterface, type InterfaceSettings } from "@/lib/navigation/interface";
@@ -46,7 +47,16 @@ export type ResultadoDaOrganizacao = { ok: true } | { ok: false; error: string }
 export const ERRO_PAIS_COM_ASSINATURA_VIVA = "pais_com_assinatura_viva";
 
 /**
+ * 1268 (D-254): há um checkout da Stripe aberto e não deu para encerrá-lo agora (Stripe fora do ar, chave ausente
+ * ou de outro modo). Não é assinatura: é esperar e tentar de novo. Cada porta traduz o código:
+ * `MENSAGEM_CHECKOUT_STRIPE_ABERTO` (lib/billing/stripe/provedor).
+ */
+export const ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO = "pais_com_checkout_stripe_aberto";
+
+/**
  * `null` quando a troca pode seguir; o resultado da recusa quando não. Leitura que falha recusa.
+ * TEM EFEITO EXTERNO (1268, D-254): com checkout da Stripe aberto, expira a sessão na Stripe antes de liberar.
+ * Chamar só quando a troca vai mesmo ser gravada em seguida, nunca como pré-checagem de tela.
  * Exportada para as portas que não passam por `atualizarDadosDaEmpresa`: a gestão de tenants do
  * admin da plataforma (`PATCH /api/v1/admin/tenants/[id]`) e as boas-vindas do onboarding.
  */
@@ -54,6 +64,8 @@ export async function recusaDaTrocaDePais(
   admin: ClienteAdmin,
   organizationId: string,
   paisNovo: string | null,
+  /** Só para teste: a Stripe que expira o checkout aberto. Padrão: a chave da instalação. */
+  stripe?: StripeParaExpirar | null,
 ): Promise<ResultadoDaOrganizacao | null> {
   const { data, error } = await admin.from("organizations").select("country").eq("id", organizationId).maybeSingle();
   if (error) return { ok: false, error: "internal_error" };
@@ -61,8 +73,23 @@ export async function recusaDaTrocaDePais(
   // O formulário manda o país em todo salvar: só a TROCA de verdade confere o contrato (nulo e BR são o mesmo).
   if (paisNormalizado(paisAtual) === paisNormalizado(paisNovo)) return null;
   try {
-    // Assinatura viva, período pago vigente (a régua do Asaas) ou pedido do Asaas com cobrança em aberto.
-    if ((await impedimentoDeTrocaDeGateway(admin, organizationId)) !== null) {
+    // Assinatura viva, período pago vigente (a régua do Asaas), pedido do Asaas com cobrança em aberto ou
+    // checkout da Stripe ainda pagável (1268, D-254).
+    let impedimento = await impedimentoDeTrocaDeGateway(admin, organizationId);
+    if (impedimento === IMPEDIMENTO_CHECKOUT_STRIPE_ABERTO) {
+      // Só o checkout aberto impede: expira na Stripe e relê. Sessão já paga vale como assinatura; falha da
+      // Stripe ou chave ausente pedem nova tentativa, porque a sessão continua pagável no gateway que o país
+      // novo abandonaria.
+      const desfecho = await expirarCheckoutsStripeAbertos(admin, organizationId, stripe);
+      if (desfecho === "paga") return { ok: false, error: ERRO_PAIS_COM_ASSINATURA_VIVA };
+      if (desfecho === "falhou") return { ok: false, error: ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO };
+      impedimento = await impedimentoDeTrocaDeGateway(admin, organizationId);
+    }
+    // Outra sessão aberta no meio tempo (outra aba): pede nova tentativa, não fala em assinatura.
+    if (impedimento === IMPEDIMENTO_CHECKOUT_STRIPE_ABERTO) {
+      return { ok: false, error: ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO };
+    }
+    if (impedimento !== null) {
       return { ok: false, error: ERRO_PAIS_COM_ASSINATURA_VIVA };
     }
   } catch {

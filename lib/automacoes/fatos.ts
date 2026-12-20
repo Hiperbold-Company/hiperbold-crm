@@ -14,6 +14,8 @@ import type { JanelaDaConversa } from "./conversa-de-whatsapp";
 export interface ContatoDosFatos {
   id: string;
   name: string | null;
+  /** O nome do perfil no WhatsApp, que o canal informou. Opcional só para quem não o carrega. */
+  display_name?: string | null;
   email: string | null;
   phone_number: string | null;
   birthdate: string | null;

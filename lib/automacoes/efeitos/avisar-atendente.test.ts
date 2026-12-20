@@ -806,7 +806,37 @@ function montarMotor(opts: { antes?: EnrollmentEventRef[]; leaseMs?: number } = 
   };
 }
 
+describe("rastreio da entrega", () => {
+  it("cada envio oficial leva o seu rastreio, sem telefone, e o detalhe guarda a referência", async () => {
+    responder = () => Response.json({ messages: [{ id: "wamid.COM_TELEFONE" }] });
+    const r = await rodar(acaoCom({ to: [TATI, RITA] }));
+    const resultados = r.detalhe.resultados as Array<{ aviso?: string; mensagem?: string }>;
+    expect(resultados.map((x) => x.aviso)).toEqual([expect.any(String), expect.any(String)]);
+    expect(resultados[0]!.aviso).not.toBe(resultados[1]!.aviso);
+    saidas.forEach((s, i) => {
+      const rastreio = String(s.corpo.biz_opaque_callback_data);
+      expect(rastreio).toContain(resultados[i]!.aviso!);
+      expect(rastreio).not.toContain(String(s.corpo.to));
+    });
+    expect(resultados[0]!.mensagem).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(r.detalhe)).not.toContain("wamid");
+  });
+});
+
 describe("pelo motor: nunca duas vezes", () => {
+  it("a entrega que chega no meio do bloco não repete o envio nem muda o caminho", async () => {
+    const m = montarMotor();
+    responder = () => {
+      m.eventos.push({ node_id: "a", idempotency_key: "aviso_entrega:x:fim", event_type: "aviso_entregue", payload: {} });
+      return Response.json({ messages: [{ id: "w" }] });
+    };
+    await m.tick();
+    expect(m.atual().current_node_id).toBe("ok");
+    const n = saidas.length;
+    await m.repetir();
+    expect(saidas).toHaveLength(n);
+  });
+
   it("repetir o passo depois do envio relê o desfecho e não manda de novo", async () => {
     const m = montarMotor();
     await m.tick();
@@ -870,7 +900,7 @@ describe("privacidade", () => {
       "pt-BR",
     );
     expect(d.detalhe).toBe(
-      "Avisar atendente no WhatsApp: 1 enviado, 1 não enviado (o WhatsApp recusou o envio do aviso)",
+      "Avisar atendente no WhatsApp: 1 aceito pelo WhatsApp, 1 não enviado (o WhatsApp recusou o envio do aviso)",
     );
   });
 });

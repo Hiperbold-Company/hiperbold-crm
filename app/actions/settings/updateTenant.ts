@@ -6,8 +6,12 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 
 import { createAdminClient } from "@/lib/supabase/admin";
-import { atualizarDadosDaEmpresa, ERRO_PAIS_COM_ASSINATURA_VIVA } from "@/lib/organizacao/configuracao";
-import { MENSAGEM_PAIS_COM_ASSINATURA_VIVA } from "@/lib/billing/stripe/provedor";
+import {
+  atualizarDadosDaEmpresa,
+  ERRO_PAIS_COM_ASSINATURA_VIVA,
+  ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO,
+} from "@/lib/organizacao/configuracao";
+import { MENSAGEM_CHECKOUT_STRIPE_ABERTO, MENSAGEM_PAIS_COM_ASSINATURA_VIVA } from "@/lib/billing/stripe/provedor";
 import { tenantSchema, type TenantInput } from "@/lib/schemas/settings";
 import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
@@ -72,6 +76,9 @@ export async function updateTenant(input: TenantInput): Promise<UpdateTenantResu
     }
     if (gravado.error === ERRO_PAIS_COM_ASSINATURA_VIVA) {
       return { ok: false, error: MENSAGEM_PAIS_COM_ASSINATURA_VIVA };
+    }
+    if (gravado.error === ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO) {
+      return { ok: false, error: MENSAGEM_CHECKOUT_STRIPE_ABERTO };
     }
     return gravado;
   }
