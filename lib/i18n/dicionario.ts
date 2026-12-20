@@ -43,6 +43,33 @@ import { TEXTOS_MIDIA_DO_PASSO_DO_FOLLOWUP } from "./midia-do-passo-do-followup"
 type Traducoes = Record<string, Partial<Record<Exclude<Idioma, "pt-BR">, string>>>;
 
 export const DICIONARIO: Traducoes = {
+  // Link de pagamento (migration 1266): página pública /pagar/<código> e o cartão da aba Plano.
+  "Não conseguimos abrir o pagamento": { es: "No pudimos abrir el pago", en: "We couldn't open the payment" },
+  "Aguarde um minuto e abra o link de novo.": { es: "Espera un minuto y abre el enlace de nuevo.", en: "Wait a minute and open the link again." },
+  "Este link de pagamento não é válido": { es: "Este enlace de pago no es válido", en: "This payment link is not valid" },
+  "Peça um link novo a quem enviou este.": { es: "Pide un enlace nuevo a quien te envió este.", en: "Ask whoever sent it for a new link." },
+  "Assinatura em dia": { es: "Suscripción al día", en: "Subscription up to date" },
+  "Não há nada a pagar agora.": { es: "No hay nada que pagar ahora.", en: "There is nothing to pay right now." },
+  "Pagamento indisponível por este link": { es: "Pago no disponible por este enlace", en: "Payment unavailable through this link" },
+  "A assinatura desta empresa é feita em Meu plano, pelo administrador.": { es: "La suscripción de esta empresa la hace el administrador en Mi plan.", en: "This company's subscription is handled by the administrator in My plan." },
+  "Fale com o suporte para assinar.": { es: "Habla con soporte para suscribirte.", en: "Contact support to subscribe." },
+  "O pagamento é feito na página segura da Stripe.": { es: "El pago se hace en la página segura de Stripe.", en: "Payment is made on Stripe's secure page." },
+  "Pagamento não concluído": { es: "Pago no completado", en: "Payment not completed" },
+  "Pagamento recebido": { es: "Pago recibido", en: "Payment received" },
+  "Nada foi cobrado. Abra o link de pagamento de novo quando quiser.": { es: "No se cobró nada. Abre el enlace de pago de nuevo cuando quieras.", en: "Nothing was charged. Open the payment link again whenever you want." },
+  "A assinatura é ativada assim que a Stripe confirmar o pagamento. Pode fechar esta página.": { es: "La suscripción se activa en cuanto Stripe confirme el pago. Puedes cerrar esta página.", en: "The subscription is activated as soon as Stripe confirms the payment. You can close this page." },
+  "Link revogado. Quem tiver o endereço antigo não consegue mais pagar por ele.": { es: "Enlace revocado. Quien tenga la dirección antigua ya no puede pagar con ella.", en: "Link revoked. Anyone with the old address can no longer pay with it." },
+  "Endereço fixo do CRM para a empresa pagar sem login: quem abre vai ao pagamento do plano desta empresa.": { es: "Dirección fija del CRM para que la empresa pague sin iniciar sesión: quien la abre va al pago del plan de esta empresa.", en: "Fixed CRM address for the company to pay without logging in: whoever opens it goes to this company's plan payment." },
+  "Por enquanto o link de pagamento é só para empresas cobradas pela Stripe.": { es: "Por ahora el enlace de pago es solo para empresas cobradas por Stripe.", en: "For now the payment link is only for companies billed through Stripe." },
+  "Não foi possível ler o link de pagamento desta empresa.": { es: "No fue posible leer el enlace de pago de esta empresa.", en: "Couldn't read this company's payment link." },
+  "Copie agora: o link aparece só uma vez. Depois, só gerando outro.": { es: "Cópialo ahora: el enlace aparece una sola vez. Después, solo generando otro.", en: "Copy it now: the link is shown only once. After that, only by generating another." },
+  "Link ativo desde {data}.": { es: "Enlace activo desde {data}.", en: "Link active since {data}." },
+  "Nenhum link ativo.": { es: "Ningún enlace activo.", en: "No active link." },
+  "Gerar novo": { es: "Generar otro", en: "Generate new" },
+  "Seu acesso de suporte não permite gerar link de pagamento.": { es: "Tu acceso de soporte no permite generar enlace de pago.", en: "Your support access doesn't allow generating a payment link." },
+  "O endereço do CRM não está configurado.": { es: "La dirección del CRM no está configurada.", en: "The CRM address is not configured." },
+  "Não foi possível gerar o link. Tente de novo.": { es: "No fue posible generar el enlace. Inténtalo de nuevo.", en: "Couldn't generate the link. Try again." },
+  "Não foi possível revogar o link. Tente de novo.": { es: "No fue posible revocar el enlace. Inténtalo de nuevo.", en: "Couldn't revoke the link. Try again." },
   "Envie um arquivo .csv com cabeçalho — colunas reconhecidas: nome, telefone (sem DDI, vale +1), email, documento (número do documento), document_type (tipo: passaporte, carteira de motorista, ITIN…), nascimento, tags. Não envie SSN. Excel: use “Salvar como” → “CSV UTF-8”. Planilhas grandes são enviadas em lotes de 500 linhas, automaticamente.": { es: "Envíe un archivo .csv con encabezado — columnas reconocidas: nombre, teléfono (sin código de país, vale +1), email, documento (número del documento), document_type (tipo: pasaporte, licencia de conducir, ITIN…), nacimiento, tags. No envíe SSN. Excel: use “Guardar como” → “CSV UTF-8”. Las hojas grandes se envían en lotes de 500 filas, automáticamente." },
   "Um lote ficou sem confirmação. Os totais de importados e já existentes podem não refletir o que foi gravado antes da falha. Confira os contatos antes de continuar.": { es: "Un lote quedó sin confirmación. Los totales de importados y existentes pueden no reflejar lo guardado antes del fallo. Revisa los contactos antes de continuar." },
   "Esse lote pode ter entrado em parte. Confira o funil e importe um novo arquivo apenas com os negócios que faltam.": { es: "Este lote puede haberse importado parcialmente. Revisa el embudo e importa un archivo nuevo solo con los negocios que faltan." },
@@ -13123,6 +13150,13 @@ export const DICIONARIO: Traducoes = {
   "Sua conta está suspensa. Avise o administrador da sua empresa.": {
     es: "Tu cuenta está suspendida. Avisa a quien administra tu empresa.",
   },
+  // Modal da assinatura suspensa (`AssinaturaInativaModal`) e faixa do pagamento atrasado (`PagamentoAtrasadoBanner`).
+  "Pagamento da assinatura atrasado. Regularize em Meu plano para não ter o acesso suspenso.": { es: "Pago de la suscripción atrasado. Regulariza en Mi plan para que no se suspenda el acceso." },
+  "Avise o administrador da empresa.": { es: "Avisa a quien administra la empresa." },
+  "Assinatura suspensa": { es: "Suscripción suspendida" },
+  "A assinatura desta empresa foi suspensa por falta de pagamento. O CRM fica bloqueado até a assinatura ser regularizada.": { es: "La suscripción de esta empresa fue suspendida por falta de pago. El CRM queda bloqueado hasta que se regularice la suscripción." },
+  "Peça ao administrador da empresa para regularizar a assinatura.": { es: "Pide a quien administra la empresa que regularice la suscripción." },
+  "Regularizar em Meu plano": { es: "Regularizar en Mi plan" },
   "Os pedidos de LGPD dos seus clientes continuam com prazo durante a suspensão.": {
     es: "Las solicitudes LGPD de tus clientes siguen con plazo durante la suspensión.",
   },
@@ -26245,6 +26279,24 @@ export const DICIONARIO: Traducoes = {
   "Peça a um administrador ou gerente para revisar a conexão do WhatsApp.": {
     es: "Pide a un administrador o gerente que revise la conexión de WhatsApp.",
   },
+  "Minha conexão": { es: "Mi conexión" },
+  "O seu número de WhatsApp: veja se está conectado e reconecte com o QR Code quando cair.": { es: "Tu número de WhatsApp: mira si está conectado y reconéctalo con el código QR cuando se caiga." },
+  "O WhatsApp ligado a você. Se ele cair, reconecte por aqui com o QR Code ou com o código no celular.": { es: "El WhatsApp vinculado a ti. Si se cae, reconéctalo desde aquí con el código QR o con el código en el celular." },
+  "Não foi possível carregar a sua conexão. Recarregue a página.": { es: "No fue posible cargar tu conexión. Recarga la página." },
+  "Esta conexão não se reconecta por QR Code. Fale com o administrador.": { es: "Esta conexión no se reconecta con código QR. Habla con el administrador." },
+  "Ver minha conexão": { es: "Ver mi conexión" },
+  "Este é outro número de WhatsApp. A conexão só pode voltar com o mesmo número; para trocar o número, fale com o administrador.": { es: "Este es otro número de WhatsApp. La conexión solo puede volver con el mismo número; para cambiar el número, habla con el administrador." },
+  "Nenhum número está com você. Peça ao administrador para escolher você como dona do número em Conexões.": { es: "Ningún número está contigo. Pide al administrador que te elija como dueña del número en Conexiones." },
+  "Este número já está conectado. A reconexão só vale para número desconectado.": { es: "Este número ya está conectado. La reconexión solo vale para un número desconectado." },
+  "Não foi possível reconectar agora. Tente de novo em instantes; se repetir, avise o administrador.": { es: "No fue posible reconectar ahora. Intenta de nuevo en unos instantes; si se repite, avisa al administrador." },
+  "Dona do número": { es: "Dueña del número" },
+  "Dona do número atualizada.": { es: "Dueña del número actualizada." },
+  "Não foi possível ler a dona do número.": { es: "No fue posible leer la dueña del número." },
+  "Quem usa este WhatsApp no próprio celular. Ela vê o número em \"Minha conexão\" e consegue reconectá-lo quando cair, sem ver as outras conexões.": { es: "Quien usa este WhatsApp en su propio celular. Ve el número en \"Mi conexión\" y puede reconectarlo cuando se caiga, sin ver las demás conexiones." },
+  "Canal inválido.": { es: "Canal inválido." },
+  "Escolha uma pessoa da equipe.": { es: "Elige a una persona del equipo." },
+  "A equipe mudou. Atualize a página e escolha de novo.": { es: "El equipo cambió. Actualiza la página y elige de nuevo." },
+  "Só o administrador escolhe a dona do número.": { es: "Solo el administrador elige a la dueña del número." },
   "Contas e recebimentos": { es: "Cuentas y cobros" },
   "Onde entra o dinheiro das vendas que você registra nas comandas: contas, formas de pagamento e categorias.":
     {
@@ -28917,8 +28969,69 @@ export const DICIONARIO: Traducoes = {
   "Mais de 5000 automações começaram na última hora nesta organização; tente mais tarde.": {
     es: "Más de 5000 automatizaciones empezaron en la última hora en esta organización; intenta más tarde.",
   },
+  // ── Automações: ação "Avisar atendente no WhatsApp" ──
+  "Avisar atendente no WhatsApp": {
+    es: "Avisar a un agente por WhatsApp",
+  },
+  "O aviso vai para o número da conexão da pessoa no CRM. Se ela não tiver conexão, vai para o WhatsApp cadastrado em Agente de IA › Aviso no WhatsApp. Quem já usa o número que envia não recebe o aviso.": {
+    es: "El aviso va al número de la conexión de la persona en el CRM. Si no tiene conexión, va al WhatsApp registrado en Agente de IA › Aviso por WhatsApp. Quien ya usa el número que envía no recibe el aviso.",
+  },
+  "Pessoas da equipe": {
+    es: "Personas del equipo",
+  },
+  "Pessoa não encontrada": {
+    es: "Persona no encontrada",
+  },
+  "Escolha até 10 pessoas.": {
+    es: "Elige hasta 10 personas.",
+  },
+  "Conexão que envia": {
+    es: "Conexión que envía",
+  },
+  "Texto do aviso": {
+    es: "Texto del aviso",
+  },
+  "Escolha o modelo": {
+    es: "Elige la plantilla",
+  },
+  "Variável": {
+    es: "Variable",
+  },
+  "Esta conexão não tem modelo aprovado que sirva para o aviso.": {
+    es: "Esta conexión no tiene una plantilla aprobada que sirva para el aviso.",
+  },
+  "O modelo escolhido não está mais disponível nesta conexão. Escolha outro.": {
+    es: "La plantilla elegida ya no está disponible en esta conexión. Elige otra.",
+  },
+  "Preencha todas as variáveis antes de publicar.": {
+    es: "Completa todas las variables antes de publicar.",
+  },
+  "Nome do lead: {{contact.name}}. Telefone do lead: {{contact.phone_number}}.": {
+    es: "Nombre del lead: {{contact.name}}. Teléfono del lead: {{contact.phone_number}}.",
+  },
+  "Se o dado estiver vazio no contato, a variável sai com um traço (—).": {
+    es: "Si el dato está vacío en el contacto, la variable sale con un guion (—).",
+  },
+  "A conexão do aviso ao atendente não existe mais nesta conta ou não é de WhatsApp. Escolha outra em \"Conexão que envia\".": {
+    es: "La conexión del aviso al agente ya no existe en esta cuenta o no es de WhatsApp. Elige otra en \"Conexión que envía\".",
+  },
+  "A conexão do aviso ao atendente só envia modelo aprovado. Escolha um modelo em vez de escrever o texto.": {
+    es: "La conexión del aviso al agente solo envía plantillas aprobadas. Elige una plantilla en lugar de escribir el texto.",
+  },
+  "Escreva o texto do aviso ao atendente.": {
+    es: "Escribe el texto del aviso al agente.",
+  },
+  "O modelo do aviso ao atendente não existe nesta conexão, não está aprovado ou tem variável que não é texto. Escolha outro modelo.": {
+    es: "La plantilla del aviso al agente no existe en esta conexión, no está aprobada o tiene una variable que no es texto. Elige otra plantilla.",
+  },
+  "Preencha todas as variáveis do modelo do aviso ao atendente.": {
+    es: "Completa todas las variables de la plantilla del aviso al agente.",
+  },
   "Uma pessoa escolhida não faz mais parte da equipe. Escolha de novo na lista.": {
     es: "Una persona elegida ya no forma parte del equipo. Elige de nuevo en la lista.",
+  },
+  "Há um bloco com a configuração incompleta. Abra o bloco, preencha e salve antes de publicar.": {
+    es: "Hay un bloque con la configuración incompleta. Ábrelo, complétalo y guárdalo antes de publicar.",
   },
   "Uma fonte de captação escolhida não existe mais. Escolha de novo na lista.": {
     es: "Una fuente de captación elegida ya no existe. Elige de nuevo en la lista.",

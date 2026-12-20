@@ -414,6 +414,24 @@ describe("handler das automações", () => {
       expect(d.iniciadas).toEqual([]);
     }
   });
+  it("remetente é o número de uma conexão da própria organização: não inicia; contato comum inicia", async () => {
+    const consultas: Array<[string, string]> = [];
+    const propria = db(config(msgGatilho()), {
+      remetenteEhConexaoDaOrg: async (o, c) => {
+        consultas.push([o, c]);
+        return true;
+      },
+    });
+    expect((await aplicarGatilhosDeAutomacao(propria.fake, mensagem())).iniciadas).toBe(0);
+    expect(propria.iniciadas).toEqual([]);
+    expect(consultas).toEqual([[ORG, CONV]]);
+
+    const comum = db(config(msgGatilho()), { remetenteEhConexaoDaOrg: async () => false });
+    expect((await aplicarGatilhosDeAutomacao(comum.fake, mensagem())).iniciadas).toBe(1);
+    // Ausente no falso = false (mesmo padrão de canalSocialDaConversa).
+    const semMetodo = db(config(msgGatilho()));
+    expect((await aplicarGatilhosDeAutomacao(semMetodo.fake, mensagem())).iniciadas).toBe(1);
+  });
   it("mensagem no Messenger: a execução leva a marca do canal social; no WhatsApp, não", async () => {
     const social = db(config(msgGatilho()), { canalSocialDaConversa: async () => "messenger" });
     await aplicarGatilhosDeAutomacao(social.fake, mensagem());

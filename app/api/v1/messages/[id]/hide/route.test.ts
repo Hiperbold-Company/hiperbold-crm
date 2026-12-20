@@ -5,6 +5,8 @@ const state = vi.hoisted(() => ({
   role: "manager",
   message: null as Record<string, unknown> | null,
   calls: [] as Array<{ table: string; update: Record<string, unknown> }>,
+  /** Quem gravou cada update e com que filtros (migration 1269: `messages` só pelo admin). */
+  escritas: [] as Array<{ table: string; client: "server" | "admin"; filtros: Array<[string, unknown]> }>,
   audit: vi.fn(async () => undefined),
 }));
 
@@ -15,13 +17,16 @@ vi.mock("@/lib/auth/require-role", () => ({
     : { ok: false, response: new Response(null, { status: 403 }) },
 }));
 vi.mock("@/lib/audit", () => ({ audit: state.audit }));
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({
+function clienteFalso(client: "server" | "admin") {
+  return {
     from: (table: string) => {
+      const filtros: Array<[string, unknown]> = [];
       const q = {
-        select: () => q, eq: () => q, order: () => q, limit: () => q,
+        select: () => q, order: () => q, limit: () => q,
+        eq: (coluna: string, valor: unknown) => { filtros.push([coluna, valor]); return q; },
         update: (update: Record<string, unknown>) => {
           state.calls.push({ table, update });
+          state.escritas.push({ table, client, filtros });
           return q;
         },
         maybeSingle: async () => ({
@@ -35,8 +40,10 @@ vi.mock("@/lib/supabase/server", () => ({
       };
       return q;
     },
-  }),
-}));
+  };
+}
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => clienteFalso("server") }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => clienteFalso("admin") }));
 
 import { DELETE, POST } from "./route";
 
@@ -47,6 +54,7 @@ const url = `http://localhost/api/v1/messages/${id}/hide`;
 beforeEach(() => {
   state.role = "manager";
   state.calls.length = 0;
+  state.escritas.length = 0;
   state.audit.mockClear();
   state.message = {
     id, organization_id: "org-1", conversation_id: "conversa-1",
@@ -78,5 +86,31 @@ describe("ocultar mensagem recebida no CRM", () => {
     const res = await POST(new NextRequest(url, { method: "POST" }), ctx);
     expect(res.status).toBe(403);
     expect(state.calls).toEqual([]);
+  });
+});
+
+describe("ocultar — quem escreve em messages (migration 1269)", () => {
+  it.each([["POST", POST], ["DELETE", DELETE]] as const)(
+    "%s grava pelo client admin, com organization_id da sessão e o id no filtro",
+    async (metodo, rota) => {
+      if (metodo === "DELETE") {
+        state.message = { ...state.message, metadata: { crm_hidden_at: "ontem", crm_hidden_by: "usuario-1" } };
+      }
+      const res = await rota(new NextRequest(url, { method: metodo }), ctx);
+      expect(res.status).toBe(200);
+      const daMensagem = state.escritas.filter((e) => e.table === "messages");
+      // Sabotagem: voltar a gravar pelo `supabase` da sessão deixa `client` = "server"; no banco
+      // a sessão levaria `permission denied` desde a 1269.
+      expect(daMensagem).toHaveLength(1);
+      expect(daMensagem[0]!.client).toBe("admin");
+      expect(daMensagem[0]!.filtros).toEqual(expect.arrayContaining([["id", id], ["organization_id", "org-1"]]));
+    },
+  );
+
+  it("quem não é gerente não chega a escrever", async () => {
+    state.role = "agent";
+    const res = await POST(new NextRequest(url, { method: "POST" }), ctx);
+    expect(res.status).toBe(403);
+    expect(state.escritas).toEqual([]);
   });
 });

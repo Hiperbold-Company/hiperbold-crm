@@ -339,7 +339,8 @@ export async function pedirConexao(
   }
 }
 
-async function desconectarFluxo(baseUrl: string, token: string): Promise<boolean> {
+/** Encerra o que a instância tiver (fluxo de QR ou aparelho conectado). Exportada para a reconexão. */
+export async function desconectarFluxo(baseUrl: string, token: string): Promise<boolean> {
   try {
     const { res } = await chamarServidor(baseUrl, { token }, "POST", "/instance/disconnect");
     return res.ok;

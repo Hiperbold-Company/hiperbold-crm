@@ -502,6 +502,10 @@ const CONCESSOES_ACEITAS = new Map<string, string>([
     "Hiperbold: o snapshot concede ALL e a 0926 do fork revoga a escrita de anon/authenticated (tabela do servidor). A revogação fica colada no grant (7 linhas) e o bloco da 0926 a repete; estreitar o grant do snapshot divergiria do dump.",
   ],
   [
+    "messages :: anon",
+    "Hiperbold: o snapshot concede ALL e a 1269 do fork revoga a escrita de anon/authenticated (quem grava mensagem é o servidor). A revogação fica colada no grant e o bloco da 1269 a repete; estreitar o grant do snapshot divergiria do dump.",
+  ],
+  [
     "orders :: anon",
     "Hiperbold: o snapshot concede ALL e a 0926 do fork revoga a escrita de anon/authenticated (tabela do servidor). A revogação fica colada no grant (7 linhas) e o bloco da 0926 a repete; estreitar o grant do snapshot divergiria do dump.",
   ],

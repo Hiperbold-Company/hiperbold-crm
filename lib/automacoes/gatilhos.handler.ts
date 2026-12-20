@@ -36,6 +36,7 @@ import {
 import { EVENTO_COMENTARIO_RECEBIDO, identidadeDoComentarista, type IdentidadeDoComentarista } from "./canal-de-comentarios";
 import { createContactHandler } from "@/app/api/v1/contacts/_handler";
 import { logger } from "@/lib/logger";
+import { numeroEhDeConexaoDaOrganizacaoViaSupabase } from "@/lib/ai/elegibilidade/laco-de-robos";
 import { comentarioDoInstagramNoPlano } from "./comentario-no-plano";
 import { iniciarAutomacao, type InicioDaAutomacao } from "./iniciar";
 import { horasDoIntervalo } from "@/lib/automation/limite-por-contato";
@@ -73,6 +74,12 @@ export interface GatilhosDb {
    * teste que não o implementam leem-se como WhatsApp (a regra de sempre).
    */
   canalSocialDaConversa?(orgId: string, conversationId: string): Promise<CanalSocial | null>;
+  /**
+   * O remetente da conversa é o número de uma conexão de WhatsApp DESTA
+   * organização (atendente, ou o número oficial que avisa)? Opcional: o falso de
+   * teste que não o implementa lê-se como `false`.
+   */
+  remetenteEhConexaoDaOrg?(orgId: string, conversationId: string): Promise<boolean>;
   /** A linha da mensagem (organização e conversa conferidas): quando CHEGOU. `null` = não é desta conversa. */
   mensagemDaConversa(orgId: string, conversationId: string, messageId: string): Promise<{ created_at: string } | null>;
   /**
@@ -189,6 +196,16 @@ async function mensagemPodeDisparar(
   const chegou = Date.parse(linha.created_at);
   if (!Number.isFinite(chegou) || agora.getTime() - chegou > IDADE_MAXIMA_DA_MENSAGEM_MS) return false;
   if (await db.respostaAAutomacaoNaConversa(orgId, fato.conversation_id, linha.created_at)) return false;
+  // Atendente (ou número oficial que avisa) respondendo na conexão da própria
+  // empresa não é lead: não inicia automação.
+  if ((await db.remetenteEhConexaoDaOrg?.(orgId, fato.conversation_id)) === true) {
+    logger.info("[gatilhos] mensagem de conexão da própria organização: não inicia automação", {
+      organization_id: orgId,
+      conversation_id: fato.conversation_id,
+      message_id: fato.message_id,
+    });
+    return false;
+  }
   if (gatilhos.some((g) => g.only_first_message)) {
     fato.primeira_da_conversa = await db.primeiraMensagemDaConversa(
       orgId,
@@ -425,6 +442,26 @@ export function createSupabaseGatilhosDb(admin: SupabaseClient): GatilhosDb {
         .maybeSingle();
       if (error) throw new Error(error.message);
       return (data as { contact_id: string | null } | null)?.contact_id ?? null;
+    },
+    async remetenteEhConexaoDaOrg(orgId, conversationId) {
+      const { data: conversa, error: erroConversa } = await admin
+        .from("conversations")
+        .select("contact_id")
+        .eq("organization_id", orgId)
+        .eq("id", conversationId)
+        .maybeSingle();
+      if (erroConversa) throw new Error(erroConversa.message);
+      const contactId = (conversa as { contact_id: string | null } | null)?.contact_id;
+      if (!contactId) return false;
+      const { data: contato, error: erroContato } = await admin
+        .from("contacts")
+        .select("phone_number")
+        .eq("organization_id", orgId)
+        .eq("id", contactId)
+        .maybeSingle();
+      if (erroContato) throw new Error(erroContato.message);
+      const telefone = (contato as { phone_number: string | null } | null)?.phone_number ?? null;
+      return numeroEhDeConexaoDaOrganizacaoViaSupabase(admin, orgId, telefone);
     },
     async canalSocialDaConversa(orgId, conversationId) {
       // A plataforma (Instagram/Messenger) só dá o rótulo do histórico; banco

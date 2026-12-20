@@ -135,6 +135,28 @@ export const crmActionSchema = z.discriminatedUnion("type", [
     to: z.union([z.literal("owner"), z.array(uuid).min(1).max(10)]),
     message: tpl(500).min(1),
   }),
+  /**
+   * Avisar ATENDENTE no WhatsApp pela conexão escolhida. Só membro da equipe
+   * (nunca um telefone): o número sai da conexão da pessoa ou, sem ela, do cadastro.
+   * `values`: a chave é a da variável no modelo (`"1"`, `"header:1"`). Valor em
+   * branco cabe no rascunho; a publicação é que o recusa.
+   */
+  z.strictObject({
+    type: z.literal("notify_whatsapp"),
+    to: z.union([z.literal("owner"), z.array(uuid).min(1).max(10)]),
+    channel_session_id: uuid,
+    content: z.discriminatedUnion("m", [
+      z.strictObject({
+        m: z.literal("template"),
+        name: z.string().min(1).max(512),
+        language: z.string().min(1).max(20),
+        values: z
+          .record(z.string().min(1).max(60), tpl(1000))
+          .refine((v) => Object.keys(v).length <= 30, "Variáveis demais"),
+      }),
+      z.strictObject({ m: z.literal("text"), body: tpl(1000).min(1) }),
+    ]),
+  }),
   z.strictObject({
     type: z.literal("create_task"),
     title: tpl(200).min(1),

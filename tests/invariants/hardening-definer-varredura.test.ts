@@ -139,6 +139,22 @@ const AUTHENTICATED_PERMITIDO: readonly Excecao[] = [
       "cross-org, viewer e a idempotência.",
   },
   {
+    fn: "fn_conversa_devolvida_ao_agente(uuid,uuid,text,text,timestampwithtimezone)",
+    razao:
+      "POST app/api/v1/conversations/[id]/reactivate-bot/route.ts usa createClient da " +
+      "sessão e chama por lib/escalacao/retomada.ts quando a conversa já está sem dono " +
+      "(sem release, todos os passos seguem pela sessão). É a escrita que devolve o " +
+      "comando à IA e mescla no banco só `ia_retomada` no metadata (migration 1267, " +
+      "D-250): o UPDATE pela REST levava de volta o metadata lido no começo e revertia " +
+      "as chaves de episódio e de aviso gravadas por uma passagem no meio. Régua de " +
+      "escrita: com sessão, `agent`+ DAQUELA organização, MFA provado, escrita de " +
+      "suporte liberada e fn_can_view_conversation (sem o ramo de participante); fora " +
+      "dela, null sem escrever. Status e autor da marca em conjunto fechado; a marca é " +
+      "montada na função. Update fechado por organization_id " +
+      "+ id + dono nulo. tests/invariants/retomada-mescla-metadata.test.ts prova " +
+      "mesclagem, outra organização, viewer, visibilidade, participante, MFA e valores fechados.",
+  },
+  {
     fn: "fn_reply_action(uuid,uuid,text,text,text,text)",
     razao:
       "POST app/api/v1/ai/replies/[id]/route.ts usa createClient da sessão. " +
@@ -158,6 +174,10 @@ const AUTHENTICATED_PERMITIDO: readonly Excecao[] = [
   {
     fn: "fn_set_channel_routing(uuid,uuid,uuid[],boolean,text,uuid)",
     razao: "PATCH app/api/v1/settings/routing/channels/route.ts usa createClient da sessão; RPC exige manager, suporte de escrita, MFA e canal/membros da org na mesma transação. Os dois últimos parâmetros (#2331) acrescentam o modo do número e o atendente de destino padrão à MESMA escrita dos responsáveis; a assinatura antiga de 4 argumentos foi derrubada na migration 0663, e a de 4 continua atendida pelos DEFAULTs. tests/invariants/channel-routing.test.ts prova viewer, tenants A/B, membro revogado, policy vazia, MFA platform aal1/aal2, modo fora da lista e destino que não é membro recusados sem gravar, e a entrega direta ao destino padrão.",
+  },
+  {
+    fn: "fn_definir_dono_da_conexao(uuid,uuid,uuid)",
+    razao: "PATCH app/api/v1/channel-sessions/[id]/dona/route.ts usa createClient da sessão (migration 1264); RPC exige admin, suporte de escrita e MFA, trava o canal não arquivado da org e só aceita dona membro ativo agent/manager/admin. tests/invariants/dono-da-conexao.test.ts prova gerente, atendente e leitora recusados, leitora e pessoa de fora recusadas como dona, e anon/PUBLIC sem EXECUTE.",
   },
   {
     fn: "fn_reserve_channel_connection(uuid,uuid,text,text,boolean)",
@@ -325,6 +345,26 @@ const AUTHENTICATED_PERMITIDO: readonly Excecao[] = [
       "junção 'vip'+'VIP' sem duplicata e exclusão que informa — sem apagar — a " +
       "regra do agente; tests/invariants/tags-cor-de-etiqueta.test.ts prova a " +
       "cor.",
+  },
+  {
+    fn: "fn_apagar_contato_com_historico(uuid,uuid)",
+    razao:
+      "Chamada pela sessão em app/api/v1/contacts/_handler.ts (DELETE /contacts/{id}). " +
+      "Definer desde a 1269 (D-258): a sessão perdeu DELETE em messages, e a função apaga " +
+      "mensagens, conversas e a ficha numa transação. O corpo repete o que a RLS decidia: " +
+      "organização em fn_user_org_ids() e papel agent (ou fn_is_platform_admin_full), MFA " +
+      "provada, suporte com escrita e toda conversa do contato visível (fn_can_view_conversation). " +
+      "Fora disso devolve false (404) ou recusa 42501. auth.uid() nulo (service_role) segue. " +
+      "Prova em tests/invariants/exclusao-de-contato-definer.test.ts.",
+  },
+  {
+    fn: "fn_excluir_contatos_em_lote(uuid,uuid[])",
+    razao:
+      "Chamada pela sessão em lib/contacts/excluir-em-lote.ts (POST /contacts/bulk-delete). " +
+      "Definer desde a 1269 (D-258), pelo mesmo motivo: apaga mensagens. O corpo exige " +
+      "organização em fn_user_org_ids() e piso manager (42501 insufficient_role), MFA provada, " +
+      "suporte com escrita e conversas visíveis; até 100 ids, tudo-ou-nada. " +
+      "Prova em tests/invariants/exclusao-de-contato-definer.test.ts.",
   },
 ];
 

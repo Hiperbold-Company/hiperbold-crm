@@ -179,20 +179,26 @@ async function main(): Promise<void> {
     assert.equal(evento.error, null);
     const { deriveMessageMedia } = await import("@/workers/media-derive-worker");
     // Hiperbold (D-099, migration 0919): o banco já recusa, para QUALQUER papel, caminho de mídia
-    // fora de `<org>/<conversa>/`. A prova mede as duas camadas: (1) o JWT próprio tenta gravar o
-    // caminho hostil e leva 23514, sem mudar a linha; (2) o caminho é plantado pelo dono do banco
-    // com a trava desligada só dentro de uma transação (simula a linha antiga anterior a ela), e o
-    // worker tem de recusá-lo do mesmo jeito.
+    // fora de `<org>/<conversa>/`. Desde a 1269 a sessão nem escreve em `messages`.
+    // A prova mede as três camadas: (1) o JWT próprio tenta gravar qualquer caminho e leva 42501;
+    // (2) a chave de serviço tenta gravar o caminho hostil e leva 23514, as duas sem mudar a linha;
+    // (3) o caminho é plantado pelo dono do banco com a trava desligada só dentro de uma transação
+    // (simula a linha antiga anterior a ela), e o worker tem de recusá-lo do mesmo jeito.
     const trocarCaminho = async (caminho: string, hostil = true) => {
+      const antesDaSessao = await lerMensagem(msgA, orgA);
+      const pelaSessao = await sessao.from("messages").update({ media_storage_path: caminho, media_derived_status: null })
+        .eq("id", msgA).eq("organization_id", orgA).select("id");
+      assert.equal(pelaSessao.error?.code, "42501", "a sessão não pode escrever em messages (1269)");
+      assert.deepEqual(await lerMensagem(msgA, orgA), antesDaSessao, "a recusa à sessão não pode mudar a linha");
       if (!hostil) {
-        const alteracao = await sessao.from("messages").update({ media_storage_path: caminho, media_derived_status: null })
+        const alteracao = await admin.from("messages").update({ media_storage_path: caminho, media_derived_status: null })
           .eq("id", msgA).eq("organization_id", orgA).select("id").single();
-        assert.equal(alteracao.error, null, "JWT próprio precisa alterar só a linha própria");
+        assert.equal(alteracao.error, null, "o servidor precisa alterar só a linha própria");
         assert.equal(alteracao.data?.id, msgA);
         return;
       }
       const antesDaTentativa = await lerMensagem(msgA, orgA);
-      const tentativa = await sessao.from("messages").update({ media_storage_path: caminho, media_derived_status: null })
+      const tentativa = await admin.from("messages").update({ media_storage_path: caminho, media_derived_status: null })
         .eq("id", msgA).eq("organization_id", orgA).select("id");
       assert.equal(tentativa.error?.code, "23514", "o banco precisa recusar caminho fora do prefixo da conversa (D-099)");
       assert.deepEqual(await lerMensagem(msgA, orgA), antesDaTentativa, "a recusa do banco não pode mudar a linha");

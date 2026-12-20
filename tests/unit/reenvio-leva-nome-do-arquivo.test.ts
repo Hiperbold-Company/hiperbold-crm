@@ -44,9 +44,12 @@ vi.mock("@/lib/ai/dispatcher/rate-limit", () => ({
 }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => estado.banco }));
-// A assinatura do objeto sai pelo admin client, que valida env no import.
+// A assinatura do objeto sai pelo admin client, que valida env no import. Desde a migration 1269
+// ele também é quem ESCREVE em messages (a trava, o envio, a devolução): o `from` cai no MESMO banco
+// em memória da sessão, para a leitura enxergar o que a escrita gravou.
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
+    from: (tabela: string) => (estado.banco as { from: (t: string) => unknown }).from(tabela),
     storage: {
       from: () => ({
         createSignedUrl: async () => ({

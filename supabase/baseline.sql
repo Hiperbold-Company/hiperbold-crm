@@ -4680,6 +4680,11 @@ GRANT ALL ON TABLE "public"."messages" TO "anon";
 GRANT ALL ON TABLE "public"."messages" TO "authenticated";
 GRANT ALL ON TABLE "public"."messages" TO "service_role";
 
+-- Hiperbold: I/U/D/T de `anon` e `authenticated` saem junto dos grants. A decisão mora no bloco da
+-- 1269 (a sessão não escreve em messages), que repete esta revogação; colada aqui, a sessão não
+-- recupera a escrita a cada passada até lá (tests/unit/baseline-nao-constroi-o-que-derruba).
+revoke insert, update, delete, truncate on public.messages from authenticated, anon;
+
 
 
 GRANT ALL ON TABLE "public"."nuvemshop_products" TO "anon";
@@ -123618,6 +123623,510 @@ alter table public.webhook_sources
 comment on column public.webhook_sources.confirms_contact_identity is
   'Opção da fonte (decisão do dono do produto, 18/12/2026), DESLIGADA por padrão: "Esta integração confirma a identidade do contato". Ligada, quando quem já é contato se cadastra de novo por esta fonte com outro e-mail num envio assinado (HMAC), o e-mail novo vira o principal e o anterior vai para o payload da atividade lead_reregistered. Desligada, o e-mail novo fica só no payload (email_recebido). Só liga em fonte com assinatura, como as opções irmãs. O nome do contato nunca é trocado.';
 
+-- ---- a dona do número: channel_sessions.owner_user_id, só admin grava (migration 1264) ----
+--
+-- Por que não reusar channel_routing_responsibles: aquela é a lista de quem RECEBE as conversas do
+-- número, pode ter várias pessoas, e gerente a edita. Dar a ela o poder de reparear um número
+-- deixaria uma atendente da lista deslogar um número que está funcionando e pareá-lo no próprio
+-- celular, e um gerente se colocar na lista para ganhar um poder que é de admin. Dono é outro fato:
+-- uma pessoa só, escolhida por admin.
+--
+-- Defesa em profundidade: a escrita normal é a RPC; o gatilho de validação vale para qualquer
+-- caminho (inclusive o UPDATE direto de um admin pela REST), e recusa dona que não é membro ativo.
+
+alter table public.channel_sessions
+  add column if not exists owner_user_id uuid null references auth.users(id) on delete set null;
+
+comment on column public.channel_sessions.owner_user_id is
+  'A DONA do número: a pessoa que pode reconectá-lo quando cai, em "Minha conexão". Só admin grava (fn_definir_dono_da_conexao). Diferente da lista de distribuição (channel_routing_responsibles). Migration 1264.';
+
+create index if not exists channel_sessions_org_owner
+  on public.channel_sessions (organization_id, owner_user_id)
+  where owner_user_id is not null;
+-- `channel_sessions` só tem SELECT por coluna para `authenticated` (0998, que esconde o
+-- `webhook_path_token`): coluna nova nasce sem leitura num banco que já passou pela 0998. A guarda de
+-- "Minha conexão" lê `owner_user_id` com a sessão da pessoa, então a leitura é concedida aqui.
+grant select (owner_user_id) on public.channel_sessions to authenticated;
+
+-- Dono que deixou de ser membro ativo antes desta migration (ou gravado à mão) não sobrevive.
+update public.channel_sessions cs
+   set owner_user_id = null
+ where cs.owner_user_id is not null
+   and not exists (
+     select 1 from public.user_organizations uo
+      where uo.organization_id = cs.organization_id
+        and uo.user_id = cs.owner_user_id
+        and uo.revoked_at is null
+        and uo.role in ('agent', 'manager', 'admin'));
+
+-- Validação em qualquer caminho de escrita.
+create or replace function public.fn_dono_da_conexao_valido()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if new.owner_user_id is null then return new; end if;
+  if tg_op = 'UPDATE' and new.owner_user_id is not distinct from old.owner_user_id
+     and new.organization_id = old.organization_id then
+    return new;
+  end if;
+  if not exists (
+    select 1 from public.user_organizations uo
+     where uo.organization_id = new.organization_id
+       and uo.user_id = new.owner_user_id
+       and uo.revoked_at is null
+       and uo.role in ('agent', 'manager', 'admin')) then
+    raise exception 'channel_owner_not_member' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.fn_dono_da_conexao_valido() from public, anon, authenticated;
+
+drop trigger if exists trg_dono_da_conexao_valido on public.channel_sessions;
+create trigger trg_dono_da_conexao_valido
+  before insert or update of owner_user_id, organization_id on public.channel_sessions
+  for each row execute function public.fn_dono_da_conexao_valido();
+
+-- Revogada ou rebaixada a leitora: deixa de ser dona (mesmo desenho de fn_routing_member_revoked;
+-- revogar é UPDATE, e o ON DELETE SET NULL da FK não dispara).
+create or replace function public.fn_dono_da_conexao_revogado()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if tg_op = 'DELETE' then
+    update public.channel_sessions set owner_user_id = null
+     where organization_id = old.organization_id and owner_user_id = old.user_id;
+    return old;
+  end if;
+  if new.revoked_at is not null or new.role not in ('agent', 'manager', 'admin') then
+    update public.channel_sessions set owner_user_id = null
+     where organization_id = new.organization_id and owner_user_id = new.user_id;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.fn_dono_da_conexao_revogado() from public, anon, authenticated;
+
+drop trigger if exists trg_dono_da_conexao_revogado on public.user_organizations;
+create trigger trg_dono_da_conexao_revogado
+  after update of revoked_at, role on public.user_organizations
+  for each row when (old.revoked_at is distinct from new.revoked_at or old.role is distinct from new.role)
+  execute function public.fn_dono_da_conexao_revogado();
+drop trigger if exists trg_dono_da_conexao_removido on public.user_organizations;
+create trigger trg_dono_da_conexao_removido
+  after delete on public.user_organizations
+  for each row execute function public.fn_dono_da_conexao_revogado();
+
+-- A escrita humana: só admin, com a verificação em duas etapas provada e fora de acompanhamento
+-- somente leitura. `p_user` nulo tira a dona.
+create or replace function public.fn_definir_dono_da_conexao(p_org uuid, p_channel uuid, p_user uuid)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_anterior uuid;
+begin
+  if auth.uid() is null or not public.fn_role_at_least(p_org, 'admin')
+     or not public.fn_support_write_allowed(p_org) then
+    raise exception 'channel_owner_forbidden' using errcode = '42501';
+  end if;
+  if not public.fn_session_mfa_proven() then
+    raise exception 'channel_owner_mfa_required' using errcode = '42501';
+  end if;
+  select owner_user_id into v_anterior from public.channel_sessions
+   where organization_id = p_org and id = p_channel and archived_at is null
+   for update;
+  if not found then raise exception 'channel_owner_channel_not_found' using errcode = 'P0002'; end if;
+  if p_user is not null and not exists (
+    select 1 from public.user_organizations
+     where organization_id = p_org and user_id = p_user
+       and revoked_at is null and role in ('agent', 'manager', 'admin')) then
+    raise exception 'channel_owner_not_member' using errcode = '22023';
+  end if;
+  update public.channel_sessions set owner_user_id = p_user
+   where organization_id = p_org and id = p_channel;
+  return jsonb_build_object('channel_session_id', p_channel, 'owner_user_id', p_user,
+                            'anterior', v_anterior);
+end;
+$$;
+revoke execute on function public.fn_definir_dono_da_conexao(uuid, uuid, uuid) from public, anon;
+grant execute on function public.fn_definir_dono_da_conexao(uuid, uuid, uuid) to authenticated;
+
+-- ---- a devolução ao automático mescla só ia_retomada no metadata (migration 1267, D-250) ----
+-- Cria função: fica ANTES da VARREDURA anon. Mesmo corpo da migration.
+create or replace function public.fn_conversa_devolvida_ao_agente(
+  p_organization_id uuid,
+  p_conversation_id uuid,
+  p_status text,
+  p_por text,
+  p_sem_sinal_humano_desde timestamptz default null
+) returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_id uuid;
+begin
+  -- Valores fechados: o status que `proximoStatus` (lib/escalacao/retomada.ts)
+  -- produz e quem devolveu (`QuemDevolveu`, lib/routing/retomada-da-ia.ts).
+  -- Fora deles, nenhuma linha.
+  if p_status is null or p_status not in ('ai_handling', 'resolved', 'closed', 'archived') then
+    return null;
+  end if;
+  if p_por is null or p_por not in ('pessoa', 'automatica') then
+    return null;
+  end if;
+
+  -- Com sessão: a régua de ESCRITA da conversa. Membro `agent`+ da organização,
+  -- MFA provado e escrita de suporte liberada (padrão de `fn_reply_action`), e a
+  -- conversa visível por `fn_can_view_conversation` — sem o ramo de participante,
+  -- porque a policy `conversation_participant_read_is_not_control_update` nega
+  -- UPDATE a quem só foi convidado. Sem sessão (service key) nada disto se aplica.
+  -- Fora da régua a resposta é "nenhuma linha" (null), e não erro: é o que o
+  -- UPDATE pela sessão devolvia sob a RLS, e é a ausência de detalhe que separa a
+  -- corrida do defeito em quem chama.
+  if auth.uid() is not null
+     and (not public.fn_role_at_least(p_organization_id, 'agent')
+          or not public.fn_session_mfa_proven()
+          or not public.fn_support_write_allowed(p_organization_id)) then
+    return null;
+  end if;
+
+  if auth.uid() is not null
+     and not exists (
+       select 1 from public.conversations c
+        where c.organization_id = p_organization_id
+          and c.id = p_conversation_id
+          and public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)) then
+    return null;
+  end if;
+
+  -- Só a chave da retomada entra no jsonb, montada aqui com o relógio do banco;
+  -- as outras ficam como estão NO MOMENTO DA ESCRITA, e não como estavam quando
+  -- a aplicação leu a conversa.
+  update public.conversations
+     set bot_silenced_until = null,
+         metadata = (case when jsonb_typeof(metadata) = 'object' then metadata else '{}'::jsonb end)
+                    || jsonb_build_object('ia_retomada', jsonb_build_object('em', now(), 'por', p_por)),
+         last_handoff_at = null,
+         last_handoff_reason = null,
+         assignee_kind = 'ai',
+         status = p_status,
+         status_changed_at = now()
+   where id = p_conversation_id
+     and organization_id = p_organization_id
+     and assigned_to_user_id is null
+     and (p_sem_sinal_humano_desde is null
+          or (coalesce(last_handoff_at, '-infinity') <= p_sem_sinal_humano_desde
+              and coalesce(assigned_at, '-infinity') <= p_sem_sinal_humano_desde
+              and coalesce(last_outbound_at, '-infinity') <= p_sem_sinal_humano_desde))
+  returning id into v_id;
+
+  return v_id;
+end;
+$$;
+
+-- A assinatura com `p_marca jsonb` existiu só na branch deste PR; derrubá-la
+-- deixa a reaplicação idempotente num banco que chegou a recebê-la.
+drop function if exists public.fn_conversa_devolvida_ao_agente(uuid, uuid, text, jsonb, timestamptz);
+
+revoke execute on function public.fn_conversa_devolvida_ao_agente(uuid, uuid, text, text, timestamptz)
+  from public, anon;
+grant execute on function public.fn_conversa_devolvida_ao_agente(uuid, uuid, text, text, timestamptz)
+  to authenticated, service_role;
+
+-- ---- a sessão não escreve em messages (migration 1269, fork Hiperbold, D-258) ----
+-- Ver o cabeçalho da migration 1269. O revoke explícito é o que protege no Supabase real (default ACL
+-- de tabelas), como na 0258; as duas exclusões de contato viram definer com a autorização no corpo.
+set lock_timeout = '3s';
+
+-- 1. A versão anterior desta mesma migration (gatilho de colunas + duas restritivas) sai: a trava
+--    passa a ser de privilégio, não de linha nem de coluna.
+drop trigger if exists trg_messages_sessao_nao_reescreve_historico on public.messages;
+drop function if exists public.fn_messages_sessao_nao_reescreve_historico();
+drop policy if exists message_sessao_insere_so_a_propria_saida on public.messages;
+drop policy if exists message_sessao_apaga_so_o_eco on public.messages;
+
+-- 2. A sessão não escreve em `messages`. Explícito, como na 0258: o default ACL de TABELAS do
+--    Supabase concede tudo a anon/authenticated, e o `GRANT ALL` do dump só acrescenta.
+revoke insert, update, delete, truncate on table public.messages from authenticated, anon;
+
+-- A tabela virou "só do servidor": as travas `support_write_*` dela saem (a função só as mantém
+-- onde a sessão escreve; ver tests/invariants/travas-de-suporte-cobrem-toda-tabela-na-instalacao).
+do $hb_1269_travas$ begin perform public.fn_aplicar_travas_de_suporte(); end $hb_1269_travas$;
+
+-- 3. As duas exclusões de contato chamadas pela sessão apagavam `messages` como invoker. Passam a
+--    definer e repetem, no corpo, o que a RLS decidia: organização da sessão, papel mínimo da rota,
+--    prova de MFA, suporte só leitura e conversa fora do alcance. `auth.uid()` nulo (service_role,
+--    rota por token) segue sem esse filtro, como antes.
+create or replace function public.fn_apagar_contato_com_historico(p_contact_id uuid, p_organization_id uuid)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if auth.uid() is not null then
+    -- O que a RLS fazia: fora do alcance, nada sai e a rota responde 404.
+    if not public.fn_session_mfa_proven() then
+      return false;
+    end if;
+    if not (
+      public.fn_is_platform_admin_full()
+      or (p_organization_id in (select public.fn_user_org_ids())
+          and public.fn_role_at_least(p_organization_id, 'agent'))
+    ) then
+      return false;
+    end if;
+    if not public.fn_support_write_allowed(p_organization_id) then
+      raise exception using errcode = '42501', message = 'support_readonly';
+    end if;
+    -- Conversa que a pessoa não enxerga não sai por ela (antes a RLS a deixava de fora e o
+    -- RESTRICT da ficha abortava tudo).
+    if exists (
+      select 1 from public.conversations c
+       where c.organization_id = p_organization_id and c.contact_id = p_contact_id
+         and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
+    ) then
+      raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
+    end if;
+    -- A mensagem do contato pode estar numa conversa de OUTRO contato (fusão, grupo): a
+    -- visibilidade se mede pela conversa de cada mensagem que vai sair, não só pelas do contato.
+    if exists (
+      select 1 from public.messages m
+        join public.conversations c on c.id = m.conversation_id
+       where m.contact_id = p_contact_id and m.organization_id = p_organization_id
+         and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
+    ) then
+      raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
+    end if;
+  end if;
+
+  delete from public.messages where contact_id = p_contact_id and organization_id = p_organization_id;
+  delete from public.conversations where contact_id = p_contact_id and organization_id = p_organization_id;
+  delete from public.contacts where id = p_contact_id and organization_id = p_organization_id;
+  return found;
+end;
+$$;
+
+revoke execute on function public.fn_apagar_contato_com_historico(uuid, uuid) from public, anon;
+grant execute on function public.fn_apagar_contato_com_historico(uuid, uuid) to authenticated, service_role;
+
+comment on function public.fn_apagar_contato_com_historico(uuid, uuid) is
+  'Apaga o contato com mensagens e conversas numa transação. SECURITY DEFINER desde a 1269 (a sessão não tem DELETE em messages): com sessão exige organização da sessão, papel agent (ou platform admin full), MFA provada, suporte com escrita e toda conversa do contato visível; fora disso devolve false (404) ou recusa 42501.';
+
+create or replace function public.fn_excluir_contatos_em_lote(
+  p_organization_id uuid,
+  p_contact_ids uuid[]
+)
+returns uuid[]
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_alvo uuid[];
+  v_apagados uuid[];
+begin
+  if auth.uid() is not null then
+    if p_organization_id is null
+       or p_organization_id not in (select public.fn_user_org_ids())
+       or not public.fn_role_at_least(p_organization_id, 'manager') then
+      raise exception using errcode = '42501', message = 'insufficient_role';
+    end if;
+    if not public.fn_session_mfa_proven() then
+      return '{}'::uuid[];
+    end if;
+    if not public.fn_support_write_allowed(p_organization_id) then
+      raise exception using errcode = '42501', message = 'support_readonly';
+    end if;
+  end if;
+
+  if p_organization_id is null or p_contact_ids is null or cardinality(p_contact_ids) = 0 then
+    return '{}'::uuid[];
+  end if;
+  if cardinality(p_contact_ids) > 100 then
+    raise exception using errcode = '22023', message = 'lote_grande_demais';
+  end if;
+
+  select coalesce(array_agg(c.id), '{}'::uuid[]) into v_alvo
+    from public.contacts c
+   where c.organization_id = p_organization_id
+     and c.id = any (p_contact_ids)
+     and c.is_merged_into is null
+     and c.is_anonymized = false
+     and not exists (
+       select 1 from public.calendar_appointments a
+        where a.contact_id = c.id and a.organization_id = p_organization_id
+     )
+     -- 1019: negócio em aberto barra a ficha (o gatilho recusaria e abortaria o bloco inteiro).
+     and not exists (
+       select 1 from public.crm_leads l
+        where l.contact_id = c.id and l.organization_id = p_organization_id and l.status = 'open'
+     );
+  if cardinality(v_alvo) = 0 then
+    return '{}'::uuid[];
+  end if;
+
+  -- O que a RLS dava: conversa fora do alcance de quem pede não sai por ele.
+  if auth.uid() is not null and exists (
+    select 1 from public.conversations c
+     where c.organization_id = p_organization_id and c.contact_id = any (v_alvo)
+       and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
+  ) then
+    raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
+  end if;
+  -- E pela conversa de cada mensagem que vai sair (pode ser conversa de outro contato).
+  if auth.uid() is not null and exists (
+    select 1 from public.messages m
+      join public.conversations c on c.id = m.conversation_id
+     where m.contact_id = any (v_alvo) and m.organization_id = p_organization_id
+       and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
+  ) then
+    raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
+  end if;
+
+  delete from public.messages
+   where organization_id = p_organization_id and contact_id = any (v_alvo);
+  delete from public.conversations
+   where organization_id = p_organization_id and contact_id = any (v_alvo);
+
+  with d as (
+    delete from public.contacts
+     where organization_id = p_organization_id and id = any (v_alvo)
+    returning id
+  )
+  select coalesce(array_agg(id), '{}'::uuid[]) into v_apagados from d;
+
+  if cardinality(v_apagados) <> cardinality(v_alvo) then
+    raise exception using errcode = 'P0001', message = 'lote_nao_apagou_tudo';
+  end if;
+
+  return v_apagados;
+end;
+$$;
+
+revoke execute on function public.fn_excluir_contatos_em_lote(uuid, uuid[]) from public, anon;
+grant execute on function public.fn_excluir_contatos_em_lote(uuid, uuid[]) to authenticated, service_role;
+
+comment on function public.fn_excluir_contatos_em_lote(uuid, uuid[]) is
+  'Exclui até 100 contatos vivos de uma organização (mensagens, conversas e ficha) numa só transação: tudo-ou-nada. SECURITY DEFINER desde a 1269 (a sessão não tem DELETE em messages): com sessão exige organização da sessão, piso manager, MFA provada, suporte com escrita e conversas visíveis. Deixa de fora contato com compromisso na agenda, com negócio em aberto (1019), anonimizado e lápide de fusão. Devolve os ids apagados.';
+
+reset lock_timeout;
+
+notify pgrst, 'reload schema';
+
+-- ---- link de pagamento fixo da empresa (migration 1266) ----
+create table if not exists public.billing_links_de_pagamento (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  token_hash text not null,
+  criado_por uuid not null,
+  created_at timestamptz not null default now(),
+  revogado_em timestamptz,
+  revogado_por uuid,
+  constraint billing_links_de_pagamento_hash_formato check (token_hash ~ '^[0-9a-f]{64}$'),
+  constraint billing_links_de_pagamento_hash_unique unique (token_hash)
+);
+
+create unique index if not exists billing_links_de_pagamento_um_vivo_por_org
+  on public.billing_links_de_pagamento (organization_id)
+  where revogado_em is null;
+
+comment on table public.billing_links_de_pagamento is
+  '1266: link fixo de pagamento da empresa (/pagar/<código>), gerado pelo admin da plataforma na aba Plano. Guarda só o hash SHA-256 (hex) do código, que aparece uma vez na tela. Um vivo por empresa; gerar outro revoga o anterior. Deny-all: escrita só por fn_billing_link_de_pagamento_gerar/_revogar, leitura só pelo service_role.';
+
+alter table public.billing_links_de_pagamento enable row level security;
+revoke all on public.billing_links_de_pagamento from anon, authenticated, service_role;
+grant select on public.billing_links_de_pagamento to service_role;
+
+create or replace function public.fn_billing_link_de_pagamento_gerar(
+  p_org uuid,
+  p_hash text,
+  p_actor uuid
+)
+returns table (link_id uuid, link_criado_em timestamptz, revogados integer)
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_revogados integer;
+  v_id uuid;
+  v_criado timestamptz;
+begin
+  if p_org is null then
+    raise exception 'billing_org_obrigatoria' using errcode = '22023';
+  end if;
+  if p_hash is null or p_hash !~ '^[0-9a-f]{64}$' then
+    raise exception 'billing_hash_invalido' using errcode = '22023';
+  end if;
+  if p_actor is null then
+    raise exception 'billing_ator_obrigatorio' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.organizations o where o.id = p_org) then
+    raise exception 'billing_organizacao_nao_encontrada' using errcode = 'P0002';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('billing_link_de_pagamento:' || p_org::text, 0));
+
+  update public.billing_links_de_pagamento l
+     set revogado_em = now(), revogado_por = p_actor
+   where l.organization_id = p_org and l.revogado_em is null;
+  get diagnostics v_revogados = row_count;
+
+  insert into public.billing_links_de_pagamento (organization_id, token_hash, criado_por)
+  values (p_org, p_hash, p_actor)
+  returning billing_links_de_pagamento.id, billing_links_de_pagamento.created_at into v_id, v_criado;
+
+  return query select v_id, v_criado, v_revogados;
+end;
+$$;
+
+comment on function public.fn_billing_link_de_pagamento_gerar(uuid, text, uuid) is
+  '1266: grava o hash do link de pagamento novo da organização e revoga o vivo anterior, na mesma transação (advisory lock por organização). Devolve o id, a data e quantos foram revogados. Só o service_role.';
+
+revoke execute on function public.fn_billing_link_de_pagamento_gerar(uuid, text, uuid) from public, anon, authenticated;
+grant execute on function public.fn_billing_link_de_pagamento_gerar(uuid, text, uuid) to service_role;
+
+create or replace function public.fn_billing_link_de_pagamento_revogar(
+  p_org uuid,
+  p_actor uuid
+)
+returns integer
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_revogados integer;
+begin
+  if p_org is null then
+    raise exception 'billing_org_obrigatoria' using errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('billing_link_de_pagamento:' || p_org::text, 0));
+  update public.billing_links_de_pagamento l
+     set revogado_em = now(), revogado_por = p_actor
+   where l.organization_id = p_org and l.revogado_em is null;
+  get diagnostics v_revogados = row_count;
+  return v_revogados;
+end;
+$$;
+
+comment on function public.fn_billing_link_de_pagamento_revogar(uuid, uuid) is
+  '1266: revoga o link de pagamento vivo da organização (marca revogado_em; a linha fica). Devolve quantos revogou (0 ou 1). Só o service_role.';
+
+revoke execute on function public.fn_billing_link_de_pagamento_revogar(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.fn_billing_link_de_pagamento_revogar(uuid, uuid) to service_role;
+
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'agent_worker') then
+    execute 'revoke all on public.billing_links_de_pagamento from agent_worker';
+    execute 'revoke execute on function public.fn_billing_link_de_pagamento_gerar(uuid, text, uuid), public.fn_billing_link_de_pagamento_revogar(uuid, uuid) from agent_worker';
+  end if;
+end
+$$;
+
 -- ---- a sessão de checkout da Stripe entra na trava de troca de gateway (migration 1268, fork Hiperbold, D-254) ----
 -- Espelho da migration 20261218211000_1268_checkout_stripe_na_trava.sql. Antes da VARREDURA anon: cria função.
 -- Redefine fn_billing_impedimento_de_troca_de_gateway e fn_billing_pedido_respeita_provedor a partir da ÚLTIMA definição (1130, acima).
@@ -130104,6 +130613,78 @@ alter table public.meta_social_fila_de_envio
     check (botoes is null or (jsonb_typeof(botoes) = 'array' and jsonb_array_length(botoes) between 1 and 3));
 alter table public.meta_social_fila_de_envio
   add column if not exists metadados jsonb not null default '{}'::jsonb;
+
+-- ---- índices das chaves que a exclusão de um negócio percorre (migration 1265) ----
+-- Apagar um negócio procura, em cada tabela que aponta para ele (e em messages, para cada atividade
+-- apagada em cascata), as linhas da chave. Sem índice que comece pela coluna, cada procura varria a
+-- tabela inteira e a exclusão estourava o statement_timeout de 8 s de authenticated. Mesmo corpo da
+-- migration 1265; idempotente.
+create index if not exists idx_crm_lead_activities_lead_id
+  on public.crm_lead_activities (lead_id);
+
+create index if not exists idx_messages_activity_id
+  on public.messages (activity_id) where activity_id is not null;
+
+create index if not exists idx_agent_cases_lead_id
+  on public.agent_cases (lead_id);
+
+create index if not exists idx_demandas_lead_id
+  on public.demandas (lead_id);
+
+create index if not exists idx_ad_conversion_dispatches_lead_id
+  on public.ad_conversion_dispatches (lead_id);
+
+create index if not exists idx_automation_rodizio_atribuicoes_lead_id
+  on public.automation_rodizio_atribuicoes (lead_id);
+
+create index if not exists idx_prospecting_candidates_lead_id
+  on public.prospecting_candidates (lead_id);
+
+create index if not exists idx_ai_tag_suggestions_lead_id
+  on public.ai_tag_suggestions (lead_id);
+
+create index if not exists idx_lead_field_proposals_lead_id
+  on public.lead_field_proposals (lead_id);
+
+create index if not exists idx_lead_field_proposals_attachment_id
+  on public.lead_field_proposals (attachment_id);
+
+create index if not exists idx_crm_proposals_lead_id
+  on public.crm_proposals (lead_id);
+
+-- O índice único de `lead_id` é parcial (só `status = 'pending'`) e não
+-- serve à cascata da chave estrangeira, que procura todas as linhas.
+create index if not exists idx_crm_lead_reactivations_lead_id
+  on public.crm_lead_reactivations (lead_id);
+
+-- ---- índices das chaves que a exclusão de uma empresa percorre (migration 1270) ----
+-- Complementa a 1265; idempotente.
+
+create index if not exists idx_crm_lead_activities_contact_id
+  on public.crm_lead_activities (contact_id) where contact_id is not null;
+
+create index if not exists idx_crm_lead_activities_actor_agent_id
+  on public.crm_lead_activities (actor_agent_id) where actor_agent_id is not null;
+
+create index if not exists idx_crm_leads_contact_id
+  on public.crm_leads (contact_id) where contact_id is not null;
+
+create index if not exists idx_contacts_is_merged_into
+  on public.contacts (is_merged_into) where is_merged_into is not null;
+
+create index if not exists idx_contacts_person_id
+  on public.contacts (person_id) where person_id is not null;
+
+create index if not exists idx_messages_demanda_id
+  on public.messages (demanda_id) where demanda_id is not null;
+
+create index if not exists idx_webhook_events_log_channel_session_id
+  on public.webhook_events_log (channel_session_id) where channel_session_id is not null;
+
+-- Com os índices, uma empresa de 238 contatos e 3 mil mensagens ainda leva de 6 a 10 s, e o tempo cresce com o
+-- tamanho dela: o limite de 8 s da API não serve a esta função. O PostgREST aplica o `statement_timeout` declarado
+-- na função antes de chamá-la, então o prazo maior vale só aqui.
+alter function public.fn_exclusao_executar(uuid, uuid, boolean) set statement_timeout = '120s';
 
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --

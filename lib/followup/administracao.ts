@@ -41,7 +41,10 @@ import { ApiError } from "@/lib/api/types";
 import type { Actor } from "@/lib/api/handlers/types";
 import { MENSAGEM_DE_FALHA_INTERNA } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
-import { transportaMensagem } from "@/lib/channels/capabilities";
+import type { ConexaoDoAviso } from "@/lib/automacoes/aviso-ao-atendente";
+import { ehCanalDeWhatsapp } from "@/lib/channels/canal-de-whatsapp";
+import { modoDeCampanhaDoCanal, transportaMensagem } from "@/lib/channels/capabilities";
+import { modelosDaConexao } from "@/lib/channels/linha-do-espelho";
 import { colunasDeAtorNoAudit } from "@/lib/audit/ator";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { logger } from "@/lib/logger";
@@ -49,8 +52,9 @@ import { camposDeDataDoNegocio } from "@/lib/leads/campos-do-funil";
 
 import { triggerConfigSchema, type FollowupFlowSurface } from "./api-schemas";
 import { carregaEtapasCitadas } from "./etapas-citadas";
+import { modelosQueOFluxoEnvia, type LinhaDeModeloDoCanal } from "./modelos-aprovados";
 import { carregaModelosCitados } from "./modelos-citados";
-import type { FlowGraph } from "./graph-schema";
+import { flowGraphSchema, type FlowGraph } from "./graph-schema";
 import { randomId } from "@/lib/random-id";
 import { nomeDaCopia } from "./nome-da-copia";
 import { publishFollowupFlowVersion } from "./publish";
@@ -674,11 +678,32 @@ export async function publicarFluxo(
   ) {
     throw recusa(deps, STATUS_RECUSA_DO_PLANO, CODIGO_RECUSA_DO_PLANO, t(FRASE_COMENTARIO_SO_NO_MAX));
   }
+  // Rascunho malformado (nó sem `actions`/`checks`) faria as leituras abaixo e a
+  // própria validação lançarem, e a publicação virar 500. O motor usa este mesmo
+  // schema para rodar, então o que ele recusa nunca rodaria.
+  const forma = flowGraphSchema.safeParse(graph);
+  if (!forma.success) {
+    const nos = (graph as { nodes?: unknown }).nodes;
+    const ids = new Set(
+      forma.error.issues.map(({ path }) => {
+        const no = path[0] === "nodes" && Array.isArray(nos) ? (nos[path[1] as number] as { id?: unknown } | null) : null;
+        return typeof no?.id === "string" ? no.id : null;
+      }),
+    );
+    throw recusa(deps, 422, "validation_failed", t("Fluxo reprovado na validação de publish."), {
+      errors: [...ids].map((node_id) => ({
+        node_id,
+        code: "configuracao_invalida",
+        message: t("Há um bloco com a configuração incompleta. Abra o bloco, preencha e salve antes de publicar."),
+      })),
+    });
+  }
   // Automação: todo funil e etapa citados têm de ser DESTA organização — o
   // motor executa com a service role.
   let automacao: ContextoDoPublish["automacao"];
+  const referencias = referenciasDoGrafo(graph);
   if (surface === "automacao") {
-    const { funis, etapas, pessoas, fontes, automacoes, segredos } = referenciasDoGrafo(graph);
+    const { funis, etapas, pessoas, fontes, automacoes, segredos } = referencias;
     const vazio = Promise.resolve({ data: [], error: null });
     const [rf, re, rp, rs] = await Promise.all([
       funis.length ? admin.from("crm_pipelines").select("id").eq("organization_id", orgId).in("id", funis) : vazio,
@@ -800,6 +825,24 @@ export async function publicarFluxo(
         (conexoes ?? []).filter((c) => transportaMensagem(c.provider as string | null)).map((c) => String(c.id)),
       ),
     };
+    // "Avisar atendente no WhatsApp": o que cada conexão citada (e só as daqui) consegue enviar.
+    const conexoesDeAviso = new Map<string, ConexaoDoAviso>();
+    for (const c of conexoes ?? []) {
+      const provider = c.provider as string | null;
+      const conexaoId = String(c.id);
+      if (!referencias.conexoesDeAviso.includes(conexaoId) || !ehCanalDeWhatsapp(provider)) continue;
+      const { data: linhas, error } = await modelosDaConexao<LinhaDeModeloDoCanal>(
+        admin,
+        "id, name, language, status, parameter_format, components",
+        { organizationId: orgId, channelSessionId: conexaoId },
+      );
+      if (error) throw falhaInterna(deps, error);
+      conexoesDeAviso.set(conexaoId, {
+        aceitaTexto: modoDeCampanhaDoCanal(provider) === "text",
+        modelos: modelosQueOFluxoEnvia(linhas),
+      });
+    }
+    automacao = { ...automacao, conexoesDeAviso };
   }
   // O gatilho entra só pelos AVISOS (`avisosDoGatilho`): nenhuma recusa depende dele, e um `trigger_config`
   // que não parseia não pode travar a publicação de um grafo válido — vira ausência, "nada a avisar".

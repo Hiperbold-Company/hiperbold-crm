@@ -189,11 +189,17 @@ test.describe("G4-02 — inbox com escopo", () => {
       await conferirA();
 
       // Hiperbold (D-099, migration 0919): o banco recusa, para qualquer papel, caminho de mídia fora
-      // de `<org>/<conversa>/`. O caminho hostil é provado nas duas camadas: a sessão leva 23514 e
-      // a linha não muda; depois ele é plantado pelo dono do banco com o gatilho desligado só nesta
+      // de `<org>/<conversa>/`. O caminho hostil é provado em camadas: a sessão nem escreve em
+      // `messages` (42501, migration 1269); a chave de serviço leva 23514; depois ele é plantado pelo dono do banco com o gatilho desligado só nesta
       // transação (a linha antiga, anterior à trava), e a rota de mídia tem de recusá-lo igual.
       const trocarCaminho = async (caminho: string, hostil = false) => {
-        const alteracao = await sessao.from("messages")
+        const pelaSessao = await sessao.from("messages")
+          .update({ media_storage_path: caminho })
+          .eq("id", mensagem)
+          .eq("organization_id", creds.org_id)
+          .select("media_storage_path");
+        expect(pelaSessao.error?.code, "a sessão não pode escrever em messages (1269)").toBe("42501");
+        const alteracao = await db.from("messages")
           .update({ media_storage_path: caminho })
           .eq("id", mensagem)
           .eq("organization_id", creds.org_id)

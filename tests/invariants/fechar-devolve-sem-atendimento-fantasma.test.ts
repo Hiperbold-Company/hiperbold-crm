@@ -205,7 +205,7 @@ class Consulta {
   }
 }
 
-/** As quatro RPCs que este caminho usa — nada além delas deve ser chamado. */
+/** As cinco RPCs que este caminho usa — nada além delas deve ser chamado. */
 async function rpcDoSgbd(
   nome: string,
   params: Record<string, unknown>,
@@ -243,6 +243,20 @@ async function rpcDoSgbd(
         params.p_organization_id,
         params.p_conversation_id,
       ]);
+    case "fn_conversa_devolvida_ao_agente": {
+      // Escalar (uuid ou null), como o PostgREST devolve: não é linha.
+      const r = await rodar(
+        "select public.fn_conversa_devolvida_ao_agente($1::uuid, $2::uuid, $3::text, $4::text, $5::timestamptz) as id",
+        [
+          params.p_organization_id,
+          params.p_conversation_id,
+          params.p_status,
+          params.p_por,
+          params.p_sem_sinal_humano_desde ?? null,
+        ],
+      );
+      return r.error ? r : { data: (r.data?.[0] as { id: string | null } | undefined)?.id ?? null, error: null };
+    }
     case "emit_event":
       return rodar(
         "select public.emit_event($1::text, $2::text, $3::uuid, $4::jsonb, $5::jsonb, $6::uuid)",

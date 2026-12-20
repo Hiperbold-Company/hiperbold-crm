@@ -58,7 +58,7 @@ import {
 import type { ModuloOpcional } from "@/lib/instalacao/modulos";
 import type { CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
 
-import { destinosDaInterface, type InterfaceSettings } from "./interface";
+import { destinosDaInterface, type InterfaceSettings, type PortasDaPessoa } from "./interface";
 export { NAV_GROUPS, GRUPO_NO_RODAPE } from "./catalogo";
 export type { NavGroup, NavGroupId } from "./catalogo";
 const ICONS = {
@@ -128,9 +128,10 @@ export function sidebarGroups(
   settings?: InterfaceSettings,
   modulos?: readonly ModuloOpcional[],
   capacidades?: readonly CapacidadeDaOrganizacao[],
+  pessoa?: PortasDaPessoa,
 ): Array<{ group: NavGroup; items: NavDestination[] }> {
   const visible = new Set<string>(
-    destinosDaInterface(settings, isPlatformAdmin, role, modulos, capacidades).map((d) => d.href),
+    destinosDaInterface(settings, isPlatformAdmin, role, modulos, capacidades, pessoa).map((d) => d.href),
   );
   return NAV_GROUPS.map((group) => ({
     group,
@@ -161,10 +162,11 @@ export function hubSections(
   settings?: InterfaceSettings,
   modulos?: readonly ModuloOpcional[],
   capacidades?: readonly CapacidadeDaOrganizacao[],
+  pessoa?: PortasDaPessoa,
 ): Array<{ section: string; items: NavDestination[] }> {
   const porSecao = new Map<string, NavDestination[]>();
   const visible = new Set<string>(
-    destinosDaInterface(settings, isPlatformAdmin, role, modulos, capacidades).map((d) => d.href),
+    destinosDaInterface(settings, isPlatformAdmin, role, modulos, capacidades, pessoa).map((d) => d.href),
   );
   const poe = (secao: string, d: NavDestination) => {
     const atual = porSecao.get(secao);
@@ -195,9 +197,10 @@ export function searchable(
   settings?: InterfaceSettings,
   modulos?: readonly ModuloOpcional[],
   capacidades?: readonly CapacidadeDaOrganizacao[],
+  pessoa?: PortasDaPessoa,
 ): NavDestination[] {
   const visible = new Set<string>(
-    destinosDaInterface(settings, isPlatformAdmin, role, modulos, capacidades).map((d) => d.href),
+    destinosDaInterface(settings, isPlatformAdmin, role, modulos, capacidades, pessoa).map((d) => d.href),
   );
   return NAV_DESTINATIONS.filter((d) => visible.has(d.href));
 }

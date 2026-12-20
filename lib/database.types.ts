@@ -3670,6 +3670,45 @@ export type Database = {
           },
         ];
       };
+      billing_links_de_pagamento: {
+        Row: {
+          created_at: string;
+          criado_por: string;
+          id: string;
+          organization_id: string;
+          revogado_em: string | null;
+          revogado_por: string | null;
+          token_hash: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          criado_por: string;
+          id?: string;
+          organization_id: string;
+          revogado_em?: string | null;
+          revogado_por?: string | null;
+          token_hash: string;
+        };
+        Update: {
+          created_at?: string;
+          criado_por?: string;
+          id?: string;
+          organization_id?: string;
+          revogado_em?: string | null;
+          revogado_por?: string | null;
+          token_hash?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "billing_links_de_pagamento_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       billing_orders: {
         Row: {
           ambiente: string;
@@ -7047,6 +7086,7 @@ export type Database = {
           meta_webhook_override_uri: string | null;
           metadata: NonNullable<Json>;
           organization_id: string;
+          owner_user_id: string | null;
           pareamento_qr_codigo_em: string | null;
           pareamento_qr_codigos: number;
           pareamento_qr_estado: string | null;
@@ -7108,6 +7148,7 @@ export type Database = {
           meta_webhook_override_uri?: string | null;
           metadata?: NonNullable<Json>;
           organization_id: string;
+          owner_user_id?: string | null;
           pareamento_qr_codigo_em?: string | null;
           pareamento_qr_codigos?: number;
           pareamento_qr_estado?: string | null;
@@ -7168,6 +7209,7 @@ export type Database = {
           meta_webhook_override_uri?: string | null;
           metadata?: NonNullable<Json>;
           organization_id?: string;
+          owner_user_id?: string | null;
           pareamento_qr_codigo_em?: string | null;
           pareamento_qr_codigos?: number;
           pareamento_qr_estado?: string | null;
@@ -18156,6 +18198,11 @@ export type Database = {
       fn_billing_ia_pode_responder: { Args: { p_org: string }; Returns: Json };
       fn_billing_limites_efetivos: { Args: { p_org: string }; Returns: Json };
       fn_billing_limites_validos: { Args: { l: Json; parcial: boolean }; Returns: boolean };
+      fn_billing_link_de_pagamento_gerar: {
+        Args: { p_actor: string; p_hash: string; p_org: string };
+        Returns: { link_criado_em: string; link_id: string; revogados: number }[];
+      };
+      fn_billing_link_de_pagamento_revogar: { Args: { p_actor: string; p_org: string }; Returns: number };
       fn_billing_livro_caixa_do_ciclo: { Args: { p_ciclo: string; p_org: string }; Returns: Json };
       fn_billing_margem_do_ciclo: { Args: { p_ciclo: string; p_org: string }; Returns: Json };
       fn_billing_modo_leitura: { Args: { p_org: string }; Returns: boolean };
@@ -18679,6 +18726,16 @@ export type Database = {
         Args: { p_contact: string; p_org: string };
         Returns: number;
       };
+      fn_conversa_devolvida_ao_agente: {
+        Args: {
+          p_conversation_id: string;
+          p_organization_id: string;
+          p_por: string;
+          p_sem_sinal_humano_desde?: string;
+          p_status: string;
+        };
+        Returns: string;
+      };
       fn_conversa_que_continua: {
         Args: { p_conversation_id: string; p_organization_id: string; p_user_id: string };
         Returns: string;
@@ -18828,6 +18885,10 @@ export type Database = {
       fn_definir_cliente_pela_agenda: { Args: { p_ligado: boolean; p_org: string }; Returns: Json };
       fn_definir_colegas_podem_mexer_na_agenda: {
         Args: { p_ligado: boolean; p_org: string };
+        Returns: Json;
+      };
+      fn_definir_dono_da_conexao: {
+        Args: { p_channel: string; p_org: string; p_user: string | null };
         Returns: Json;
       };
       fn_definir_google_meet_acesso_aberto: {

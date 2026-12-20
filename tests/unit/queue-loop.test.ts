@@ -80,7 +80,7 @@ describe("intervaloDeEspera", () => {
     expect(Math.max(...esperas)).toBeLessThanOrEqual(60_000);
   });
 
-  it("fork (migration 1000): sem QUEUE_IDLE_MAX_INTERVAL_MS e sem ouvinte o recuo fica DESLIGADO; ouvindo, recua até 300 s", () => {
+  it("fork (migration 1000): sem QUEUE_IDLE_MAX_INTERVAL_MS e sem ouvinte o recuo fica DESLIGADO; ouvindo, recua até 60 s", () => {
     // Sem ouvinte (porta 6543, ouvinte caído) a fila se comporta como sempre: o
     // job criado pela API do app (ex.: `case_reply_turn`) espera no máximo o
     // piso. Só com o ouvinte vivo o NOTIFY da job_queue acorda a soneca, e aí o
@@ -112,11 +112,11 @@ describe("intervaloDeEspera", () => {
       expect(envAtual.QUEUE_IDLE_MAX_INTERVAL_MS).toBeUndefined();
       expect(new Set(rodadas(envAtual))).toEqual(new Set([2_000]));
       expect(new Set(rodadas(envAtual, false))).toEqual(new Set([2_000]));
-      // Ausente + ouvindo: recua até o teto de escuta (300 s).
+      // Ausente + ouvindo: recua até o teto de escuta (60 s).
       const ouvindo = rodadas(envAtual, true);
       expect(ouvindo.at(0)).toBe(2_000);
-      expect(Math.max(...ouvindo)).toBe(300_000);
-      expect(ouvindo.at(-1)).toBe(300_000);
+      expect(Math.max(...ouvindo)).toBe(60_000);
+      expect(ouvindo.at(-1)).toBe(60_000);
     }
     // Quem liga o teto curto, recua até ele sem ouvinte.
     expect(rodadas(loadEnv({ ...base, QUEUE_IDLE_MAX_INTERVAL_MS: "30000" })).at(-1)).toBe(30_000);

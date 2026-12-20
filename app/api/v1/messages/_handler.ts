@@ -498,6 +498,15 @@ export async function sendMessageHandler(
   supabase: SB,
   ctx: HandlerCtx,
   input: SendMessageHandlerInput,
+  /**
+   * Quem ESCREVE em `messages` (insert, marcas de envio, falhas, eco). Desde a migration 1269 a
+   * sessão (`authenticated`) não tem INSERT/UPDATE/DELETE em `messages`: a rota de sessão passa
+   * `createAdminClient()` aqui e segue passando o client da sessão em `supabase`, que é quem LÊ e,
+   * com isso, prova sob RLS a visibilidade da conversa (inclusive a da convidada, #2542). Toda
+   * escrita filtra `organization_id` do ctx e o `id` exato. Quem já chama com o client de serviço
+   * (MCP, token, workers) não passa nada: é o mesmo client.
+   */
+  escrita: SB = supabase,
 ): Promise<Message> {
   // Organização parada (suspensa, redigida, arquivada) não envia nada. Esta é a
   // porta de saída de TODOS os chamadores, e fecha a corrida de quem passou pelo
@@ -1264,7 +1273,7 @@ export async function sendMessageHandler(
   };
 
   await guardServiceEffect();
-  let { data: created, error: insErr } = await supabase
+  let { data: created, error: insErr } = await escrita
     .from("messages")
     .insert(insertRow)
     .select(MSG_COLS)
@@ -1373,7 +1382,7 @@ export async function sendMessageHandler(
     contactPhoneNumber: c.contacts?.phone_number ?? "",
   }).catch(() => ({ permite: false, motivo: "pre_go_live_indisponivel" }));
   if (acessoAtual && !acessoAtual.permite) {
-    const { data: updated, error } = await supabase.from("messages").update({
+    const { data: updated, error } = await escrita.from("messages").update({
       status: "failed",
       error_code: acessoAtual.motivo === "pre_go_live_indisponivel" ? "pre_go_live_indisponivel" : "pre_go_live",
       error_message: acessoAtual.motivo === "pre_go_live_indisponivel"
@@ -1393,7 +1402,7 @@ export async function sendMessageHandler(
     // e é o que o ledger do agente lê como desfecho TERMINAL — em `queued` o
     // follow-up ficaria retentando contra um número que não existe mais.
     // Vem ANTES de `isConfigured`: um canal excluído não espera configuração.
-    const { data: updated } = await supabase
+    const { data: updated } = await escrita
       .from("messages")
       .update({
         status: "failed",
@@ -1401,6 +1410,7 @@ export async function sendMessageHandler(
         error_message: "Este número foi excluído da Central de Conexões.",
       })
       .eq("id", message.id)
+      .eq("organization_id", ctx.organization_id)
       .select(MSG_COLS)
       .maybeSingle();
     if (updated) message = updated as unknown as Message;
@@ -1409,7 +1419,7 @@ export async function sendMessageHandler(
     // nos dois sentidos. `failed` terminal como no arquivado (fila implicaria
     // "vai sair quando der", e por este canal não sai enquanto desligado).
     // Reativar volta a enviar sem reimportar nada.
-    const { data: updated } = await supabase
+    const { data: updated } = await escrita
       .from("messages")
       .update({
         status: "failed",
@@ -1417,21 +1427,23 @@ export async function sendMessageHandler(
         error_message: "Este canal está desativado. Reative-o na Central de Conexões para voltar a enviar.",
       })
       .eq("id", message.id)
+      .eq("organization_id", ctx.organization_id)
       .select(MSG_COLS)
       .maybeSingle();
     if (updated) message = updated as unknown as Message;
   } else if (!adapter.isConfigured()) {
-    const { data: updated } = await supabase
+    const { data: updated } = await escrita
       .from("messages")
       .update({
         metadata: { ...(message.metadata ?? {}), queued_reason: adapter.codes.notConfigured },
       })
       .eq("id", message.id)
+      .eq("organization_id", ctx.organization_id)
       .select(MSG_COLS)
       .maybeSingle();
     if (updated) message = updated as unknown as Message;
   } else if (!chatId) {
-    const { data: updated } = await supabase
+    const { data: updated } = await escrita
       .from("messages")
       .update({
         status: "failed",
@@ -1439,11 +1451,12 @@ export async function sendMessageHandler(
         error_message: "Contato sem telefone para envio WhatsApp.",
       })
       .eq("id", message.id)
+      .eq("organization_id", ctx.organization_id)
       .select(MSG_COLS)
       .maybeSingle();
     if (updated) message = updated as unknown as Message;
   } else if (!c.channel_sessions || c.channel_sessions.status !== "WORKING") {
-    const { data: updated } = await supabase
+    const { data: updated } = await escrita
       .from("messages")
       .update({
         metadata: {
@@ -1452,6 +1465,7 @@ export async function sendMessageHandler(
         },
       })
       .eq("id", message.id)
+      .eq("organization_id", ctx.organization_id)
       .select(MSG_COLS)
       .maybeSingle();
     if (updated) message = updated as unknown as Message;
@@ -1684,7 +1698,7 @@ export async function sendMessageHandler(
         ? (adapter.echoExternalIds?.({ externalId, recipient: chatId }) ?? [externalId])
         : [];
       const limparEco = () =>
-        removerEcoDoProprioEnvio(supabase, ctx.organization_id, c.id, message.id, externalId, candidatosDoEco);
+        removerEcoDoProprioEnvio(escrita, ctx.organization_id, c.id, message.id, externalId, candidatosDoEco);
       // A FORMA GRAVADA É A CANÔNICA DO CANAL (`adapter.canonicalExternalId`),
       // não o id cru que o adapter devolveu: é a string que o eco do webhook
       // grava (a cauda na conversa individual, desde o #1855; o id intacto em
@@ -1710,7 +1724,7 @@ export async function sendMessageHandler(
       const idCanonico =
         externalId !== null ? (adapter.canonicalExternalId?.(externalId) ?? externalId) : null;
       const marcarEnviada = (comId: boolean) =>
-        supabase
+        escrita
           .from("messages")
           .update({
             status: "sent",
@@ -1732,6 +1746,7 @@ export async function sendMessageHandler(
               : {}),
           })
           .eq("id", message.id)
+          .eq("organization_id", ctx.organization_id)
           .select(MSG_COLS)
           .maybeSingle();
       await limparEco();
@@ -1781,7 +1796,7 @@ export async function sendMessageHandler(
             titulo = null;
           }
         }
-        await supabase
+        await escrita
           .from("messages")
           .update({
             status: "failed",
@@ -1823,19 +1838,20 @@ export async function sendMessageHandler(
       // Quem sabe é `send()`, que pode consultar o banco — então ele lança, e a
       // tradução do desfecho acontece aqui.
       if (msg.startsWith(adapter.codes.notConfigured)) {
-        const { data: emFila } = await supabase
+        const { data: emFila } = await escrita
           .from("messages")
           .update({
             metadata: { ...(message.metadata ?? {}), queued_reason: adapter.codes.notConfigured },
           })
           .eq("id", message.id)
+          .eq("organization_id", ctx.organization_id)
           .select(MSG_COLS)
           .maybeSingle();
         if (emFila) message = emFila as unknown as Message;
         return message;
       }
 
-      const { data: updated } = await supabase
+      const { data: updated } = await escrita
         .from("messages")
         .update({
           status: "failed",
@@ -1843,6 +1859,7 @@ export async function sendMessageHandler(
           error_message: msg,
         })
         .eq("id", message.id)
+        .eq("organization_id", ctx.organization_id)
         .select(MSG_COLS)
         .maybeSingle();
       if (updated) {

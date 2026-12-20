@@ -74,7 +74,10 @@ function fazerSupabase(resolve: Resolver) {
   };
   return {
     from,
-    rpc: () => Promise.resolve({ data: [{ id: CONV }], error: null }),
+    // A escrita da devolução (migration 1267) devolve o id como recibo; as
+    // demais, a linha.
+    rpc: (fn: string) =>
+      Promise.resolve({ data: fn === "fn_conversa_devolvida_ao_agente" ? CONV : [{ id: CONV }], error: null }),
     // O lookup de NOME (issue #1539) fala com o endpoint admin do GoTrue. O
     // dublê responde com o full_name de `NOMES_DE_USUARIO` — é isso que faz o
     // `nome` da linha ser aferível, e não um null silencioso do catch.

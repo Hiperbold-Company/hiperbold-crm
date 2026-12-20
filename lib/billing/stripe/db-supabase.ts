@@ -181,8 +181,9 @@ export function dbDaStripePlanos(admin: SupabaseClient): DbDaStripePlanos {
     },
     encerrarSessaoDeCheckout: (organizationId, sessaoId) => encerrarSessaoDeCheckout(admin, organizationId, sessaoId),
     async nomeDaOrganizacao(organizationId) {
-      const { data } = await admin.from("organizations").select("name").eq("id", organizationId).maybeSingle();
-      return (data as { name?: string } | null)?.name?.trim() || organizationId;
+      // `organizations` não tem coluna `name`: pedir `name` falhava calado e o cliente nascia na Stripe com o id.
+      const { data } = await admin.from("organizations").select("display_name").eq("id", organizationId).maybeSingle();
+      return (data as { display_name?: string | null } | null)?.display_name?.trim() || organizationId;
     },
   };
 }

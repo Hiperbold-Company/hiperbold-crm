@@ -258,7 +258,13 @@ export const GRUPOS_DAS_CONFIGURACOES: readonly GrupoDaColuna[] = [
   },
   {
     rotulo: "Sua conta",
-    abas: ["/app/settings/profile", "/app/settings/security", "/app/settings/notifications"],
+    abas: [
+      "/app/settings/profile",
+      "/app/settings/security",
+      "/app/settings/notifications",
+      // Só para quem é responsável por uma conexão (a porta é da pessoa, ver `soDonaDeConexao`).
+      "/app/minha-conexao",
+    ],
   },
 ];
 

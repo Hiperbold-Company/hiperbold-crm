@@ -1,3 +1,4 @@
+import { MENSAGENS_DO_AVISO, problemaDoAviso, type ConexaoDoAviso } from '@/lib/automacoes/aviso-ao-atendente';
 import { campoSoLeitura } from '@/lib/automacoes/campos';
 import { GATILHO_TRAZ_CONTATO } from '@/lib/automacoes/schemas';
 import {
@@ -121,6 +122,10 @@ export const PUBLISH_ERROR_CODES = [
   'http_corpo_invalido',
   // Migration 1007: a chave citada só pode ir para os endereços permitidos dela.
   'http_host_nao_permitido',
+  // Ação "Avisar atendente no WhatsApp".
+  'aviso_exige_modelo',
+  'aviso_texto_vazio',
+  'aviso_variavel_vazia',
   // Campo "Conexão" de Mensagem/Pergunta: a conexão escolhida não existe nesta
   // organização (apagada, de outra conta) ou não envia mensagem.
   'conexao_inexistente',
@@ -226,6 +231,12 @@ export interface ContextoDoPublish {
      * Ausente = não confere.
      */
     conexoesDeMensagem?: ReadonlySet<string>;
+    /**
+     * As conexões de WhatsApp DESTA organização (não arquivadas) que a ação
+     * "Avisar atendente no WhatsApp" cita, com o que cada uma envia. Ausente =
+     * não confere.
+     */
+    conexoesDeAviso?: ReadonlyMap<string, ConexaoDoAviso>;
   };
   /**
    * O gatilho que vai armar este fluxo. Só os AVISOS o leem — nenhuma recusa
@@ -511,6 +522,23 @@ function validarConexoesDosBlocos(
     const id = n.config.channel_session_id;
     if (id === undefined || conexoesDeMensagem.has(id)) continue;
     errors.push({ node_id: n.id, code: 'conexao_inexistente', message: MENSAGEM_CONEXAO_INEXISTENTE });
+  }
+}
+
+/** "Avisar atendente no WhatsApp": conexão, modelo e variáveis, pela mesma régua do envio. */
+function validarAvisosNoWhatsapp(
+  graph: FlowGraph,
+  errors: PublishValidationError[],
+  conexoes?: ReadonlyMap<string, ConexaoDoAviso>,
+): void {
+  if (!conexoes) return;
+  for (const n of [...graph.nodes].sort(byId)) {
+    if (n.type !== 'crm_action') continue;
+    for (const a of n.config.actions) {
+      if (a.type !== 'notify_whatsapp') continue;
+      const code = problemaDoAviso(a, conexoes.get(a.channel_session_id));
+      if (code) errors.push({ node_id: n.id, code, message: MENSAGENS_DO_AVISO[code] });
+    }
   }
 }
 
@@ -836,6 +864,7 @@ function validarSuperficie(
     validarBlocosDoInstagram(graph, errors);
     validarConversaNoDirect(graph, errors);
     validarConexoesDosBlocos(graph, errors, automacao?.conexoesDeMensagem);
+    validarAvisosNoWhatsapp(graph, errors, automacao?.conexoesDeAviso);
     validarRequisicoesHttp(graph, errors, automacao?.segredosExistentes, automacao?.destinosDosSegredos);
   }
   // Os gatilhos de uma AUTOMAÇÃO moram no nó Início (vários por fluxo); nos

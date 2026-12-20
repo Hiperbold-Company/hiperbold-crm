@@ -46,7 +46,7 @@ linha `agent-engine pronto` do log.
 |---|---|---|
 | `QUEUE_POLL_INTERVAL_MS` | `2000` | **Piso da espera ociosa.** Com a fila vazia, é quanto o worker dorme entre uma consulta e a próxima; com o recuo ligado (abaixo), o valor dobra a cada rodada ociosa até o teto. Com job agendado, ele acorda no vencimento e este valor só limita a soneca. |
 | `QUEUE_IDLE_MAX_INTERVAL_MS` | *(ausente)* | **Teto do recuo com a fila vazia, opt-in e sem default.** Ausente = recuo desligado: sem o ouvinte do banco (porta 6543, ouvinte caído) a fila consulta a cada piso, como sempre, e o job criado pela API do app (ex.: resposta da equipe a um caso da IA) espera no máximo o piso. Ligar (ex.: `60000`) derruba a instalação parada de ~28 para ~1 consulta/min (issue #3688), ao custo de esse job esperar até o teto. |
-| `QUEUE_IDLE_MAX_LISTENING_MS` | `300000` | Teto do recuo **só com o ouvinte do banco vivo** (abaixo), mesmo com a chave de cima ausente. O NOTIFY acorda a fila na hora; o teto só espaça a consulta de segurança. |
+| `QUEUE_IDLE_MAX_LISTENING_MS` | `60000` | Teto do recuo **só com o ouvinte do banco vivo** (abaixo), mesmo com a chave de cima ausente. O NOTIFY acorda a fila na hora; o teto só espaça a consulta de segurança. Valor acima de `60000` é cortado: o batimento do worker sai a cada volta da fila, e um sono maior o faria parecer parado. |
 | `QUEUE_CLAIM_RETRY_INTERVAL_MS` | `250` | Ritmo do *“havia trabalho e eu não peguei”* — todas as vagas de `QUEUE_MAX_CONCURRENCY` ocupadas, ou outro turno rodando para o mesmo contato. |
 
 **Não passe `QUEUE_POLL_INTERVAL_MS` de 10000.** A conexão ociosa do pool expira
@@ -62,7 +62,7 @@ gatilhos de `event_log` (INSERT) e de `job_queue` (INSERT, e UPDATE que devolve
 job a `pending`) fazem `pg_notify`, e o aviso acorda o laço na hora. Com ele
 vivo, valem os tetos longos: `QUEUE_IDLE_MAX_LISTENING_MS`,
 `EVENT_LOG_DRAIN_IDLE_MAX_LISTENING_MS` e `EVENT_LOG_DRAIN_STALE_SWEEP_LISTENING_MS`
-(300000 cada). O laço do `event_log` só acorda por evento que algum handler dele
+(60000 a primeira, 300000 as outras duas). O laço do `event_log` só acorda por evento que algum handler dele
 consome.
 
 - **Só liga depois de provar:** manda um NOTIFY para si mesmo e espera voltar; a

@@ -8,6 +8,78 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.28.0] — 2026-12-19
+
+### Adicionado
+
+- **Automações avisam o atendente no WhatsApp** As automações ganharam a ação **Avisar atendente no WhatsApp**. Quando um lead chega, a automação pode avisar o responsável pelo negócio, ou as pessoas da equipe que você escolher, com os dados do lead. Escolha a conexão que envia: pelo número oficial vai um modelo já aprovado, com um campo para cada variável; por uma conexão por QR Code você escreve o texto. Não é preciso criar nem colar token.
+
+  O aviso chega no número da conexão que a pessoa tem no CRM. Só quem não tem conexão recebe no WhatsApp do cadastro. Quem já usa o número que envia não recebe o aviso, porque já vê o lead ali. O histórico da automação mostra quantos avisos saíram e o motivo dos que não saíram.
+
+  Não é preciso mudar nada para atualizar.
+
+### Corrigido
+
+- **Conversa entre números conectados da empresa não vira negócio** Quando alguém da equipe responde, pela conexão dela, a um aviso enviado por outro número conectado da mesma empresa, essa conversa continua gravada e visível no chat, mas deixa de abrir um negócio no funil e de iniciar automação pelo gatilho "Mensagem recebida". Números de outras empresas continuam valendo como leads normalmente. Não é preciso mudar nada.
+
+## [2.27.1] — 2026-12-19
+
+### Corrigido
+
+- **O monitor não acusa mais o worker parado quando a fila está vazia** Com a fila vazia, o worker dormia até 5 minutos e só dava sinal de vida ao acordar, acima do limite de 3 minutos do monitor. Ele aparecia como parado estando saudável. Agora ele acorda pelo menos uma vez por minuto. O atendimento não era afetado, porque uma mensagem nova já acordava a fila na hora. Não é preciso mudar nada para atualizar.
+
+## [2.27.0] — 2026-12-19
+
+### Adicionado
+
+- **Link fixo de pagamento da empresa, sem login** Na aba Plano do painel da plataforma, o botão "Gerar link de pagamento" cria um endereço fixo do CRM (`/pagar/<código>`) ligado àquela empresa. Quem abre o link (a secretária, o atendente) vê a empresa, o plano e o valor, aceita os Termos e vai ao pagamento seguro da Stripe, sem entrar no CRM; a assinatura ativa pelo mesmo webhook do "Assinar". O link não vence: o checkout é criado na hora do clique. O endereço aparece uma vez só, com botão de copiar; depois a tela mostra "link ativo desde" e as opções "Gerar novo" (o anterior deixa de valer) e "Revogar". Empresa já em dia vê "Assinatura em dia". A página fala o idioma do país da empresa (inglês para os EUA). Por enquanto vale só para empresas cobradas pela Stripe; as do Asaas seguem assinando em Meu plano.
+
+### Corrigido
+
+- **O histórico de mensagens não pode mais ser reescrito com o login de um atendente** Com o próprio login, um atendente conseguia, pelo banco e sem passar pela tela, mudar o texto, a mídia, a direção e o autor de qualquer mensagem da empresa, apagar uma mensagem e inserir outra no lugar, ou inserir uma mensagem recebida que o cliente nunca mandou. Agora o login de quem usa o CRM só lê mensagens: quem grava é o próprio servidor, depois de conferir as mesmas regras de sempre (conversa que a pessoa vê, autor da mensagem, edição em até 15 minutos, reenvio e ocultar conforme o papel). Enviar, encaminhar, reenviar, editar, apagar e ocultar continuam iguais na tela. Excluir um contato, um por um ou em lote, segue com as mesmas permissões; a diferença é que a exclusão agora é recusada quando o contato tem conversa que a pessoa não enxerga.
+
+## [2.26.3] — 2026-12-19
+
+### Corrigido
+
+- **No celular, o campo de mensagem da conversa volta a ter espaço para digitar** Em telas estreitas, os ícones de anexo, emoji, modelos e sugestão ocupavam a linha inteira e sobravam poucos caracteres no campo de texto. Agora eles ficam atrás de um botão "Mais", e o campo, o envio e o áudio continuam à vista. No computador nada muda.
+
+## [2.26.2] — 2026-12-19
+
+### Corrigido
+
+- **Devolver ao automático não desfaz mais o aviso de uma transferência feita no mesmo instante** Quando a conversa voltava ao agente de IA ao mesmo tempo em que uma nova passagem para humano acontecia, a devolução podia apagar o registro dessa passagem, e o aviso de transferência saía de novo. Agora a devolução grava só a própria marca e preserva o resto. Não é preciso mudar nada para atualizar.
+
+## [2.26.1] — 2026-12-19
+
+### Corrigido
+
+- **Campanha com imagem respeita o limite da legenda já na criação** Ao criar uma campanha com imagem, o texto vira legenda e passa a ser recusado acima de 1024 caracteres, como já acontecia na edição — antes a campanha era criada e o WhatsApp recusava o envio. Sem imagem, o limite continua 4096.
+
+- **Excluir uma empresa suspensa volta a funcionar** A exclusão definitiva de uma empresa percorria o histórico inteiro da instalação a cada contato apagado e parava no tempo limite, sem excluir. Agora as consultas do caminho usam índice.
+
+- **Excluir negócio no funil volta a ser rápido** Apagar um negócio fazia o banco percorrer tabelas grandes sem índice e podia passar do tempo limite, e o cartão continuava no quadro sem aviso. Agora a exclusão usa índice, o cartão sai do quadro na hora e, se der erro, volta com a mensagem.
+
+- **O "Novo negócio" agora sugere e busca as tags que a empresa já tem** No botão **Novo negócio** do funil, o campo de tags era um texto livre separado por vírgula. Agora é o mesmo seletor com busca da ficha do contato: ao digitar, aparecem as tags que a empresa já usa, e escolher uma a inclui no negócio. Nenhuma ação necessária na VPS.
+
+## [2.26.0] — 2026-12-18
+
+### Adicionado
+
+- **Cada atendente reconecta o próprio WhatsApp em "Minha conexão"** Em Conexões, o administrador agora escolhe a "Dona do número" de cada WhatsApp conectado por QR Code. A dona passa a ver o item "Minha conexão" no menu. Ali aparecem só os números dela, com nome, número e status, e o botão Reconectar, com QR Code ou código no celular, quando o número cai. Se o aparelho foi desvinculado, ela também pode gerar um QR Code novo. Ela não mexe em número conectado, não cria, não exclui, não renomeia nem configura conexões, e não vê os números dos colegas. A dona que sai da equipe ou vira leitora deixa de ser dona sozinha. A lista de quem recebe as conversas (Configurações › Atendimento) continua separada e não dá esse poder. Não é preciso mudar nada para atualizar.
+
+## [2.25.1] — 2026-12-18
+
+### Corrigido
+
+- **Campo do contato que chega pela captação fica no contato** Campo personalizado de contato (como "Cargo") que chega por uma fonte de captação (formulário, integração, anúncio de formulário) passa a ser gravado na ficha do contato, e não mais no negócio, e por isso aparece na exportação de contatos. Valor vazio não apaga o que a ficha tem; contato que já existia só tem o campo vazio preenchido, e um valor diferente só substitui o anterior quando a fonte usa assinatura. No card do negócio, a seção "Contato" mostra o valor da ficha do contato e ganhou o botão "Editar contato". Campos de negócio seguem como estavam.
+
+## [2.25.0] — 2026-12-18
+
+### Adicionado
+
+- **Aviso de assinatura suspensa em todas as telas e faixa de pagamento atrasado** Com a cobrança em modo de bloqueio, a empresa com a assinatura suspensa por falta de pagamento passa a ver, em qualquer tela do CRM, um aviso que não fecha. Ele explica o motivo e, para quem administra a empresa, leva a Meu plano para regularizar; os outros usuários veem o pedido para falar com o administrador. Meu plano, a tela de assinar, a conta, a segurança, os avisos e os dados da empresa continuam abertos. Com o pagamento atrasado, o CRM continua funcionando e mostra uma faixa no topo pedindo para regularizar antes da suspensão. Planos ativos e em avaliação não mudam, e o acesso de suporte da plataforma não é bloqueado. Não é preciso mudar nada para atualizar.
+
 ## [2.24.0] — 2026-12-18
 
 ### Adicionado
@@ -15635,7 +15707,16 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.24.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.28.0...HEAD
+[2.28.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.27.1...v2.28.0
+[2.27.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.27.0...v2.27.1
+[2.27.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.3...v2.27.0
+[2.26.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.2...v2.26.3
+[2.26.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.1...v2.26.2
+[2.26.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.0...v2.26.1
+[2.26.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.25.1...v2.26.0
+[2.25.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.25.0...v2.25.1
+[2.25.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.24.0...v2.25.0
 [2.24.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.23.0...v2.24.0
 [2.23.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.2...v2.23.0
 [2.22.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.1...v2.22.2

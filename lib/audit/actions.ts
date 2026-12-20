@@ -348,6 +348,12 @@ export const AUDIT_ACTIONS = [
   // O cliente pediu um QR novo para RECONECTAR uma conexão que já existe (o aparelho saiu).
   // Nada é criado nem apagado; o desfecho vem em `channel.connected` com `via: "reconexao"`.
   "channel.reconnect_started",
+  // O admin escolheu (ou tirou) a DONA do número (`owner_user_id`, migration 1264): quem o reconecta
+  // em "Minha conexão". metadata: `anterior` e `nova` (ids de usuário, nunca nome nem número).
+  "channel.owner_changed",
+  // A dona pareou OUTRO número na reconexão: a conexão foi desfeita e o número gravado mantido.
+  // metadata: `acesso` (nunca os números).
+  "channel.owner_number_mismatch",
   "channel.social_configured",
   "channel.social_disconnected",
   "channel.social_desvinculado",
@@ -1911,6 +1917,10 @@ export const AUDIT_ACTIONS = [
   "contact.etiquetas_da_conversa_levadas_ao_contato",
   // 1130 (D-253): planos pela Stripe para empresas dos EUA.
   "billing.stripe_checkout_created",
+  // 1266: link fixo de pagamento da empresa (/pagar/<código>). Nunca o código nem o hash no metadata.
+  "billing.payment_link_created",
+  "billing.payment_link_revoked",
+  "billing.payment_link_checkout_started",
   "billing.stripe_portal_opened",
   "billing.stripe_event_applied",
   // Evento da Stripe recusado com motivo (livemode divergente da chave; invoice.paid de assinatura encerrada).

@@ -96,6 +96,31 @@ describe("BulkActionBar — D10, aviso agregado ao excluir em lote", () => {
     await screen.findByText("Esta ação remove o que está selecionado. Não pode ser desfeita.");
     expect(screen.queryByText(/continuam disponíveis em Propostas/i)).not.toBeInTheDocument();
   });
+
+  it("confirmar a exclusão fecha a janela e limpa a seleção no clique, sem esperar o servidor", async () => {
+    // O dublê da mutação nunca responde: é o servidor demorando. Antes, a
+    // janela só fechava no `onSuccess` — e ficava aberta, "processando".
+    const onClear = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <BulkActionBar
+        selectedIds={["lead-1", "lead-2"]}
+        stages={STAGES}
+        pipelineId="p-1"
+        tagsExistentes={[]}
+        onClear={onClear}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Excluir" }));
+    const janela = await screen.findByRole("dialog");
+    await user.click(within(janela).getByRole("button", { name: "Excluir" }));
+
+    expect(bulkMutate).toHaveBeenCalledTimes(1);
+    expect(bulkMutate.mock.calls[0]![0]).toEqual({ action: "delete", lead_ids: ["lead-1", "lead-2"], params: {} });
+    expect(onClear).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
 });
 
 describe("BulkActionBar — F2 (#2484): perdido em lote", () => {

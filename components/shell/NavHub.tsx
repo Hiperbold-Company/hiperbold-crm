@@ -1,6 +1,6 @@
 import type { ModuloOpcional } from "@/lib/instalacao/modulos";
 import type { CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
-import type { InterfaceSettings } from "@/lib/navigation/interface";
+import type { InterfaceSettings, PortasDaPessoa } from "@/lib/navigation/interface";
 import Link from "next/link";
 
 import { Card } from "@/components/ui/card";
@@ -29,6 +29,8 @@ interface NavHubProps {
   modulosLigados: readonly ModuloOpcional[];
   /** Capacidades que a organização ligou. Ausente = o hub não filtra por capacidade. */
   capacidadesLigadas?: readonly CapacidadeDaOrganizacao[];
+  /** O que é da pessoa (porta "Minha conexão"). Ausente = a porta dela não aparece. */
+  pessoa?: PortasDaPessoa;
   group: NavGroupId;
   isPlatformAdmin: boolean;
   role: Role | null;
@@ -88,6 +90,7 @@ export function NavHub({
   interfaceSettings,
   modulosLigados,
   capacidadesLigadas,
+  pessoa,
   locale = IDIOMA_PADRAO,
   extensionGuides = [],
   extensionsUnavailable = false,
@@ -103,9 +106,9 @@ export function NavHub({
   const secoes =
     indiceDoV2
       ? gruposDasConfiguracoes(
-          searchable(isPlatformAdmin, role, interfaceSettings, modulosLigados, capacidadesLigadas),
+          searchable(isPlatformAdmin, role, interfaceSettings, modulosLigados, capacidadesLigadas, pessoa),
         ).map((g) => ({ section: g.rotulo, items: g.itens }))
-      : hubSections(group, isPlatformAdmin, role, interfaceSettings, modulosLigados, capacidadesLigadas);
+      : hubSections(group, isPlatformAdmin, role, interfaceSettings, modulosLigados, capacidadesLigadas, pessoa);
 
   return (
     <div data-rd-configuracoes={rd("indice")} className="flex h-full flex-col gap-8 p-6">
