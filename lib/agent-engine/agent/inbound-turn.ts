@@ -1,4 +1,5 @@
 import { contemAssuntoComercialRestrito, comercialExigeHumano } from '@/lib/escalacao/assunto-comercial';
+import { sqlNaoEhRespostaAutomatica } from '@/lib/escalacao/resposta-automatica-do-app';
 import { prospectingConversationContext } from "@/lib/prospecting/context";
 import { setExecutionAgentOperation } from '@/lib/atendimento/fronteira-server';
 import { TIPOS_DE_CASO, TIPOS_DE_CASO_PARA_A_IA } from "@/lib/ai/case-copy";
@@ -1842,7 +1843,8 @@ export function claimsCurrentInboundIsEmpty(candidate: string, currentInbound: s
  * disparar. Quem consome isto roda o detector POR MENSAGEM.
  *
  * O corte é a última OUTBOUND (resposta de humano conta — ela também é do nosso
- * lado). Sem nenhuma outbound na janela, tudo que o cliente disse segue sem
+ * lado). A saudação automática do app não conta: ela sai 1 s depois da mensagem
+ * do cliente e não responde nada. Sem nenhuma outbound na janela, tudo que o cliente disse segue sem
  * resposta, e é isso que a lista devolve.
  */
 export function inboundsNaoRespondidos(messages: readonly LeadContextMessage[]): string[] {
@@ -1850,6 +1852,7 @@ export function inboundsNaoRespondidos(messages: readonly LeadContextMessage[]):
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const m = messages[i];
     if (m === undefined) continue;
+    if (m.direction === 'outbound' && m.resposta_automatica_do_app) continue;
     if (m.direction === 'outbound') break;
     if (m.body.trim() !== '') pendentes.unshift(m.body);
   }
@@ -2537,7 +2540,8 @@ async function escalarComercialAntesDoModelo(
     `select m.body from messages m
      where m.organization_id = $1 and m.conversation_id = $2 and m.direction = 'inbound'
        and m.created_at > coalesce((select max(o.created_at) from messages o
-         where o.organization_id = $1 and o.conversation_id = $2 and o.direction = 'outbound'), '-infinity')
+         where o.organization_id = $1 and o.conversation_id = $2 and o.direction = 'outbound'
+           and ${sqlNaoEhRespostaAutomatica('o')}), '-infinity')
      order by m.created_at desc limit 100`, [tenantId, turno.conversationId],
   )).rows.map((m) => m.body ?? '');
   // STOP e pedido de humano VENCEM o desvio comercial. "Quanto custa? Para de me

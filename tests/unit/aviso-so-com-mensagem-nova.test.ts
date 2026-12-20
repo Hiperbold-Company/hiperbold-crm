@@ -304,6 +304,27 @@ describe("(b) mensagem do cliente + low_confidence continua avisando", () => {
     expect(corpo.metadata).toMatchObject({ aviso_de_escalacao: true, handoff_reason: "low_confidence" });
   });
 
+  it("a saudação automática do app não é resposta de gente: a frase sai", async () => {
+    const saudacao: Mensagem = {
+      ...falaHumana(horasAtras(0.1), "external_device"),
+      metadata: { from_business_app: true, resposta_automatica_do_app: true },
+    };
+    const cenario = {
+      mensagens: [falaDaIa(horasAtras(4)), saudacao],
+      lastInboundAt: horasAtras(0.2),
+      lastOutboundAt: horasAtras(0.1),
+    };
+    expect(await avisarLeadDoCrm(banco(cenario), ENTRADA)).toEqual({ avisado: true });
+
+    // A mesma saída sem a marca é de pessoa: ninguém espera.
+    expect(
+      await avisarLeadDoCrm(
+        banco({ ...cenario, mensagens: [falaDaIa(horasAtras(4)), { ...saudacao, metadata: null }] }),
+        ENTRADA,
+      ),
+    ).toEqual({ avisado: false, porque: "sem_mensagem_nova_do_cliente" });
+  });
+
   it("conversa nunca respondida (sem saída) também é espera: a frase sai", async () => {
     const r = await avisarLeadDoCrm(
       banco({ mensagens: [falaDaIa(horasAtras(4))], lastInboundAt: horasAtras(0.3), lastOutboundAt: null }),

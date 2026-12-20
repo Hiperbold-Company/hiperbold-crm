@@ -31,6 +31,10 @@ import { encontrarContatoPorTelefone } from "@/lib/channels/contato-por-telefone
 import { canonicalPhoneBR } from "@/lib/channels/phone-variants";
 import { marcarConversaComMensagem } from "@/lib/channels/marcar-conversa";
 import { pausarIaPorAtendimentoManual } from "@/lib/escalacao/atendimento-manual";
+import {
+  CHAVE_RESPOSTA_AUTOMATICA,
+  saidaEhRespostaAutomaticaDoApp,
+} from "@/lib/escalacao/resposta-automatica-do-app";
 
 import { estamparAtribuicaoDoContato, metadataDoAnuncio } from "@/lib/leads/atribuicao-de-anuncio";
 import { ancoraCtwaDaMensagem } from "@/lib/leads/prova-meta-lead-submitted";
@@ -86,12 +90,26 @@ export async function ingestUazapiMensagem(
   if (erroConversa || !conversa) return { status: "ignored", reason: "conversa_nao_resolvida" };
   const conversationId = conversa as string;
 
+  // A saudação que o app WhatsApp Business manda sozinho. Saída pela API
+  // desta instância fica de fora: é outro sistema respondendo, e robô responde em
+  // 1 s. Robô ligado como aparelho conectado não se distingue da saudação.
+  const respostaAutomatica =
+    msg.direction === "outbound" &&
+    !msg.viaApi &&
+    (await saidaEhRespostaAutomaticaDoApp(admin, {
+      organizationId: input.organizationId,
+      conversationId,
+      tipo: msg.tipo,
+      enviadaEm: msg.sentAt ? new Date(msg.sentAt) : null,
+    }));
+
   const inserted = await insertMessage(admin, {
     organizationId: input.organizationId,
     conversationId,
     contactId,
     channelSessionId: input.channelSessionId,
     msg,
+    respostaAutomatica,
   });
   if (inserted === "duplicate") return { status: "duplicate", conversationId };
 
@@ -134,6 +152,7 @@ export async function ingestUazapiMensagem(
       organizationId: input.organizationId,
       conversationId,
       canal: CANAL,
+      ...(respostaAutomatica ? { somenteSeJaSilenciada: true } : {}),
     });
   }
 
@@ -242,6 +261,7 @@ async function insertMessage(
     contactId: string;
     channelSessionId: string;
     msg: UazapiMensagemLida;
+    respostaAutomatica: boolean;
   },
 ): Promise<string | "duplicate"> {
   const { msg } = input;
@@ -273,6 +293,7 @@ async function insertMessage(
       // envio procura para apagar o próprio eco.
       metadata: {
         ...(msg.viaApi ? { via_api: true } : {}),
+        ...(input.respostaAutomatica ? { [CHAVE_RESPOSTA_AUTOMATICA]: true } : {}),
         // O anúncio DESTA mensagem: o contato guarda só o primeiro.
         ...metadataDoAnuncio(msg.anuncio),
         // O botão/item tocado: a mesma forma do canal oficial (`metadata.reply`).

@@ -25,6 +25,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { audit } from "@/lib/audit";
 import { pausarIaPorAtendimentoManual } from "@/lib/escalacao/atendimento-manual";
+import {
+  CHAVE_RESPOSTA_AUTOMATICA,
+  saidaEhRespostaAutomaticaDoApp,
+} from "@/lib/escalacao/resposta-automatica-do-app";
 import { estamparAtribuicaoDoContato, metadataDoAnuncio } from "@/lib/leads/atribuicao-de-anuncio";
 import { ancoraCtwaDaMensagem } from "@/lib/leads/prova-meta-lead-submitted";
 import {
@@ -414,7 +418,9 @@ function previewOfEcho(e: OutboundEchoEvent): string {
  * - **Gravada como saída `external_device`**, para a conversa ficar inteira na
  *   tela e nos relatórios que já separam "respondido por humano fora do CRM".
  * - **A IA para nesta conversa** (`pausarIaPorAtendimentoManual`): uma pessoa
- *   respondeu pelo celular, e o agente não pode responder por cima.
+ *   respondeu pelo celular, e o agente não pode responder por cima. A exceção é
+ *   a saudação que o próprio app manda sozinho (`resposta-automatica-do-app.ts`):
+ *   ela entra marcada no `metadata` e não abre pausa.
  *
  * Diferente do QR, aqui NÃO existe o eco do nosso próprio envio: a Meta só
  * entrega em `smb_message_echoes` o que saiu PELO APP. Mesmo assim, se o
@@ -478,6 +484,17 @@ export async function ingestMetaEcho(
     return { status: "failed", reason: `conversa: ${erroConversa?.message ?? "sem id"}` };
   }
 
+  // Antes do INSERT, para a marca nascer com a linha. `relerDepoisDeMs`: a Meta
+  // entrega a entrada e o eco em webhooks separados, quase juntos, e o eco pode
+  // ser processado primeiro.
+  const respostaAutomatica = await saidaEhRespostaAutomaticaDoApp(admin, {
+    organizationId: orgId,
+    conversationId: conversationId as string,
+    tipo: e.naoSuportado ? "nao_suportado" : e.type,
+    enviadaEm: e.sentAt,
+    relerDepoisDeMs: 1_500,
+  });
+
   const nomeDoArquivo = nomeDeArquivoLimpo(e.media?.filename);
   const { data: inserida, error: erroInsert } = await admin
     .from("messages")
@@ -497,6 +514,7 @@ export async function ingestMetaEcho(
       sent_at: e.sentAt.toISOString(),
       metadata: {
         from_business_app: true,
+        ...(respostaAutomatica ? { [CHAVE_RESPOSTA_AUTOMATICA]: true } : {}),
         ...(e.media ? { meta_media_id: e.media.id, voice: e.media.voice } : {}),
         // Mesma regra da recebida (#2613): nome só quando há nome.
         ...(nomeDoArquivo ? { media_filename: nomeDoArquivo } : {}),
@@ -545,6 +563,7 @@ export async function ingestMetaEcho(
     organizationId: orgId,
     conversationId: conversationId as string,
     canal: "meta",
+    ...(respostaAutomatica ? { somenteSeJaSilenciada: true } : {}),
   });
 
   await audit({

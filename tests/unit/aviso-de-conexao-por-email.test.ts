@@ -43,7 +43,8 @@ import { avisarConexaoPorEmail } from "@/lib/channels/aviso-por-email";
 import { sincronizarSaudeDaConexao } from "@/lib/channels/health";
 
 /** Vínculos da organização, na forma em que o banco os devolve. */
-let membros: { user_id: string; role: string }[] = [];
+let membros: { user_id: string; role: string; revogado?: boolean }[] = [];
+let donaDaSessao: string | null = null;
 let emailPorUsuario: Record<string, string | null> = {};
 let escalado: string | null = null;
 
@@ -61,25 +62,41 @@ function fakeAdmin() {
       {
         get(_t, prop) {
           if (prop === "maybeSingle") {
-            return async () => ({
-              data:
-                tabela === "channel_session_health"
-                  ? { escalated_status: escalado }
-                  : { display_name: "Hiperbold" },
-              error: null,
-            });
+            return async () => {
+              if (tabela === "channel_sessions") {
+                return { data: { owner_user_id: donaDaSessao }, error: null };
+              }
+              if (tabela === "user_organizations") {
+                // Só vínculo ATIVO (`revoked_at is null`) e da pessoa pedida.
+                const m = membros.find(
+                  (x) => x.user_id === filtros["user_id"] && (filtros["revoked_at"] !== null || !x.revogado),
+                );
+                const ativo = m && !m.revogado ? m : undefined;
+                return { data: ativo ? { role: ativo.role } : null, error: null };
+              }
+              return {
+                data:
+                  tabela === "channel_session_health"
+                    ? { escalated_status: escalado }
+                    : { display_name: "Hiperbold" },
+                error: null,
+              };
+            };
           }
           if (prop === "then") {
             return (ok: (v: unknown) => unknown) => {
               const linhas =
                 tabela === "user_organizations"
-                  ? membros.filter((m) => m.role === filtros["role"]).map((m) => ({ user_id: m.user_id }))
+                  ? membros
+                      .filter((m) => !m.revogado && m.role === filtros["role"])
+                      .map((m) => ({ user_id: m.user_id }))
                   : [{ id: "x" }];
               return ok({ data: linhas, error: null });
             };
           }
           return (...args: unknown[]) => {
             if (prop === "eq") filtros[String(args[0])] = args[1];
+            if (prop === "is") filtros[String(args[0])] = args[1];
             return proxy;
           };
         },
@@ -109,6 +126,7 @@ beforeEach(() => {
   enviados.length = 0;
   respostaDoEnvio = { ok: true };
   escalado = null;
+  donaDaSessao = null;
   membros = [
     { user_id: "u-admin", role: "admin" },
     { user_id: "u-atendente", role: "agent" },
@@ -215,5 +233,116 @@ describe("o envio não pode derrubar o vigia", () => {
         "Comercial",
       ),
     ).toBe("avisado");
+  });
+});
+
+describe("a dona da conexão também é avisada", () => {
+  const input = (tipo: "caiu" | "voltou") => ({
+    organizationId: "org-1",
+    channelSessionId: "sess-1",
+    apelido: "Comercial",
+    evento: { tipo },
+  });
+
+  it("dona agent recebe um e-mail SEPARADO, sem o endereço dos admins", async () => {
+    donaDaSessao = "u-atendente";
+
+    expect(await avisarConexaoPorEmail(fakeAdmin(), input("caiu"))).toBe("enviado");
+
+    expect(enviados).toHaveLength(2);
+    const paraAdmins = enviados.find((e) => JSON.stringify(e.to).includes("dono@empresa.com"));
+    const paraDona = enviados.find((e) => e.to === "atendente@empresa.com");
+    expect(paraAdmins).toBeDefined();
+    expect(paraDona).toBeDefined();
+    expect(JSON.stringify(paraAdmins?.to)).not.toContain("atendente@empresa.com");
+    expect(paraDona?.subject).toContain("Seu WhatsApp");
+    expect(paraDona?.text).toContain("minha-conexao?reconectar=sess-1");
+    expect(paraDona?.text).toContain("QR code");
+    expect(paraDona?.text).not.toContain("dono@empresa.com");
+  });
+
+  it("dona que também é admin recebe UM e-mail só", async () => {
+    donaDaSessao = "u-admin";
+
+    await avisarConexaoPorEmail(fakeAdmin(), input("caiu"));
+
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0]?.to).toEqual(["dono@empresa.com"]);
+  });
+
+  it("dona com vínculo revogado não recebe", async () => {
+    donaDaSessao = "u-atendente";
+    membros = [
+      { user_id: "u-admin", role: "admin" },
+      { user_id: "u-atendente", role: "agent", revogado: true },
+    ];
+
+    await avisarConexaoPorEmail(fakeAdmin(), input("caiu"));
+
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0]?.to).toEqual(["dono@empresa.com"]);
+  });
+
+  it("conexão sem dona fica como antes: só os admins", async () => {
+    donaDaSessao = null;
+
+    await avisarConexaoPorEmail(fakeAdmin(), input("caiu"));
+
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0]?.to).toEqual(["dono@empresa.com"]);
+  });
+
+  it("sem admin, a dona ainda recebe", async () => {
+    donaDaSessao = "u-atendente";
+    membros = [{ user_id: "u-atendente", role: "agent" }];
+
+    expect(await avisarConexaoPorEmail(fakeAdmin(), input("caiu"))).toBe("enviado");
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0]?.to).toBe("atendente@empresa.com");
+  });
+
+  it("falha no envio aos admins não impede o da dona, e vice-versa", async () => {
+    donaDaSessao = "u-atendente";
+    const { sendEmail } = await import("@/lib/email/roteador");
+
+    vi.mocked(sendEmail).mockRejectedValueOnce(new Error("rede caiu"));
+    expect(await avisarConexaoPorEmail(fakeAdmin(), input("caiu"))).toBe("enviado");
+    expect(enviados.map((e) => e.to)).toEqual(["atendente@empresa.com"]);
+
+    enviados.length = 0;
+    vi.mocked(sendEmail).mockResolvedValueOnce({ ok: false, error: "boom" } as never);
+    expect(await avisarConexaoPorEmail(fakeAdmin(), input("caiu"))).toBe("enviado");
+    expect(enviados.map((e) => e.to)).toEqual(["atendente@empresa.com"]);
+
+    enviados.length = 0;
+    vi.mocked(sendEmail)
+      .mockImplementationOnce(async (a) => {
+        enviados.push(a);
+        return { ok: true } as never;
+      })
+      .mockRejectedValueOnce(new Error("rede caiu"));
+    expect(await avisarConexaoPorEmail(fakeAdmin(), input("caiu"))).toBe("enviado");
+    expect(enviados).toHaveLength(1);
+  });
+
+  it("a volta também avisa a dona, com texto de volta", async () => {
+    donaDaSessao = "u-atendente";
+
+    await avisarConexaoPorEmail(fakeAdmin(), input("voltou"));
+
+    expect(enviados).toHaveLength(2);
+    const paraDona = enviados.find((e) => e.to === "atendente@empresa.com");
+    expect(paraDona?.subject).toMatch(/voltou/i);
+  });
+
+  it("pela sincronização da saúde: queda avisa a dona", async () => {
+    donaDaSessao = "u-atendente";
+    await sincronizarSaudeDaConexao(
+      fakeAdmin(),
+      { id: "sess-1", organization_id: "org-1", status: "FAILED" },
+      { reachable: true, status: "FAILED", detail: null },
+      "Comercial",
+    );
+    expect(enviados.map((e) => e.to)).toContain("atendente@empresa.com");
   });
 });

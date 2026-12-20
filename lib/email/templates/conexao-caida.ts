@@ -140,6 +140,101 @@ export function buildConexaoVoltouEmail(opts: {
   return { subject, html, text };
 }
 
+/** O aviso à DONA do número: texto próprio, sem nada dos admins, com o passo a passo dela. */
+export function buildConexaoCaidaDonaEmail(opts: {
+  apelido: string;
+  orgName: string;
+  /** "Minha conexão", a tela onde a dona lê o QR code do próprio número. */
+  minhaConexaoUrl: string;
+  /** `false` para leitor: as rotas recusam, então o texto manda pedir ao administrador. */
+  podeReconectar: boolean;
+  marca: MarcaDeSaida;
+}): { subject: string; html: string; text: string } {
+  const marca = opts.marca.nome;
+  const subject = `Seu WhatsApp "${opts.apelido}" está desconectado — ${opts.orgName}`;
+  const titulo = `Seu WhatsApp "${opts.apelido}" está desconectado do ${marca}`;
+  const explicacao = `Enquanto ele estiver desconectado, as mensagens não entram nem saem pelo ${marca}: quem escrever para você por este número não será atendido por aqui.`;
+  const passos = [
+    "Confira se o WhatsApp está aberto e logado no seu celular.",
+    "Abra \"Minha conexão\" no CRM (botão abaixo) e leia o QR code com o WhatsApp do celular.",
+  ];
+  const pedirAoAdmin = "Peça ao administrador da sua empresa para reconectar o seu número.";
+
+  const lista = opts.podeReconectar
+    ? `<ol style="margin:0 0 16px;padding-left:20px;font-size:15px;line-height:1.6">${passos
+        .map((p) => `<li>${escapeHtml(p)}</li>`)
+        .join("")}</ol>`
+    : `<p style="margin:0 0 16px;font-size:15px;line-height:1.5">${escapeHtml(pedirAoAdmin)}</p>`;
+  const botao = opts.podeReconectar
+    ? `<p style="margin:24px 0">
+      <a href="${opts.minhaConexaoUrl}" style="display:inline-block;padding:12px 24px;background:${opts.marca.accent};color:${opts.marca.accentFg};border-radius:6px;text-decoration:none;font-weight:600">
+        Abrir Minha conexão
+      </a>
+    </p>
+    <p style="margin:0 0 8px;font-size:13px;color:${NEUTROS_DE_SAIDA.suave}">
+      Ou copie e cole este link no navegador:<br>
+      <span style="word-break:break-all;color:${opts.marca.accent}">${opts.minhaConexaoUrl}</span>
+    </p>`
+    : "";
+
+  const html = `<!doctype html>
+<html lang="pt-BR">
+<body style="margin:0;padding:0;background:${NEUTROS_DE_SAIDA.fundo};font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:${NEUTROS_DE_SAIDA.texto}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px">
+    <h1 style="font-size:22px;line-height:1.3;margin:0 0 16px;color:${NEUTROS_DE_SAIDA.texto}">
+      ${escapeHtml(titulo)}
+    </h1>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.5">${escapeHtml(explicacao)}</p>
+    ${lista}
+    ${botao}
+    <p style="margin:24px 0 0;font-size:13px;color:${NEUTROS_DE_SAIDA.suave}">
+      Este aviso sai uma vez por queda. Quando o número voltar, você recebe um aviso de volta.
+    </p>
+  </div>
+</body>
+</html>`;
+
+  const text = [
+    titulo,
+    "",
+    explicacao,
+    "",
+    ...(opts.podeReconectar
+      ? ["Para reconectar:", ...passos.map((p, i) => `${i + 1}. ${p}`), "", `Abrir Minha conexão: ${opts.minhaConexaoUrl}`]
+      : [pedirAoAdmin]),
+  ].join("\n");
+
+  return { subject, html, text };
+}
+
+/** A volta, para a dona: o número dela está no ar de novo. */
+export function buildConexaoVoltouDonaEmail(opts: {
+  apelido: string;
+  orgName: string;
+  minhaConexaoUrl: string;
+  marca: MarcaDeSaida;
+}): { subject: string; html: string; text: string } {
+  const marca = opts.marca.nome;
+  const subject = `Seu WhatsApp "${opts.apelido}" voltou — ${opts.orgName}`;
+  const titulo = `Seu WhatsApp "${opts.apelido}" voltou`;
+  const corpo = `Ele está conectado ao ${marca} de novo e as mensagens voltaram a entrar e sair. O que chegou enquanto ele estava desconectado não aparece depois: vale olhar as conversas desse período.`;
+
+  const html = `<!doctype html>
+<html lang="pt-BR">
+<body style="margin:0;padding:0;background:${NEUTROS_DE_SAIDA.fundo};font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:${NEUTROS_DE_SAIDA.texto}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px">
+    <h1 style="font-size:22px;line-height:1.3;margin:0 0 16px;color:${NEUTROS_DE_SAIDA.texto}">
+      ${escapeHtml(titulo)}
+    </h1>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.5">${escapeHtml(corpo)}</p>
+  </div>
+</body>
+</html>`;
+
+  const text = [titulo, "", corpo].join("\n");
+  return { subject, html, text };
+}
+
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")

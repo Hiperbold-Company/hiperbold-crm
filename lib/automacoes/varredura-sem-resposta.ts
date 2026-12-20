@@ -112,7 +112,10 @@ export function semRespostaDesde(
   if (!Number.isFinite(saida)) return false;
   if (!c.last_inbound_at) return true;
   const entrada = Date.parse(c.last_inbound_at);
-  return !Number.isFinite(entrada) || entrada < saida;
+  // Empate conta como "nós por último": o canal oficial carimba em segundos
+  // inteiros, e a saudação automática do app sai no mesmo segundo da mensagem
+  // que a provocou. Ninguém responde uma mensagem no segundo em que ela saiu.
+  return !Number.isFinite(entrada) || entrada <= saida;
 }
 
 /** A conversa está aberta e sem humano no comando? Pura. */

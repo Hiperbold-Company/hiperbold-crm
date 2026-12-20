@@ -16,6 +16,7 @@ import type { CrmEdgeConfig } from './mcp-client';
 import { deriveLgpdFromContact, type LgpdInput } from '../../guardrails/lgpd/legal-basis';
 import { isoLocalComOffset } from '@/lib/tempo/agora';
 import { logger } from '@/lib/logger';
+import { ehMarcadaComoRespostaAutomatica } from '@/lib/escalacao/resposta-automatica-do-app';
 import { nomeDoContato } from '@/lib/contacts/rotulo-do-contato';
 import { lerRemetenteDeGrupo } from '@/lib/messaging/remetente-de-grupo';
 import { frameMediaBody, frameMidiaEnviada, INICIO_DA_MOLDURA_DE_MIDIA } from './moldura-de-midia';
@@ -80,6 +81,12 @@ export interface LeadContextMessage {
    * quando elas saíram numeradas no próprio corpo.
    */
   opcoes_oferecidas?: string[];
+  /**
+   * Mensagem NOSSA que o app WhatsApp Business mandou sozinho (saudação ou
+   * ausência). O cliente a recebeu, mas ninguém o respondeu ainda. AUSENTE nas
+   * demais.
+   */
+  resposta_automatica_do_app?: true;
   /**
    * Resposta do CLIENTE que escolheu uma das opções da nossa última mensagem
    * com opções (toque no botão, número ou o próprio título): o TÍTULO escolhido.
@@ -567,6 +574,9 @@ function fitToBudget(
       ...(ref !== null ? { ref } : {}),
       ...(remetente !== null && (remetente.name !== null || remetente.phone !== null)
         ? { sender: { name: remetente.name, phone: remetente.phone } }
+        : {}),
+      ...(m.direction === 'outbound' && ehMarcadaComoRespostaAutomatica(m.metadata)
+        ? { resposta_automatica_do_app: true as const }
         : {}),
       ...(opcoesOferecidas ? { opcoes_oferecidas: opcoesOferecidas } : {}),
       ...(escolhida !== null ? { opcao_escolhida: escolhida } : {}),

@@ -39,6 +39,7 @@
  */
 import type pg from 'pg';
 
+import { sqlNaoEhRespostaAutomatica } from '@/lib/escalacao/resposta-automatica-do-app';
 import { traduzir } from '@/lib/i18n/dicionario';
 import { normalizarIdioma } from '@/lib/i18n/idiomas';
 
@@ -137,6 +138,10 @@ export async function adiarAteORecarregar(
  * Vale só para `inbound_turn`: é o único job que existe PARA responder uma
  * mensagem. Um follow-up que esperou continua fazendo sentido, e a resposta de
  * um caso leva a palavra de uma pessoa ao cliente.
+ *
+ * Se a última saída foi a saudação automática do app, ninguém respondeu: o
+ * carimbo `last_outbound_at` anda com ela, e a resposta que esperou saldo seria
+ * descartada.
  */
 export async function jaNaoHaOQueResponder(
   db: Queryable,
@@ -147,7 +152,13 @@ export async function jaNaoHaOQueResponder(
   if (typeof conversa !== 'string') return false;
   const { rows } = await db.query<{ respondida: boolean }>(
     `select (last_outbound_at is not null
-             and (last_inbound_at is null or last_outbound_at >= last_inbound_at)) as respondida
+             and (last_inbound_at is null or last_outbound_at >= last_inbound_at)
+             and coalesce((select ${sqlNaoEhRespostaAutomatica('m')}
+                             from messages m
+                            where m.organization_id = $2 and m.conversation_id = $1
+                              and m.direction = 'outbound'
+                            order by m.sent_at desc, m.id desc
+                            limit 1), true)) as respondida
        from conversations
       where id = $1 and organization_id = $2`,
     [conversa, job.organization_id],
