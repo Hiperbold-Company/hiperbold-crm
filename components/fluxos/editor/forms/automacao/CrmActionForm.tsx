@@ -28,6 +28,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 import { Plus, Trash } from "@/lib/ui/icons";
 
+import { CamposDeAvisarAtendente } from "./CamposDeAvisarAtendente";
 import {
   AJUDA_DAS_VARIAVEIS,
   AjudaDeVariaveis,
@@ -64,6 +65,13 @@ export function acaoEmBranco(type: CrmActionType): CrmAction {
       return { type, user_id: "", se_ja_tiver: "manter" };
     case "notify":
       return { type, to: "owner", message: "" };
+    case "notify_whatsapp":
+      return {
+        type,
+        to: "owner",
+        channel_session_id: "",
+        content: { m: "template", name: "", language: "", values: {} },
+      };
     case "create_task":
       return { type, title: "", due_in_minutes: 60, assignee: "owner" };
     case "add_note":
@@ -207,6 +215,7 @@ function CamposDaAcao({
       acao.type === "assign_conversation" ||
       acao.type === "set_carteira" ||
       acao.type === "notify" ||
+      acao.type === "notify_whatsapp" ||
       acao.type === "create_task",
   );
   const opcoesDeMembro = (membros.data ?? []).map((m) => ({
@@ -437,6 +446,16 @@ function CamposDaAcao({
             />
           </Campo>
         </>
+      );
+    case "notify_whatsapp":
+      return (
+        <CamposDeAvisarAtendente
+          prefixo={prefixo}
+          acao={acao}
+          onChange={onChange}
+          membros={opcoesDeMembro}
+          respostas={respostas}
+        />
       );
     case "create_task":
       return (

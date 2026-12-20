@@ -918,6 +918,26 @@ function fraseDaRequisicao(d: Record<string, unknown>): string {
   return `${chamada}${resposta}${guardou}${faltou}`;
 }
 
+/** "Avisar atendente no WhatsApp": quantos receberam e, sem citar ninguém, por que os outros não. */
+function fraseDoAvisoNoWhatsapp(d: Record<string, unknown>): string {
+  const nome = ACOES_DE_CRM.notify_whatsapp;
+  const lista = Array.isArray(d.resultados) ? (d.resultados as Array<Record<string, unknown>>) : [];
+  if (lista.length === 0) return `${nome}: ${d.ok === false ? fraseDoErro(texto(d.erro) ?? undefined) : "feito"}`;
+  const de = (resultado: string) => lista.filter((r) => r.resultado === resultado);
+  const motivos = (rs: Array<Record<string, unknown>>) =>
+    [...new Set(rs.map((r) => fraseDoErro(texto(r.motivo) ?? undefined)))].join("; ");
+  const partes: string[] = [];
+  const [enviados, pulados, falhas] = [de("enviado"), de("pulado"), de("falhou")];
+  if (enviados.length > 0) partes.push(`${enviados.length} ${enviados.length === 1 ? "enviado" : "enviados"}`);
+  if (pulados.length > 0) {
+    partes.push(`${pulados.length} ${pulados.length === 1 ? "pulado" : "pulados"} (${motivos(pulados)})`);
+  }
+  if (falhas.length > 0) {
+    partes.push(`${falhas.length} ${falhas.length === 1 ? "não enviado" : "não enviados"} (${motivos(falhas)})`);
+  }
+  return `${nome}: ${partes.join(", ")}`;
+}
+
 /** O canal social do bloco de conversa (`detalhe.canal`), nas duas preposições do histórico. */
 const CANAIS_DA_CONVERSA: Record<string, { no: string; pelo: string }> = {
   direct: { no: "no Direct", pelo: "pelo Direct" },
@@ -960,6 +980,7 @@ function detalhesDoEfeito(p: Record<string, unknown>): string | null {
       }
       // Requisição HTTP: método, host, caminho, status e o que guardou — nunca a chave nem a resposta.
       if (tipo === "http_request") return fraseDaRequisicao(d);
+      if (tipo === "notify_whatsapp") return fraseDoAvisoNoWhatsapp(d);
       const nome = tipo === "field_op" ? "Campos" : tipo ? (ACOES_DE_CRM[tipo as keyof typeof ACOES_DE_CRM] ?? tipo) : "Ação";
       if (d.ok === false) return `${nome}: ${fraseDoErro(texto(d.erro) ?? undefined)}`;
       if (tipo === "start_automation") return fraseDoInicioDeOutra(d);

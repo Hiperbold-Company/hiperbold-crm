@@ -8,6 +8,20 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.28.0] — 2026-12-19
+
+### Adicionado
+
+- **Automações avisam o atendente no WhatsApp** As automações ganharam a ação **Avisar atendente no WhatsApp**. Quando um lead chega, a automação pode avisar o responsável pelo negócio, ou as pessoas da equipe que você escolher, com os dados do lead. Escolha a conexão que envia: pelo número oficial vai um modelo já aprovado, com um campo para cada variável; por uma conexão por QR Code você escreve o texto. Não é preciso criar nem colar token.
+
+  O aviso chega no número da conexão que a pessoa tem no CRM. Só quem não tem conexão recebe no WhatsApp do cadastro. Quem já usa o número que envia não recebe o aviso, porque já vê o lead ali. O histórico da automação mostra quantos avisos saíram e o motivo dos que não saíram.
+
+  Não é preciso mudar nada para atualizar.
+
+### Corrigido
+
+- **Conversa entre números conectados da empresa não vira negócio** Quando alguém da equipe responde, pela conexão dela, a um aviso enviado por outro número conectado da mesma empresa, essa conversa continua gravada e visível no chat, mas deixa de abrir um negócio no funil e de iniciar automação pelo gatilho "Mensagem recebida". Números de outras empresas continuam valendo como leads normalmente. Não é preciso mudar nada.
+
 ## [2.27.1] — 2026-12-19
 
 ### Corrigido
@@ -15693,7 +15707,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.27.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.28.0...HEAD
+[2.28.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.27.1...v2.28.0
 [2.27.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.27.0...v2.27.1
 [2.27.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.3...v2.27.0
 [2.26.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.2...v2.26.3

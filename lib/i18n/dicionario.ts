@@ -28968,8 +28968,69 @@ export const DICIONARIO: Traducoes = {
   "Mais de 5000 automações começaram na última hora nesta organização; tente mais tarde.": {
     es: "Más de 5000 automatizaciones empezaron en la última hora en esta organización; intenta más tarde.",
   },
+  // ── Automações: ação "Avisar atendente no WhatsApp" ──
+  "Avisar atendente no WhatsApp": {
+    es: "Avisar a un agente por WhatsApp",
+  },
+  "O aviso vai para o número da conexão da pessoa no CRM. Se ela não tiver conexão, vai para o WhatsApp cadastrado em Agente de IA › Aviso no WhatsApp. Quem já usa o número que envia não recebe o aviso.": {
+    es: "El aviso va al número de la conexión de la persona en el CRM. Si no tiene conexión, va al WhatsApp registrado en Agente de IA › Aviso por WhatsApp. Quien ya usa el número que envía no recibe el aviso.",
+  },
+  "Pessoas da equipe": {
+    es: "Personas del equipo",
+  },
+  "Pessoa não encontrada": {
+    es: "Persona no encontrada",
+  },
+  "Escolha até 10 pessoas.": {
+    es: "Elige hasta 10 personas.",
+  },
+  "Conexão que envia": {
+    es: "Conexión que envía",
+  },
+  "Texto do aviso": {
+    es: "Texto del aviso",
+  },
+  "Escolha o modelo": {
+    es: "Elige la plantilla",
+  },
+  "Variável": {
+    es: "Variable",
+  },
+  "Esta conexão não tem modelo aprovado que sirva para o aviso.": {
+    es: "Esta conexión no tiene una plantilla aprobada que sirva para el aviso.",
+  },
+  "O modelo escolhido não está mais disponível nesta conexão. Escolha outro.": {
+    es: "La plantilla elegida ya no está disponible en esta conexión. Elige otra.",
+  },
+  "Preencha todas as variáveis antes de publicar.": {
+    es: "Completa todas las variables antes de publicar.",
+  },
+  "Nome do lead: {{contact.name}}. Telefone do lead: {{contact.phone_number}}.": {
+    es: "Nombre del lead: {{contact.name}}. Teléfono del lead: {{contact.phone_number}}.",
+  },
+  "Se o dado estiver vazio no contato, a variável sai com um traço (—).": {
+    es: "Si el dato está vacío en el contacto, la variable sale con un guion (—).",
+  },
+  "A conexão do aviso ao atendente não existe mais nesta conta ou não é de WhatsApp. Escolha outra em \"Conexão que envia\".": {
+    es: "La conexión del aviso al agente ya no existe en esta cuenta o no es de WhatsApp. Elige otra en \"Conexión que envía\".",
+  },
+  "A conexão do aviso ao atendente só envia modelo aprovado. Escolha um modelo em vez de escrever o texto.": {
+    es: "La conexión del aviso al agente solo envía plantillas aprobadas. Elige una plantilla en lugar de escribir el texto.",
+  },
+  "Escreva o texto do aviso ao atendente.": {
+    es: "Escribe el texto del aviso al agente.",
+  },
+  "O modelo do aviso ao atendente não existe nesta conexão, não está aprovado ou tem variável que não é texto. Escolha outro modelo.": {
+    es: "La plantilla del aviso al agente no existe en esta conexión, no está aprobada o tiene una variable que no es texto. Elige otra plantilla.",
+  },
+  "Preencha todas as variáveis do modelo do aviso ao atendente.": {
+    es: "Completa todas las variables de la plantilla del aviso al agente.",
+  },
   "Uma pessoa escolhida não faz mais parte da equipe. Escolha de novo na lista.": {
     es: "Una persona elegida ya no forma parte del equipo. Elige de nuevo en la lista.",
+  },
+  "Há um bloco com a configuração incompleta. Abra o bloco, preencha e salve antes de publicar.": {
+    es: "Hay un bloque con la configuración incompleta. Ábrelo, complétalo y guárdalo antes de publicar.",
   },
   "Uma fonte de captação escolhida não existe mais. Escolha de novo na lista.": {
     es: "Una fuente de captación elegida ya no existe. Elige de nuevo en la lista.",

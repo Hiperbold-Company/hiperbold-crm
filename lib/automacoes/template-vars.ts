@@ -49,6 +49,12 @@ export function contextoDoTemplate(
   };
 }
 
-export function renderizar(texto: string, fatos: FatosDaAutomacao | null, agora: Date): string {
-  return renderTemplate(texto, contextoDoTemplate(fatos, agora));
+export function renderizar(
+  texto: string,
+  fatos: FatosDaAutomacao | null,
+  agora: Date,
+  /** Recebe cada VALOR já resolvido, nunca o texto que o autor escreveu. */
+  formatarValor?: (valor: string) => string,
+): string {
+  return renderTemplate(texto, contextoDoTemplate(fatos, agora), formatarValor);
 }

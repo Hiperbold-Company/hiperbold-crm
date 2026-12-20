@@ -81,14 +81,38 @@ export async function numeroEhDeCanalDaInstalacaoViaSupabase(
   admin: Pick<SupabaseClient, "from">,
   telefone: string | null | undefined,
 ): Promise<boolean> {
+  return existeCanalComOTelefone(admin, null, telefone);
+}
+
+/**
+ * O telefone é o de uma conexão DESTA organização (atendente, ou o número
+ * oficial que avisa)? Outra organização não conta: quem é cliente do CRM em
+ * outra empresa pode ser lead legítimo aqui. Mesma comparação de grafias e
+ * mesmo descarte de conexão arquivada de `numeroEhDeCanalDaInstalacaoViaSupabase`.
+ */
+export async function numeroEhDeConexaoDaOrganizacaoViaSupabase(
+  admin: Pick<SupabaseClient, "from">,
+  organizationId: string,
+  telefone: string | null | undefined,
+): Promise<boolean> {
+  return existeCanalComOTelefone(admin, organizationId, telefone);
+}
+
+async function existeCanalComOTelefone(
+  admin: Pick<SupabaseClient, "from">,
+  organizationId: string | null,
+  telefone: string | null | undefined,
+): Promise<boolean> {
   const digitos = digitosDasVariantes(telefone);
   if (digitos.length === 0) return false;
   const grafias = digitos.flatMap((d) => [d, `+${d}`]);
-  const { count, error } = await admin
+  let consulta = admin
     .from("channel_sessions")
     .select("id", { count: "exact", head: true })
     .is("archived_at", null)
     .in("phone_number", grafias);
+  if (organizationId) consulta = consulta.eq("organization_id", organizationId);
+  const { count, error } = await consulta;
   if (error) throw new Error(`elegibilidade: leitura dos canais falhou: ${error.message}`);
   return (count ?? 0) > 0;
 }
