@@ -15,6 +15,11 @@
  * "Ver conexões" (`ConexaoCaidaBanner`). Avisar quem não pode reconectar
  * transforma o alarme em ruído — e ruído ensina a ignorar alarme.
  *
+ * E a DONA da conexão (`channel_sessions.owner_user_id`), quando tem vínculo
+ * ativo na organização: é ela quem reconecta o próprio número por "Minha
+ * conexão". Ela recebe um e-mail SEPARADO (texto próprio, sem o endereço dos
+ * admins), e quem é dona e admin ao mesmo tempo recebe um só.
+ *
  * ─── O que este módulo NUNCA faz ────────────────────────────────────────────
  *
  * Lançar. Ele é chamado de dentro do vigia de saúde, que roda de 5 em 5 minutos
@@ -30,7 +35,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { marcaDaSaida } from "@/lib/branding/saida";
 import { sendEmail } from "@/lib/email/roteador";
-import { buildConexaoCaidaEmail, buildConexaoVoltouEmail } from "@/lib/email/templates/conexao-caida";
+import { roleAtLeast } from "@/lib/auth/types";
+import {
+  buildConexaoCaidaDonaEmail,
+  buildConexaoCaidaEmail,
+  buildConexaoVoltouDonaEmail,
+  buildConexaoVoltouEmail,
+} from "@/lib/email/templates/conexao-caida";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 
@@ -84,22 +95,109 @@ async function nomeDaOrganizacao(admin: SupabaseClient, organizationId: string):
   return ((data as { display_name: string | null } | null)?.display_name ?? "").trim() || "sua organização";
 }
 
+/**
+ * A dona da conexão, se houver e se o vínculo dela com ESTA organização estiver
+ * ativo. Tudo filtrado por `organization_id`: o cliente é o de serviço.
+ */
+async function donaDaConexao(
+  admin: SupabaseClient,
+  organizationId: string,
+  channelSessionId: string,
+): Promise<{ email: string; podeReconectar: boolean } | null> {
+  const { data: sessao } = await admin
+    .from("channel_sessions")
+    .select("owner_user_id")
+    .eq("organization_id", organizationId)
+    .eq("id", channelSessionId)
+    .maybeSingle();
+  const donaId = (sessao as { owner_user_id?: string | null } | null)?.owner_user_id;
+  if (!donaId) return null;
+
+  const { data: vinculo } = await admin
+    .from("user_organizations")
+    .select("role")
+    .eq("organization_id", organizationId)
+    .eq("user_id", donaId)
+    .is("revoked_at", null)
+    .maybeSingle();
+  const role = (vinculo as { role?: string | null } | null)?.role;
+  if (!role) return null;
+
+  const { data: u } = await admin.auth.admin.getUserById(donaId);
+  const email = u?.user?.email?.trim();
+  if (!email) return null;
+  // Leitor não reconecta (as rotas de "Minha conexão" recusam abaixo de `agent`).
+  return { email, podeReconectar: roleAtLeast(role, "agent") };
+}
+
+type Envio = DesfechoDoAviso | "nao_enviado";
+
+async function enviar(
+  organizationId: string,
+  args: Parameters<typeof sendEmail>[0],
+): Promise<Envio> {
+  try {
+    const r = await sendEmail(args);
+    if (r.ok) return "enviado";
+    // `not_configured` é o estado NORMAL de quem instalou sem e-mail: não é
+    // erro de operação e não merece log de erro a cada queda.
+    if (r.error === "not_configured") return "email_nao_configurado";
+    logger.warn("[conexao] aviso por e-mail não saiu", {
+      organizationId,
+      motivo: r.error,
+      detail: r.details,
+    });
+    return "falhou";
+  } catch (err) {
+    logger.warn("[conexao] aviso por e-mail falhou", {
+      organizationId,
+      detail: err instanceof Error ? err.message : String(err),
+    });
+    return "falhou";
+  }
+}
+
 export async function avisarConexaoPorEmail(
   admin: SupabaseClient,
-  input: { organizationId: string; apelido: string; evento: EventoDeConexao },
+  input: {
+    organizationId: string;
+    /** A conexão que caiu/voltou: é por ela que se acha a dona. Sem ela, só os admins. */
+    channelSessionId?: string;
+    apelido: string;
+    evento: EventoDeConexao;
+  },
 ): Promise<DesfechoDoAviso> {
   try {
-    const para = await destinatarios(admin, input.organizationId);
-    if (para.length === 0) return "sem_destinatario";
+    const [admins, dona] = await Promise.all([
+      destinatarios(admin, input.organizationId),
+      input.channelSessionId
+        ? donaDaConexao(admin, input.organizationId, input.channelSessionId).catch((err) => {
+            logger.warn("[conexao] leitura da dona falhou; só os admins são avisados", {
+              organizationId: input.organizationId,
+              detail: err instanceof Error ? err.message : String(err),
+            });
+            return null;
+          })
+        : Promise.resolve(null),
+    ]);
+    // Dona que também é admin já está em `admins`: um e-mail só, o dos admins.
+    const donaAvisavel =
+      dona && !admins.some((e) => e.toLowerCase() === dona.email.toLowerCase()) ? dona : null;
+    if (admins.length === 0 && !donaAvisavel) return "sem_destinatario";
 
     const [marca, orgName] = await Promise.all([
       marcaDaSaida(input.organizationId),
       nomeDaOrganizacao(admin, input.organizationId),
     ]);
-    const conexoesUrl = `${env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")}/app/connections`;
+    const base = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
+    const tags = [{ name: "tipo", value: `conexao_${input.evento.tipo}` }];
+    const caiu = input.evento.tipo === "caiu";
 
-    const email =
-      input.evento.tipo === "caiu"
+    const desfechos: Envio[] = [];
+
+    if (admins.length > 0) {
+      const conexoesUrl = `${base}/app/connections`;
+      const email = caiu
         ? buildConexaoCaidaEmail({
             apelido: input.apelido,
             orgName,
@@ -109,26 +207,46 @@ export async function avisarConexaoPorEmail(
             marca,
           })
         : buildConexaoVoltouEmail({ apelido: input.apelido, orgName, conexoesUrl, marca });
+      desfechos.push(
+        await enviar(input.organizationId, {
+          to: admins,
+          subject: email.subject,
+          html: email.html,
+          text: email.text,
+          fromName: marca.nome,
+          tags,
+        }),
+      );
+    }
 
-    const r = await sendEmail({
-      to: para,
-      subject: email.subject,
-      html: email.html,
-      text: email.text,
-      fromName: marca.nome,
-      tags: [{ name: "tipo", value: `conexao_${input.evento.tipo}` }],
-    });
+    if (donaAvisavel) {
+      const minhaConexaoUrl = caiu && input.channelSessionId
+        ? `${base}/app/minha-conexao?reconectar=${encodeURIComponent(input.channelSessionId)}`
+        : `${base}/app/minha-conexao`;
+      const email = caiu
+        ? buildConexaoCaidaDonaEmail({
+            apelido: input.apelido,
+            orgName,
+            minhaConexaoUrl,
+            podeReconectar: donaAvisavel.podeReconectar,
+            marca,
+          })
+        : buildConexaoVoltouDonaEmail({ apelido: input.apelido, orgName, minhaConexaoUrl, marca });
+      desfechos.push(
+        await enviar(input.organizationId, {
+          to: donaAvisavel.email,
+          subject: email.subject,
+          html: email.html,
+          text: email.text,
+          fromName: marca.nome,
+          tags,
+        }),
+      );
+    }
 
-    if (r.ok) return "enviado";
-    // `not_configured` é o estado NORMAL de quem instalou sem e-mail: não é
-    // erro de operação e não merece log de erro a cada queda.
-    if (r.error === "not_configured") return "email_nao_configurado";
-    logger.warn("[conexao] aviso por e-mail não saiu", {
-      organizationId: input.organizationId,
-      motivo: r.error,
-      detail: r.details,
-    });
-    return "falhou";
+    if (desfechos.includes("enviado")) return "enviado";
+    if (desfechos.includes("falhou")) return "falhou";
+    return "email_nao_configurado";
   } catch (err) {
     logger.warn("[conexao] aviso por e-mail falhou", {
       organizationId: input.organizationId,

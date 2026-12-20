@@ -240,11 +240,17 @@ describe("mensagem com opções", () => {
       conversation_id: CONV,
       type: "text",
       body: "oi",
-      metadata: { interactive: { ...BOTOES, entrega: "nativa" }, outra: 1 },
+      metadata: {
+        interactive: { ...BOTOES, entrega: "nativa" },
+        // Só a ingestão marca a saudação do app: por aqui, a mensagem conta como resposta.
+        resposta_automatica_do_app: true,
+        outra: 1,
+      },
     });
 
     const meta = capturas.inserts.messages![0]!.metadata as Record<string, unknown>;
     expect(meta).not.toHaveProperty("interactive");
+    expect(meta).not.toHaveProperty("resposta_automatica_do_app");
     expect(meta.outra).toBe(1);
   });
 });

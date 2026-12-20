@@ -8,6 +8,19 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.28.1] — 2026-12-20
+
+### Alterado
+
+- **O aviso de WhatsApp desconectado também chega à dona da conexão** Quando o WhatsApp de uma atendente cai, o e-mail de aviso ia só para os
+  administradores. Agora a pessoa dona daquela conexão também recebe um e-mail
+  próprio, na queda e na volta, com o passo a passo para reconectar por "Minha
+  conexão". Quem é dona e administradora ao mesmo tempo recebe um e-mail só.
+
+### Corrigido
+
+- **A saudação automática do WhatsApp Business não cala mais o agente de IA** Quando o número também está no aplicativo WhatsApp Business e ele responde sozinho com a mensagem de saudação, o CRM entendia que uma pessoa tinha atendido e deixava o agente de IA calado pelo prazo da pausa (60 minutos, de fábrica). O contato recebia a saudação e mais nada. Agora essa resposta automática é reconhecida e o agente atende normalmente. Resposta de uma pessoa pelo celular continua pausando o agente como antes. Não é preciso mudar nada para atualizar.
+
 ## [2.28.0] — 2026-12-19
 
 ### Adicionado
@@ -15707,7 +15720,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.28.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.28.1...HEAD
+[2.28.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.28.0...v2.28.1
 [2.28.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.27.1...v2.28.0
 [2.27.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.27.0...v2.27.1
 [2.27.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.26.3...v2.27.0

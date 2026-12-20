@@ -465,6 +465,7 @@ export async function sincronizarSaudeDaConexao(
     // queda vira um alarme sem desfecho, e a pessoa fica conferindo a tela.
     await avisarConexaoPorEmail(admin, {
       organizationId: sessao.organization_id,
+      channelSessionId: sessao.id,
       apelido,
       evento: { tipo: "voltou" },
     });
@@ -497,6 +498,7 @@ export async function sincronizarSaudeDaConexao(
   // acima em `jaEscalado === episodio` é o que impede o alarme de repetir.
   await avisarConexaoPorEmail(admin, {
     organizationId: sessao.organization_id,
+    channelSessionId: sessao.id,
     apelido,
     evento: { tipo: "caiu", titulo: aviso.title, corpo: aviso.body },
   });

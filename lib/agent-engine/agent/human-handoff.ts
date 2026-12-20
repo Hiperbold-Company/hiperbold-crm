@@ -28,6 +28,7 @@ import { z } from 'zod';
 import type pg from 'pg';
 
 import { expectativaDeAtendimento } from '@/lib/escalacao/disponibilidade';
+import { sqlNaoEhRespostaAutomatica } from '@/lib/escalacao/resposta-automatica-do-app';
 import { EVENTO_AVISO_HANDOFF, MARCA_EPISODIO_HANDOFF, MARCA_SOLICITACAO_HANDOFF } from '@/lib/escalacao/aviso-de-handoff';
 import {
   CHAVE_DO_HANDOFF_TECNICO,
@@ -473,6 +474,8 @@ async function soOProprioTurnoAtribuiu(
             -- (integração pura) não conta.
             and (m.sent_via in ('user', 'crm', 'external_device')
                  or m.sent_on_behalf_of_user_id is not null)
+            -- A saudação automática do app não é fala de gente.
+            and ${sqlNaoEhRespostaAutomatica('m')}
             and m.type not in ('reaction', 'system')
             and m.created_at >= j.created_at
        )
