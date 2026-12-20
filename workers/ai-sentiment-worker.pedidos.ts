@@ -88,7 +88,9 @@ export function regraDeHoje(mensagens: readonly string[], palavras: readonly str
  * revisão e da demanda atuais da conversa, a outbound desde o início do
  * atendimento), o corte na última outbound pela mesma ordem (`sent_at`, `id`),
  * a mensagem vazia fora, e o corpo composto por `corpoDaMensagem` — a
- * transcrição de um áudio, quando há. Da mais antiga para a mais nova. A
+ * transcrição de um áudio, quando há. A saudação automática do app não corta
+ * (o predicado de `resposta-automatica-do-app.ts`, escrito aqui porque a cerca
+ * deste arquivo só admite import de quem lê a regra). Da mais antiga para a mais nova. A
  * paridade com o turno é provada contra um Postgres em
  * `tests/invariants/jev-regra-da-rajada-le-o-que-o-turno-le.test.ts`.
  *
@@ -114,6 +116,7 @@ export async function mensagensDoClienteSemResposta(
           select 1 from messages o
            where o.organization_id = $1 and o.conversation_id = $2 and o.direction = 'outbound'
              and o.sent_at >= c.service_started_at
+             and coalesce(o.metadata->>'resposta_automatica_do_app', '') <> 'true'
              and (o.sent_at, o.id) > (m.sent_at, m.id)
         )
       order by m.sent_at desc, m.id desc

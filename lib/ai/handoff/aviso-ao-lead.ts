@@ -55,6 +55,7 @@ import type { ServiceBoundary } from "@/lib/atendimento/fronteira";
  * dois evita que alguém "otimize" um deles sem perceber que no outro isso apaga
  * a mensagem.
  */
+import { ehMarcadaComoRespostaAutomatica } from "@/lib/escalacao/resposta-automatica-do-app";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
@@ -591,17 +592,18 @@ async function lerConversa(
     // seria criar mensagem órfã. Fail-closed, como a leitura que falha.
     if (c === null || c === undefined) return { tipo: "indeterminado" };
 
-    // A resposta de GENTE, na mesma organização e conversa. `limit(1)` pela data
-    // decrescente: só a última interessa — é ela que fecha (ou não) a espera.
+    // A resposta de GENTE, na mesma organização e conversa. Da mais nova para
+    // a mais velha: só a última interessa — é ela que fecha (ou não) a espera. A
+    // saudação automática do app entra como `external_device` e não é de gente.
     const { data: respostas, error: erroDasRespostas } = await admin
       .from("messages")
-      .select("created_at")
+      .select("created_at, metadata")
       .eq("organization_id", input.organizationId)
       .eq("conversation_id", input.conversationId)
       .eq("direction", "outbound")
       .in("sent_via", SENT_VIA_DE_GENTE)
       .order("created_at", { ascending: false })
-      .limit(1);
+      .limit(20);
     // Sem saber se uma pessoa respondeu, não se avisa: é o mesmo fail-closed das
     // outras leituras desta função.
     if (erroDasRespostas) {
@@ -612,7 +614,9 @@ async function lerConversa(
       return { tipo: "indeterminado" };
     }
     const respostaHumana =
-      ((respostas ?? []) as { created_at: string }[])[0]?.created_at ?? null;
+      ((respostas ?? []) as { created_at: string; metadata?: Record<string, unknown> | null }[]).find(
+        (m) => !ehMarcadaComoRespostaAutomatica(m.metadata),
+      )?.created_at ?? null;
 
     const canal = c.channel_session_id ?? null;
     return {

@@ -1,4 +1,5 @@
 import { assertProspectingDelivery } from "@/lib/prospecting/guard";
+import { CHAVE_RESPOSTA_AUTOMATICA } from "@/lib/escalacao/resposta-automatica-do-app";
 import {
   CODIGO_CONEXAO_PROPRIA_OBRIGATORIA,
   MENSAGEM_CONEXAO_PROPRIA_OBRIGATORIA,
@@ -1187,7 +1188,13 @@ export async function sendMessageHandler(
   // mostra o que o cliente recebeu, e não faz join (`lib/messaging/botoes-do-modelo.ts`).
   // Lidos do espelho da definição — nunca do `metadata` de entrada, que é do
   // cliente da API — e sem barrar nada: é dado de exibição.
-  const { [CHAVE_DOS_BOTOES_DO_MODELO]: _botoesDoCliente, ...metadataDeEntrada } = input.metadata ?? {};
+  // A marca de resposta automática do app é só da ingestão: quem envia por aqui
+  // não pode fazer a própria mensagem deixar de contar como resposta.
+  const {
+    [CHAVE_DOS_BOTOES_DO_MODELO]: _botoesDoCliente,
+    [CHAVE_RESPOSTA_AUTOMATICA]: _marcaDoCliente,
+    ...metadataDeEntrada
+  } = input.metadata ?? {};
   // O nome que a PESSOA deu ao arquivo. O caminho no bucket nasce
   // `out-<uuid>.<ext>`, então não há nome legível nele; este é o único que
   // sobra. Passa pela guarda da ingestão porque vem do multipart, e é gravado

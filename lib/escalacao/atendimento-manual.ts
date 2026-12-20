@@ -191,6 +191,12 @@ export interface PausaPorAtendimentoManualInput {
    */
   duravel?: boolean;
   /**
+   * `true` para a resposta automática do app (`resposta-automatica-do-app.ts`):
+   * ela não é gente, então não abre pausa NOVA. Conversa já silenciada segue como
+   * sempre (o prazo renova), e silêncio nenhum é encurtado ou retirado.
+   */
+  somenteSeJaSilenciada?: boolean;
+  /**
    * O instante da fala humana. INJETADO para o teste não depender do relógio
    * real: o `now()` do banco e o `Date.now()` do processo são dois relógios, e
    * comparar um com o outro produz falha intermitente. Default = agora.
@@ -250,6 +256,19 @@ export async function pausarIaPorAtendimentoManual(
           ? silenciadaAte.getTime()
           : silenciadaAte;
     if (atualMs >= propostoMs) return false;
+
+    // Silêncio gravado mas ilegível não prova que a conversa está livre: pausa.
+    const silencioIlegivel =
+      silenciadaAte === null &&
+      (atual as { bot_silenced_until: string | null }).bot_silenced_until != null;
+    if (input.somenteSeJaSilenciada && !silencioIlegivel && atualMs <= agora.getTime()) {
+      logger.info("[atendimento-manual] resposta automática do app — IA segue ativa", {
+        organization_id: input.organizationId,
+        conversation_id: input.conversationId,
+        canal: input.canal ?? "desconhecido",
+      });
+      return false;
+    }
 
     // A LINHA VOLTA. Um UPDATE pode devolver `error: null` sem ter tocado em
     // nada — uma corrida com um DELETE que apaga a linha entre a leitura de
