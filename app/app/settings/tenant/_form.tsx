@@ -17,6 +17,8 @@ import {
 } from "@/components/ui/select";
 import { updateTenant } from "@/app/actions/settings/updateTenant";
 import { useT } from "@/hooks/i18n/useT";
+import { useIdioma } from "@/lib/i18n/IdiomaProvider";
+import { nomeDoPais } from "@/lib/i18n/nome-do-pais";
 import { useMarcaDasConfiguracoes } from "@/lib/redesign/configuracoes";
 import { irAoDesafioDeMfa } from "@/lib/auth/ir-ao-desafio-de-mfa";
 import { IDIOMAS_COM_TEXTO, IDIOMAS_VISIVEIS } from "@/lib/i18n/registro";
@@ -42,6 +44,7 @@ const TIMEZONES = FUSOS_OFERECIDOS.map((f) => f.codigo);
 
 export function TenantForm({ initial, onSave, onSaved }: Props) {
   const t = useT();
+  const idioma = useIdioma();
   const rd = useMarcaDasConfiguracoes();
   const { confirmar } = useConfirmar();
   const [form, setForm] = useState<TenantInput>(initial);
@@ -196,7 +199,7 @@ export function TenantForm({ initial, onSave, onSaved }: Props) {
               <SelectContent>
                 {paisesOferecidos().map((pais) => (
                   <SelectItem key={pais.codigo} value={pais.codigo}>
-                    {pais.nome}
+                    {nomeDoPais(pais, idioma)}
                   </SelectItem>
                 ))}
               </SelectContent>
