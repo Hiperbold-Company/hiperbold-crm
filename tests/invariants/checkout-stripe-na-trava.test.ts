@@ -173,8 +173,8 @@ describe("1268: o pedido de assinatura do Asaas com checkout da Stripe vivo", ()
     return (
       erroDe(`
       begin;
-      insert into public.billing_orders (organization_id, ambiente, tipo, metodo, amount_cents, plan_id, ciclo)
-      values ('${ORG_ASAAS}', 'sandbox', 'assinatura', 'CREDIT_CARD', 4900, (select id from public.billing_plans where code = 'pro' and active limit 1), 'monthly');
+      insert into public.billing_orders (organization_id, ambiente, tipo, metodo, amount_cents, plan_id, ciclo, chave)
+      values ('${ORG_ASAAS}', 'sandbox', 'assinatura', 'CREDIT_CARD', 4900, (select id from public.billing_plans where code = 'pro' and active limit 1), 'monthly', gen_random_uuid());
       rollback;`) ?? ""
     );
   }
