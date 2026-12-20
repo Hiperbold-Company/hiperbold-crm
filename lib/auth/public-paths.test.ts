@@ -4,6 +4,9 @@
  * larga demais, some em silêncio do CI — foi exatamente o bug achado provando
  * a Task 6 (heartbeat do agente bloqueado por faltar aqui).
  */
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, it, expect } from "vitest";
 
 import { isPublicPath } from "@/lib/auth/public-paths";
@@ -108,6 +111,18 @@ describe("isPublicPath", () => {
   it("libera o sitemap do site de vendas (.xml não cai na exceção de extensão do proxy)", () => {
     expect(isPublicPath("/sitemap-index.xml")).toBe(true);
     expect(isPublicPath("/sitemap-0.xml")).toBe(true);
+  });
+
+  it("libera todo arquivo de public/site/_hipercrm, inclusive as fontes .woff2", () => {
+    const arquivos = readdirSync(join(process.cwd(), "public/site/_hipercrm"));
+    expect(arquivos.some((arquivo) => arquivo.endsWith(".woff2"))).toBe(true);
+    expect(arquivos.filter((arquivo) => !isPublicPath(`/_hipercrm/${arquivo}`))).toEqual([]);
+  });
+
+  it("mas não um sub-path de /_hipercrm nem a pasta sozinha", () => {
+    expect(isPublicPath("/_hipercrm/")).toBe(false);
+    expect(isPublicPath("/_hipercrm/pasta/arquivo.woff2")).toBe(false);
+    expect(isPublicPath("/_hipercrm-outro/arquivo.woff2")).toBe(false);
   });
 
   /**

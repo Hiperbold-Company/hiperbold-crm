@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.29.1] — 2026-12-20
+
+### Corrigido
+
+- **O site de vendas volta a usar as fontes certas** As fontes da página de vendas eram redirecionadas para a tela de login, e o site aparecia com uma fonte reserva para quem não estava logado. Agora elas carregam normalmente. Nada muda dentro do CRM. Não é preciso mudar nada para atualizar.
+
 ## [2.29.0] — 2026-12-20
 
 ### Adicionado
@@ -15748,7 +15754,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.29.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.29.1...HEAD
+[2.29.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.29.0...v2.29.1
 [2.29.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.28.1...v2.29.0
 [2.28.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.28.0...v2.28.1
 [2.28.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.27.1...v2.28.0
