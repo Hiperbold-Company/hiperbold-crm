@@ -54,7 +54,7 @@ export async function carregarFatosDaAutomacao(
   const [{ data: contato, error: erroContato }, { data: negocios, error: erroNegocios }] = await Promise.all([
     admin
       .from("contacts")
-      .select("id, name, email, phone_number, birthdate, tags, custom_fields, source_metadata, carteira_user_id")
+      .select("id, name, display_name, email, phone_number, birthdate, tags, custom_fields, source_metadata, carteira_user_id")
       .eq("organization_id", orgId)
       .eq("id", contactId)
       .maybeSingle(),
@@ -90,6 +90,7 @@ export async function carregarFatosDaAutomacao(
       ? {
           id: String(c.id),
           name: (c.name as string | null) ?? null,
+          display_name: (c.display_name as string | null) ?? null,
           email: (c.email as string | null) ?? null,
           phone_number: (c.phone_number as string | null) ?? null,
           birthdate: (c.birthdate as string | null) ?? null,

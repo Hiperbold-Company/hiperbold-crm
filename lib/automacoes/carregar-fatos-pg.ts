@@ -25,7 +25,7 @@ export async function carregarFatosDaAutomacaoPg(
   vars: Record<string, unknown>,
 ): Promise<FatosDaAutomacao> {
   const { rows: contatos } = await pool.query(
-    `select id, name, email, phone_number, birthdate::text as birthdate, tags, custom_fields, source_metadata, carteira_user_id
+    `select id, name, display_name, email, phone_number, birthdate::text as birthdate, tags, custom_fields, source_metadata, carteira_user_id
        from contacts where organization_id = $1 and id = $2`,
     [orgId, contactId],
   );
@@ -57,6 +57,7 @@ export async function carregarFatosDaAutomacaoPg(
       ? {
           id: String(c.id),
           name: (c.name as string | null) ?? null,
+          display_name: (c.display_name as string | null) ?? null,
           email: (c.email as string | null) ?? null,
           phone_number: (c.phone_number as string | null) ?? null,
           birthdate: (c.birthdate as string | null) ?? null,
