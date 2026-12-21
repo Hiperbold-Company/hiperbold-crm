@@ -59,6 +59,7 @@ import {
   type ChatIdentidade,
 } from "@/lib/escalacao/numero-interno-de-aviso";
 import { consumirRespostaDoSuporteNoWhatsApp } from "@/lib/escalacao/resposta-whatsapp-ao-caso";
+import { ehAvisoAoAtendente } from "@/lib/automacoes/aviso-na-ingestao";
 import { levaLinkDeConvite } from "@/lib/team/caminho-do-aceite";
 
 export type Admin = ReturnType<typeof createAdminClient>;
@@ -1182,6 +1183,18 @@ async function handleInbound(
     return;
   }
 
+  // ── O AVISO DA AUTOMAÇÃO AO ATENDENTE NÃO ENTRA NO CHAT (D-261) ─────────
+  // Pelo id ou pelo conteúdo do envio, nunca pelo remetente: cobre o `@lid` sem telefone.
+  if (await ehAvisoAoAtendente(admin, {
+    organizationId: session.organization_id,
+    channelSessionId: session.id,
+    direction: "inbound",
+    externalId: p.id,
+    texto,
+  })) {
+    return;
+  }
+
   // ── O NÚMERO INTERNO DE AVISOS NÃO VIRA ATENDIMENTO ─────────────────────
   //
   // Aqui, e não em `pos-entrada`: é o INSERT da conversa (logo abaixo) que
@@ -1638,6 +1651,19 @@ async function handleOutboundFromUserPhone(
   // conversa com o número do plantão. É a MESMA identidade que o ramo de
   // entrada já passa (`handleInbound`) — os dois lados do aviso perguntam a
   // mesma coisa e precisam perguntar do mesmo jeito.
+  // ── O ECO DO AVISO DA AUTOMAÇÃO AO ATENDENTE (D-261) ────────────────────
+  // Envio direto, sem linha em `messages`: o dedup de eco abaixo não o reconhece.
+  if (!grupo && (await ehAvisoAoAtendente(admin, {
+    organizationId: session.organization_id,
+    channelSessionId: session.id,
+    direction: "outbound",
+    externalId: p.id,
+    texto: bodyOf(p),
+    telefoneDoDestino: identidadeDoRemetente(p, parsed).phone,
+  }))) {
+    return;
+  }
+
   if (!grupo && (await ehNumeroInternoDeAviso(admin, session.organization_id, identidadeDoRemetente(p, parsed)))) {
     await registrarMensagemIgnorada(admin, session.organization_id, {
       direction: "outbound",

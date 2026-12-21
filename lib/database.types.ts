@@ -2864,6 +2864,46 @@ export type Database = {
           },
         ];
       };
+      automacao_avisos_enviados: {
+        Row: {
+          channel_session_id: string | null;
+          created_at: string;
+          impressao: string;
+          organization_id: string;
+          tipo: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          channel_session_id?: string | null;
+          created_at?: string;
+          impressao: string;
+          organization_id: string;
+          tipo: string;
+        };
+        Update: {
+          channel_session_id?: string | null;
+          created_at?: string;
+          impressao?: string;
+          organization_id?: string;
+          tipo?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "automacao_avisos_enviados_channel_session_id_fkey";
+            columns: ["channel_session_id"];
+            isOneToOne: false;
+            referencedRelation: "channel_sessions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "automacao_avisos_enviados_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       automacao_segredos: {
         Row: {
           created_at: string;

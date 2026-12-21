@@ -37,6 +37,7 @@ import { flowGraphSchema } from "@/lib/followup/graph-schema";
 import type { EnrollmentEventRef, EnrollmentRow } from "@/lib/followup/node-handlers";
 
 import { PRAZO_DOS_AVISOS_MS, type AcaoDeAvisoNoWhatsapp } from "../aviso-ao-atendente";
+import { TABELA_DOS_AVISOS, impressaoDoId, impressoesDoConteudo } from "../aviso-na-ingestao";
 import type { FatosDaAutomacao } from "../fatos";
 import { crmActionSchema } from "../schemas";
 import { ERROS_DO_EFEITO, fraseDoErro } from "../vocabulario";
@@ -162,6 +163,13 @@ function criarBanco(tabelas: Record<string, Linha[]>) {
         eq: (c: string, v: unknown) => (filtros.push((l) => l[c] === v), b),
         is: (c: string, v: unknown) => (filtros.push((l) => (l[c] ?? null) === v), b),
         in: (c: string, v: unknown[]) => (filtros.push((l) => v.includes(l[c])), b),
+        lt: () => b,
+        delete: () => b,
+        // O registro do aviso para a ingestão (D-261).
+        upsert: async (novas: Linha[]) => {
+          (tabelas[tabela] ??= []).push(...novas);
+          return { error: null };
+        },
         maybeSingle: async () => ({ data: linhas()[0] ?? null, error: null }),
         then: (r: (v: unknown) => unknown) => r({ data: linhas(), error: null }),
       });
@@ -265,9 +273,14 @@ const no = (acao: AcaoDeAvisoNoWhatsapp) =>
 
 async function rodar(
   acao: AcaoDeAvisoNoWhatsapp,
-  opts: { tabelas?: Record<string, Linha[]>; fatos?: FatosDaAutomacao } = {},
+  opts: {
+    tabelas?: Record<string, Linha[]>;
+    fatos?: FatosDaAutomacao;
+    aoCriarBanco?: (b: ReturnType<typeof criarBanco>) => void;
+  } = {},
 ) {
   const banco = criarBanco(opts.tabelas ?? tabelasPadrao());
+  opts.aoCriarBanco?.(banco);
   const r = await criarExecutorDeEfeitos(banco.admin, { podeProduzir: async () => true }).executar({
     enrollment: {
       id: "e1",
@@ -460,6 +473,42 @@ describe("o que vai no modelo", () => {
     const reservas = r.banco.rpcs.filter((x) => x.nome === "fn_pacing_reservar_vaga");
     expect(reservas).toHaveLength(1);
     expect(reservas[0]!.args).toMatchObject({ p_org: ORG, p_canal: POR_QR });
+  });
+
+  it("D-261: o texto registra o conteúdo ANTES do envio e o id depois, só em impressões", async () => {
+    let registradosNoEnvio = -1;
+    let banco: ReturnType<typeof criarBanco> | null = null;
+    enviarTexto = async () => {
+      registradosNoEnvio = (banco!.tabelas[TABELA_DOS_AVISOS] ?? []).length;
+      return { externalId: "3EB0C767D26A3A1E7E2E" };
+    };
+    const tabelas = tabelasPadrao();
+    const r = await rodar(
+      acaoCom({ to: [TATI], channel_session_id: POR_QR, content: { m: "text", body: "Lead: {{contact.name}}" } }),
+      { tabelas, aoCriarBanco: (b) => void (banco = b) },
+    );
+    expect(r.desfecho).toEqual({ ok: true });
+    const linhas = tabelas[TABELA_DOS_AVISOS]!;
+    // Conteúdo (uma por grafia do número) já estava lá quando o envio saiu.
+    expect(registradosNoEnvio).toBeGreaterThan(0);
+    expect(linhas.filter((l) => l.tipo === "conteudo").length).toBe(registradosNoEnvio);
+    expect(linhas.filter((l) => l.tipo === "id")).toHaveLength(1);
+    expect(linhas.every((l) => l.organization_id === ORG && l.channel_session_id === POR_QR)).toBe(true);
+    // A ingestão casa o eco e a entrada por estas impressões.
+    expect(linhas.find((l) => l.tipo === "id")!.impressao).toBe(impressaoDoId("3EB0C767D26A3A1E7E2E"));
+    expect(linhas.map((l) => l.impressao)).toEqual(
+      expect.arrayContaining(impressoesDoConteudo(FONE_DA_TATI, `Lead: ${NOME_DO_LEAD}`)),
+    );
+    expect(JSON.stringify(linhas)).not.toContain(NOME_DO_LEAD);
+  });
+
+  it("D-261: o modelo no canal oficial registra o id do wamid devolvido", async () => {
+    responder = () => Response.json({ messages: [{ id: "wamid.HBgLMTQxMjU1NTA4MjkVAgASGBQzQUNCNjk5RDUwNUZGMUZEM0VBRAA=" }] });
+    const tabelas = tabelasPadrao();
+    await rodar(acaoCom(), { tabelas });
+    const linhas = tabelas[TABELA_DOS_AVISOS] ?? [];
+    expect(linhas.map((l) => l.tipo)).toEqual(["id"]);
+    expect(linhas[0]!.impressao).toBe(impressaoDoId("3ACB699D505FF1FD3EAD"));
   });
 
   it("número oficial não passa pelo ritmo anti-banimento", async () => {
