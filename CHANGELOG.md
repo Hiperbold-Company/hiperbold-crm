@@ -8,6 +8,20 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.30.1] — 2026-12-21
+
+### Corrigido
+
+- **E-mail de WhatsApp desconectado e quadro do funil mais confiáveis** O e-mail de "WhatsApp desconectado" não sai mais quando o número já está no ar no momento do envio, não se repete se duas verificações rodarem juntas e deixa de se perder quando o banco falha no começo da queda. Todas as conexões passam a ser verificadas, mesmo em instalações com mais de 50. No quadro do funil, a mudança feita por outra pessoa enquanto você arrasta um negócio aparece na sua tela, as etiquetas do contato continuam no cartão depois do arrasto, e negócios enviados a Ganho ou Perdido com essas colunas escondidas não ficam mais empatados na mesma posição. No painel da plataforma, a busca de empresas (Tenants) volta a funcionar: ela respondia com erro para qualquer texto digitado, e agora também aceita vírgula, parêntese e aspas.
+
+  Se o envio do e-mail de "WhatsApp desconectado" falhar, o sistema tenta de novo na verificação seguinte, até três vezes. A restrição da IA a números de teste não se perde mais quando o banco falha durante a verificação de uma conexão ou quando duas pessoas mudam a mesma conexão ao mesmo tempo.
+
+  O quadro do funil não falha mais quando muitos negócios entram ou mudam de lugar durante a leitura. Quando muitas mudanças de outras pessoas chegam juntas, ele se atualiza no máximo uma vez por segundo. Se uma atualização falhar, o quadro que já estava aberto continua na tela, com um aviso e o botão "Tentar de novo". Clicar em "Exibir ganhos e perdidos" enquanto o funil ainda está abrindo passa a mostrar as colunas. A previsão de vendas pela IA lê só as pontuações dos negócios daquele funil.
+
+- **Funil com mais de 1.000 negócios aparece inteiro** O quadro do funil mostrava no máximo 1.000 negócios: em funis maiores, os que passavam disso ficavam de fora da tela e dos totais das colunas, sem nenhum aviso. Agora o quadro traz todos, junto com as tarefas, os anexos e as conversas de cada um, e a previsão de vendas do funil soma todos os negócios abertos. Nenhum negócio foi perdido: eles sempre estiveram guardados e só não apareciam. Para o quadro não pesar no computador, cada coluna desenha os primeiros 100 negócios e traz no fim o botão "Mostrar mais", com quantos ainda faltam; o total e o valor da coluna, a busca e os filtros continuam contando todos. Se o sistema não conseguir ler o funil inteiro, a tela avisa do erro em vez de mostrar só uma parte.
+
+- **Arrastar um negócio não recarrega mais o funil inteiro** Ao arrastar um negócio de uma etapa para outra, o quadro do funil não baixa mais todos os negócios de novo: só o cartão movido é atualizado. O arrasto fica mais leve em funis grandes e em computadores com pouca memória, e arrastar o mesmo negócio duas vezes seguidas deixa de travar a tela. Se o movimento falhar, o cartão volta ao lugar e o quadro é recarregado como antes.
+
 ## [2.30.0] — 2026-12-21
 
 ### Adicionado
@@ -15784,7 +15798,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.30.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.30.1...HEAD
+[2.30.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.30.0...v2.30.1
 [2.30.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.29.2...v2.30.0
 [2.29.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.29.1...v2.29.2
 [2.29.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.29.0...v2.29.1
