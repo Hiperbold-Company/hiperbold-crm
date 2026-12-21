@@ -116,7 +116,7 @@ const REGRAS: Array<[NovaConditionCheck, string, string]> = (
     [
       { kind: "window_open" },
       "A janela de 24h do WhatsApp está aberta (dá para mandar texto livre)",
-      "The WhatsApp 24h window is open (free text can be sent)",
+      "The WhatsApp 24-hour session is open (free text can be sent)",
     ],
     [{ kind: "carteira", op: "tem" }, "Contato tem carteira", "Contact has a portfolio owner"],
     [{ kind: "carteira", op: "sem" }, "Contato sem carteira", "Contact has no portfolio owner"],

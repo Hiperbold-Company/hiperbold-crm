@@ -32057,7 +32057,7 @@ export const DICIONARIO: Traducoes = {
   "O motivo da perda é {motivo}": { es: "El motivo de la pérdida es {motivo}", en: "The loss reason is {motivo}" },
   "O motivo da perda não é {motivo}": { es: "El motivo de la pérdida no es {motivo}", en: "The loss reason is not {motivo}" },
   "(a preencher)": { es: "(por completar)", en: "(to be filled in)" },
-  "A janela de 24h do WhatsApp está aberta (dá para mandar texto livre)": { es: "La ventana de 24 h de WhatsApp está abierta (se puede enviar texto libre)", en: "The WhatsApp 24h window is open (free text can be sent)" },
+  "A janela de 24h do WhatsApp está aberta (dá para mandar texto livre)": { es: "La ventana de 24 h de WhatsApp está abierta (se puede enviar texto libre)", en: "The WhatsApp 24-hour session is open (free text can be sent)" },
   "Agora está entre {inicio} e {fim} ({dias}), no fuso da organização": { es: "Ahora está entre {inicio} y {fim} ({dias}), en la zona horaria de la organización", en: "Now is between {inicio} and {fim} ({dias}), in the organization's time zone" },
   "Agora está entre {inicio} e {fim}, no fuso da organização": { es: "Ahora está entre {inicio} y {fim}, en la zona horaria de la organización", en: "Now is between {inicio} and {fim}, in the organization's time zone" },
   "Criar negócio em {etapa}": { es: "Crear negocio en {etapa}", en: "Create deal in {etapa}" },
