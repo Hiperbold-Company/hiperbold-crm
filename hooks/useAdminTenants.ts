@@ -22,6 +22,10 @@ export interface AdminTenantRow {
   conversations_count: Array<{ count: number }> | null;
   /** Só a listagem da tela preenche (não o export): nome do plano da empresa; `null` = leitura falhou. */
   plan_name?: string | null;
+  /** Só a listagem: `billing_contracts.status` (avaliacao, ativa, atrasada, suspensa, cancelada); `isenta` = sem contrato; `null` = leitura falhou. */
+  assinatura_estado?: string | null;
+  /** Nome do plano do contrato, quando há. */
+  assinatura_plano?: string | null;
   /** Canais conectados (WhatsApp etc. com status WORKING, não arquivados). */
   connections_count?: number;
 }

@@ -18,7 +18,7 @@
  *
  * Nada. É o mesmo código que estava no `GET` da listagem, movido: mesmos
  * predicados (`onboarding` é estado DERIVADO, `q` é `ilike` em três colunas),
- * mesma ordenação (`created_at` desc, `id` desc), mesma paginação por cursor e
+ * ordenação alfabética (`display_name`, desempate `id`; pedido do dono, antes era `created_at` desc), paginação por cursor (display_name, id) e
  * mesmo `limit + 1` que prova `has_more`.
  */
 import { z } from "zod";
@@ -51,7 +51,7 @@ export interface FiltrosDeTenants {
 // ---------------------------------------------------------------------------
 
 interface CursorPayload {
-  created_at: string;
+  display_name: string;
   id: string;
 }
 
@@ -61,10 +61,16 @@ function encodeCursor(payload: CursorPayload): string {
 
 function decodeCursor(cursor: string): CursorPayload | null {
   try {
-    return JSON.parse(Buffer.from(cursor, "base64url").toString("utf-8")) as CursorPayload;
+    const p = JSON.parse(Buffer.from(cursor, "base64url").toString("utf-8")) as Partial<CursorPayload>;
+    return typeof p.display_name === "string" && typeof p.id === "string" ? (p as CursorPayload) : null;
   } catch {
     return null;
   }
+}
+
+/** Valor entre aspas para o `or()` do PostgREST: nome com vírgula, parêntese ou aspas não quebra o filtro. */
+function entreAspas(valor: string): string {
+  return `"${valor.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
 // ---------------------------------------------------------------------------
@@ -104,8 +110,8 @@ export async function listarTenants(
       conversations_count:conversations(count)
     `,
     )
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
+    .order("display_name", { ascending: true })
+    .order("id", { ascending: true })
     .limit(limit + 1);
 
   if (status === "onboarding") {
@@ -120,9 +126,8 @@ export async function listarTenants(
   }
 
   if (cursorPayload) {
-    query = query.or(
-      `created_at.lt.${cursorPayload.created_at},and(created_at.eq.${cursorPayload.created_at},id.lt.${cursorPayload.id})`,
-    );
+    const nome = entreAspas(cursorPayload.display_name);
+    query = query.or(`display_name.gt.${nome},and(display_name.eq.${nome},id.gt.${cursorPayload.id})`);
   }
 
   const { data, error } = await query;
@@ -135,7 +140,7 @@ export async function listarTenants(
   const lastRow = page.at(-1);
   const nextCursor =
     has_more && lastRow
-      ? encodeCursor({ created_at: lastRow.created_at, id: lastRow.id })
+      ? encodeCursor({ display_name: lastRow.display_name, id: lastRow.id })
       : null;
 
   return { page, has_more, nextCursor, error: null };
@@ -153,6 +158,7 @@ const PROVIDER_DE_LIGACAO = "wacalls";
 
 interface ContratoComPlano {
   organization_id: string;
+  status: string;
   billing_plans: { name: string } | { name: string }[] | null;
 }
 
@@ -206,13 +212,15 @@ export async function enriquecerTenants(
   const ids = page.map((p) => p.id);
 
   const [contratos, canais] = await Promise.all([
-    admin.from("billing_contracts").select("organization_id, billing_plans(name)").in("organization_id", ids),
+    admin.from("billing_contracts").select("organization_id, status, billing_plans(name)").in("organization_id", ids),
     lerCanaisConectados(admin, ids),
   ]);
 
   const planoPorOrg = new Map<string, string>();
+  const statusPorOrg = new Map<string, string>();
   for (const c of (contratos.data ?? []) as unknown as ContratoComPlano[]) {
     const plano = Array.isArray(c.billing_plans) ? c.billing_plans[0] : c.billing_plans;
+    statusPorOrg.set(c.organization_id, c.status);
     if (plano?.name) planoPorOrg.set(c.organization_id, plano.name);
   }
   const conexoesPorOrg = new Map<string, number>();
@@ -223,6 +231,9 @@ export async function enriquecerTenants(
   return page.map((org) => ({
     ...org,
     plan_name: contratos.error ? null : (planoPorOrg.get(org.id) ?? PLANO_SEM_CONTRATO),
+    // Assinatura = `billing_contracts.status` (a mesma fonte da aba Plano do tenant); sem contrato é isenta.
+    assinatura_estado: contratos.error ? null : (statusPorOrg.get(org.id) ?? "isenta"),
+    assinatura_plano: contratos.error ? null : (planoPorOrg.get(org.id) ?? null),
     ...(canais.error ? {} : { connections_count: conexoesPorOrg.get(org.id) ?? 0 }),
   }));
 }
