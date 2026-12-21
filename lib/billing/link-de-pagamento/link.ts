@@ -177,6 +177,8 @@ export type ResultadoDoPagamento =
       planCode: string;
       ciclo: CicloStripe;
       modo: ModoDaChaveStripe;
+      /** A versão dos Termos aceita (a do país da empresa), para a auditoria. */
+      termosVersao: string;
     };
 
 /**
@@ -189,14 +191,16 @@ export async function pagarPeloLink(
     urlDoApp: string;
     /** `emailDoAdminDaEmpresa`: o admin mais antigo da EMPRESA, sem os donos da plataforma. Lança no erro. */
     emailDoAdmin(organizationId: string): Promise<string | null>;
-    termosVigentes: string;
+    /** A versão vigente dos Termos para o país da empresa do link (`termosDoPais`): a aceita é ela e só ela. */
+    termosVigentes(pais: string | null): string;
   },
   entrada: { codigo: string | null | undefined; ip: string | null; termosAceitos: string | null | undefined },
 ): Promise<ResultadoDoPagamento> {
   if (!(await deps.limitar(...balde("pagar-link-checkout", entrada.ip, LIMITE_DO_PAGAMENTO_POR_IP)))) return { tipo: "limitado" };
   const { estado, link, venda } = await preparar(deps, entrada.codigo);
   if (estado.tipo !== "pagavel" || !link || !venda) return { tipo: "voltar" };
-  if (entrada.termosAceitos !== deps.termosVigentes) return { tipo: "termos" };
+  const termosVigentes = deps.termosVigentes(estado.pais);
+  if (entrada.termosAceitos !== termosVigentes) return { tipo: "termos" };
   if (!(await deps.limitar(`pagar-link-checkout-org:${link.organizationId}`, LIMITE_DO_PAGAMENTO_POR_ORG))) return { tipo: "limitado" };
 
   let email: string | null;
@@ -215,7 +219,7 @@ export async function pagarPeloLink(
       actorId: link.criadoPor,
       planCode: estado.plano.code,
       ciclo: estado.ciclo,
-      termosVersao: deps.termosVigentes,
+      termosVersao: termosVigentes,
       // Determinística pelo LINK (nunca pelo código): dois cliques na mesma janela de 10 min reusam a mesma
       // sessão da Stripe (mesma chave, mesmo corpo), em vez de abrir duas.
       chave: `link-${link.id}-${estado.plano.code}-${estado.ciclo}-${estado.precoCents}`,
@@ -231,5 +235,6 @@ export async function pagarPeloLink(
     planCode: estado.plano.code,
     ciclo: estado.ciclo,
     modo: venda.modo,
+    termosVersao: termosVigentes,
   };
 }

@@ -37,6 +37,8 @@ export type PortaoDaStripe =
       t: (texto: string) => string;
       admin: ReturnType<typeof createAdminClient>;
       config: Extract<ConfigStripePlanos, { habilitado: true }>;
+      /** `organizations.country`, da mesma leitura que decidiu o provedor: escolhe o texto dos Termos (`termosDoPais`). */
+      pais: string | null;
     }
   | { ok: false; response: NextResponse<ApiError> | Response };
 
@@ -78,8 +80,9 @@ export async function portaoDaStripe(
   // Contrato primeiro: quem assinou pela Stripe segue no portal dela mesmo que o país mude.
   // Leitura que falha recusa (nunca decide pelo país sozinho).
   let provedor: "asaas" | "stripe";
+  let pais: string | null;
   try {
-    provedor = (await provedorDaOrganizacao(admin, authz.org.orgId)).provedor;
+    ({ provedor, pais } = await provedorDaOrganizacao(admin, authz.org.orgId));
   } catch {
     return { ok: false, response: fail("stripe_desligada", t(MENSAGEM_STRIPE_DESLIGADA), 503, { requestId }) };
   }
@@ -91,11 +94,11 @@ export async function portaoDaStripe(
     if (!config.habilitado) {
       return { ok: false, response: fail("stripe_desligada", t(MENSAGEM_STRIPE_DESLIGADA), 503, { requestId }) };
     }
-    return { ok: true, user: authz.user, orgId: authz.org.orgId, t, admin, config };
+    return { ok: true, user: authz.user, orgId: authz.org.orgId, t, admin, config, pais };
   }
   const venda = await vendaPelaStripe(admin, authz.org.orgId);
   if (!venda.ok) {
     return { ok: false, response: fail("stripe_desligada", t(MENSAGEM_STRIPE_DESLIGADA), 503, { requestId }) };
   }
-  return { ok: true, user: authz.user, orgId: authz.org.orgId, t, admin, config: venda.config };
+  return { ok: true, user: authz.user, orgId: authz.org.orgId, t, admin, config: venda.config, pais };
 }

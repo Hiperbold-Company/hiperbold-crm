@@ -9,7 +9,7 @@ import { estadoDoLink, type EstadoDoLink } from "@/lib/billing/link-de-pagamento
 import { marcaDaSaida } from "@/lib/branding/saida";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
+import { termosDoPais } from "@/lib/legal/termos-do-pais";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -110,10 +110,10 @@ export default async function PagarPeloLinkPage({
             )}
             {erro === "limitado" && <p className="text-destructive">{t("Muitas tentativas seguidas. Aguarde um minuto e tente de novo.")}</p>}
             <label className="flex items-start gap-2">
-              <input type="checkbox" name="termos" value={VERSAO_DOS_TERMOS} required className="mt-1" />
+              <input type="checkbox" name="termos" value={termosDoPais(estado.pais).versao} required className="mt-1" />
               <span>
                 {t("Li e aceito os")}{" "}
-                <a className="underline underline-offset-2" href="/legal/terms" target="_blank" rel="noreferrer noopener">
+                <a className="underline underline-offset-2" href={termosDoPais(estado.pais).linkDosTermos} target="_blank" rel="noreferrer noopener">
                   {t("Termos de Uso")}
                 </a>
               </span>

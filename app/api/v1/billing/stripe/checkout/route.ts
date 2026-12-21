@@ -18,7 +18,7 @@ import { dbDaStripePlanos } from "@/lib/billing/stripe/db-supabase";
 import { portaoDaStripe } from "@/lib/billing/stripe/rota";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { env } from "@/lib/env";
-import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
+import { termosDoPais } from "@/lib/legal/termos-do-pais";
 import { logger } from "@/lib/logger";
 import { precisaPagarAntesDeConfigurar } from "@/lib/onboarding/precisa-pagar";
 
@@ -48,13 +48,15 @@ export async function POST(request: Request): Promise<Response> {
   if (negado) return negado;
   const portao = await portaoDaStripe(requestId);
   if (!portao.ok) return portao.response;
-  const { t, orgId, user, admin, config } = portao;
+  const { t, orgId, user, admin, config, pais } = portao;
+  // O texto dos Termos que vale é o do país da empresa (Estados Unidos: o inglês); a compra aceita essa versão e só ela.
+  const versaoDosTermos = termosDoPais(pais).versao;
 
   const corpo = entrada.safeParse(await request.json().catch(() => null));
   if (!corpo.success) {
     return fail("validation_failed", t("Dados inválidos. Confira e tente de novo."), 422, { requestId });
   }
-  if (corpo.data.termos_versao !== VERSAO_DOS_TERMOS) {
+  if (corpo.data.termos_versao !== versaoDosTermos) {
     return fail("termos_desatualizados", t("Os Termos de Uso foram atualizados. Recarregue a página e aceite de novo para continuar."), 409, { requestId });
   }
   const taxa = await checkRateLimit(`stripe-planos-checkout:${orgId}`, 10, 60);
@@ -83,7 +85,7 @@ export async function POST(request: Request): Promise<Response> {
         actorId: user.id,
         planCode: corpo.data.plan_code,
         ciclo: corpo.data.ciclo,
-        termosVersao: VERSAO_DOS_TERMOS,
+        termosVersao: versaoDosTermos,
         ...(corpo.data.chave ? { chave: corpo.data.chave } : {}),
       },
     );
@@ -97,7 +99,7 @@ export async function POST(request: Request): Promise<Response> {
       organizationId: orgId,
       resourceType: "organization",
       resourceId: orgId,
-      metadata: { plan_code: corpo.data.plan_code, ciclo: corpo.data.ciclo, termos_versao: VERSAO_DOS_TERMOS, modo: config.modo },
+      metadata: { plan_code: corpo.data.plan_code, ciclo: corpo.data.ciclo, termos_versao: versaoDosTermos, modo: config.modo },
       requestId,
     });
     return ok({ url: r.url }, { requestId, headers: { "Cache-Control": "no-store" } });

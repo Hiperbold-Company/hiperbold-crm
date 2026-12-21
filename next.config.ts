@@ -120,6 +120,14 @@ const nextConfig: NextConfig = {
         // no lugar das páginas genéricas de operador do autor (app/legal/).
         { source: "/legal/terms", destination: "/site/termos/index.html" },
         { source: "/legal/privacy", destination: "/site/privacidade/index.html" },
+        // Versão em inglês do site (public/site/en/), para quem é dos Estados Unidos e assina pela Stripe.
+        // Sem print de funcionalidade: no inglês as imagens vêm de /_hipercrm/. Os Termos e a Política em
+        // inglês são os que o cadastro e a compra de país US linkam (lib/legal/termos-do-pais.ts).
+        { source: "/en", destination: "/site/en/index.html" },
+        { source: "/en/pricing", destination: "/site/en/pricing/index.html" },
+        { source: "/en/features/:slug([a-z0-9-]+)", destination: "/site/en/features/:slug/index.html" },
+        { source: "/en/legal/terms", destination: "/site/en/legal/terms/index.html" },
+        { source: "/en/legal/privacy", destination: "/site/en/legal/privacy/index.html" },
       ],
     };
   },

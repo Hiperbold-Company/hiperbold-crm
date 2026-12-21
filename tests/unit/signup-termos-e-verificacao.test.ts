@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 import { modoDeCadastro } from "@/lib/auth/politica-de-cadastro";
 import { consumirToken, emailVerificado, pedidoEmAberto } from "@/lib/auth/verificacao-email";
 import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
+import { VERSAO_DOS_TERMOS_EM_INGLES } from "@/lib/legal/termos-do-pais";
 
 import { criarAuthAdminFalso } from "./helpers/auth-admin-falso";
 
@@ -118,6 +119,23 @@ describe("aceite dos Termos no cadastro", () => {
     // Com a confirmação do provedor ligada o e-mail é o dele: o CRM não manda o seu nem abre pedido.
     expect(bordas.enviar).not.toHaveBeenCalled();
     expect(pedidoEmAberto(f.appMetadata(USER))).toBeNull();
+  });
+
+  it.each([
+    ["US", VERSAO_DOS_TERMOS_EM_INGLES],
+    ["us", VERSAO_DOS_TERMOS_EM_INGLES],
+    ["BR", VERSAO_DOS_TERMOS],
+    ["ZZ", VERSAO_DOS_TERMOS],
+    [undefined, VERSAO_DOS_TERMOS],
+  ])("país do link %s: grava a versão do texto dos Termos daquele país (%s)", async (pais, versao) => {
+    const f = criarAuthAdminFalso([{ id: USER, email: "x", app_metadata: { provider: "email" } }]);
+    bordas.admin = f.cliente;
+    const dados = entrada();
+    signUpDoProvedor.mockResolvedValue({ data: { user: usuarioNovo(dados.email), session: null }, error: null });
+
+    const { signUp } = await import("@/app/actions/auth/signUp");
+    expect(await signUp(dados, undefined, undefined, pais ? { pais } : undefined)).toEqual({ ok: true, sessao_ativa: false });
+    expect((f.appMetadata(USER).aceite_termos as { versao: string }).versao).toBe(versao);
   });
 
   it("COM convite o cadastro não exige nem grava aceite (comportamento de antes)", async () => {
