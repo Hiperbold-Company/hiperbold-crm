@@ -20,8 +20,8 @@
  * contato. Duas impressões, porque nenhuma sozinha cobre tudo:
  *
  *   · **id da mensagem no WhatsApp** — gravado logo DEPOIS do envio. O id que a
- *     plataforma devolve não é a mesma string nas duas pontas (o WAHA compõe
- *     `true_<chat>_<id>`, a UAZAPI pode prefixar o dono com `:`, e o wamid da
+ *     plataforma devolve não é a mesma string nas duas pontas (uma ponte de QR compõe
+ *     `true_<chat>_<id>`, a outra pode prefixar o dono com `:`, e o wamid da
  *     Meta embute o telefone da outra ponta em base64), mas todos carregam o
  *     MESMO id da mensagem no protocolo do WhatsApp (`key.id`), que é igual no
  *     aparelho que envia e no que recebe. `chaveDaMensagemNoWhatsapp` reduz
@@ -69,8 +69,8 @@ const resumo = (texto: string) => createHash("sha256").update(texto).digest("hex
  *
  *   wamid (Meta) — base64 de uma estrutura com o telefone da outra ponta e o id;
  *                  o id é o ÚLTIMO texto (`0x18 <tamanho> <bytes>`) dela.
- *   WAHA         — `{fromMe}_{chat}_{id}` ou só `{id}`: a cauda depois do `_`.
- *   UAZAPI       — `messageid` cru, ou `{dono}:{id}`: a cauda depois do `:`.
+ *   ponte de QR A — `{fromMe}_{chat}_{id}` ou só `{id}`: a cauda depois do `_`.
+ *   ponte de QR B — `messageid` cru, ou `{dono}:{id}`: a cauda depois do `:`.
  */
 export function chaveDaMensagemNoWhatsapp(externalId: string | null | undefined): string | null {
   const bruto = (externalId ?? "").trim();

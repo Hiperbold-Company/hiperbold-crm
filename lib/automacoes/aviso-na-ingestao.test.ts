@@ -97,7 +97,7 @@ describe("o id da mensagem no WhatsApp é o mesmo nas duas pontas", () => {
     );
   });
 
-  it("wamid de quem envia, de quem recebe, WAHA e UAZAPI reduzem ao mesmo id", () => {
+  it("wamid de quem envia, de quem recebe, as duas pontes de QR reduzem ao mesmo id", () => {
     const formas = [
       wamid(FONE_DA_ATENDENTE, ID, true),
       wamid(FONE_DA_EMPRESA, ID, false),
@@ -129,7 +129,7 @@ describe("(a) o aviso conhecido é descartado nas duas pontas", () => {
     });
     await registrarIdDoAviso(admin, { organizationId: ORG, channelSessionId: DA_EMPRESA, externalId: ID });
 
-    // Ponta 1: eco fromMe na conexão que enviou (UAZAPI devolve o mesmo messageid).
+    // Ponta 1: eco fromMe na conexão que enviou (a ponte de QR devolve o mesmo messageid).
     expect(
       await ehAvisoAoAtendente(admin, {
         organizationId: ORG,
@@ -140,7 +140,7 @@ describe("(a) o aviso conhecido é descartado nas duas pontas", () => {
         telefoneDoDestino: FONE_DA_ATENDENTE,
       }),
     ).toBe(true);
-    // Ponta 2: entrada na conexão da atendente (WAHA compõe o id com o chat).
+    // Ponta 2: entrada na conexão da atendente (a outra ponte de QR compõe o id com o chat).
     expect(
       await ehAvisoAoAtendente(admin, {
         organizationId: ORG,
