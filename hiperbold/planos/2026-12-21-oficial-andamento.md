@@ -20,7 +20,7 @@ Todo turno do porte começa lendo este arquivo. A lista de itens está em [`2026
 
 | Etapa | Situação |
 |---|---|
-| 2.30.0 (PR #145) | na `main` (63acbc88af), migrations 1271 e 1272 aplicadas; deploy em andamento |
+| 2.30.0 (PR #145) | **no ar em 21/12/2026, 18h06**; conferida (`/` 200, `/app` 307, versão, mensagens fluindo) |
 | 2.30.1 (mover sem recarregar) | auditoria segurou; correções em andamento |
 | 15 urgentes | conferidas: 13 a portar, 2 já temos (41 e 46); porte espera a 2.30.1 na `main` |
 | Fase 1 (restante) | conferida: 50 a portar, 3 já temos, 5 não se aplicam, 1 incerto (364) |
