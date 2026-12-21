@@ -29,6 +29,10 @@ import {
 } from "@/lib/escalacao/atendimento-manual";
 import { agenteAceitaComandoDeCelular, lerComandoDeControle } from "@/lib/escalacao/comando-de-canal";
 import { devolverAtendimentoAoAgente } from "@/lib/escalacao/retomada";
+import {
+  CHAVE_RESPOSTA_AUTOMATICA,
+  saidaEhRespostaAutomaticaDoApp,
+} from "@/lib/escalacao/resposta-automatica-do-app";
 import { getWahaClient } from "@/lib/waha/client";
 import { lerBloqueioDeChamadas } from "@/lib/organizacao/bloqueio-de-chamadas";
 import { acelerarPipelineDeEventos } from "@/lib/dev/kick-local-pipeline";
@@ -1729,6 +1733,19 @@ async function handleOutboundFromUserPhone(
   const comando = lerComandoDeControle(bodyOf(p));
 
   const now = new Date().toISOString();
+  // O instante da linha, e o do carimbo da conversa: `fn_mark_conversation_message`
+  // reconhece a saudação pela linha com este `sent_at` (D-262).
+  const sentAt = dataDoTimestamp(p.timestamp, now);
+  // A saudação que o app WhatsApp Business manda sozinho (D-262), decidida antes
+  // do INSERT para a marca nascer com a linha. Só com o instante do PROVEDOR: o
+  // `now` de reserva não diz quando a mensagem saiu.
+  const instanteDoProvedor = dataDoTimestamp(p.timestamp, "");
+  const respostaAutomatica = await saidaEhRespostaAutomaticaDoApp(admin as unknown as SupabaseClient, {
+    organizationId: session.organization_id,
+    conversationId,
+    tipo: resolveMessageType(p),
+    enviadaEm: instanteDoProvedor ? new Date(instanteDoProvedor) : null,
+  });
   const nomeDoArquivo = mediaFilenameOf(p);
   const { data: insertedOutbound, error: insertErr } = await admin
     .from("messages")
@@ -1746,11 +1763,12 @@ async function handleOutboundFromUserPhone(
       media_url: mediaUrlOf(p),
       media_mime: mediaMimeOf(p),
       sent_via: "external_device",
-      sent_at: dataDoTimestamp(p.timestamp, now),
+      sent_at: sentAt,
       reply_to_message_id: citadaId,
       metadata: {
         raw_type: p.type,
         fromMe: true,
+        ...(respostaAutomatica ? { [CHAVE_RESPOSTA_AUTOMATICA]: true } : {}),
         // O pino que o dono mandou do celular: mesma chave do inbound.
         ...(localizacaoDoPayload(p) ? { location: localizacaoDoPayload(p) } : {}),
         // Mesmo critério do inbound: cópia do texto só quando não há ponteiro.
@@ -1814,7 +1832,7 @@ async function handleOutboundFromUserPhone(
     }
   }
 
-  await markConversation(admin, session.organization_id, conversationId, "outbound", previewFromMessage(p), now);
+  await markConversation(admin, session.organization_id, conversationId, "outbound", previewFromMessage(p), sentAt);
 
   // ── CONTROLE DO AUTOMÁTICO NESTA CONVERSA ─────────────────────────────────
   //
@@ -1879,11 +1897,14 @@ async function handleOutboundFromUserPhone(
         });
       }
     } else {
+      // A saudação automática do app não é gente: não abre pausa nova nem a
+      // torna durável; silêncio que já existia segue como sempre (D-262).
       await pausarIaPorAtendimentoManual(admin, {
         organizationId: session.organization_id,
         conversationId,
         canal: "waha",
-        duravel: aceita,
+        duravel: aceita && !respostaAutomatica,
+        ...(respostaAutomatica ? { somenteSeJaSilenciada: true } : {}),
       });
     }
     // O comando não é fala de atendimento: esconde do cliente depois de aplicar.

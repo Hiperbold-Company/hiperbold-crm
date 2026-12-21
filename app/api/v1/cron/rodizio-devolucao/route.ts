@@ -81,6 +81,10 @@ import {
   type ConversaEntregueAoRodizio,
   type MarcasDeDevolucaoAoRodizio,
 } from "@/lib/escalacao/devolucao-ao-rodizio";
+import {
+  FOLGA_PARA_PULAR_RESPOSTAS_AUTOMATICAS,
+  semRespostasAutomaticas,
+} from "@/lib/escalacao/resposta-automatica-do-app";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -159,16 +163,17 @@ async function ultimaRespostaHumana(
   organizationId: string,
   conversationId: string,
 ): Promise<{ lido: boolean; em: string | null }> {
+  // A saudação automática do app sai como `external_device` e não é gente
+  // respondendo (D-262): lê algumas a mais e pula as marcadas.
   const { data, error } = await admin
     .from("messages")
-    .select("created_at")
+    .select("created_at, metadata")
     .eq("organization_id", organizationId)
     .eq("conversation_id", conversationId)
     .eq("direction", "outbound")
     .in("sent_via", ["user", "external_device"])
     .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(FOLGA_PARA_PULAR_RESPOSTAS_AUTOMATICAS);
   if (error) {
     logger.warn("[rodizio-devolucao] não consegui ler a última resposta humana", {
       conversation_id: conversationId,
@@ -176,7 +181,10 @@ async function ultimaRespostaHumana(
     });
     return { lido: false, em: null };
   }
-  return { lido: true, em: (data as { created_at: string } | null)?.created_at ?? null };
+  const humanas = semRespostasAutomaticas(
+    (data ?? []) as Array<{ created_at: string; metadata: Record<string, unknown> | null }>,
+  );
+  return { lido: true, em: humanas[0]?.created_at ?? null };
 }
 
 /**

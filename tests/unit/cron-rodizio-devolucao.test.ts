@@ -402,6 +402,26 @@ describe("GET /api/v1/cron/rodizio-devolucao", () => {
   });
 
   /**
+   * D-262: a saudação automática do app sai como `external_device`, igual ao
+   * celular, mas não é gente respondendo. Ela sozinha não segura a conversa; a
+   * resposta de gente, mesmo com a saudação mais nova por cima, segura.
+   */
+  it("só a saudação automática depois da entrega: devolve como sem resposta", async () => {
+    banco.messages = [{ ...mensagem(30), sent_via: "external_device", metadata: { resposta_automatica_do_app: true } }];
+    expect(await corpoDe(await chamar())).toMatchObject({ devolvidas: 1, falhas: 0 });
+
+    // Controle: resposta de gente 40 min atrás e a saudação 30 min atrás por cima.
+    trilha = [];
+    banco.conversations = [conversa()];
+    banco.messages = [
+      { ...mensagem(40), metadata: {} },
+      { ...mensagem(30), sent_via: "external_device", metadata: { resposta_automatica_do_app: true } },
+    ];
+    expect(await corpoDe(await chamar())).toMatchObject({ devolvidas: 0, falhas: 0 });
+    expect(trilha).toEqual([]);
+  });
+
+  /**
    * A CORRIDA, com o que ela custa: a marca já foi escrita quando o release
    * volta 0 linhas, e é DESFEITA. O estado final tem de ser o de antes — nada de
    * exclusão para uma devolução que não aconteceu, nada de pedido de rodízio.

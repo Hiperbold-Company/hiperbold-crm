@@ -37,6 +37,10 @@ import { estamparAtribuicaoDoContato, metadataDoAnuncio } from "@/lib/leads/atri
 import { ancoraCtwaDaMensagem } from "@/lib/leads/prova-meta-lead-submitted";
 import { extrairEEstamparAtribuicaoGoogle } from "@/lib/plataformas-de-anuncio/google/atribuicao";
 import { pausarIaPorAtendimentoManual } from "@/lib/escalacao/atendimento-manual";
+import {
+  CHAVE_RESPOSTA_AUTOMATICA,
+  saidaEhRespostaAutomaticaDoApp,
+} from "@/lib/escalacao/resposta-automatica-do-app";
 import { consumirRespostaDoSuporteNoWhatsApp } from "@/lib/escalacao/resposta-whatsapp-ao-caso";
 
 import { aplicarEfeitosPosEntrada } from "../pos-entrada";
@@ -195,6 +199,7 @@ export async function ingestZernioInbound(
         .eq("id", existente.id);
       if (error) throw new Error("social_conversation_update_failed");
     }
+    const respostaAutomaticaNaExistente = await ehSaudacaoDoApp(admin, input, msg, existente.id);
     const inseridaNaExistente = await insertMessage(admin, {
       organizationId: input.organizationId,
       conversationId: existente.id,
@@ -202,6 +207,7 @@ export async function ingestZernioInbound(
       channelSessionId: input.channelSessionId,
       msg,
       sentVia: input.envioProprio?.sentVia,
+      respostaAutomatica: respostaAutomaticaNaExistente,
     });
     // O telefone pode chegar agora e faltar no contato — vale gravar.
     //
@@ -253,6 +259,7 @@ export async function ingestZernioInbound(
           organizationId: input.organizationId,
           conversationId: existente.id,
           canal: "zernio",
+          ...(respostaAutomaticaNaExistente ? { somenteSeJaSilenciada: true } : {}),
         });
       }
     }
@@ -302,6 +309,7 @@ export async function ingestZernioInbound(
     if (error) throw new Error("social_conversation_update_failed");
   }
 
+  const respostaAutomatica = await ehSaudacaoDoApp(admin, input, msg, conversationId);
   const inserted = await insertMessage(admin, {
     organizationId: input.organizationId,
     conversationId,
@@ -309,6 +317,7 @@ export async function ingestZernioInbound(
     channelSessionId: input.channelSessionId,
     msg,
     sentVia: input.envioProprio?.sentVia,
+    respostaAutomatica,
   });
 
   if (inserted === "duplicate") return { status: "duplicate", conversationId };
@@ -330,6 +339,8 @@ export async function ingestZernioInbound(
       organizationId: input.organizationId,
       conversationId,
       canal: "zernio",
+      // A saudação automática do app não é gente: não abre pausa nova (D-262).
+      ...(respostaAutomatica ? { somenteSeJaSilenciada: true } : {}),
     });
   }
 
@@ -633,6 +644,27 @@ async function upsertConversation(
   return conversationId;
 }
 
+/**
+ * A saída feita fora do CRM é a saudação que o app WhatsApp Business manda
+ * sozinho? Mesma regra dos outros canais (`resposta-automatica-do-app.ts`), antes
+ * do INSERT para a marca nascer com a linha. Envio próprio do CRM e entrada
+ * nunca são; sem o instante do provedor, também não.
+ */
+async function ehSaudacaoDoApp(
+  admin: SupabaseClient,
+  input: { organizationId: string; envioProprio?: unknown },
+  msg: ZernioInboundMessage,
+  conversationId: string,
+): Promise<boolean> {
+  if (msg.direction !== "outbound" || input.envioProprio) return false;
+  return saidaEhRespostaAutomaticaDoApp(admin, {
+    organizationId: input.organizationId,
+    conversationId,
+    tipo: msg.attachments.length > 0 || msg.location ? "midia" : "text",
+    enviadaEm: msg.sentAt ? new Date(msg.sentAt) : null,
+  });
+}
+
 async function insertMessage(
   admin: SupabaseClient,
   input: {
@@ -643,6 +675,8 @@ async function insertMessage(
     msg: ZernioInboundMessage;
     /** Autoria do envio próprio do CRM; ausente = veio de fora (`external_device`). */
     sentVia?: "automation" | "system";
+    /** A saída é a saudação automática do app (D-262): grava a marca. */
+    respostaAutomatica?: boolean;
   },
 ): Promise<string | "duplicate"> {
   const { msg } = input;
@@ -713,6 +747,7 @@ async function insertMessage(
             : {}),
         ...anuncio,
         ...(msg.direction === "inbound" ? ancoraCtwaDaMensagem(extrairAtribuicaoMeta(msg.referral)) : {}),
+        ...(input.respostaAutomatica ? { [CHAVE_RESPOSTA_AUTOMATICA]: true } : {}),
       },
       ...(msg.sentAt ? { sent_at: msg.sentAt } : {}),
     })

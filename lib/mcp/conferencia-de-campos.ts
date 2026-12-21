@@ -27,6 +27,7 @@ import { conferirCamposDoNegocio, type CampoPersonalizado, type CampoRecusado } 
 import { lerConfigDoJev } from "@/lib/ai/decisao/config";
 import { estadoEfetivoDaTarefa, TAREFA_DA_CONFERENCIA_DE_CAMPO } from "@/lib/ai/decisao/tarefas";
 import type { DependenciasDoPonto } from "@/lib/ai/decisao/ponto";
+import { semRespostasAutomaticas } from "@/lib/escalacao/resposta-automatica-do-app";
 import { settingsDoFunil } from "@/lib/leads/campos-exigidos";
 import {
   defsDoPadraoDaOrg,
@@ -57,6 +58,7 @@ interface MensagemDoTurno {
   body: string | null;
   media_derived_text: string | null;
   created_at: string;
+  metadata?: Record<string, unknown> | null;
 }
 
 /** Quantas mensagens recentes a leitura alcança — o turno cabe nelas com folga. */
@@ -90,13 +92,15 @@ export async function mensagensPendentesDoTurno(
     const conversationId = (conversa as { id: string }).id;
     const { data, error: msgErr } = await ctx.supabase
       .from("messages")
-      .select("direction, body, media_derived_text, created_at")
+      .select("direction, body, media_derived_text, created_at, metadata")
       .eq("organization_id", ctx.organizationId)
       .eq("conversation_id", conversationId)
       .order("created_at", { ascending: false })
       .limit(MENSAGENS_LIDAS);
     if (msgErr) return { conversationId, mensagens: [] };
-    const linhas = (data ?? []) as MensagemDoTurno[];
+    // A saudação automática do app não separa as falas do cliente (D-262): sai
+    // da lista antes de procurar a outbound anterior.
+    const linhas = semRespostasAutomaticas((data ?? []) as MensagemDoTurno[]);
     let i = 0;
     while (i < linhas.length && linhas[i]?.direction === "outbound") i += 1;
     const pendentes: string[] = [];
