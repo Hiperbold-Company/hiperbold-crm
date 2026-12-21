@@ -166,7 +166,7 @@ export function CrmActionForm({
             respostas={respostas}
             {...(flowId !== undefined ? { flowId } : {})}
           />
-          <p className="text-xs text-text-muted">{fraseDaAcao(acao, nomes)}</p>
+          <p className="text-xs text-text-muted">{fraseDaAcao(acao, nomes, t)}</p>
         </div>
       ))}
       {rascunho.actions.length < 10 && (

@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/select";
 import { TokenCounter } from "@/lib/ui/TokenCounter";
 import { Info } from "@/lib/ui/icons";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDoAgente } from "@/lib/redesign/agente";
 import Link from "next/link";
@@ -564,6 +565,7 @@ const PREFERENCIA_DO_MODO = "agente-configuracao-avancada";
 
 export function AgentForm(props: Props) {
   const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
   // Fase 15: as peças do modo simples que o redesign pinta (`undefined` com a chave desligada).
   const rda = useMarcaDoAgente();
   const funis = props.funis ?? [];
@@ -792,7 +794,7 @@ export function AgentForm(props: Props) {
                   : "text-xs text-muted-foreground"
               }
             >
-              {form.system_prompt.trim().length.toLocaleString("pt-BR")}/20.000
+              {form.system_prompt.trim().length.toLocaleString(tagDoIdioma)}/{(20000).toLocaleString(tagDoIdioma)}
             </span>
             <TokenCounter
               text={form.system_prompt}
@@ -856,8 +858,8 @@ export function AgentForm(props: Props) {
     const tamanhoDoPrompt = form.system_prompt.trim().length;
     if (tamanhoDoPrompt > 20000)
       errors.system_prompt =
-        `${t("As instruções têm")} ${tamanhoDoPrompt.toLocaleString("pt-BR")} ${t("caracteres, e o máximo é 20.000. Corte")} ` +
-        `${(tamanhoDoPrompt - 20000).toLocaleString("pt-BR")} ${t("para conseguir salvar.")}`;
+        `${t("As instruções têm")} ${tamanhoDoPrompt.toLocaleString(tagDoIdioma)} ${t("caracteres, e o máximo é 20.000. Corte")} ` +
+        `${(tamanhoDoPrompt - 20000).toLocaleString(tagDoIdioma)} ${t("para conseguir salvar.")}`;
     // O par provedor/chave que o plano não permite (ou que a empresa desconectou) não salva nem
     // publica: o servidor recusa o mesmo (`lib/ai/agents/provedor-permitido.ts`).
     if (parNaoPermitido)

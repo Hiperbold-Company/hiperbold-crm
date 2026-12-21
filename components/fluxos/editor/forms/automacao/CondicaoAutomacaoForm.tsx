@@ -154,7 +154,7 @@ export function CondicaoAutomacaoForm({
             />
           </Campo>
           <CamposDaRegra prefixo={`regra-${i}`} regra={regra} onChange={(r) => trocar(i, r)} />
-          <p className="text-xs text-text-muted">{fraseDaRegraNova(regra, nomes)}</p>
+          <p className="text-xs text-text-muted">{fraseDaRegraNova(regra, nomes, t)}</p>
         </div>
       ))}
       {regras.length < 10 && (
