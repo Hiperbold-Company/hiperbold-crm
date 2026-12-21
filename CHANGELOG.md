@@ -8,6 +8,26 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.30.0] — 2026-12-21
+
+### Adicionado
+
+- **Empresas em ordem alfabética e coluna Assinatura em /admin/tenants** A lista de empresas do painel da plataforma agora vem em ordem alfabética pelo nome, em todas as páginas, e ganhou a coluna "Assinatura" (Ativa, Em avaliação, Atrasada, Suspensa, Cancelada ou Isenta). O plano aparece ao passar o mouse sobre o selo. Não é preciso mudar nada para atualizar.
+
+- **O quadro do funil abre sem as colunas de Ganho e Perdido** O quadro do funil passa a abrir sem as colunas de Ganho e Perdido, e sem ler os negócios delas: num funil com muito histórico ele abre bem mais rápido. O botão "Exibir ganhos e perdidos", na barra de filtros, traz as duas colunas de volta, e a escolha fica guardada no navegador para cada pessoa e cada funil. "Mover para…" continua oferecendo Ganho e Perdido, e a Lista não muda. Quem integra com `GET /api/v1/pipelines/{id}/board`: sem o parâmetro `incluir_fechados=1` a resposta não traz mais os negócios das etapas de ganho e de perda, e informa isso em `ganhos_e_perdidos_ocultos`.
+
+### Corrigido
+
+- **Métricas e menus mais certos no idioma da tela** Em Métricas, as porcentagens agora seguem o idioma da tela (ponto ou vírgula, sem misturar), "1 ganho" aparece no singular e a tela não diz mais "Nenhuma meta cadastrada" quando já existe uma meta de receita. Também ficaram inteiros os nomes do menu lateral, o botão de iniciar conversa e os controles de zoom do editor de automações em janelas baixas.
+
+- **Aviso ao atendente no WhatsApp não aparece mais como conversa no chat** O aviso que a automação "Avisar atendente no WhatsApp" manda com o nome e o telefone do lead deixa de aparecer como conversa no chat, tanto na conexão da empresa que enviou quanto na conexão da atendente que recebeu. Assim, quando o lead pede para apagar os dados dele, nenhuma cópia fica esquecida nessas conversas. As outras mensagens entre esses números continuam aparecendo normalmente. Não é preciso mudar nada.
+
+- **E-mail de WhatsApp desconectado só sai depois de 30 minutos fora do ar** O e-mail "WhatsApp desconectado" agora só é enviado quando a conexão continua fora do ar por 30 minutos ou mais. Quedas rápidas, que voltam sozinhas em poucos minutos, não geram mais e-mail de queda nem de volta. O aviso na Central e a faixa vermelha no topo continuam aparecendo na hora. O e-mail "WhatsApp voltou" só sai quando o e-mail de queda daquela queda já tinha saído. Não é preciso mudar nada.
+
+- **Contato que não pôde ser excluído não perde mais os acessos ligados a ele** Quando a exclusão de um contato era recusada, o contato continuava na lista, mas os acessos que ele tinha dado a serviços externos já tinham sido cancelados. Agora esses acessos só são cancelados depois que a exclusão realmente acontece. Não é preciso mudar nada para atualizar.
+
+- **A saudação automática do WhatsApp Business não conta mais como resposta da equipe** Quando o número também está no app WhatsApp Business, a mensagem de saudação que o app manda sozinho era tratada como se alguém da equipe tivesse respondido. Agora ela não zera as mensagens não lidas, não tira o cliente da fila de espera, não encerra a demanda, não marca o negócio como trabalhado, não devolve nem segura a conversa no rodízio e não confunde os follow-ups. Nas conexões WAHA e Zernio ela também deixou de pausar o agente de IA, como já acontecia no canal oficial e na conexão por QR Code. A automação "contato sem resposta" continua contando o tempo a partir da saudação. Não é preciso mudar nada para atualizar.
+
 ## [2.29.2] — 2026-12-20
 
 ### Alterado
@@ -15764,7 +15784,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.29.2...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.30.0...HEAD
+[2.30.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.29.2...v2.30.0
 [2.29.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.29.1...v2.29.2
 [2.29.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.29.0...v2.29.1
 [2.29.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.28.1...v2.29.0
