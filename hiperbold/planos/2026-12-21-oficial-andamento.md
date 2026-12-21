@@ -21,8 +21,8 @@ Todo turno do porte começa lendo este arquivo. A lista de itens está em [`2026
 | Etapa | Situação |
 |---|---|
 | 2.30.0 (PR #145) | **no ar em 21/12/2026, 18h06**; conferida (`/` 200, `/app` 307, versão, mensagens fluindo) |
-| 2.30.1 (funil grande, PR #146) | na `main` em 21/12/2026, 19h58 |
-| 15 urgentes | conferidas: 13 a portar, 2 já temos (41 e 46). Porte começou em 21/12: branch de integração `lote/oficial-urgentes` (já com o acabamento dos prints); 1ª leva em `oficial/u-fila` (457), `oficial/u-turno` (155, 480, 21) e `oficial/u-meta` (409) |
+| 2.30.1 (funil grande, PR #146) | **no ar em 21/12/2026, 20h20**; conferida (`/` 200, `/app` 307, ASSOCIADOS com 1.612 em aberto, busca de Tenants) |
+| 15 urgentes | conferidas: 13 a portar, 2 já temos (41 e 46). Porte começou em 21/12: branch de integração `lote/oficial-urgentes` (já com o acabamento dos prints); 1ª leva: `oficial/u-fila` (457) pronta e provada em banco (244cb515fc); `oficial/u-turno` (155, 480, 21) e `oficial/u-meta` (409, ampliada para UAZAPI, Instagram e Messenger) em andamento |
 | Fase 1 (restante) | conferida: 50 a portar, 3 já temos, 5 não se aplicam, 1 incerto (364) |
 | Fase 2 (restante) | conferida: 34 a portar, 2 já temos, 7 não se aplicam, 1 a decidir (12) |
 | Fase 4 | conferida: 39 a portar, 3 já temos, 6 não se aplicam, 2 incertos (60, 168) |

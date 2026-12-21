@@ -7,7 +7,7 @@
  *   - organization_id vem da LINHA do evento (fonte confiável), nunca do payload;
  *   - at-least-once + dedup: claim CAS (pending→processing) + unique
  *     (organization_id, source_event_id) em job_queue com captura de 23505;
- *   - coalescência de rajada: mensagens do MESMO contato dentro da janela de
+ *   - coalescência de rajada: mensagens da MESMA conversa dentro da janela de
  *     debounce viram UM job (o turno lê o histórico completo e responde a todas);
  *   - grupos @g.us: skip (regra dura nº 12), exceto quando a chave POR GRUPO
  *     `ia_responde` liberou a IA (#2729) — evento marcado done sem job;
@@ -590,15 +590,20 @@ async function processEvent(
     });
   }
 
-  // Coalescência: já existe job PENDING futuro deste contato → esta mensagem
-  // entra de carona (o turno lê o histórico completo). Evento vira done.
+  // Coalescência: já existe job PENDING futuro desta CONVERSA → esta mensagem
+  // entra de carona (o turno lê o histórico completo). Evento vira done. O job de
+  // outro número do mesmo contato não serve: ele responde na conversa dele.
   //
   // A janela e a exclusão do job em HOLD (`held_run_after` no payload — a lição
   // do #830) moram em ./debounce.ts, com teste próprio.
   const ajustes = await ajustesDoAgenteDoEvento(pool, event, p, knobs.debounceMs, log);
   const rajada = await decidirRajada(
     pool,
-    { organizationId: event.organization_id, contactId: p.contact_id },
+    {
+      organizationId: event.organization_id,
+      contactId: p.contact_id,
+      conversationId: p.conversation_id,
+    },
     ajustes.debounceMs,
     Date.now(),
     // Só é chamada quando o candidato à carona está adiado pela janela (#3383),
