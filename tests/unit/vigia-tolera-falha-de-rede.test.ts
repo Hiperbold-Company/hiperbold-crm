@@ -197,57 +197,57 @@ describe("falha de rede passageira não avisa ninguém", () => {
 });
 
 describe("falha que persiste avisa uma vez, e a volta também", () => {
-  it("3 seguidas: 1 e-mail de 'não foi possível verificar' e 1 aviso na Central", async () => {
+  it("3 seguidas: 1 aviso 'não foi possível verificar' na Central (o e-mail espera 30 min)", async () => {
     await rodar([semResposta(), semResposta(), semResposta()]);
-    expect(emailsDe("caiu")).toHaveLength(1);
-    expect(emailsDe("caiu")[0]?.titulo).toMatch(/Não foi possível verificar a conexão "Vendas"/);
+    // O e-mail de queda espera 30 min (`ESPERA_PARA_EMAIL_DE_QUEDA_MS`); aqui o relógio
+    // não anda. A espera é provada em `email-de-queda-espera-30-min.test.ts`.
+    expect(emails).toHaveLength(0);
     expect(avisosAbertos()).toHaveLength(1);
+    expect(avisosAbertos()[0]?.title).toMatch(/Não foi possível verificar a conexão "Vendas"/);
     expect(avisosAbertos()[0]).toMatchObject({ severity: "warn", ref_id: "sess-1" });
   });
 
-  it("a 4ª e a 5ª rodada sem resposta não repetem o e-mail", async () => {
+  it("a 4ª e a 5ª rodada sem resposta não repetem o aviso", async () => {
     await rodar([semResposta(), semResposta(), semResposta(), semResposta(), semResposta()]);
-    expect(emailsDe("caiu")).toHaveLength(1);
     expect(tabelas.agent_inbox_items).toHaveLength(1);
   });
 
-  it("depois de avisar, a resposta manda 1 'voltou' e fecha o aviso", async () => {
+  it("depois de avisar, a resposta fecha o aviso; sem e-mail de queda, sem 'voltou'", async () => {
     await rodar([semResposta(), semResposta(), semResposta(), respondeu]);
-    expect(emailsDe("caiu")).toHaveLength(1);
-    expect(emailsDe("voltou")).toHaveLength(1);
+    expect(emailsDe("caiu")).toHaveLength(0);
+    expect(emailsDe("voltou")).toHaveLength(0);
     expect(avisosAbertos()).toHaveLength(0);
   });
 });
 
-describe("queda certa continua avisando na hora", () => {
-  it("QR para escanear na 1ª rodada: aviso crítico e e-mail na hora", async () => {
+describe("queda certa continua avisando na hora (na Central; o e-mail espera 30 min)", () => {
+  it("QR para escanear na 1ª rodada: aviso crítico na hora, e-mail ainda não", async () => {
     await rodar([{ reachable: true, status: "SCAN_QR_CODE", detail: null }]);
-    expect(emailsDe("caiu")).toHaveLength(1);
+    expect(emails).toHaveLength(0);
     expect(avisosAbertos()[0]).toMatchObject({ kind: "qr_rescan", severity: "critical" });
   });
 
   it("sessão parada/deslogada na 1ª rodada: aviso crítico na hora", async () => {
     await rodar([{ reachable: true, status: "STOPPED", detail: null }]);
-    expect(emailsDe("caiu")).toHaveLength(1);
+    expect(emails).toHaveLength(0);
     expect(avisosAbertos()[0]).toMatchObject({ severity: "critical" });
   });
 
   it("credencial recusada na 1ª rodada: aviso crítico na hora", async () => {
     const { DETALHE_CREDENCIAL_RECUSADA } = await import("@/lib/channels/health");
     await rodar([semResposta(DETALHE_CREDENCIAL_RECUSADA)]);
-    expect(emailsDe("caiu")).toHaveLength(1);
+    expect(emails).toHaveLength(0);
     expect(avisosAbertos()[0]).toMatchObject({ severity: "critical" });
   });
 
   it("erro de configuração (sem credencial) avisa na 1ª rodada, sem esperar 3", async () => {
     await rodar([semResposta("sem_credencial_para_a_sessao")]);
-    expect(emailsDe("caiu")).toHaveLength(1);
+    expect(emails).toHaveLength(0);
     expect(avisosAbertos()).toHaveLength(1);
   });
 
   it("uma rodada sem resposta não troca um QR pendente por 'não foi possível verificar'", async () => {
     await rodar([{ reachable: true, status: "SCAN_QR_CODE", detail: null }, semResposta()]);
-    expect(emailsDe("caiu")).toHaveLength(1);
     expect(avisosAbertos()).toHaveLength(1);
     expect(avisosAbertos()[0]).toMatchObject({ kind: "qr_rescan" });
   });
@@ -265,8 +265,8 @@ describe("o contador de falhas seguidas", () => {
 
   it("depois de zerar, são precisas 3 novas seguidas para avisar", async () => {
     await rodar([semResposta(), semResposta(), respondeu, semResposta(), semResposta()]);
-    expect(emails).toHaveLength(0);
+    expect(tabelas.agent_inbox_items).toHaveLength(0);
     await rodar([semResposta()]);
-    expect(emailsDe("caiu")).toHaveLength(1);
+    expect(tabelas.agent_inbox_items).toHaveLength(1);
   });
 });

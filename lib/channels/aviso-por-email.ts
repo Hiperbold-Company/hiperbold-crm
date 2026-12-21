@@ -27,9 +27,10 @@
  * rodada e deixaria as outras conexões sem vigia — trocando um aviso perdido
  * por vigilância nenhuma. Toda falha vira log e um desfecho nomeado.
  *
- * O dedup não mora aqui: quem chama só chama quando o episódio MUDA
- * (`escalated_status` em `lib/channels/health.ts`), então o e-mail sai uma vez
- * por queda e uma vez por volta.
+ * O dedup e a espera não moram aqui: quem chama é `lib/channels/health.ts`. A
+ * Central avisa quando o episódio abre (`escalated_status`); o e-mail de queda
+ * só sai quando a conexão segue fora por `ESPERA_PARA_EMAIL_DE_QUEDA_MS` (30
+ * min), uma vez por queda, e o de volta só sai se o de queda saiu.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 

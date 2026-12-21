@@ -98,7 +98,13 @@ async function empurrao(estado: string) {
 
 beforeEach(() => {
   emails.length = 0;
-  tabelas = { channel_session_health: [], agent_inbox_items: [] };
+  // A linha da conexão existe: é no `metadata` dela que mora a marca da queda
+  // em curso (`METADATA_QUEDA_EM_CURSO`), que decide se a volta manda e-mail.
+  tabelas = {
+    channel_sessions: [{ id: "sess-1", organization_id: "org-1", metadata: {} }],
+    channel_session_health: [],
+    agent_inbox_items: [],
+  };
 });
 
 describe("empurrão de conexão", () => {
@@ -115,11 +121,14 @@ describe("empurrão de conexão", () => {
     expect(tabelas.agent_inbox_items).toHaveLength(0);
   });
 
-  it("controle: disconnected avisa na hora, e o connected seguinte manda 'voltou'", async () => {
+  it("controle: disconnected abre a Central na hora; a volta rápida fecha sem e-mail nenhum", async () => {
+    // O e-mail de queda espera 30 min (`ESPERA_PARA_EMAIL_DE_QUEDA_MS`) e quem o
+    // manda é o vigia; sem e-mail de queda, também não sai "voltou".
     await empurrao("disconnected");
-    expect(emails.map((e) => e.tipo)).toEqual(["caiu"]);
+    expect(emails).toHaveLength(0);
     expect(tabelas.agent_inbox_items).toHaveLength(1);
     await empurrao("connected");
-    expect(emails.map((e) => e.tipo)).toEqual(["caiu", "voltou"]);
+    expect(emails).toHaveLength(0);
+    expect((tabelas.agent_inbox_items ?? []).filter((a) => a.status !== "resolved")).toHaveLength(0);
   });
 });

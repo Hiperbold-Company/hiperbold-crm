@@ -152,16 +152,18 @@ export function decidirPassagem(
  *
  * Com 3, o aviso só sai depois de ~15 minutos sem resposta. Vale SÓ para o
  * episódio `UNREACHABLE` observado pela varredura: QR para escanear, sessão
- * parada/deslogada e credencial recusada continuam avisando na primeira
- * checagem, porque ali o servidor RESPONDEU e o problema é certo. A exceção é
- * o estado de PASSAGEM (`DETALHE_ESTADO_DE_PASSAGEM`), que espera 2 leituras.
+ * parada/deslogada e credencial recusada continuam abrindo o aviso da Central
+ * na primeira checagem, porque ali o servidor RESPONDEU e o problema é certo. A
+ * exceção é o estado de PASSAGEM (`DETALHE_ESTADO_DE_PASSAGEM`), que espera 2
+ * leituras. O e-mail, em todos os casos, espera `ESPERA_PARA_EMAIL_DE_QUEDA_MS`.
  */
 export const LIMIAR_FALHAS_SEGUIDAS_SEM_RESPOSTA = 3;
 
 /**
  * "Sem resposta" que NÃO é soluço de rede: o próprio CRM sabe que não tem como
  * perguntar (credencial ausente, canal desligado, transporte não configurado).
- * Esperar 15 minutos não muda nada aqui, então o aviso sai na primeira rodada.
+ * Esperar 15 minutos não muda nada aqui, então o aviso da Central sai na
+ * primeira rodada (o e-mail segue a regra de `ESPERA_PARA_EMAIL_DE_QUEDA_MS`).
  */
 export const DETALHES_SEM_RESPOSTA_DE_CONFIGURACAO: readonly string[] = [
   "sem_credencial_para_a_sessao",
@@ -177,6 +179,171 @@ export const DETALHES_SEM_RESPOSTA_DE_CONFIGURACAO: readonly string[] = [
 export function falhasSeguidasDepois(anteriores: number | null | undefined, saude: SaudeObservada): number {
   if (saude.reachable) return 0;
   return Math.max(0, anteriores ?? 0) + 1;
+}
+
+/**
+ * Quanto tempo a conexão precisa ficar fora para o E-MAIL de queda sair.
+ *
+ * ─── O defeito, medido em produção (20 e 21/12/2026) ────────────────────────
+ *
+ * Quedas `WORKING→SCAN_QR_CODE` da UAZAPI que voltaram SOZINHAS em 5 minutos
+ * (01:05→01:10 numa conexão, 00:40→00:45 noutra) mandaram "WhatsApp
+ * desconectado" e, logo depois, "WhatsApp voltou" — de madrugada, para quem não
+ * tinha nada a fazer. As quedas reais ficam fora por horas.
+ *
+ * Por isso a Central e a faixa do topo continuam avisando na hora (quem está
+ * com o produto aberto vê), e o e-mail — o aviso de quem está FORA — só sai
+ * quando o episódio aberto já tem 30 minutos. Quem manda o atrasado é o vigia
+ * (`enviarEmailDeQuedaPendente`), de 5 em 5 minutos. Vale para todo episódio,
+ * inclusive credencial recusada e "sem resposta" por configuração: o painel
+ * avisa na hora; o e-mail espera. Decisão do dono do produto em 21/12/2026.
+ */
+export const ESPERA_PARA_EMAIL_DE_QUEDA_MS = 30 * 60_000;
+
+/**
+ * Chave em `channel_sessions.metadata` com a queda em curso:
+ * `{ desde, titulo, corpo, email_enviado_em? }`.
+ *
+ * `desde` é o instante em que o episódio abriu (não o relógio da rodada) e NÃO
+ * reinicia quando só o rótulo muda (`SCAN_QR_CODE`→`FAILED`, empurrão ↔
+ * varredura): a conexão está fora desde a primeira queda, e reiniciar adiaria o
+ * e-mail para sempre numa conexão que alterna rótulos. Pelo mesmo motivo sai UM
+ * e-mail de queda por queda contínua. A marca some quando o episódio fecha.
+ *
+ * Episódio aberto SEM esta marca é anterior a esta regra: o e-mail dele já saiu
+ * na abertura, então ele conta como enviado (o "voltou" sai, a queda não repete).
+ */
+export const METADATA_QUEDA_EM_CURSO = "aviso_queda_em_curso";
+
+interface QuedaEmCurso {
+  desde: string;
+  titulo: string;
+  corpo: string | null;
+  email_enviado_em?: string;
+}
+
+function lerQueda(metadata: unknown): QuedaEmCurso | null {
+  const v = (metadata as Record<string, unknown> | null | undefined)?.[METADATA_QUEDA_EM_CURSO];
+  if (!v || typeof v !== "object") return null;
+  const q = v as Partial<QuedaEmCurso>;
+  if (typeof q.desde !== "string") return null;
+  return {
+    desde: q.desde,
+    titulo: typeof q.titulo === "string" ? q.titulo : "",
+    corpo: typeof q.corpo === "string" ? q.corpo : null,
+    ...(typeof q.email_enviado_em === "string" ? { email_enviado_em: q.email_enviado_em } : {}),
+  };
+}
+
+async function lerMetadata(
+  admin: SupabaseClient,
+  sessao: { id: string; organization_id: string },
+): Promise<{ metadata: Record<string, unknown>; ok: boolean }> {
+  // A marca é acessória: uma falha aqui não pode derrubar o aviso da Central.
+  try {
+    const { data, error } = await admin
+      .from("channel_sessions")
+      .select("metadata")
+      .eq("id", sessao.id)
+      .eq("organization_id", sessao.organization_id)
+      .maybeSingle();
+    const m = (data as { metadata?: unknown } | null)?.metadata;
+    return {
+      metadata: m && typeof m === "object" ? { ...(m as Record<string, unknown>) } : {},
+      ok: !error,
+    };
+  } catch {
+    return { metadata: {}, ok: false };
+  }
+}
+
+/**
+ * Grava (ou apaga) a marca da queda. Relê e regrava o `metadata` inteiro — o
+ * mesmo le-modifica-escreve da marca de passagem do vigia —, para não apagar as
+ * outras chaves. Devolve `false` quando a escrita não aconteceu.
+ */
+async function gravarQueda(
+  admin: SupabaseClient,
+  sessao: { id: string; organization_id: string },
+  metadata: Record<string, unknown>,
+  queda: QuedaEmCurso | null,
+): Promise<boolean> {
+  const novo = { ...metadata };
+  if (queda) novo[METADATA_QUEDA_EM_CURSO] = queda;
+  else delete novo[METADATA_QUEDA_EM_CURSO];
+  try {
+    const { error } = await admin
+      .from("channel_sessions")
+      .update({ metadata: novo })
+      .eq("id", sessao.id)
+      .eq("organization_id", sessao.organization_id);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * O e-mail de queda que estava esperando os 30 minutos. Chamado pelo vigia em
+ * TODA rodada de cada sessão vigiada, depois de `sincronizarSaudeDaConexao`.
+ *
+ * `metadataDaRodada` é o retrato que o vigia leu no começo da rodada: se nele
+ * não há queda velha o bastante, não há o que mandar (uma marca gravada nesta
+ * mesma rodada nasceu agora), e a função sai sem ir ao banco. Só quando o
+ * retrato diz "talvez" ela relê a linha, confirma o episódio aberto e grava
+ * "enviado" ANTES de enviar — e não envia se a gravação falhar, senão o mesmo
+ * e-mail sairia a cada 5 minutos.
+ *
+ * Nunca lança: uma exceção aqui derrubaria o vigia das outras sessões.
+ */
+export async function enviarEmailDeQuedaPendente(
+  admin: SupabaseClient,
+  sessao: { id: string; organization_id: string },
+  apelido: string,
+  metadataDaRodada: unknown,
+  agora: Date = new Date(),
+): Promise<"enviado" | "aguardando" | "nada"> {
+  const pronta = (q: QuedaEmCurso | null) => {
+    if (!q || q.email_enviado_em) return "nada" as const;
+    const desde = Date.parse(q.desde);
+    if (!Number.isFinite(desde)) return "nada" as const;
+    return agora.getTime() - desde >= ESPERA_PARA_EMAIL_DE_QUEDA_MS ? ("pronta" as const) : ("aguardando" as const);
+  };
+  try {
+    const previa = pronta(lerQueda(metadataDaRodada));
+    if (previa !== "pronta") return previa;
+
+    const { metadata, ok } = await lerMetadata(admin, sessao);
+    if (!ok) return "nada";
+    const queda = lerQueda(metadata);
+    if (pronta(queda) !== "pronta" || !queda) return "nada";
+
+    const { data: linha } = await admin
+      .from("channel_session_health")
+      .select("escalated_status")
+      .eq("organization_id", sessao.organization_id)
+      .eq("channel_session_id", sessao.id)
+      .maybeSingle();
+    if (!((linha as { escalated_status?: string | null } | null)?.escalated_status ?? null)) {
+      return "nada";
+    }
+
+    const gravou = await gravarQueda(admin, sessao, metadata, {
+      ...queda,
+      email_enviado_em: agora.toISOString(),
+    });
+    if (!gravou) return "nada";
+
+    await avisarConexaoPorEmail(admin, {
+      organizationId: sessao.organization_id,
+      channelSessionId: sessao.id,
+      apelido,
+      evento: { tipo: "caiu", titulo: queda.titulo || undefined, corpo: queda.corpo },
+    });
+    return "enviado";
+  } catch {
+    return "nada";
+  }
 }
 
 export interface AvisoDeConexao {
@@ -463,12 +630,22 @@ export async function sincronizarSaudeDaConexao(
     await gravarEpisodio(admin, sessao, null);
     // Quem foi avisado da queda precisa saber que acabou — senão o e-mail de
     // queda vira um alarme sem desfecho, e a pessoa fica conferindo a tela.
-    await avisarConexaoPorEmail(admin, {
-      organizationId: sessao.organization_id,
-      channelSessionId: sessao.id,
-      apelido,
-      evento: { tipo: "voltou" },
-    });
+    // E SÓ quem foi avisado: a queda que voltou antes de
+    // `ESPERA_PARA_EMAIL_DE_QUEDA_MS` não mandou e-mail, e o "voltou" sozinho
+    // seria um alarme sobre nada. Sem a marca, o episódio é anterior à regra e
+    // o e-mail dele saiu na abertura. Leitura que falhou não manda nada: na
+    // dúvida, um "voltou" a menos é melhor que um sobre queda não avisada.
+    const { metadata, ok } = await lerMetadata(admin, sessao);
+    const queda = lerQueda(metadata);
+    if (queda) await gravarQueda(admin, sessao, metadata, null);
+    if (ok && (!queda || queda.email_enviado_em)) {
+      await avisarConexaoPorEmail(admin, {
+        organizationId: sessao.organization_id,
+        channelSessionId: sessao.id,
+        apelido,
+        evento: { tipo: "voltou" },
+      });
+    }
     return "resolvido";
   }
 
@@ -491,17 +668,26 @@ export async function sincronizarSaudeDaConexao(
     ref_id: sessao.id,
   });
   await gravarEpisodio(admin, sessao, episodio);
-  // Fora do navegador. A Central e a faixa só alcançam quem está com o produto
-  // aberto; a queda que dói é a que acontece com o time fora, e ela só é
-  // descoberta pelo cliente reclamando no dia seguinte. Sai UMA vez por
-  // episódio, pelo mesmo dedup que já governa o item da Central: o `return`
-  // acima em `jaEscalado === episodio` é o que impede o alarme de repetir.
-  await avisarConexaoPorEmail(admin, {
-    organizationId: sessao.organization_id,
-    channelSessionId: sessao.id,
-    apelido,
-    evento: { tipo: "caiu", titulo: aviso.title, corpo: aviso.body },
-  });
+  // Fora do navegador, mas NÃO agora. A Central e a faixa só alcançam quem está
+  // com o produto aberto, e por isso o e-mail existe; só que a queda que volta
+  // sozinha em minutos não precisa de ninguém (`ESPERA_PARA_EMAIL_DE_QUEDA_MS`).
+  // Aqui só se marca o começo da queda; o vigia manda o e-mail quando ela
+  // completa a espera (`enviarEmailDeQuedaPendente`).
+  //
+  // O relógio só começa quando não havia episódio aberto: troca de rótulo é a
+  // MESMA queda. Episódio aberto sem marca é anterior à regra (o e-mail dele já
+  // saiu) e continua sem marca.
+  const { metadata, ok } = await lerMetadata(admin, sessao);
+  if (ok) {
+    const anterior = lerQueda(metadata);
+    if (jaEscalado === null || anterior) {
+      const base: QuedaEmCurso =
+        jaEscalado === null || !anterior
+          ? { desde: new Date().toISOString(), titulo: aviso.title, corpo: aviso.body }
+          : anterior;
+      await gravarQueda(admin, sessao, metadata, { ...base, titulo: aviso.title, corpo: aviso.body });
+    }
+  }
   return "avisado";
 }
 

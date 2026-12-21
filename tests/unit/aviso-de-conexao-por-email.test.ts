@@ -40,13 +40,31 @@ vi.mock("@/lib/branding/saida", async (original) => {
 });
 
 import { avisarConexaoPorEmail } from "@/lib/channels/aviso-por-email";
-import { sincronizarSaudeDaConexao } from "@/lib/channels/health";
+import {
+  ESPERA_PARA_EMAIL_DE_QUEDA_MS,
+  METADATA_QUEDA_EM_CURSO,
+  enviarEmailDeQuedaPendente,
+  sincronizarSaudeDaConexao,
+} from "@/lib/channels/health";
 
 /** Vínculos da organização, na forma em que o banco os devolve. */
 let membros: { user_id: string; role: string; revogado?: boolean }[] = [];
 let donaDaSessao: string | null = null;
 let emailPorUsuario: Record<string, string | null> = {};
 let escalado: string | null = null;
+/** `channel_sessions.metadata` da conexão: é onde mora a marca da queda em curso. */
+let metadataDaSessao: Record<string, unknown> | null = null;
+
+/** Uma queda aberta há `minutos`, cujo e-mail ainda não saiu. */
+function quedaHa(minutos: number): Record<string, unknown> {
+  return {
+    [METADATA_QUEDA_EM_CURSO]: {
+      desde: new Date(Date.now() - minutos * 60_000).toISOString(),
+      titulo: 'WhatsApp "Comercial" fora do ar (FAILED)',
+      corpo: null,
+    },
+  };
+}
 
 /**
  * Um Supabase de mentira que responde por TABELA — e que sabe filtrar por
@@ -64,7 +82,7 @@ function fakeAdmin() {
           if (prop === "maybeSingle") {
             return async () => {
               if (tabela === "channel_sessions") {
-                return { data: { owner_user_id: donaDaSessao }, error: null };
+                return { data: { owner_user_id: donaDaSessao, metadata: metadataDaSessao }, error: null };
               }
               if (tabela === "user_organizations") {
                 // Só vínculo ATIVO (`revoked_at is null`) e da pessoa pedida.
@@ -126,6 +144,7 @@ beforeEach(() => {
   enviados.length = 0;
   respostaDoEnvio = { ok: true };
   escalado = null;
+  metadataDaSessao = null;
   donaDaSessao = null;
   membros = [
     { user_id: "u-admin", role: "admin" },
@@ -192,10 +211,33 @@ describe("o aviso sai uma vez por queda, e a volta também avisa", () => {
   const caiu = { reachable: true, status: "FAILED", detail: null };
   const viva = { reachable: true, status: "WORKING", detail: null };
 
-  it("cai → sai um e-mail", async () => {
+  it("cai → a Central avisa, e o e-mail ainda NÃO sai (espera 30 min)", async () => {
+    // Quedas que voltaram sozinhas em 5 min mandaram queda + volta de madrugada.
+    expect(ESPERA_PARA_EMAIL_DE_QUEDA_MS).toBe(30 * 60_000);
     expect(await sincronizarSaudeDaConexao(fakeAdmin(), sessao, caiu, "Comercial")).toBe("avisado");
+    expect(enviados).toHaveLength(0);
+  });
+
+  it("queda aberta há 35 min, e-mail ainda não enviado → sai UM e-mail de queda", async () => {
+    escalado = "FAILED";
+    metadataDaSessao = quedaHa(35);
+    expect(await enviarEmailDeQuedaPendente(fakeAdmin(), sessao, "Comercial", metadataDaSessao)).toBe("enviado");
     expect(enviados).toHaveLength(1);
     expect(enviados[0]?.subject).toMatch(/desconectado/i);
+  });
+
+  it("queda aberta há 25 min → nada ainda", async () => {
+    escalado = "FAILED";
+    metadataDaSessao = quedaHa(25);
+    expect(await enviarEmailDeQuedaPendente(fakeAdmin(), sessao, "Comercial", metadataDaSessao)).toBe("aguardando");
+    expect(enviados).toHaveLength(0);
+  });
+
+  it("queda vencida mas o episódio já fechou → nada", async () => {
+    escalado = null;
+    metadataDaSessao = quedaHa(35);
+    expect(await enviarEmailDeQuedaPendente(fakeAdmin(), sessao, "Comercial", metadataDaSessao)).toBe("nada");
+    expect(enviados).toHaveLength(0);
   });
 
   it("segue caída → NENHUM e-mail novo", async () => {
@@ -205,11 +247,27 @@ describe("o aviso sai uma vez por queda, e a volta também avisa", () => {
     expect(enviados).toHaveLength(0);
   });
 
-  it("voltou → avisa o desfecho, senão o alarme fica sem fim", async () => {
+  it("voltou depois do e-mail de queda → avisa o desfecho, senão o alarme fica sem fim", async () => {
     escalado = "FAILED";
+    const q = quedaHa(40)[METADATA_QUEDA_EM_CURSO] as Record<string, unknown>;
+    metadataDaSessao = { [METADATA_QUEDA_EM_CURSO]: { ...q, email_enviado_em: new Date().toISOString() } };
     expect(await sincronizarSaudeDaConexao(fakeAdmin(), sessao, viva, "Comercial")).toBe("resolvido");
     expect(enviados).toHaveLength(1);
     expect(enviados[0]?.subject).toMatch(/voltou/i);
+  });
+
+  it("voltou ANTES do e-mail de queda → nenhum e-mail", async () => {
+    escalado = "FAILED";
+    metadataDaSessao = quedaHa(5);
+    expect(await sincronizarSaudeDaConexao(fakeAdmin(), sessao, viva, "Comercial")).toBe("resolvido");
+    expect(enviados).toHaveLength(0);
+  });
+
+  it("episódio anterior à regra (sem marca) → o 'voltou' sai, porque a queda foi avisada na abertura", async () => {
+    escalado = "FAILED";
+    metadataDaSessao = null;
+    expect(await sincronizarSaudeDaConexao(fakeAdmin(), sessao, viva, "Comercial")).toBe("resolvido");
+    expect(enviados.map((e) => e.subject).join()).toMatch(/voltou/i);
   });
 
   it("nunca esteve caída → nada de e-mail", async () => {
@@ -219,20 +277,22 @@ describe("o aviso sai uma vez por queda, e a volta também avisa", () => {
 });
 
 describe("o envio não pode derrubar o vigia", () => {
-  it("falha de e-mail não interrompe a sincronização da saúde", async () => {
+  it("falha de e-mail não interrompe o envio atrasado do vigia", async () => {
     // O vigia roda de 5 em 5 minutos para TODAS as sessões de TODOS os tenants:
     // uma exceção aqui deixaria as conexões seguintes sem vigia nenhuma.
     const { sendEmail } = await import("@/lib/email/roteador");
     vi.mocked(sendEmail).mockRejectedValueOnce(new Error("rede caiu"));
+    escalado = "FAILED";
+    metadataDaSessao = quedaHa(35);
 
     expect(
-      await sincronizarSaudeDaConexao(
+      await enviarEmailDeQuedaPendente(
         fakeAdmin(),
-        { id: "sess-1", organization_id: "org-1", status: "FAILED" },
-        { reachable: true, status: "FAILED", detail: null },
+        { id: "sess-1", organization_id: "org-1" },
         "Comercial",
+        metadataDaSessao,
       ),
-    ).toBe("avisado");
+    ).toBe("enviado");
   });
 });
 
@@ -335,13 +395,15 @@ describe("a dona da conexão também é avisada", () => {
     expect(paraDona?.subject).toMatch(/voltou/i);
   });
 
-  it("pela sincronização da saúde: queda avisa a dona", async () => {
+  it("pelo envio atrasado do vigia: queda vencida avisa a dona", async () => {
     donaDaSessao = "u-atendente";
-    await sincronizarSaudeDaConexao(
+    escalado = "FAILED";
+    metadataDaSessao = quedaHa(35);
+    await enviarEmailDeQuedaPendente(
       fakeAdmin(),
-      { id: "sess-1", organization_id: "org-1", status: "FAILED" },
-      { reachable: true, status: "FAILED", detail: null },
+      { id: "sess-1", organization_id: "org-1" },
       "Comercial",
+      metadataDaSessao,
     );
     expect(enviados.map((e) => e.to)).toContain("atendente@empresa.com");
   });

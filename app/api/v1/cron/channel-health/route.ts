@@ -54,6 +54,7 @@ import {
 } from "@/lib/channels";
 import {
   decidirPassagem,
+  enviarEmailDeQuedaPendente,
   falhasSeguidasDepois,
   METADATA_PASSAGEM_DESDE,
   sincronizarSaudeDaConexao,
@@ -162,6 +163,10 @@ async function handle(req: NextRequest): Promise<Response> {
       continue;
     }
 
+    // Só a sessão de fato vigiada (passou dos filtros de escopo e de seed) pode
+    // receber o e-mail de queda atrasado, no `finally` abaixo.
+    let vigiada = false;
+    const apelido = s.display_name ?? s.phone_number ?? "sem nome";
     try {
       // Sessão de teste não é conexão de ninguém (#1032): os seeds do e2e
       // gravam em `channel_sessions` e nada apaga a linha, então ela continua
@@ -179,6 +184,7 @@ async function handle(req: NextRequest): Promise<Response> {
         ignoradas++;
         continue;
       }
+      vigiada = true;
 
       // Pergunta ao CANAL, não ao provider: quem tem sessão para consultar
       // implementa `checkHealth`; quem não tem simplesmente não o expõe, e o
@@ -242,7 +248,6 @@ async function handle(req: NextRequest): Promise<Response> {
         continue;
       }
 
-      const apelido = s.display_name ?? s.phone_number ?? "sem nome";
       const desfecho = await sincronizarSaudeDaConexao(
         admin,
         { id: s.id, organization_id: s.organization_id, status: statusFinal },
@@ -260,6 +265,18 @@ async function handle(req: NextRequest): Promise<Response> {
         detail: err instanceof Error ? err.message : "erro",
         requestId,
       });
+    } finally {
+      // O e-mail de queda espera a conexão ficar 30 minutos fora
+      // (`ESPERA_PARA_EMAIL_DE_QUEDA_MS`), e quem o manda é esta rodada. No
+      // `finally` porque os caminhos que saem cedo (passagem segurada, adapter
+      // sem pergunta, leitura que falhou) também podem ter uma queda vencida —
+      // a do empurrão do provedor, por exemplo, que a varredura não fecha.
+      // Não lança: o retrato `s.metadata` decide sem ir ao banco quando não há
+      // queda vencida.
+      if (vigiada) {
+        const email = await enviarEmailDeQuedaPendente(admin, s, apelido, s.metadata);
+        if (email === "enviado") desfechos.email_de_queda = (desfechos.email_de_queda ?? 0) + 1;
+      }
     }
   }
 
