@@ -3,6 +3,7 @@
 Este é o fork `hiperbold/hiperbold-crm` do projeto `melgarafael/DeskcommCRM` (MIT). A doutrina do autor continua valendo e mora em `CLAUDE.md` e `AGENTS.md` na raiz: **esses dois arquivos não são editados aqui**, para puxar as atualizações do autor sem conflito. Tudo o que é específico da Hiperbold fica nesta pasta.
 
 - Pendências: [`DEBITO.md`](DEBITO.md)
+- Em que versão do oficial paramos: [`atualizacoes-do-oficial.md`](atualizacoes-do-oficial.md)
 - Produção: https://crm.hiperbold.com.br
 
 ## Fluxo de trabalho
