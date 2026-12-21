@@ -23,7 +23,8 @@ const flexibleTimestamp = z
 
 export const moveLeadSchema = z.object({
   stage_id: z.string().uuid(),
-  position_in_stage: z.number().finite(),
+  /** Ausente: o servidor põe o negócio no topo da etapa (no fim, se já está nela). */
+  position_in_stage: z.number().finite().optional(),
   expected_updated_at: flexibleTimestamp,
   /**
    * O motivo da perda, quando a etapa de destino é de perda (issue #917). É o

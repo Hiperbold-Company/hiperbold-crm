@@ -63,17 +63,33 @@ vi.mock("@/lib/channels", async (importOriginal) => ({
 type Linha = Record<string, unknown>;
 let tabelas: Record<string, Linha[]> = {};
 
+/** `trg_channel_sessions_updated_at`: todo UPDATE troca o carimbo, com microssegundos. */
+let escritas = 0;
+const carimbo = () => `2026-12-21T04:05:00.${String(++escritas).padStart(6, "0")}+00:00`;
+
+/** Roda antes de cada UPDATE; devolver uma mensagem faz a escrita falhar. */
+let antesDoUpdate: ((tabela: string, carga: Linha) => string | void) | null = null;
+
 function construtor(tabela: string) {
   const filtros: Array<[string, unknown]> = [];
   let op: "select" | "update" | "insert" | "upsert" = "select";
   let carga: Linha = {};
 
-  const casa = (l: Linha) => filtros.every(([c, v]) => l[c] === v);
+  let depoisDe: [string, string] | null = null;
+  let ordem: string | null = null;
+
+  const casa = (l: Linha) =>
+    filtros.every(([c, v]) => l[c] === v) && (!depoisDe || String(l[depoisDe[0]]) > depoisDe[1]);
   const executar = () => {
     const linhas = (tabelas[tabela] ??= []);
     if (op === "update") {
-      for (const l of linhas) if (casa(l)) Object.assign(l, carga);
-      return { data: null, error: null };
+      const falha = antesDoUpdate?.(tabela, carga);
+      if (falha) return { data: null, error: { message: falha } };
+      const alvo = linhas.filter(casa);
+      for (const l of alvo) {
+        Object.assign(l, carga, tabela === "channel_sessions" ? { updated_at: carimbo() } : {});
+      }
+      return { data: alvo.map((l) => ({ ...l })), error: null };
     }
     if (op === "insert") {
       // `agent_inbox_items.status` nasce `open` pelo default da coluna.
@@ -90,7 +106,10 @@ function construtor(tabela: string) {
       else linhas.push({ ...carga });
       return { data: null, error: null };
     }
-    return { data: linhas.filter(casa).map((l) => ({ ...l })), error: null };
+    const achadas = linhas.filter(casa).map((l) => ({ ...l }));
+    const coluna = ordem;
+    if (coluna) achadas.sort((a, z) => (String(a[coluna]) < String(z[coluna]) ? -1 : 1));
+    return { data: achadas, error: null };
   };
 
   const b: Record<string, unknown> = {
@@ -103,7 +122,18 @@ function construtor(tabela: string) {
       filtros.push([c, v]);
       return b;
     },
-    limit: async () => executar(),
+    gt: (c: string, v: string) => {
+      depoisDe = [c, v];
+      return b;
+    },
+    order: (c: string) => {
+      ordem = c;
+      return b;
+    },
+    limit: async (n: number) => {
+      const r = executar();
+      return { ...r, data: r.data?.slice(0, n) ?? null };
+    },
     maybeSingle: async () => {
       const r = executar();
       return { data: (r.data as Linha[] | null)?.[0] ?? null, error: null };
@@ -153,6 +183,7 @@ async function rodada(r: Resposta): Promise<void> {
   minuto += 5;
 }
 
+const sessao = () => tabelas.channel_sessions![0]!;
 const avisos = () => tabelas.agent_inbox_items ?? [];
 const avisosAbertos = () => avisos().filter((a) => a.status !== "resolved");
 const emailsDe = (tipo: string) => emails.filter((e) => e.tipo === tipo);
@@ -160,6 +191,7 @@ const emailsDe = (tipo: string) => emails.filter((e) => e.tipo === tipo);
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   minuto = 0;
+  antesDoUpdate = null;
   emails.length = 0;
   roteiro = [];
   tabelas = {
@@ -174,6 +206,7 @@ beforeEach(() => {
         pareamento_qr_estado: null,
         consecutive_health_fails: 0,
         metadata: { ai_gate: "allowlist" },
+        updated_at: "2026-12-21T04:00:00.123456+00:00",
       },
     ],
     channel_session_health: [],
@@ -261,6 +294,8 @@ describe("queda aberta pelo EMPURRÃO do provedor", () => {
     );
     expect(avisosAbertos()).toHaveLength(1);
     expect(emails).toHaveLength(0);
+    // Canal cuja pergunta de saúde só mede a conta: `WORKING` não desmente a queda.
+    sessao().provider = "zernio";
 
     minuto = 25;
     await rodada(viva);
@@ -283,5 +318,159 @@ describe("os casos que a Central avisa na hora por configuração", () => {
     expect(emails).toHaveLength(0);
     await rodada(recusada); // 30 min
     expect(emailsDe("caiu")).toHaveLength(1);
+  });
+});
+
+// ─── Auditoria de 21/12/2026 ────────────────────────────────────────────────
+
+const marca = () => (sessao().metadata as Record<string, unknown>).aviso_queda_em_curso;
+const episodio = () => tabelas.channel_session_health?.[0]?.escalated_status;
+
+/** Abre a queda pelo empurrão do provedor, que a varredura não fecha. */
+async function empurrarQueda(): Promise<void> {
+  const { sincronizarSaudeDaConexao } = await import("@/lib/channels/health");
+  const { createAdminClient } = await import("@/lib/supabase/admin");
+  vi.setSystemTime(T0 + minuto * MIN);
+  await sincronizarSaudeDaConexao(
+    createAdminClient(),
+    { id: "sess-1", organization_id: "org-1", status: "FAILED" },
+    { reachable: true, status: "FAILED", detail: null },
+    "Giovanna",
+    "empurrao",
+  );
+}
+
+/** Outra pessoa grava a mesma linha entre a leitura e a escrita da marca. */
+function escreverPorFora(vezes: number): void {
+  let n = 0;
+  antesDoUpdate = (tabela, carga) => {
+    if (tabela !== "channel_sessions" || !carga.metadata || n >= vezes) return;
+    n++;
+    const linha = sessao();
+    linha.metadata = { ...(linha.metadata as Linha), ai_gate_numeros: `lista-${n}` };
+    linha.updated_at = carimbo();
+  };
+}
+
+describe("a marca não apaga a escrita de outra pessoa (A-2)", () => {
+  it("linha mudada no meio: relê, grava a marca e mantém a restrição nova da IA", async () => {
+    escreverPorFora(1);
+    await rodada(caiu);
+    expect(sessao().metadata).toMatchObject({ ai_gate: "allowlist", ai_gate_numeros: "lista-1" });
+    expect(marca()).toMatchObject({ desde: new Date(T0).toISOString() });
+  });
+
+  it("disputa que não acaba: desiste com log, sem apagar nada e sem derrubar o aviso", async () => {
+    const { logger } = await import("@/lib/logger");
+    vi.mocked(logger.warn).mockClear();
+    escreverPorFora(Infinity);
+    await rodada(caiu);
+    expect(sessao().metadata).toEqual({ ai_gate: "allowlist", ai_gate_numeros: "lista-4" });
+    expect(vi.mocked(logger.warn).mock.calls.map((c) => c[0]).join()).toMatch(/marca da queda não foi gravada/);
+    expect(avisosAbertos()).toHaveLength(1);
+  });
+});
+
+describe("leitura WORKING desta rodada (A-3)", () => {
+  it.each(["uazapi", "waha"])("%s mede o número: não manda 'desconectado' com ele no ar", async (provider) => {
+    await empurrarQueda();
+    sessao().provider = provider;
+    minuto = 35;
+    await rodada(viva);
+    expect(emails).toHaveLength(0);
+    // O número cai de verdade: o e-mail volta a sair.
+    await rodada(caiu);
+    expect(emailsDe("caiu")).toHaveLength(1);
+  });
+});
+
+describe("a marca que não gravou na abertura (A-4)", () => {
+  const falharMarca = () => {
+    antesDoUpdate = (tabela, carga) =>
+      tabela === "channel_sessions" && carga.metadata ? "canceling statement due to timeout" : undefined;
+  };
+
+  it("tenta de novo na rodada seguinte, com o início da queda, e o e-mail sai aos 30 min", async () => {
+    falharMarca();
+    await rodada(caiu); // 0
+    expect(marca()).toBeUndefined();
+    antesDoUpdate = null;
+    await rodada(caiu); // 5
+    expect(marca()).toMatchObject({ desde: new Date(T0).toISOString() });
+    expect(episodio()).toBe("SCAN_QR_CODE");
+    expect(avisos(), "a repetição não abre outro aviso").toHaveLength(1);
+    for (let i = 0; i < 4; i++) await rodada(caiu); // 10 a 25
+    expect(emails).toHaveLength(0);
+    await rodada(caiu); // 30
+    expect(emailsDe("caiu")).toHaveLength(1);
+  });
+
+  it("queda do empurrão, que a varredura lê WORKING, também repete", async () => {
+    sessao().provider = "zernio";
+    falharMarca();
+    await empurrarQueda();
+    antesDoUpdate = null;
+    minuto = 5;
+    await rodada(viva);
+    minuto = 30;
+    await rodada(viva);
+    expect(emailsDe("caiu")).toHaveLength(1);
+    expect(episodio()).toBe("PUSH:FAILED");
+  });
+
+  it("voltou sem a marca nunca ter gravado: nenhum 'voltou', porque ninguém soube da queda", async () => {
+    falharMarca();
+    await rodada(caiu);
+    await rodada(viva);
+    expect(emails).toHaveLength(0);
+    expect(avisosAbertos()).toHaveLength(0);
+  });
+
+  it("episódio anterior à regra (sem marca e sem anotação) não ganha marca nem e-mail", async () => {
+    tabelas.channel_session_health = [
+      { organization_id: "org-1", channel_session_id: "sess-1", escalated_status: "SCAN_QR_CODE", updated_at: "2026-12-20T00:00:00+00:00" },
+    ];
+    for (let i = 0; i < 9; i++) await rodada(caiu);
+    expect(marca()).toBeUndefined();
+    expect(emails).toHaveLength(0);
+  });
+});
+
+describe("rodadas sobrepostas mandam um e-mail só (A-5)", () => {
+  async function duasRodadas(r: Resposta): Promise<void> {
+    vi.setSystemTime(T0 + minuto * MIN);
+    roteiro = [r, r];
+    const { GET } = await import("@/app/api/v1/cron/channel-health/route");
+    const chamar = () => GET({ headers: new Headers({ authorization: `Bearer ${SEGREDO}` }) } as never);
+    await Promise.all([chamar(), chamar()]);
+    expect(roteiro).toHaveLength(0);
+  }
+
+  it("a queda vencida e, depois, a volta", async () => {
+    await rodada(caiu);
+    minuto = 35;
+    await duasRodadas(caiu);
+    expect(emailsDe("caiu")).toHaveLength(1);
+    minuto = 40;
+    await duasRodadas(viva);
+    expect(emailsDe("voltou")).toHaveLength(1);
+  });
+});
+
+describe("mais conexões que uma página de leitura (A-1)", () => {
+  it("a última conexão também é vigiada", async () => {
+    const modelo = sessao();
+    // Fora de ordem de propósito: a página é por `id`, não pela ordem do banco.
+    tabelas.channel_sessions = Array.from({ length: 120 }, (_, i) => ({
+      ...modelo,
+      id: `sess-${String(119 - i).padStart(3, "0")}`,
+    }));
+    vi.setSystemTime(T0);
+    roteiro = Array.from({ length: 120 }, () => caiu);
+    const { GET } = await import("@/app/api/v1/cron/channel-health/route");
+    const res = await GET({ headers: new Headers({ authorization: `Bearer ${SEGREDO}` }) } as never);
+    const { data } = (await res.json()) as { data: { sessoes: number; verificadas: number } };
+    expect(data).toMatchObject({ sessoes: 120, verificadas: 120 });
+    expect(new Set(avisos().map((a) => a.ref_id)).size).toBe(120);
   });
 });

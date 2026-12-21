@@ -28,6 +28,7 @@
  * Etapas `is_won` e `is_lost` valem implicitamente 100 e 0 — na regra, não
  * gravado (migration 0426).
  */
+import { lerTudo } from "@/lib/supabase/pagina";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ApiError } from "@/lib/api/types";
@@ -269,35 +270,47 @@ export async function carregarPrevisao(
       .eq("pipeline_id", pipelineId)
       .eq("is_archived", false)
       .order("position", { ascending: true }),
-    supabase
-      .from("crm_leads")
-      .select("id, stage_id, status, value_cents, currency, expected_close_date")
-      .eq("organization_id", organizationId)
-      .eq("pipeline_id", pipelineId)
-      .eq("status", "open")
-      .order("position_in_stage", { ascending: true }),
+    // As duas por páginas: o PostgREST corta em 1.000 linhas sem erro, e o total
+    // previsto sairia menor que o do funil.
+    lerTudo<LeadDaPrevisao>((inicio, fim, contar) =>
+      supabase
+        .from("crm_leads")
+        .select(
+          "id, stage_id, status, value_cents, currency, expected_close_date",
+          contar ? { count: "exact" } : undefined,
+        )
+        .eq("organization_id", organizationId)
+        .eq("pipeline_id", pipelineId)
+        .eq("status", "open")
+        .order("position_in_stage", { ascending: true })
+        .order("id")
+        .range(inicio, fim),
+    ),
     fonte === "ia_quando_houver"
-      ? supabase
-          .from("crm_lead_scores")
-          .select("lead_id, ai_probability")
-          .eq("organization_id", organizationId)
-      : Promise.resolve({ data: null, error: null }),
+      ? lerTudo<{ lead_id: string; ai_probability: number | null }>(
+          (inicio, fim, contar) =>
+            supabase
+              .from("crm_lead_scores")
+              .select("lead_id, ai_probability", contar ? { count: "exact" } : undefined)
+              .eq("organization_id", organizationId)
+              .order("lead_id")
+              .range(inicio, fim),
+          (linha) => linha.lead_id,
+        )
+      : Promise.resolve({ linhas: [], erro: null }),
   ]);
 
   if (etapasRes.error) throw new Error(etapasRes.error.message);
-  if (leadsRes.error) throw new Error(leadsRes.error.message);
-  if (scoresRes.error) throw new Error(scoresRes.error.message);
+  if (leadsRes.erro !== null) throw new Error(leadsRes.erro);
+  if (scoresRes.erro !== null) throw new Error(scoresRes.erro);
 
   const probabilidadesDaIa = new Map<string, number | null>();
-  for (const linha of (scoresRes.data ?? []) as Array<{
-    lead_id: string;
-    ai_probability: number | null;
-  }>) {
+  for (const linha of scoresRes.linhas) {
     probabilidadesDaIa.set(linha.lead_id, linha.ai_probability);
   }
 
   const etapas = (etapasRes.data ?? []) as unknown as EtapaDaPrevisao[];
-  const leads = ((leadsRes.data ?? []) as unknown as LeadDaPrevisao[]).map((l) => ({
+  const leads = leadsRes.linhas.map((l) => ({
     ...l,
     ai_probability: probabilidadesDaIa.get(l.id) ?? null,
   }));

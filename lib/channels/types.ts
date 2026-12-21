@@ -118,6 +118,15 @@ export interface ChannelCapabilities {
    * presença do método `listPhonebook` no adapter.
    */
   phonebook: boolean;
+  /**
+   * `checkHealth` mede o PRÓPRIO NÚMERO (a sessão do aparelho pareado), e não só
+   * a credencial ou a conta?
+   *
+   * Onde é `true`, um `WORKING` prova que o número está no ar, e o vigia não
+   * manda o e-mail de "desconectado" nessa rodada. Onde é `false`, um número
+   * suspenso continua respondendo `WORKING`, e a leitura não desmente a queda.
+   */
+  saudeMedeONumero: boolean;
 }
 
 /** Botão de resposta: até 3 por mensagem, rótulo com até 20 caracteres. */

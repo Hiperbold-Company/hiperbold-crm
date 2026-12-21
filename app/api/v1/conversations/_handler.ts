@@ -9,6 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ApiError } from "@/lib/api/types";
 import { modoDaContagem, type ModoDaContagem } from "@/lib/api/contagem-com-limiar";
 import { ehInstante, ehUuid } from "@/lib/query/cursor-seguro";
+import { lerTudo } from "@/lib/supabase/pagina";
 import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
 import { audit } from "@/lib/audit";
 import { colunasDeAtorNoAudit } from "@/lib/audit/ator";
@@ -149,6 +150,27 @@ export async function idsDeContatosPessoais(
     .eq("is_personal", true)
     .limit(500);
   return idsQueCabemNaURL((data ?? []).map((c) => (c as { id: string }).id));
+}
+
+/**
+ * A lista INTEIRA de contatos pessoais, para quem filtra em memória (o quadro do
+ * funil). A de cima corta no orçamento da URL e engole o erro: num quadro, o que
+ * passasse do corte apareceria para a equipe.
+ */
+export async function idsDeContatosPessoaisCompletos(
+  supabase: SB,
+  organizationId: string,
+): Promise<{ ids: Set<string>; erro: string | null }> {
+  const { linhas, erro } = await lerTudo<{ id: string }>((inicio, fim, contar) =>
+    supabase
+      .from("contacts")
+      .select("id", contar ? { count: "exact" } : undefined)
+      .eq("organization_id", organizationId)
+      .eq("is_personal", true)
+      .order("id")
+      .range(inicio, fim),
+  );
+  return { ids: new Set(linhas.map((l) => l.id)), erro };
 }
 
 interface CursorPayload {

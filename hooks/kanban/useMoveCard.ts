@@ -6,12 +6,18 @@ import { ApiError } from "@/lib/api/types";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import type { Lead } from "@/lib/types/leads";
 import type { BoardData } from "@/lib/kanban/types";
+import { mesclaNoQuadro } from "@/hooks/kanban/useUpdateLead";
 import { idsDasEtapasDeFechamento } from "@/lib/kanban/ganhos-e-perdidos";
 
 export interface MoveArgs {
   leadId: string;
   stageId: string;
   positionInStage: number;
+  /**
+   * Quem calcula a posição é o servidor (topo da etapa): o quadro não tem os
+   * cartões do destino. `positionInStage` fica só como palpite da tela.
+   */
+  posicaoPeloServidor?: boolean;
   expectedUpdatedAt: string;
   /**
    * Os campos que o diálogo de campos obrigatórios coletou (issue #1536) —
@@ -66,13 +72,15 @@ export function useMoveCard(pipelineId: string, opcoes: OpcoesDeMove = {}) {
   const qc = useQueryClient();
   const queryKey = ["board", pipelineId] as const;
 
+  const lendoOQuadro = () => qc.isFetching({ queryKey, exact: true }) > 0;
+
   return useMutation({
     mutationFn: async (args: MoveArgs) => {
       // Minha própria ação não pulsa: o card já se moveu sob o cursor.
       marcarEcoLocal(args.leadId);
       return apiClient.post<{ data: Lead }>(`/api/v1/leads/${args.leadId}/move`, {
         stage_id: args.stageId,
-        position_in_stage: args.positionInStage,
+        ...(args.posicaoPeloServidor ? {} : { position_in_stage: args.positionInStage }),
         expected_updated_at: args.expectedUpdatedAt,
         ...(args.customFields ? { custom_fields: args.customFields } : {}),
         ...(args.wonReason !== undefined ? { won_reason: args.wonReason } : {}),
@@ -81,6 +89,9 @@ export function useMoveCard(pipelineId: string, opcoes: OpcoesDeMove = {}) {
       });
     },
     onMutate: async (args) => {
+      // Cancelar evita que a leitura antiga devolva o cartão à etapa de antes,
+      // mas joga fora o que ela traria de OUTRA pessoa: o `onSettled` relê.
+      const leituraCancelada = lendoOQuadro();
       await qc.cancelQueries({ queryKey });
       const snapshot = qc.getQueryData<BoardData>(queryKey);
       if (snapshot) {
@@ -93,7 +104,7 @@ export function useMoveCard(pipelineId: string, opcoes: OpcoesDeMove = {}) {
           ),
         });
       }
-      return { snapshot };
+      return { snapshot, leituraCancelada };
     },
     onSuccess: (res, args) => {
       // A resposta é o lead como o servidor o deixou, com o `updated_at` final
@@ -112,7 +123,7 @@ export function useMoveCard(pipelineId: string, opcoes: OpcoesDeMove = {}) {
         }
         return {
           ...atual,
-          leads: atual.leads.map((l) => (l.id === args.leadId ? { ...l, ...res.data } : l)),
+          leads: atual.leads.map((l) => (l.id === args.leadId && res.data ? mesclaNoQuadro(l, res.data) : l)),
         };
       });
     },
@@ -147,14 +158,20 @@ export function useMoveCard(pipelineId: string, opcoes: OpcoesDeMove = {}) {
       }
       showApiError(err);
     },
-    onSettled: (_data, err, args) => {
+    onSettled: (_data, err, args, ctx) => {
       // A marca fecha com a AÇÃO, não com o relógio: daqui em diante só a folga
       // curta do último evento da cascata (ver lib/kanban/local-echo.ts).
       liberarEcoLocal(args.leadId);
       // Sucesso NÃO relê o quadro: o `onSuccess` já gravou o retorno do servidor
-      // (245 KB e ~1.000 negócios por arrasto num funil grande). Só o erro
-      // reconcilia, depois de devolver o snapshot.
-      if (err) qc.invalidateQueries({ queryKey });
+      // (245 KB e ~1.000 negócios por arrasto num funil grande). Reconciliam: o
+      // erro (depois de devolver o snapshot), a leitura que o arrasto cancelou e
+      // a que está no ar agora, que pode ter lido o banco antes do movimento.
+      if (err || ctx?.leituraCancelada || lendoOQuadro()) {
+        qc.invalidateQueries({ queryKey });
+        return;
+      }
+      // A visão Lista tem leitura própria, paginada: essa precisa se atualizar.
+      qc.invalidateQueries({ queryKey: [...queryKey, "lista"] });
     },
   });
 }

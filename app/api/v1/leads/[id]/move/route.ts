@@ -26,6 +26,8 @@ import {
   ehMembroDaOrganizacao,
   lerDonoAoMoverLigado,
 } from "@/lib/leads/assumir-ao-mover";
+import { posicaoDeEntradaNaEtapa } from "@/lib/kanban/entrada-na-etapa";
+import { midpoint } from "@/lib/kanban/fractional-indexing";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
 import {
   decideMotivoDaPerda,
@@ -231,13 +233,31 @@ export async function POST(
     return fail(veredito.codigo, veredito.mensagem, 422, { requestId });
   }
 
+  // Sem posição: a mesma régua do `moveLeadHandler` — topo para quem chega, fim
+  // para quem já está na etapa. É o caso do quadro com as colunas de fechamento
+  // escondidas: ele não tem os cartões do destino para calcular.
+  let posicao = input.position_in_stage;
+  if (posicao === undefined) {
+    const { data: ponta, error: pontaErr } = await supabase
+      .from("crm_leads")
+      .select("position_in_stage")
+      .eq("stage_id", input.stage_id)
+      .eq("organization_id", orgId)
+      .order("position_in_stage", { ascending: !mesmaEtapa })
+      .limit(1)
+      .maybeSingle();
+    if (pontaErr) return falhaInterna("internal_error", pontaErr, { requestId });
+    const valor = ponta?.position_in_stage == null ? null : Number(ponta.position_in_stage);
+    posicao = mesmaEtapa ? midpoint(valor, null) : posicaoDeEntradaNaEtapa(valor);
+  }
+
   // OCC update (Pattern B / Spec 09 §7.2). O motivo da perda entra NA MESMA
   // escrita que muda a etapa — nunca numa segunda, que teria janela.
   const { data: updated, error: updErr } = await supabase
     .from("crm_leads")
     .update({
       stage_id: input.stage_id,
-      position_in_stage: input.position_in_stage,
+      position_in_stage: posicao,
       updated_at: new Date().toISOString(),
       ...veredito.patch,
       // O motivo de ganho sai NA MESMA escrita que muda a etapa — o mesmo
@@ -405,7 +425,7 @@ export async function POST(
       p_payload: {
         from_stage_id: lead.stage_id,
         to_stage_id: input.stage_id,
-        position_in_stage: input.position_in_stage,
+        position_in_stage: posicao,
         status: finalLead.status,
       },
       p_metadata: {
@@ -429,7 +449,7 @@ export async function POST(
     metadata: {
       from_stage_id: lead.stage_id,
       to_stage_id: input.stage_id,
-      position_in_stage: input.position_in_stage,
+      position_in_stage: posicao,
     },
   });
 

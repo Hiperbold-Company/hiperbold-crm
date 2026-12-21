@@ -61,6 +61,8 @@ const duble = vi.hoisted(() => {
     eq(coluna: string, valor: unknown): Cadeia;
     is(coluna: string, valor: unknown): Cadeia;
     in(coluna: string, valores: readonly unknown[]): Cadeia;
+    gt(coluna: string, valor: unknown): Cadeia;
+    order(coluna: string, opcoes?: unknown): Cadeia;
     limit(n: number): Cadeia;
     insert(payload?: unknown): Cadeia;
     update(payload?: unknown): Cadeia;
@@ -83,6 +85,8 @@ const duble = vi.hoisted(() => {
         eq: () => cadeia,
         is: () => cadeia,
         in: () => cadeia,
+        gt: () => cadeia,
+        order: () => cadeia,
         limit: () => cadeia,
         insert(payload?: unknown) {
           estado.ops.push({ tabela, op: "insert", payload });

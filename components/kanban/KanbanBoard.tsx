@@ -26,7 +26,7 @@ import { RetomarComoNovoNegocioDialog } from "./RetomarComoNovoNegocioDialog";
 import { atalhosDoFunil } from "@/lib/leads/atalhos-do-card";
 import { linhasDoCartao } from "@/lib/kanban/linhas-do-cartao";
 import { camposDoFunilVisiveis, camposPorEscopo } from "@/lib/leads/campos-do-funil";
-import { colunasVisiveis } from "@/lib/kanban/ganhos-e-perdidos";
+import { colunasVisiveis, idsDasEtapasDeFechamento } from "@/lib/kanban/ganhos-e-perdidos";
 
 interface KanbanBoardProps {
   pipelineId: string;
@@ -285,15 +285,20 @@ export function KanbanBoard({
     (lead: Lead, stageId: string) => {
       const funil = qc.getQueryData<BoardData>(chaveDoQuadro(pipelineId))?.leads ?? data?.leads ?? [];
       const etapa = funil.filter((l) => l.stage_id === stageId);
+      // Coluna de fechamento escondida: a rota não mandou os cartões dela, e o
+      // "topo" calculado aqui daria a mesma posição a todos. O servidor calcula.
+      const destinoEscondido =
+        fechadosOcultos && !!data && idsDasEtapasDeFechamento(data.stages).includes(stageId);
       moverPara({
         leadId: lead.id,
         stageId,
         positionInStage:
           stageId === lead.stage_id ? posicaoNoFimDaEtapa(etapa, lead.id) : posicaoNoTopoDaEtapa(etapa, lead.id),
+        ...(destinoEscondido ? { posicaoPeloServidor: true } : {}),
         expectedUpdatedAt: lead.updated_at,
       });
     },
-    [qc, pipelineId, data, moverPara],
+    [qc, pipelineId, data, moverPara, fechadosOcultos],
   );
 
   const handleDragEnd = useCallback(

@@ -52,11 +52,13 @@ import {
   type ChannelProvider,
   type ChannelSessionRef,
 } from "@/lib/channels";
+import { capabilitiesOf } from "@/lib/channels/capabilities";
 import {
   decidirPassagem,
   enviarEmailDeQuedaPendente,
   falhasSeguidasDepois,
   METADATA_PASSAGEM_DESDE,
+  STATUS_SAUDAVEL,
   sincronizarSaudeDaConexao,
 } from "@/lib/channels/health";
 import { pareamentoQrPendente } from "@/lib/channels/pareamento-qr";
@@ -68,8 +70,10 @@ import { recursoOcioso } from "@/lib/cron/piso-ocioso";
 
 export const dynamic = "force-dynamic";
 
-/** Teto por rodada. Cada sessão é uma chamada de rede ao transporte. */
-const LIMITE = 50;
+/** Sessões por página de leitura. */
+const PAGINA = 50;
+/** Teto de páginas por rodada: cada sessão é uma chamada de rede ao transporte. */
+const MAX_PAGINAS = 20;
 
 type LinhaDeSessao = ChannelSessionRef & {
   id: string;
@@ -94,9 +98,8 @@ type LinhaDeSessao = ChannelSessionRef & {
  */
 const PASSOS_DEPOIS_DO_PORTAO = [
   "const admin",
-  "const {data, error}",
+  "const {sessoes, error}",
   "if (error)",
-  "const sessoes",
   "let verificadas",
   "const desfechos",
   "let ignoradas",
@@ -120,23 +123,12 @@ async function handle(req: NextRequest): Promise<Response> {
 
   const admin = createAdminClient();
 
-  // Arquivada não é vigiada: ela foi desligada de propósito, e avisar que uma
-  // conexão aposentada está parada é exatamente o ruído que faz o operador
-  // ignorar a Central.
-  const { data, error } = await admin
-    .from("channel_sessions")
-    .select(
-      `id, organization_id, status, display_name, phone_number, archived_at, pareamento_qr_estado, consecutive_health_fails, metadata, ${CHANNEL_SESSION_REF_COLUMNS}`,
-    )
-    .is("archived_at", null)
-    .limit(LIMITE);
-
+  const { sessoes, error } = await lerSessoesVigiadas(admin, requestId);
   if (error) {
     logger.error("[channel-health] query falhou", { detail: error.message, requestId });
     return falhaInterna("internal_error", error, { requestId });
   }
 
-  const sessoes = (data ?? []) as LinhaDeSessao[];
   let verificadas = 0;
   const desfechos: Record<string, number> = {};
   let ignoradas = 0;
@@ -166,6 +158,7 @@ async function handle(req: NextRequest): Promise<Response> {
     // Só a sessão de fato vigiada (passou dos filtros de escopo e de seed) pode
     // receber o e-mail de queda atrasado, no `finally` abaixo.
     let vigiada = false;
+    let numeroNoAr = false;
     const apelido = s.display_name ?? s.phone_number ?? "sem nome";
     try {
       // Sessão de teste não é conexão de ninguém (#1032): os seeds do e2e
@@ -206,6 +199,10 @@ async function handle(req: NextRequest): Promise<Response> {
         sessionRef,
       });
       verificadas++;
+      numeroNoAr =
+        saude.reachable &&
+        saude.status === STATUS_SAUDAVEL &&
+        capabilitiesOf((s.provider ?? DEFAULT_CHANNEL_PROVIDER) as ChannelProvider).saudeMedeONumero;
 
       // Estado de PASSAGEM (a instância se reconectando sozinha) só vira queda
       // na 2ª leitura seguida. Na 1ª, nada muda: nem a coluna `status` (que
@@ -274,13 +271,53 @@ async function handle(req: NextRequest): Promise<Response> {
       // Não lança: o retrato `s.metadata` decide sem ir ao banco quando não há
       // queda vencida.
       if (vigiada) {
-        const email = await enviarEmailDeQuedaPendente(admin, s, apelido, s.metadata);
+        const email = await enviarEmailDeQuedaPendente(admin, s, apelido, s.metadata, numeroNoAr);
         if (email === "enviado") desfechos.email_de_queda = (desfechos.email_de_queda ?? 0) + 1;
       }
     }
   }
 
   return ok({ sessoes: sessoes.length, verificadas, ignoradas, ...desfechos }, { requestId });
+}
+
+/**
+ * Todas as conexões não arquivadas, em páginas por `id`.
+ *
+ * Era uma leitura só, de 50 linhas e sem ordem: com mais conexões que isso, as
+ * que ficavam de fora não eram vigiadas nem recebiam o e-mail de queda vencido,
+ * e quais ficavam de fora dependia do banco. Erro na primeira página derruba a
+ * rodada; depois dela, a rodada segue com o que já foi lido.
+ *
+ * Arquivada não é vigiada: ela foi desligada de propósito, e avisar que uma
+ * conexão aposentada está parada é exatamente o ruído que faz o operador
+ * ignorar a Central.
+ */
+async function lerSessoesVigiadas(
+  admin: ReturnType<typeof createAdminClient>,
+  requestId: string,
+): Promise<{ sessoes: LinhaDeSessao[]; error: { message: string } | null }> {
+  const sessoes: LinhaDeSessao[] = [];
+  for (let pagina = 0; pagina < MAX_PAGINAS; pagina++) {
+    let consulta = admin
+      .from("channel_sessions")
+      .select(
+        `id, organization_id, status, display_name, phone_number, archived_at, pareamento_qr_estado, consecutive_health_fails, metadata, ${CHANNEL_SESSION_REF_COLUMNS}`,
+      )
+      .is("archived_at", null);
+    const ultima = sessoes.at(-1);
+    if (ultima) consulta = consulta.gt("id", ultima.id);
+    const { data, error } = await consulta.order("id", { ascending: true }).limit(PAGINA);
+    if (error) {
+      if (pagina === 0) return { sessoes, error };
+      logger.error("[channel-health] leitura das conexões parou no meio", { detail: error.message, pagina, requestId });
+      return { sessoes, error: null };
+    }
+    const linhas = (data ?? []) as unknown as LinhaDeSessao[];
+    sessoes.push(...linhas);
+    if (linhas.length < PAGINA) return { sessoes, error: null };
+  }
+  logger.warn("[channel-health] teto de conexões por rodada atingido", { lidas: sessoes.length, requestId });
+  return { sessoes, error: null };
 }
 
 /**

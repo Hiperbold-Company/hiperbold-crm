@@ -170,7 +170,7 @@ function valorEntreAspas(valor: string): string {
  * não casa nada. Vira `_` (um caractere qualquer): "a*b" acha o texto literal "a*b" e deixa de
  * significar "a, qualquer coisa, b".
  */
-function escaparLike(valor: string): string {
+export function escaparLike(valor: string): string {
   return valor.replace(/[\\%_]/g, (m) => `\\${m}`).replace(/\*/g, "_");
 }
 

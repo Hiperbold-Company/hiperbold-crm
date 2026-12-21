@@ -63,17 +63,28 @@ vi.mock("@/lib/channels", async (importOriginal) => ({
 type Linha = Record<string, unknown>;
 let tabelas: Record<string, Linha[]> = {};
 
+/** `trg_channel_sessions_updated_at`: todo UPDATE troca o carimbo, com microssegundos. */
+let escritas = 0;
+const carimbo = () => `2026-12-21T04:05:00.${String(++escritas).padStart(6, "0")}+00:00`;
+
 function construtor(tabela: string) {
   const filtros: Array<[string, unknown]> = [];
   let op: "select" | "update" | "insert" | "upsert" = "select";
   let carga: Linha = {};
 
-  const casa = (l: Linha) => filtros.every(([c, v]) => l[c] === v);
+  let depoisDe: [string, string] | null = null;
+  let ordem: string | null = null;
+
+  const casa = (l: Linha) =>
+    filtros.every(([c, v]) => l[c] === v) && (!depoisDe || String(l[depoisDe[0]]) > depoisDe[1]);
   const executar = () => {
     const linhas = (tabelas[tabela] ??= []);
     if (op === "update") {
-      for (const l of linhas) if (casa(l)) Object.assign(l, carga);
-      return { data: null, error: null };
+      const alvo = linhas.filter(casa);
+      for (const l of alvo) {
+        Object.assign(l, carga, tabela === "channel_sessions" ? { updated_at: carimbo() } : {});
+      }
+      return { data: alvo.map((l) => ({ ...l })), error: null };
     }
     if (op === "insert") {
       // `agent_inbox_items.status` nasce `open` pelo default da coluna.
@@ -90,7 +101,10 @@ function construtor(tabela: string) {
       else linhas.push({ ...carga });
       return { data: null, error: null };
     }
-    return { data: linhas.filter(casa).map((l) => ({ ...l })), error: null };
+    const achadas = linhas.filter(casa).map((l) => ({ ...l }));
+    const coluna = ordem;
+    if (coluna) achadas.sort((a, z) => (String(a[coluna]) < String(z[coluna]) ? -1 : 1));
+    return { data: achadas, error: null };
   };
 
   const b: Record<string, unknown> = {
@@ -103,7 +117,18 @@ function construtor(tabela: string) {
       filtros.push([c, v]);
       return b;
     },
-    limit: async () => executar(),
+    gt: (c: string, v: string) => {
+      depoisDe = [c, v];
+      return b;
+    },
+    order: (c: string) => {
+      ordem = c;
+      return b;
+    },
+    limit: async (n: number) => {
+      const r = executar();
+      return { ...r, data: r.data?.slice(0, n) ?? null };
+    },
     maybeSingle: async () => {
       const r = executar();
       return { data: (r.data as Linha[] | null)?.[0] ?? null, error: null };

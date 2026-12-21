@@ -54,12 +54,14 @@ function clienteFake(
     const q: {
       select: () => typeof q;
       order: () => typeof q;
+      range: () => typeof q;
       eq: (col: string, valor: unknown) => typeof q;
       maybeSingle: () => Promise<{ data: Linha | null; error: null }>;
       then: (ok?: (v: unknown) => unknown, erro?: (e: unknown) => unknown) => Promise<unknown>;
     } = {
       select: () => q,
       order: () => q,
+      range: () => q,
       eq: (col, valor) => {
         filtros.push([col, valor]);
         linhas = linhas.filter((l) => l[col] === valor);

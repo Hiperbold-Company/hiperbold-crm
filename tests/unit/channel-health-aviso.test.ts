@@ -144,7 +144,8 @@ function chain(tabela: string, op: string, payload?: unknown): Record<string, un
           return async () => ({ data: { escalated_status: escalado }, error: null });
         if (prop === "then")
           return (ok: (v: unknown) => unknown) =>
-            ok({ data: abertos.map((id) => ({ id })), error: null });
+            // UPDATE com `select` devolve a linha gravada; o resto, os avisos abertos.
+            ok({ data: op === "update" ? [{ id: "x" }] : abertos.map((id) => ({ id })), error: null });
         return (...args: unknown[]) => {
           if (prop === "eq") filtros.push([String(args[0]), args[1]]);
           return proxy;
@@ -231,7 +232,7 @@ describe("avisar uma vez, e fechar quando volta", () => {
   it("e limpa o episódio ao resolver — senão nunca mais avisaria", async () => {
     escalado = "FAILED";
     await sincronizarSaudeDaConexao(admin, sessao, viva, "Vendas");
-    const g = ops.find((o) => o.tabela === "channel_session_health" && o.op === "upsert");
+    const g = ops.find((o) => o.tabela === "channel_session_health" && o.op === "update");
     expect(g?.payload).toMatchObject({ escalated_status: null });
   });
 });

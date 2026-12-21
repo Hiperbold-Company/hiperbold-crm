@@ -1,3 +1,5 @@
+import { IDS_POR_LOTE } from "./em-lotes";
+
 /**
  * Leitura de uma tabela por PÁGINAS, com o fim provado — nunca por página curta.
  *
@@ -47,4 +49,86 @@ export async function lerPaginado<T>(
     }
   }
   return { linhas, truncado: true, erro: null };
+}
+
+/** Consultas simultâneas de uma leitura: não ocupar sozinha as conexões do banco. */
+export const LEITURAS_SIMULTANEAS = 6;
+const TENTATIVAS_DE_LEITURA_COMPLETA = 3;
+
+type LerPagina<T> = (
+  inicio: number,
+  fim: number,
+  contar: boolean,
+) => PromiseLike<{ data: T[] | null; error: { message: string } | null; count?: number | null }>;
+
+/** Roda `tarefa` para cada item, até `LEITURAS_SIMULTANEAS` por vez, na ordem dos itens. */
+async function comTeto<I, R>(itens: readonly I[], tarefa: (item: I) => Promise<R>): Promise<R[]> {
+  const respostas: R[] = new Array<R>(itens.length);
+  let proximo = 0;
+  const fila = async () => {
+    while (proximo < itens.length) {
+      const i = proximo++;
+      respostas[i] = await tarefa(itens[i]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(LEITURAS_SIMULTANEAS, itens.length) }, fila));
+  return respostas;
+}
+
+/**
+ * Lê TUDO ou devolve erro — nunca um pedaço. Para tela que mostra o conjunto
+ * inteiro (o quadro do funil), onde faltar linha é negócio sumido.
+ *
+ * A primeira página conta o total e as outras vão em paralelo. O passo é o que a
+ * primeira DEVOLVEU, e não o que se pediu: com `max_rows` menor que a página, o
+ * passo pedido pularia linhas.
+ *
+ * Quem chama ordena com desempate por coluna única. Ainda assim, uma linha que
+ * muda de lugar ENTRE as páginas pode vir em duas e empurrar outra para fora:
+ * as repetidas saem pela `chave`, e linha faltando faz ler de novo.
+ */
+export async function lerTudo<T>(
+  pagina: LerPagina<T>,
+  chave: (linha: T) => string = (linha) => (linha as { id: string }).id,
+): Promise<{ linhas: T[]; erro: string | null }> {
+  for (let tentativa = 0; tentativa < TENTATIVAS_DE_LEITURA_COMPLETA; tentativa++) {
+    const primeira = await pagina(0, TAMANHO_DA_PAGINA - 1, true);
+    if (primeira.error) return { linhas: [], erro: primeira.error.message };
+    const passo = primeira.data?.length ?? 0;
+    const total = primeira.count ?? passo;
+    const inicios: number[] = [];
+    if (passo > 0) for (let i = passo; i < total; i += passo) inicios.push(i);
+    const outras = await comTeto(inicios, async (i) => pagina(i, i + passo - 1, false));
+
+    const porChave = new Map<string, T>();
+    for (const resposta of [primeira, ...outras]) {
+      if (resposta.error) return { linhas: [], erro: resposta.error.message };
+      for (const linha of resposta.data ?? []) {
+        if (!porChave.has(chave(linha))) porChave.set(chave(linha), linha);
+      }
+    }
+    if (porChave.size >= total) return { linhas: [...porChave.values()], erro: null };
+  }
+  return { linhas: [], erro: "leitura incompleta: as linhas mudaram durante a paginação" };
+}
+
+/**
+ * `lerTudo` para cada LOTE de um `.in(coluna, ids)`. `buscaEmLotes` protege o
+ * tamanho da URL, mas cada lote é uma consulta só: serve para leitura 1:1 e corta
+ * calada a que cresce com o filho (100 negócios com 12 tarefas são 1.200 linhas).
+ */
+export async function lerPaginadoEmLotes<T>(
+  ids: readonly string[],
+  pagina: (lote: string[], ...faixa: Parameters<LerPagina<T>>) => ReturnType<LerPagina<T>>,
+  chave?: (linha: T) => string,
+): Promise<{ linhas: T[]; erro: string | null }> {
+  const lotes: string[][] = [];
+  for (let i = 0; i < ids.length; i += IDS_POR_LOTE) lotes.push(ids.slice(i, i + IDS_POR_LOTE));
+  const respostas = await comTeto(lotes, (lote) =>
+    lerTudo<T>((inicio, fim, contar) => pagina(lote, inicio, fim, contar), chave),
+  );
+  const erro = respostas.find((r) => r.erro !== null)?.erro ?? null;
+  return erro !== null
+    ? { linhas: [], erro }
+    : { linhas: respostas.flatMap((r) => r.linhas), erro: null };
 }

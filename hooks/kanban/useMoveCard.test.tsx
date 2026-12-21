@@ -31,12 +31,16 @@ vi.mock("@/hooks/realtime/useRefetchDeSeguranca", () => ({
 }));
 
 import { chaveDoQuadro, useBoard } from "@/hooks/kanban/useBoard";
+import { chaveDosLeadsPaginados } from "@/hooks/kanban/useLeadsPaginados";
 import { useMoveCard } from "@/hooks/kanban/useMoveCard";
 import { limparEcosLocais } from "@/lib/kanban/local-echo";
 import { ApiError } from "@/lib/api/types";
 import { makeQueryClient } from "@/lib/query/client";
 
 const PIPE = "pipe-1";
+const T0 = "2026-12-21T12:00:00+00:00";
+const T1 = "2026-12-21T12:00:01+00:00";
+const T2 = "2026-12-21T12:00:02+00:00";
 
 function quadro(ocultos = false) {
   return {
@@ -47,8 +51,8 @@ function quadro(ocultos = false) {
       { id: "perdido", is_won: false, is_lost: true },
     ],
     leads: [
-      { id: "a", stage_id: "s1", position_in_stage: 1, updated_at: "t0", status: "open" },
-      { id: "b", stage_id: "s1", position_in_stage: 2, updated_at: "t0", status: "open" },
+      { id: "a", stage_id: "s1", position_in_stage: 1, updated_at: T0, status: "open" },
+      { id: "b", stage_id: "s1", position_in_stage: 2, updated_at: T0, status: "open" },
     ],
     ganhos_e_perdidos_ocultos: ocultos,
   };
@@ -78,7 +82,7 @@ describe("useMoveCard — sem recarregar o quadro", () => {
     await waitFor(() => expect(r.result.current.board.data).toBeDefined());
     expect(get).toHaveBeenCalledTimes(1);
     post.mockResolvedValue({
-      data: { id: "a", stage_id: "s2", position_in_stage: 5, updated_at: "t1", status: "open" },
+      data: { id: "a", stage_id: "s2", position_in_stage: 5, updated_at: T1, status: "open" },
     });
 
     await act(async () => {
@@ -86,7 +90,7 @@ describe("useMoveCard — sem recarregar o quadro", () => {
         leadId: "a",
         stageId: "s2",
         positionInStage: 5,
-        expectedUpdatedAt: "t0",
+        expectedUpdatedAt: T0,
       });
     });
     // Os eventos de realtime do PRÓPRIO arrasto (movimento + carimbo de atividade).
@@ -98,7 +102,7 @@ describe("useMoveCard — sem recarregar o quadro", () => {
 
     expect(get).toHaveBeenCalledTimes(1);
     const a = cache(qc).leads.find((l) => l.id === "a")!;
-    expect(a).toMatchObject({ stage_id: "s2", position_in_stage: 5, updated_at: "t1" });
+    expect(a).toMatchObject({ stage_id: "s2", position_in_stage: 5, updated_at: T1 });
     expect(cache(qc).leads.find((l) => l.id === "b")!.stage_id).toBe("s1");
   });
 
@@ -116,7 +120,7 @@ describe("useMoveCard — sem recarregar o quadro", () => {
 
     await act(async () => {
       await r.result.current.mover
-        .mutateAsync({ leadId: "a", stageId: "s2", positionInStage: 5, expectedUpdatedAt: "t0" })
+        .mutateAsync({ leadId: "a", stageId: "s2", positionInStage: 5, expectedUpdatedAt: T0 })
         .catch(() => undefined);
     });
 
@@ -129,7 +133,7 @@ describe("useMoveCard — sem recarregar o quadro", () => {
     const { qc, r } = montar(true);
     await waitFor(() => expect(r.result.current.board.data).toBeDefined());
     post.mockResolvedValue({
-      data: { id: "a", stage_id: "perdido", position_in_stage: 1, updated_at: "t1", status: "lost" },
+      data: { id: "a", stage_id: "perdido", position_in_stage: 1, updated_at: T1, status: "lost" },
     });
 
     await act(async () => {
@@ -137,7 +141,7 @@ describe("useMoveCard — sem recarregar o quadro", () => {
         leadId: "a",
         stageId: "perdido",
         positionInStage: 1,
-        expectedUpdatedAt: "t0",
+        expectedUpdatedAt: T0,
         lostReason: "preco",
       });
     });
@@ -151,11 +155,11 @@ describe("useMoveCard — sem recarregar o quadro", () => {
     const { qc, r } = montar(false);
     await waitFor(() => expect(r.result.current.board.data).toBeDefined());
     post.mockResolvedValue({
-      data: { id: "a", stage_id: "perdido", position_in_stage: 1, updated_at: "t1", status: "lost" },
+      data: { id: "a", stage_id: "perdido", position_in_stage: 1, updated_at: T1, status: "lost" },
     });
     await act(async () => {
       await r.result.current.mover.mutateAsync({
-        leadId: "a", stageId: "perdido", positionInStage: 1, expectedUpdatedAt: "t0", lostReason: "preco",
+        leadId: "a", stageId: "perdido", positionInStage: 1, expectedUpdatedAt: T0, lostReason: "preco",
       });
     });
     expect(cache(qc).leads.find((l) => l.id === "a")).toMatchObject({ stage_id: "perdido", status: "lost" });
@@ -165,12 +169,12 @@ describe("useMoveCard — sem recarregar o quadro", () => {
     const { qc, r } = montar();
     await waitFor(() => expect(r.result.current.board.data).toBeDefined());
     post
-      .mockResolvedValueOnce({ data: { id: "a", stage_id: "s2", position_in_stage: 5, updated_at: "t1" } })
-      .mockResolvedValueOnce({ data: { id: "a", stage_id: "s1", position_in_stage: 9, updated_at: "t2" } });
+      .mockResolvedValueOnce({ data: { id: "a", stage_id: "s2", position_in_stage: 5, updated_at: T1 } })
+      .mockResolvedValueOnce({ data: { id: "a", stage_id: "s1", position_in_stage: 9, updated_at: T2 } });
 
     await act(async () => {
       await r.result.current.mover.mutateAsync({
-        leadId: "a", stageId: "s2", positionInStage: 5, expectedUpdatedAt: "t0",
+        leadId: "a", stageId: "s2", positionInStage: 5, expectedUpdatedAt: T0,
       });
     });
     const carimbo = cache(qc).leads.find((l) => l.id === "a")!.updated_at;
@@ -180,8 +184,123 @@ describe("useMoveCard — sem recarregar o quadro", () => {
       });
     });
 
-    expect(post.mock.calls[1]?.[1]).toMatchObject({ expected_updated_at: "t1", stage_id: "s1" });
-    expect(cache(qc).leads.find((l) => l.id === "a")).toMatchObject({ stage_id: "s1", updated_at: "t2" });
+    expect(post.mock.calls[1]?.[1]).toMatchObject({ expected_updated_at: T1, stage_id: "s1" });
+    expect(cache(qc).leads.find((l) => l.id === "a")).toMatchObject({ stage_id: "s1", updated_at: T2 });
     expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  /** Um GET do quadro que só responde quando o teste manda. */
+  function leituraPendente() {
+    let responder!: (v: unknown) => void;
+    get.mockImplementationOnce(() => new Promise((ok) => (responder = ok)));
+    return (v: unknown) => responder(v);
+  }
+  const mover = (r: ReturnType<typeof montar>["r"]) =>
+    r.result.current.mover.mutateAsync({ leadId: "a", stageId: "s2", positionInStage: 5, expectedUpdatedAt: T0 });
+
+  it("(B-1) leitura no ar quando o arrasto começa é cancelada e refeita: a mudança de outra pessoa não se perde", async () => {
+    const { qc, r } = montar();
+    await waitFor(() => expect(r.result.current.board.data).toBeDefined());
+    leituraPendente();
+    act(() => aoMudar.fn!({ new: { id: "b", updated_at: T2 } }));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+
+    const depois = quadro();
+    Object.assign(depois.leads[0]!, { stage_id: "s2", position_in_stage: 5, updated_at: T1 });
+    Object.assign(depois.leads[1]!, { stage_id: "s2", updated_at: T2 });
+    get.mockResolvedValue({ data: depois });
+    post.mockResolvedValue({ data: { id: "a", stage_id: "s2", position_in_stage: 5, updated_at: T1 } });
+    await act(async () => void (await mover(r)));
+
+    await waitFor(() => expect(cache(qc).leads.find((l) => l.id === "b")!.stage_id).toBe("s2"));
+    expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  it("(B-1) leitura que começou no meio do arrasto e chega depois da resposta não devolve o cartão", async () => {
+    const { qc, r } = montar();
+    await waitFor(() => expect(r.result.current.board.data).toBeDefined());
+    let responderMove!: (v: unknown) => void;
+    post.mockImplementation(() => new Promise((ok) => (responderMove = ok)));
+    let fim!: Promise<unknown>;
+    act(() => void (fim = mover(r)));
+    await waitFor(() => expect(post).toHaveBeenCalled());
+
+    const responderVelha = leituraPendente();
+    act(() => aoMudar.fn!({ new: { id: "b", updated_at: T1 } }));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    const depois = quadro();
+    Object.assign(depois.leads[0]!, { stage_id: "s2", position_in_stage: 5, updated_at: T1 });
+    get.mockResolvedValue({ data: depois });
+
+    await act(async () => {
+      responderMove({ data: { id: "a", stage_id: "s2", position_in_stage: 5, updated_at: T1 } });
+      await fim;
+      // A resposta lida ANTES do movimento, chegando agora.
+      responderVelha({ data: quadro() });
+      await new Promise((res) => setTimeout(res, 30));
+    });
+
+    expect(get).toHaveBeenCalledTimes(3);
+    expect(cache(qc).leads.find((l) => l.id === "a")!.stage_id).toBe("s2");
+  });
+
+  it("(B-3) o eco do próprio arrasto, com texto de data diferente, não recarrega nem depois de assentar", async () => {
+    const { r } = montar();
+    await waitFor(() => expect(r.result.current.board.data).toBeDefined());
+    post.mockResolvedValue({ data: { id: "a", stage_id: "s2", position_in_stage: 5, updated_at: T1 } });
+    await act(async () => void (await mover(r)));
+    act(() => {
+      aoMudar.fn!({ new: { id: "a", stage_id: "s2", updated_at: "2026-12-21T12:00:00.500Z" } });
+      // O mesmo instante de T1, escrito em outro fuso (em texto, seria "maior").
+      aoMudar.fn!({ new: { id: "a", stage_id: "s2", updated_at: "2026-12-21T13:00:01+01:00" } });
+    });
+    await act(async () => void (await new Promise((res) => setTimeout(res, 1_700))));
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it("(B-3) mudança de outra pessoa no mesmo negócio, dentro da janela do eco, recarrega UMA vez", async () => {
+    const { qc, r } = montar();
+    await waitFor(() => expect(r.result.current.board.data).toBeDefined());
+    post.mockResolvedValue({ data: { id: "a", stage_id: "s2", position_in_stage: 5, updated_at: T1 } });
+    await act(async () => void (await mover(r)));
+    const depois = quadro();
+    Object.assign(depois.leads[0]!, { stage_id: "s1", updated_at: T2 });
+    get.mockResolvedValue({ data: depois });
+    act(() => {
+      aoMudar.fn!({ new: { id: "a", stage_id: "s1", updated_at: T2 } });
+      aoMudar.fn!({ new: { id: "a", stage_id: "s1", updated_at: T2 } });
+    });
+    expect(get).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2), { timeout: 2_500 });
+    await act(async () => void (await new Promise((res) => setTimeout(res, 700))));
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(cache(qc).leads.find((l) => l.id === "a")).toMatchObject({ stage_id: "s1", updated_at: T2 });
+  });
+
+  it("(B-4) as etiquetas do contato continuam no cartão depois do arrasto", async () => {
+    const { qc, r } = montar();
+    await waitFor(() => expect(r.result.current.board.data).toBeDefined());
+    qc.setQueryData(chaveDoQuadro(PIPE), {
+      ...cache(qc),
+      leads: [{ ...cache(qc).leads[0]!, contact_tags: ["vip"], tags: ["vip", "quente"], tags_do_negocio: ["quente"] }],
+    });
+    post.mockResolvedValue({
+      data: { id: "a", stage_id: "s2", position_in_stage: 5, updated_at: T1, tags: ["quente"] },
+    });
+    await act(async () => void (await mover(r)));
+    const a = cache(qc).leads[0] as unknown as { tags: string[]; tags_do_negocio: string[] };
+    expect([...a.tags].sort()).toEqual(["quente", "vip"]);
+    expect(a.tags_do_negocio).toEqual(["quente"]);
+  });
+
+  it("(B-5) o sucesso marca a visão Lista para reler, e não o quadro", async () => {
+    const { qc, r } = montar();
+    await waitFor(() => expect(r.result.current.board.data).toBeDefined());
+    const lista = chaveDosLeadsPaginados(PIPE, 1);
+    qc.setQueryData(lista, { leads: [], page: 1, perPage: 50, hasMore: false });
+    post.mockResolvedValue({ data: { id: "a", stage_id: "s2", position_in_stage: 5, updated_at: T1 } });
+    await act(async () => void (await mover(r)));
+    expect(qc.getQueryState(lista)?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(chaveDoQuadro(PIPE))?.isInvalidated).toBe(false);
   });
 });
