@@ -41,14 +41,17 @@ Triagem da fase 20: 247 PRs. 103 para trazer, 71 em dúvida (decididos lote a lo
 
 ## Pendências da 1.142
 
-Fonte: anotações de andamento da fase 20 (09 e 10/12/2026). Conferido com o chat principal em 21/12/2026. A decisão das 71 dúvidas não foi consolidada item a item, então a lista pode não estar completa.
+Fonte: anotações de andamento da fase 20 (09 e 10/12/2026). Conferido com o chat principal em 21/12/2026; os itens de WhatsApp foram comparados com o código da `main` (2.29.2). A decisão das 71 dúvidas não foi consolidada item a item, então a lista pode não estar completa.
 
 | PR do oficial | O que é | Situação anotada |
 |---|---|---|
 | #5087, "Registrar venda em qualquer negócio" | Venda como registro próprio | Aprovado pelo Filipe em 09/12; **não iniciado**. Sugestão do chat principal: ser o próximo, antes da nova triagem |
 | ChatGPT por login (OAuth) | Conectar o ChatGPT ao CRM | Aprovado em 09/12 (só gerente e admin); **não iniciado** |
-| #5612 | Mensagem única por conexão | Separado: pede auditoria e OK do Filipe para o índice em produção |
-| #5695, #5735, #5528, #5681 | Recebimento de mensagens pelo WAHA e nota de voz | Ficaram por último; sem registro de que entraram; comportamento não comparado |
+| #5612 | Mensagem de grupo com dois números da empresa: única por conexão, e não por organização | **Não entrou** (o banco segue com `messages_org_external_id_unique`). Separado: pede auditoria e OK do Filipe para o índice em produção |
+| #5695 | Rajada de mensagens não disputa a mesma linha no banco (fila por conversa) | **Não entrou** (tem migration e mexe em `lib/waha/ingest.ts`) |
+| #5735 | Vigia de saúde dá a vez a todas as conexões | **Não entrou.** Sem efeito hoje: o limite é de 50 conexões por rodada e a produção tem 17 (21/12/2026) |
+| #5528 | A data de mudança de status da conexão só anda quando o status muda | **Não entrou** (`lib/waha/ingest.ts` carimba a cada evento). Pequeno, sem migration |
+| #5681 | Nota de voz gravada no celular não chega com silêncio no começo | **Não entrou.** O defeito nasce do filtro `aresample=first_pts=0` (oficial `e14d7970cb`, 19/11), que `lib/messaging/media/voice-transcode.ts` também não tem; avaliar os dois juntos, porque aquele corrige a recusa `131053` |
 | #5843 | Checklist no card | Depende do #4726; decisão do Filipe |
 | #5884 | Mencionar participantes em grupo | Adiado (35 arquivos) |
 | #5746 | Subir planilha na Nova campanha | Decisão de produto |
