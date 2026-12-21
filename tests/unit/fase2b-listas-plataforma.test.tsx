@@ -109,6 +109,30 @@ describe("Empresas — Plano e Conexões (E12, E13)", () => {
   });
 });
 
+describe("Empresas — Assinatura", () => {
+  it("mostra o rótulo da assinatura (ativa, em avaliação, isenta) e traço quando não leu", () => {
+    ligado(
+      <EmpresasLigado
+        {...pag}
+        aoBuscar={() => undefined}
+        linhas={[
+          empresa("1", "Alfa", { assinatura_estado: "ativa", assinatura_plano: "Pro" }),
+          empresa("2", "Beta", { assinatura_estado: "avaliacao" }),
+          empresa("3", "Gama", { assinatura_estado: "isenta" }),
+          empresa("4", "Delta", { assinatura_estado: null }),
+        ]}
+      />,
+    );
+
+    const linha = (n: string) => screen.getByText(n).closest("tr") as HTMLElement;
+    expect(cabecalhos()).toContain("Assinatura");
+    expect(celula(linha("Alfa"), "Assinatura")).toBe("Ativa");
+    expect(celula(linha("Beta"), "Assinatura")).toBe("Em avaliação");
+    expect(celula(linha("Gama"), "Assinatura")).toBe("Isenta");
+    expect(celula(linha("Delta"), "Assinatura")).toBe("—");
+  });
+});
+
 describe("Usuários — 2 etapas (E14)", () => {
   const usuario = (id: string, nome: string, has_mfa: boolean): AdminUserRow => ({
     user_id: id,

@@ -23262,6 +23262,7 @@ export const DICIONARIO: Traducoes = {
   Cobrança: { es: "Cobro" },
   "Teste grátis": { es: "Prueba gratis" },
   "Em dia": { es: "Al día" },
+  Isenta: { es: "Exenta" },
   "Em atraso": { es: "Atrasada" },
   "Os planos que você vende e as empresas que pagam. Empresa sem plano é isenta: não paga e não tem limites.":
     {

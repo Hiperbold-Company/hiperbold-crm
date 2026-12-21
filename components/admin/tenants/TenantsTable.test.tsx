@@ -232,3 +232,24 @@ describe("suspender sem sair da listagem", () => {
     );
   });
 });
+
+describe("TenantsTable — coluna Assinatura", () => {
+  it("mostra o rótulo da assinatura de cada empresa (ativa, suspensa, isenta, sem leitura)", () => {
+    montar(
+      linha({ id: "a1", display_name: "Alfa", assinatura_estado: "ativa", assinatura_plano: "Pro" }),
+      linha({ id: "b2", display_name: "Beta", assinatura_estado: "suspensa" }),
+      linha({ id: "c3", display_name: "Gama", assinatura_estado: "isenta" }),
+      linha({ id: "d4", display_name: "Delta", assinatura_estado: null }),
+    );
+
+    expect(screen.getByRole("columnheader", { name: "Assinatura" })).toBeInTheDocument();
+    const celulaDe = (nome: string) => {
+      const tr = screen.getByText(nome).closest("tr") as HTMLElement;
+      return within(tr);
+    };
+    expect(celulaDe("Alfa").getByText("Ativa")).toHaveAttribute("title", "Plano: Pro");
+    expect(celulaDe("Beta").getByText("Suspensa")).toBeInTheDocument();
+    expect(celulaDe("Gama").getByText("Isenta")).toBeInTheDocument();
+    expect(celulaDe("Delta").queryByText("Isenta")).not.toBeInTheDocument();
+  });
+});

@@ -28,6 +28,7 @@ import { ExcluirOrganizacaoDialog } from "@/components/admin/tenants/ExcluirOrga
 import { TenantRowActions } from "@/components/admin/tenants/TenantRowActions";
 import { ResumoDoPainel, SaudacaoDoPainel } from "@/components/admin/redesign/ResumoDoPainel";
 import { ListaPadrao } from "@/components/redesign/ListaPadrao";
+import { rotuloDoContratoNaLista, tomDoContratoNaLista } from "@/lib/cobranca/rotulo-do-contrato";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLocaleDeData, useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
@@ -355,6 +356,18 @@ export function EmpresasLigado({
             titulo: t("Plano"),
             celula: (l) =>
               l.plan_name ? <SeloDeEstado tom="neutro">{l.plan_name}</SeloDeEstado> : <span className={MUDO}>—</span>,
+          },
+          {
+            id: "assinatura",
+            titulo: t("Assinatura"),
+            celula: (l) =>
+              l.assinatura_estado ? (
+                <span title={l.assinatura_plano ? `${t("Plano")}: ${l.assinatura_plano}` : undefined}>
+                  <SeloDeEstado tom={tomDoContratoNaLista(l.assinatura_estado)}>{t(rotuloDoContratoNaLista(l.assinatura_estado))}</SeloDeEstado>
+                </span>
+              ) : (
+                <span className={MUDO}>—</span>
+              ),
           },
           {
             id: "conexoes",

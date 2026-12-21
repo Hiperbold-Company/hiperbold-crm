@@ -76,8 +76,8 @@ function dubleAdmin(porTabela: Record<string, Resposta>) {
   return { admin, filtros, consultas };
 }
 
-function chamar() {
-  return GET(new NextRequest("http://localhost/api/v1/admin/tenants"));
+function chamar(consulta = "") {
+  return GET(new NextRequest(`http://localhost/api/v1/admin/tenants${consulta}`));
 }
 
 interface Linha {
@@ -197,5 +197,112 @@ describe("GET /api/v1/admin/tenants — Plano e Conexões", () => {
     const body = (await res.json()) as { data: Linha[] };
     expect(body.data[0]!.plan_name).toBeNull();
     expect(body.data[0]!.connections_count).toBeUndefined();
+  });
+});
+
+describe("GET /api/v1/admin/tenants — ordem alfabética e cursor", () => {
+  const ORG_C = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const nomeada = (id: string, nome: string) => ({ ...org(id, nome.toLowerCase()), display_name: nome });
+
+  it("pede ao banco display_name asc e id asc (desempate)", async () => {
+    const { admin, filtros } = dubleAdmin({ organizations: { data: [], error: null } });
+    vi.mocked(createAdminClient).mockReturnValue(admin as never);
+
+    await chamar();
+
+    const ordens = filtros.organizations!.filter(([m]) => m === "order").map(([, a]) => a);
+    expect(ordens).toEqual([
+      ["display_name", { ascending: true }],
+      ["id", { ascending: true }],
+    ]);
+  });
+
+  it("a página cheia devolve um cursor (display_name, id) que a segunda página usa para continuar sem repetir nem pular", async () => {
+    // Três empresas já em ordem; limit=2 → a 1ª página traz Alfa e Beta e sobra Zeta.
+    const todas = [nomeada(ORG_A, "Alfa"), nomeada(ORG_B, "Beta, \"Ltda\" (x)"), nomeada(ORG_C, "Zeta")];
+    const primeira = dubleAdmin({ organizations: { data: todas, error: null } });
+    vi.mocked(createAdminClient).mockReturnValue(primeira.admin as never);
+
+    const r1 = await chamar("?limit=2");
+    const corpo1 = (await r1.json()) as { data: Linha[]; meta: { has_more: boolean; cursor: string } };
+    expect(corpo1.data.map((l) => l.id)).toEqual([ORG_A, ORG_B]);
+    expect(corpo1.meta.has_more).toBe(true);
+    expect(JSON.parse(Buffer.from(corpo1.meta.cursor, "base64url").toString())).toEqual({
+      display_name: 'Beta, "Ltda" (x)',
+      id: ORG_B,
+    });
+    // limit + 1 para provar has_more.
+    expect(primeira.filtros.organizations).toContainEqual(["limit", [3]]);
+
+    const segunda = dubleAdmin({ organizations: { data: [todas[2]], error: null } });
+    vi.mocked(createAdminClient).mockReturnValue(segunda.admin as never);
+    const r2 = await chamar(`?limit=2&cursor=${corpo1.meta.cursor}`);
+    const corpo2 = (await r2.json()) as { data: Linha[]; meta: { has_more: boolean; cursor: string | null } };
+
+    expect(corpo2.data.map((l) => l.id)).toEqual([ORG_C]);
+    expect(corpo2.meta.has_more).toBe(false);
+    // Continua DEPOIS de (Beta..., id): nome maior, ou mesmo nome com id maior; nome entre aspas escapadas.
+    expect(segunda.filtros.organizations).toContainEqual([
+      "or",
+      [
+        `display_name.gt."Beta, \\"Ltda\\" (x)",and(display_name.eq."Beta, \\"Ltda\\" (x)",id.gt.${ORG_B})`,
+      ],
+    ]);
+  });
+
+  it("cursor inválido é ignorado (começa do início), como antes", async () => {
+    const { admin, filtros } = dubleAdmin({ organizations: { data: [nomeada(ORG_A, "Alfa")], error: null } });
+    vi.mocked(createAdminClient).mockReturnValue(admin as never);
+
+    const res = await chamar("?cursor=nao-e-cursor");
+
+    expect(res.status).toBe(200);
+    expect(filtros.organizations!.some(([m]) => m === "or")).toBe(false);
+  });
+});
+
+describe("GET /api/v1/admin/tenants — Assinatura", () => {
+  const ORG_C = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const ORG_D = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+
+  it("contrato ativo, suspenso, em avaliação e sem contrato (isenta)", async () => {
+    const { admin, consultas } = dubleAdmin({
+      organizations: { data: [org(ORG_A, "a"), org(ORG_B, "b"), org(ORG_C, "c"), org(ORG_D, "d")], error: null },
+      billing_contracts: {
+        data: [
+          { organization_id: ORG_A, status: "ativa", billing_plans: { name: "Pro" } },
+          { organization_id: ORG_B, status: "suspensa", billing_plans: { name: "Pro" } },
+          { organization_id: ORG_C, status: "avaliacao", billing_plans: { name: "Start" } },
+        ],
+        error: null,
+      },
+    });
+    vi.mocked(createAdminClient).mockReturnValue(admin as never);
+
+    const body = (await (await chamar()).json()) as {
+      data: Array<{ id: string; assinatura_estado: string | null; assinatura_plano: string | null }>;
+    };
+    const por = (id: string) => body.data.find((l) => l.id === id)!;
+
+    expect(por(ORG_A)).toMatchObject({ assinatura_estado: "ativa", assinatura_plano: "Pro" });
+    expect(por(ORG_B)).toMatchObject({ assinatura_estado: "suspensa", assinatura_plano: "Pro" });
+    expect(por(ORG_C)).toMatchObject({ assinatura_estado: "avaliacao", assinatura_plano: "Start" });
+    expect(por(ORG_D)).toMatchObject({ assinatura_estado: "isenta", assinatura_plano: null });
+    expect(consultas.filter((t) => t === "billing_contracts")).toHaveLength(1);
+    expect(consultas).not.toContain("cobranca_assinaturas");
+  });
+
+  it("erro ao ler contratos não derruba a lista: estado null (a tela mostra traço)", async () => {
+    const { admin } = dubleAdmin({
+      organizations: { data: [org(ORG_A, "a")], error: null },
+      billing_contracts: { data: null, error: { message: "boom" } },
+    });
+    vi.mocked(createAdminClient).mockReturnValue(admin as never);
+
+    const res = await chamar();
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: Array<{ assinatura_estado: string | null }> };
+    expect(body.data[0]!.assinatura_estado).toBeNull();
   });
 });

@@ -14,6 +14,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Buildings } from "@/lib/ui/icons";
+import { rotuloDoContratoNaLista, tomDoContratoNaLista } from "@/lib/cobranca/rotulo-do-contrato";
 import { ExcluirOrganizacaoDialog } from "./ExcluirOrganizacaoDialog";
 import type { AdminTenantRow } from "@/hooks/useAdminTenants";
 import { TenantRowActions } from "./TenantRowActions";
@@ -59,6 +60,18 @@ function StatusBadge({
   );
 }
 
+const VARIANTE_DO_TOM = { sucesso: "success", alerta: "warning", erro: "error", neutro: "neutral" } as const;
+
+function AssinaturaBadge({ estado, plano }: { estado: AdminTenantRow["assinatura_estado"]; plano?: string | null }) {
+  const t = useT();
+  if (!estado) return <span className="text-muted-foreground">—</span>;
+  return (
+    <Badge variant={VARIANTE_DO_TOM[tomDoContratoNaLista(estado)]} title={plano ? `${t("Plano")}: ${plano}` : undefined}>
+      {t(rotuloDoContratoNaLista(estado))}
+    </Badge>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -99,7 +112,7 @@ export function TenantsTableSkeleton() {
       <Table>
         <TableHeader>
           <TableRow>
-            {["Slug", t("Nome"), "CNPJ", t("Status"), t("Users"), t("Conversas"), t("Criado em"), ""].map(
+            {["Slug", t("Nome"), "CNPJ", t("Status"), t("Assinatura"), t("Users"), t("Conversas"), t("Criado em"), ""].map(
               (h) => (
                 <TableHead key={h}>{h}</TableHead>
               ),
@@ -109,7 +122,7 @@ export function TenantsTableSkeleton() {
         <TableBody>
           {Array.from({ length: 5 }).map((_, i) => (
             <TableRow key={i}>
-              {Array.from({ length: 8 }).map((__, j) => (
+              {Array.from({ length: 9 }).map((__, j) => (
                 <TableCell key={j}>
                   <Skeleton className="h-4 w-full max-w-[120px]" />
                 </TableCell>
@@ -165,6 +178,7 @@ export function TenantsTable({
               <TableHead>{t("Nome")}</TableHead>
               <TableHead className="w-[130px]">CNPJ</TableHead>
               <TableHead className="w-[110px]">{t("Status")}</TableHead>
+              <TableHead className="w-[120px]">{t("Assinatura")}</TableHead>
               <TableHead className="w-[70px] text-right">{t("Users")}</TableHead>
               <TableHead className="w-[90px] text-right">{t("Conversas")}</TableHead>
               <TableHead className="w-[90px]">{t("Criado em")}</TableHead>
@@ -197,6 +211,9 @@ export function TenantsTable({
                 </TableCell>
                 <TableCell>
                   <StatusBadge status={row.status} onboardedAt={row.onboarded_at} />
+                </TableCell>
+                <TableCell>
+                  <AssinaturaBadge estado={row.assinatura_estado} plano={row.assinatura_plano} />
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {extractCount(row.user_count)}
