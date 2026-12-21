@@ -32,7 +32,8 @@
  *     aviso em texto: o modelo aprovado chega renderizado pela plataforma.
  *     Trava estreita para não engolir mensagem de cliente: o texto tem de ser
  *     IGUAL ao aviso, endereçado ao número que foi o destino, dentro de
- *     `JANELA_DO_CONTEUDO_MS`.
+ *     `JANELA_DO_CONTEUDO_MS` — e, na saída (eco), pela MESMA conexão que
+ *     enviou.
  *
  * Nenhuma das duas depende do REMETENTE: o caso do remetente que chega só como
  * `@lid`, sem telefone, fica coberto (a trava "conexão da empresa não vira
@@ -230,7 +231,7 @@ export async function ehAvisoAoAtendente(
 
     const { data, error } = await admin
       .from(TABELA_DOS_AVISOS)
-      .select("impressao, tipo, created_at")
+      .select("impressao, tipo, created_at, channel_session_id")
       .eq("organization_id", m.organizationId)
       .in("impressao", procuradas)
       .gte("created_at", new Date(agora.getTime() - RETENCAO_DOS_AVISOS_MS).toISOString());
@@ -241,10 +242,18 @@ export async function ehAvisoAoAtendente(
       });
       return false;
     }
-    const linhas = (data ?? []) as Array<{ impressao: string; tipo: string; created_at: string }>;
+    const linhas = (data ?? []) as Array<{
+      impressao: string;
+      tipo: string;
+      created_at: string;
+      channel_session_id: string | null;
+    }>;
     const casou = linhas.some((l) => {
       if (l.impressao === doId && l.tipo === "id") return true;
       if (l.tipo !== "conteudo" || !doConteudo.includes(l.impressao)) return false;
+      // O eco só existe na conexão que ENVIOU: o mesmo texto ao mesmo número por
+      // outra conexão da empresa é uma pessoa da equipe escrevendo, e entra.
+      if (m.direction === "outbound" && l.channel_session_id !== m.channelSessionId) return false;
       const quando = Date.parse(l.created_at);
       return Number.isFinite(quando) && agora.getTime() - quando <= JANELA_DO_CONTEUDO_MS;
     });

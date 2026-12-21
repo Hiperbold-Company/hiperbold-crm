@@ -633,6 +633,33 @@ describe("prazo, ritmo e tetos", () => {
     ]);
   });
 
+  it("D-261: envio que responde DEPOIS do prazo ainda grava o id do aviso", async () => {
+    const tabelas = tabelasPadrao();
+    const { admin } = criarBanco(tabelas);
+    enviarTexto = () =>
+      new Promise((resolver) => setTimeout(() => resolver({ externalId: "3EB0C767D26A3A1E7E2E" }), 60_000));
+    const idsGravados = () => (tabelas[TABELA_DOS_AVISOS] ?? []).filter((l) => l.tipo === "id");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    let r;
+    try {
+      const rodada = executarAvisarAtendente(contexto(admin), texto, deps());
+      await vi.advanceTimersByTimeAsync(40_000);
+      r = await rodada;
+      // O prazo venceu primeiro: sem confirmação, e o id ainda não existe.
+      expect(r.erro).toBe("aviso_sem_confirmacao");
+      expect(idsGravados()).toHaveLength(0);
+      // A plataforma responde depois: o id chega à tabela mesmo assim.
+      await vi.advanceTimersByTimeAsync(25_000);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(textos).toHaveLength(1);
+    const ids = idsGravados();
+    expect(ids).toHaveLength(1);
+    expect(ids[0]).toMatchObject({ organization_id: ORG, channel_session_id: POR_QR });
+    expect(ids[0]!.impressao).toBe(impressaoDoId("3EB0C767D26A3A1E7E2E"));
+  });
+
   it("limite do dia do número e falha ao conferir o ritmo recusam sem enviar", async () => {
     const banco = criarBanco(tabelasPadrao());
     banco.responderVaga({ liberado: false, motivo: "teto_diario" });

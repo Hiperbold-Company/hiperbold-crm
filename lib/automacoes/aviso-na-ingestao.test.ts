@@ -243,6 +243,40 @@ describe("(b) a mensagem comum do mesmo número continua entrando", () => {
     ).toBe(false);
   });
 
+  it("o mesmo texto ao mesmo número por OUTRA conexão da empresa é mensagem da equipe e entra", async () => {
+    const { admin, agora } = await comAviso();
+    const eco = (channelSessionId: string) =>
+      ehAvisoAoAtendente(
+        admin,
+        {
+          organizationId: ORG,
+          channelSessionId,
+          direction: "outbound",
+          externalId: "3EB0BBBB88889999",
+          texto: TEXTO_DO_AVISO,
+          telefoneDoDestino: FONE_DA_ATENDENTE,
+        },
+        agora,
+      );
+    expect(await eco("sess-outra-da-empresa")).toBe(false);
+    // Controle: o mesmo eco na conexão que ENVIOU continua descartado.
+    expect(await eco(DA_EMPRESA)).toBe(true);
+    // E a entrada na conexão da atendente segue casando, sem olhar a conexão de origem.
+    expect(
+      await ehAvisoAoAtendente(
+        admin,
+        {
+          organizationId: ORG,
+          channelSessionId: DA_ATENDENTE,
+          direction: "inbound",
+          externalId: "3EB0BBBB88889999",
+          texto: TEXTO_DO_AVISO,
+        },
+        agora,
+      ),
+    ).toBe(true);
+  });
+
   it("o mesmo texto chegando a OUTRO número não casa (o destino trava o conteúdo)", async () => {
     const { admin, agora } = await comAviso();
     expect(

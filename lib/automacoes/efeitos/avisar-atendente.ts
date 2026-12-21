@@ -275,6 +275,17 @@ export async function executarAvisarAtendente(
   // Só a plataforma oficial devolve o rastreio nos status da mensagem.
   const rastreavel = conteudo.m === "template" && !adapter.sendTemplate;
 
+  /**
+   * O id do aviso, para a ingestão não o gravar no chat em nenhuma das pontas
+   * (D-261). Gravado AQUI, assim que a plataforma devolve, e não depois do
+   * `comPrazo`: o envio que responde depois do prazo perdeu a corrida, mas saiu,
+   * e o id dele ainda tem de chegar à tabela.
+   */
+  const registrarId = async (externalId: string | null): Promise<string | null> => {
+    await registrarIdDoAviso(c.admin, { organizationId: c.org, channelSessionId: conexao.id, externalId });
+    return externalId;
+  };
+
   const enviar = async (to: string, telefone: string, referencia: string): Promise<string | null> => {
     if (conteudo.m === "text") {
       // ANTES do envio: o eco do canal por QR pode chegar antes de o id voltar (D-261).
@@ -291,7 +302,7 @@ export async function executarAvisarAtendente(
         kind: "text",
         body: conteudo.body,
       } as never);
-      return enviado?.externalId ?? null;
+      return registrarId(enviado?.externalId ?? null);
     }
     const { enviarModeloDireto } = await import("@/lib/channels/modelo-direto");
     const { externalId } = await enviarModeloDireto(c.admin, {
@@ -305,7 +316,7 @@ export async function executarAvisarAtendente(
       values: conteudo.values,
       ...(rastreavel ? { rastreio: rastreioDoAviso(c.enrollmentId, referencia, c.chave) } : {}),
     });
-    return externalId;
+    return registrarId(externalId);
   };
 
   /** Corre contra o que resta do prazo: o transporte do modelo não tem limite próprio. */
@@ -406,8 +417,6 @@ export async function executarAvisarAtendente(
     try {
       const externalId = await comPrazo(enviar(to, telefone, referencia));
       jaAvisados.push(telefone);
-      // O id do aviso, para a ingestão não o gravar no chat em nenhuma das pontas (D-261).
-      await registrarIdDoAviso(c.admin, { organizationId: c.org, channelSessionId: conexao.id, externalId });
       return {
         resultado: "enviado",
         ...rastro,

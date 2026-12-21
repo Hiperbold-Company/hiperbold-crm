@@ -38,6 +38,7 @@ import { ancoraCtwaDaMensagem } from "@/lib/leads/prova-meta-lead-submitted";
 import { extrairEEstamparAtribuicaoGoogle } from "@/lib/plataformas-de-anuncio/google/atribuicao";
 import { pausarIaPorAtendimentoManual } from "@/lib/escalacao/atendimento-manual";
 import { consumirRespostaDoSuporteNoWhatsApp } from "@/lib/escalacao/resposta-whatsapp-ao-caso";
+import { ehAvisoAoAtendente } from "@/lib/automacoes/aviso-na-ingestao";
 
 import { aplicarEfeitosPosEntrada } from "../pos-entrada";
 
@@ -128,6 +129,24 @@ export async function ingestZernioInbound(
     return afetadas > 0
       ? { status: "ingested", reason: `status_${msg.status}` }
       : { status: "ignored", reason: "mensagem_desconhecida" };
+  }
+
+  // ── O AVISO DA AUTOMAÇÃO AO ATENDENTE NÃO ENTRA NO CHAT (D-261) ─────────
+  // Nas duas pontas: o eco na conexão que enviou e a entrada na conexão de quem
+  // recebe. Antes da thread e do contato. Rede social não recebe esse aviso.
+  if (
+    !input.socialMessage &&
+    (await ehAvisoAoAtendente(admin, {
+      organizationId: input.organizationId,
+      channelSessionId: input.channelSessionId,
+      direction: msg.direction,
+      externalId: msg.externalId,
+      texto: msg.text,
+      // Na saída o destino é o participante do chat; na entrada, a própria conexão (lida lá).
+      telefoneDoDestino: msg.direction === "outbound" ? msg.identity.phone : null,
+    }))
+  ) {
+    return { status: "ignored", reason: "aviso_ao_atendente" };
   }
 
   // ── O NÚMERO INTERNO DE AVISOS NÃO VIRA ATENDIMENTO ─────────────────────
