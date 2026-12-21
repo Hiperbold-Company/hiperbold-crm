@@ -20,12 +20,13 @@ Todo turno do porte começa lendo este arquivo. A lista de itens está em [`2026
 
 | Etapa | Situação |
 |---|---|
-| 2.30.0 (PR #145) | auditoria liberou; espera os dois testes de banco do CI |
+| 2.30.0 (PR #145) | na `main` (63acbc88af), migrations 1271 e 1272 aplicadas; deploy em andamento |
 | 2.30.1 (mover sem recarregar) | auditoria segurou; correções em andamento |
 | 15 urgentes | conferidas: 13 a portar, 2 já temos (41 e 46); porte espera a 2.30.1 na `main` |
-| Fase 1 (restante) | conferência em andamento |
+| Fase 1 (restante) | conferida: 50 a portar, 3 já temos, 5 não se aplicam, 1 incerto (364) |
 | Fase 2 (restante) | conferida: 34 a portar, 2 já temos, 7 não se aplicam, 1 a decidir (12) |
-| Fases 3 a 7 | não iniciadas |
+| Fases 3, 4 e 5 | conferência em andamento |
+| Fases 6 e 7 | não iniciadas |
 
 ## As 15 urgentes: conferência de 21/12/2026
 
@@ -65,3 +66,24 @@ Já temos: 199 e 386. Não se aplica: 249, 382, 395, 479, 491, 500 e 518. A port
 - 12: mostrar só tokens no teste do agente, nunca custo em dólar ao cliente.
 - 503, 122, 177, 394, 234, 324 e 399 dependem de peças da 1.142 que não temos (#4590, #4664, #4665, #5239, entre outras): conferir antes se ficaram de fora por decisão.
 - B e G mexem no baseline: em série. `lib/i18n/dicionario.ts` é comum: juntar no fim.
+
+## Fase 1: conferência de 21/12/2026
+
+Já temos: 203, 305 e 483. Não se aplica: 264, 292, 357, 359 e 408. Incerto: 364 (medir a 768 px). A portar, um executor por grupo, sem arquivo repetido entre grupos:
+
+| Grupo | Itens |
+|---|---|
+| A. `Composer.tsx` | 250, 300, 501 (com o 252 das urgentes) |
+| B. Inbox | 31, 68, 142, 368, 389 (auditor), 424 |
+| C. Inbox isolados | 32, 204, 515 |
+| D. Canais, WAHA e envio, nesta ordem | 201, 200, 205, 207, 63, 220, 384, 470, 406, 488, 454 com 321, 407, 481, 348, 398 |
+| E. Escalação e fila (junto do 390, 155 e 480) | 355, 485, 486, 487, 490, 363, 464 |
+| F. `drain.ts` | 489, 492 |
+| G. Rodízio e distribuição | 360, 439, 442, 436, 125 |
+| H. Avulsos | 77, 138 (auditor), 259, 261, 358, 405, 417, 453 |
+
+- Prioridade alta: 201, 204, 300, 355, 406, 407, 436, 454 com 321, 486, 487, 488, 489, 490, 492.
+- Migrations: 125, 261, 358, 360 com 439 e 442 (uma só) e 407. Em série, um dono só.
+- Dependem dos PRs pendentes da 1.142: 407 e 348 (#5528; o 407 também #5735 e #4875), 454 (#5681), 200, 205 e 207 (#5612, #5695, #5528), 481 e 398 (#3895).
+- 359: o caso oficial não existe aqui, mas `lib/escalacao/handoff-tecnico.ts` regrava o metadata inteiro: tratar com o 490.
+- 292: assumir e devolver sem escrever deixa a última mensagem do cliente sem resposta; é decisão de produto.
