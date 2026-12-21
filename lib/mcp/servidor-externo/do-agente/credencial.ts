@@ -477,6 +477,60 @@ export async function revogarCredencialPorId(
   return { revogadaNoTerceiro };
 }
 
+/**
+ * Cópia em memória de um acesso vivo do contato, lida ANTES de excluí-lo: a
+ * cascata da exclusão apaga a linha, e sem o token não há revogação no
+ * terceiro (RFC 7009). Nunca é gravada nem logada.
+ */
+export interface CopiaDeCredencial {
+  id: string;
+  servidorId: string;
+  accessToken: string;
+  refreshToken: string | null;
+}
+
+/** Os acessos vivos do contato, dentro da organização, como cópias em memória. Não altera nada. */
+export async function lerCredenciaisAtivasDoContato(
+  supabase: ReturnType<typeof createAdminClient>,
+  organizationId: string,
+  contactId: string,
+): Promise<CopiaDeCredencial[]> {
+  const { data, error } = await supabase
+    .from("contato_mcp_credenciais")
+    .select(COLUNAS_DA_CREDENCIAL + ", servidor_id")
+    .eq("organization_id", organizationId)
+    .eq("contact_id", contactId)
+    .is("revogado_em", null);
+  if (error) {
+    logger.warn("leitura dos acessos MCP do contato falhou", { organization_id: organizationId, error: error.message });
+    return [];
+  }
+  const copias: CopiaDeCredencial[] = [];
+  for (const linha of (data ?? []) as unknown as Array<Record<string, unknown>>) {
+    const accessToken = abrir("access_token", linha);
+    if (!accessToken) continue;
+    copias.push({
+      id: String(linha.id),
+      servidorId: String(linha.servidor_id),
+      accessToken,
+      refreshToken: abrir("refresh_token", linha),
+    });
+  }
+  return copias;
+}
+
+/**
+ * Revoga no terceiro a partir da cópia lida antes (a linha do banco já pode
+ * não existir). Só rede: não toca no banco. Melhor esforço, como `revogarNoTerceiro`.
+ */
+export async function revogarCopia(
+  servidor: ServidorDoAgenteComSegredo,
+  copia: CopiaDeCredencial,
+  opcoes?: OpcoesDeRede,
+): Promise<boolean> {
+  return revogarNoTerceiro(servidor, { accessToken: copia.accessToken, refreshToken: copia.refreshToken }, opcoes);
+}
+
 /** O que a ficha do contato mostra: nunca o token. */
 export interface AcessoDoContato {
   id: string;

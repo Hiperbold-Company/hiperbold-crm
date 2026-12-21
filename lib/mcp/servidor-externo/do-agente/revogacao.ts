@@ -22,7 +22,7 @@ import type { createAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/lib/audit";
 import { logger } from "@/lib/logger";
 
-import { revogarCredencialPorId } from "./credencial";
+import { lerCredenciaisAtivasDoContato, revogarCopia, revogarCredencialPorId, type CopiaDeCredencial } from "./credencial";
 import type { OpcoesDeRede } from "./oauth";
 import { lerServidor, type ServidorDoAgenteComSegredo } from "./registro";
 
@@ -129,41 +129,52 @@ export async function revogarAcessosDoServidor(
 }
 
 /**
- * Antes de EXCLUIR o contato: revoga no terceiro os acessos vivos dele. A
- * cascata da exclusão apaga as linhas — e com elas o token que a RFC 7009
- * exige —, então a revogação tem de vir antes. Melhor esforço: falha do
- * terceiro não impede a exclusão (a linha sai do mesmo jeito).
+ * Exclusão do contato, passo 1 (ANTES do RPC): copia em memória os acessos
+ * vivos dele. A cascata apaga as linhas e, com elas, o token que a RFC 7009
+ * exige — mas revogar antes do RPC deixaria o contato sem acesso se o RPC
+ * recusasse. Por isso lê agora e revoga só depois do sucesso.
  */
-export async function revogarAcessosDoContato(
+export async function lerAcessosDoContatoParaExclusao(
   supabase: ReturnType<typeof createAdminClient>,
   organizationId: string,
   contactId: string,
+): Promise<CopiaDeCredencial[]> {
+  return lerCredenciaisAtivasDoContato(supabase, organizationId, contactId);
+}
+
+/**
+ * Exclusão do contato, passo 3 (DEPOIS do RPC aceitar): revoga no terceiro cada
+ * cópia lida antes. As linhas já saíram pela cascata, então não há o que
+ * gravar no banco. Melhor esforço por acesso: falha de um não impede os outros
+ * nem desfaz a exclusão (registrada, nunca lançada).
+ */
+export async function revogarAcessosLidos(
+  supabase: ReturnType<typeof createAdminClient>,
+  organizationId: string,
+  contactId: string,
+  copias: readonly CopiaDeCredencial[],
   opcoes?: OpcoesDeRede,
 ): Promise<number> {
-  const { data } = await supabase
-    .from("contato_mcp_credenciais")
-    .select("id, servidor_id")
-    .eq("organization_id", organizationId)
-    .eq("contact_id", contactId)
-    .is("revogado_em", null);
   let revogadas = 0;
-  for (const linha of (data ?? []) as Array<{ id: string; servidor_id: string }>) {
-    const servidor = await lerServidor(supabase, organizationId, linha.servidor_id);
-    if (!servidor) continue;
-    const r = await revogarCredencialPorId(supabase, servidor, linha.id, {
-      timeoutMs: TIMEOUT_DA_REVOGACAO_MS,
-      ...opcoes,
-      apagar: true,
-    });
-    if (!r) continue;
-    revogadas += 1;
-    void audit({
-      action: "contact.mcp_acesso_revogado",
-      organizationId,
-      resourceType: "contact",
-      resourceId: contactId,
-      metadata: { servidor_id: servidor.id, motivo: "exclusao_do_contato", revogada_no_terceiro: r.revogadaNoTerceiro },
-    });
+  for (const copia of copias) {
+    try {
+      const servidor = await lerServidor(supabase, organizationId, copia.servidorId);
+      if (!servidor) continue;
+      const revogadaNoTerceiro = await revogarCopia(servidor, copia, { timeoutMs: TIMEOUT_DA_REVOGACAO_MS, ...opcoes });
+      revogadas += 1;
+      void audit({
+        action: "contact.mcp_acesso_revogado",
+        organizationId,
+        resourceType: "contact",
+        resourceId: contactId,
+        metadata: { servidor_id: servidor.id, motivo: "exclusao_do_contato", revogada_no_terceiro: revogadaNoTerceiro },
+      });
+    } catch (err) {
+      logger.warn("revogacao no terceiro depois da exclusao do contato falhou", {
+        organization_id: organizationId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   }
   return revogadas;
 }
