@@ -330,6 +330,10 @@ test.describe("Lote 12 — quadro do funil", () => {
   }) => {
     await login(page, c.users.manager!.email, c.password);
     await abreQuadro(page, pipelineId, `LoteA ${SUFIXO}`);
+    // O menu oferece as tags dos negócios carregados, e "verão" mora no negócio que o
+    // #935 levou a Perdido — coluna escondida por padrão desde a 2.30.0.
+    await page.getByRole("button", { name: "Exibir ganhos e perdidos" }).click();
+    await expect(page.getByRole("heading", { name: `Arrasto ${SUFIXO}`, level: 3 })).toBeVisible();
     const a = page.getByRole("group", { name: `Negócio: LoteA ${SUFIXO}` });
     await a.hover();
     await page.getByRole("checkbox", { name: `Selecionar: LoteA ${SUFIXO}` }).check();
