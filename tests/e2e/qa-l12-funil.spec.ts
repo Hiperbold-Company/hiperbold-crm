@@ -214,6 +214,10 @@ test.describe("Lote 12 — quadro do funil", () => {
     // Ganho e Perdido começam escondidas (2.30.0): o arrasto até a perda pede a coluna à vista.
     await page.getByRole("button", { name: "Exibir ganhos e perdidos" }).click();
     await expect(page.getByRole("button", { name: "Esconder ganhos e perdidos" })).toBeVisible();
+    // Espera a leitura nova chegar (os negócios de Perdido à vista) antes do arrasto:
+    // arrastar no meio da troca do quadro perde o foco do cartão.
+    await expect(page.getByRole("heading", { name: `Outro ${SUFIXO}`, level: 3 })).toBeVisible();
+    await page.waitForTimeout(500);
     const card = page.getByRole("group", { name: `Negócio: Arrasto ${SUFIXO}` });
 
     const moves: string[] = [];
