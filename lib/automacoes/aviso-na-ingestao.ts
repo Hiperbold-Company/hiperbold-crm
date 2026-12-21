@@ -135,7 +135,7 @@ async function gravar(
   try {
     // `upsert`: o mesmo texto ao mesmo número de novo renova a janela.
     const { error } = await admin
-      .from(TABELA_DOS_AVISOS)
+      .from("automacao_avisos_enviados")
       .upsert(linhas.map((l) => ({ ...l, created_at: agora.toISOString() })), {
         onConflict: "organization_id,impressao",
       });
@@ -165,7 +165,7 @@ export async function registrarConteudoDoAviso(
   await gravar(admin, linhas, agora);
   try {
     await admin
-      .from(TABELA_DOS_AVISOS)
+      .from("automacao_avisos_enviados")
       .delete()
       .eq("organization_id", input.organizationId)
       .lt("created_at", new Date(agora.getTime() - RETENCAO_DOS_AVISOS_MS).toISOString());
@@ -230,7 +230,7 @@ export async function ehAvisoAoAtendente(
     if (procuradas.length === 0) return false;
 
     const { data, error } = await admin
-      .from(TABELA_DOS_AVISOS)
+      .from("automacao_avisos_enviados")
       .select("impressao, tipo, created_at, channel_session_id")
       .eq("organization_id", m.organizationId)
       .in("impressao", procuradas)

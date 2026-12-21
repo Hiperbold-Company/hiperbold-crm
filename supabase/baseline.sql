@@ -124480,7 +124480,7 @@ $$;
 
 -- ── 1. O carimbo da conversa ──────────────────────────────────────────────
 create or replace function public.fn_mark_conversation_message(p_conv uuid,p_direction text,p_preview text,p_at timestamptz)
-returns void language plpgsql security definer set search_path=public as $$
+returns void language plpgsql security definer set search_path=public, pg_temp as $$
 declare c public.conversations; pre_contact uuid; v_automatica boolean := false; v_resposta timestamptz;
 begin
  select * into c from public.conversations where id=p_conv;

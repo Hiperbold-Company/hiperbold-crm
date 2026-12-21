@@ -180,7 +180,10 @@ describe("casco — chave ligada", () => {
     const nav = trilho.querySelector("nav") as HTMLElement;
     expect(nav.className).not.toMatch(/overflow|flex-1/);
     for (const nome of [/^Conversas$/, /^Automações$/, /^Mais$/]) {
-      expect(within(nav).getByText(nome).className).toContain("truncate");
+      // D-263: o rótulo quebra em duas linhas em vez de cortar com reticências ("Automaçõ...").
+      const rotulo = within(nav).getByText(nome).className;
+      expect(rotulo).not.toContain("truncate");
+      expect(rotulo).toContain("[overflow-wrap:anywhere]");
     }
     expect(within(trilho).getByText("Ajuda")).toBeTruthy(); // com a central configurada (ajudaBase)
   });
