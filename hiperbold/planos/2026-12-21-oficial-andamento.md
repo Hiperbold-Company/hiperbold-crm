@@ -25,7 +25,8 @@ Todo turno do porte começa lendo este arquivo. A lista de itens está em [`2026
 | 15 urgentes | conferidas: 13 a portar, 2 já temos (41 e 46); porte espera a 2.30.1 na `main` |
 | Fase 1 (restante) | conferida: 50 a portar, 3 já temos, 5 não se aplicam, 1 incerto (364) |
 | Fase 2 (restante) | conferida: 34 a portar, 2 já temos, 7 não se aplicam, 1 a decidir (12) |
-| Fases 3, 4 e 5 | conferência em andamento |
+| Fase 4 | conferida: 39 a portar, 3 já temos, 6 não se aplicam, 2 incertos (60, 168) |
+| Fases 3 e 5 | conferência em andamento |
 | Fases 6 e 7 | não iniciadas |
 
 ## As 15 urgentes: conferência de 21/12/2026
@@ -92,3 +93,28 @@ Já temos: 203, 305 e 483. Não se aplica: 264, 292, 357, 359 e 408. Incerto: 36
 
 - Conexões ativas: 11 UAZAPI, 3 API oficial da Meta, 3 redes sociais e **nenhuma WAHA**. Os itens que só valem para WAHA (51, 320, 63, 77, 200, 205, 207, 384, 470, 348, 481 e 398) vão para o fim da fila. Não saem do plano, porque o WAHA continua visível aos clientes.
 - Nenhuma empresa usa a devolução ao rodízio por falta de resposta (`unanswered_return_minutes`): 360, 439 e 442 também vão para o fim.
+
+## Defeito vivo achado na conferência: quadro corta em 1.000 negócios
+
+A API do banco devolve no máximo 1.000 linhas por leitura (medido na produção em 21/12/2026), e `app/api/v1/pipelines/[id]/board/route.ts` lê os negócios, as tarefas e os anexos sem paginar. Na CBEXS, o funil ASSOCIADOS tem 1.729 negócios (1.611 fora de Ganho e Perdido) e o FUTURO 2027 tem 1.032 (400 fora). O oficial já lia em páginas na 1.142 (`lib/supabase/pagina.ts`). Entra na 2.30.1.
+
+## Fase 4: conferência de 21/12/2026
+
+Já temos: 306, 337 e 498. Não se aplica: 59, 260, 311, 341, 343 e 431. Incertos: 60 (medir a 768 px, com o 364) e 168 (uso real). A portar, um executor por grupo:
+
+| Grupo | Itens, na ordem |
+|---|---|
+| A. Radar e reativação | 272, 316, 175, 47, 33 (o 33 depois do 50) |
+| B. Quadro e tela do funil | 303, 465, 141, 60 |
+| C. Atalhos do cartão | 130, 106 |
+| D. Tarefas | 277 com 336, 282 |
+| E. Lembretes | 11, 475 (auditor) |
+| F. Telas da agenda | 333, 339, 295, 508, 233 |
+| H. Contatos | 296 (auditor, com a trava `primary_phone_has_extras`), 411, 253 |
+| I. Produtos | 42, 43, 309, 40 com 206 e 511 |
+| J. IA | 274 |
+| K. Migrations, em série | 443 (auditor), 169, 263, 50, 499, 84 (auditor), 2, 438, 393 |
+
+- Alta: 443, 274, 169, 42, 43, 206, 511, 272, 84, 465, 303 e 296. O 84 e o 465 perdem urgência se não houver contato pessoal na produção: medir.
+- 499 depois do 175; 84 depois do grupo B; 47 e 50 mexem no fechamento do negócio (conferir com o "Registrar venda").
+- Decisões de produto: 168 (recomendado não trazer sem uso real) e 393 (junto do 372, da fase 7).
