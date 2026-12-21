@@ -24,7 +24,7 @@ Todo turno do porte começa lendo este arquivo. A lista de itens está em [`2026
 | 2.30.1 (mover sem recarregar) | auditoria segurou; correções em andamento |
 | 15 urgentes | conferidas: 13 a portar, 2 já temos (41 e 46); porte espera a 2.30.1 na `main` |
 | Fase 1 (restante) | conferência em andamento |
-| Fase 2 (restante) | conferência em andamento |
+| Fase 2 (restante) | conferida: 34 a portar, 2 já temos, 7 não se aplicam, 1 a decidir (12) |
 | Fases 3 a 7 | não iniciadas |
 
 ## As 15 urgentes: conferência de 21/12/2026
@@ -46,3 +46,22 @@ Já temos: **41** e **46**. A portar, por grupo (um executor por grupo):
 - 413, 262 e 217 mexem no baseline: em série.
 - Decisão do Filipe: **320** (reiniciar sozinho a conexão WAHA que não entrega, ou só avisar; recomendado só avisar) e **217** (o número refeito herda a IA já liberada, ou volta ao modo de teste).
 - Conferir se o D-250 já pode ser fechado: `lib/escalacao/retomada.ts` grava só a própria chave desde a 1267.
+
+## Fase 2: conferência de 21/12/2026
+
+Já temos: 199 e 386. Não se aplica: 249, 382, 395, 479, 491, 500 e 518. A portar, um executor por grupo:
+
+| Grupo | Itens |
+|---|---|
+| A. Núcleo do turno, em série | 361, 229 com 221, 291, 234, 323, 122 com 177, 324, 503, 452, depois 366 e 383 |
+| B. Fronteira e rascunho | 391 (migration), 394 |
+| C. Avisos e cartões de caso, em série | 319, 248, 347 |
+| D. Telas do agente | 128, 52, 414 (sem a coluna de custo), 469 |
+| E. MCP | 399 com 415 (passa pelo auditor), 159 |
+| F. Soltos | 49, 95, 143, 365, 403, 410, 516 |
+| G. Banco e métricas | 227 e 385 (migrations, prioridade baixa) |
+
+- 383: a fatia de uma linha (tirar `crm_update_lead` de `entrega-de-capacidade.ts`) vale sozinha; o resto só se algum cliente usa o Operador (medir na produção).
+- 12: mostrar só tokens no teste do agente, nunca custo em dólar ao cliente.
+- 503, 122, 177, 394, 234, 324 e 399 dependem de peças da 1.142 que não temos (#4590, #4664, #4665, #5239, entre outras): conferir antes se ficaram de fora por decisão.
+- B e G mexem no baseline: em série. `lib/i18n/dicionario.ts` é comum: juntar no fim.
