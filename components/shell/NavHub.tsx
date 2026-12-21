@@ -235,7 +235,7 @@ export function NavHub({
                           className="mt-0.5 shrink-0 text-accent"
                         />
                         <div className="min-w-0">
-                          <p className="truncate text-2xs font-medium tracking-wide text-muted-foreground uppercase">
+                          <p className="truncate pb-0.5 text-2xs font-medium tracking-wide text-muted-foreground uppercase">
                             {localize(guide.manifest.display.title, locale).text}
                           </p>
                           <h3 className="mt-0.5 text-sm font-semibold">

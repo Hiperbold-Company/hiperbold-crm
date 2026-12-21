@@ -14,6 +14,7 @@ import { useAttendantMetrics, type AttendantMetric } from "@/hooks/metrics/useAt
 import { useDesempenhoAtendimento } from "@/hooks/metrics/useDesempenho";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatarDuracao, variacaoPercentual } from "@/lib/metrics/desempenho";
+import { formatarPercentual } from "@/lib/metrics/formatar-percentual";
 import { queryDoPeriodoAnterior, textoDaVariacao } from "@/lib/metrics/periodo-anterior";
 import { useMarcaDasMetricas } from "@/lib/redesign/metricas";
 
@@ -70,7 +71,7 @@ export function AbaAtendimento({
           detalhe={
             variacao == null
               ? t("sem base no período anterior")
-              : `${variacao > 0 ? "+" : ""}${variacao}% ${t("vs. período anterior")}`
+              : `${formatarPercentual(variacao, tag, { comSinal: true })} ${t("vs. período anterior")}`
           }
         />
         <CartaoKpi

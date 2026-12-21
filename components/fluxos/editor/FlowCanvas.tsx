@@ -426,7 +426,7 @@ function FlowCanvasInner({ flowId, initialData }: Props) {
   );
 
   return (
-    <div className="flex h-full min-h-[600px] w-full flex-col" data-rd-automacoes={rd("editor")}>
+    <div className="flex h-full min-h-[min(600px,calc(100dvh-9rem))] w-full flex-col" data-rd-automacoes={rd("editor")}>
       {flow && (
         <PublishBar
           flowId={flowId}
