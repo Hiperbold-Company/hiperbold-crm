@@ -5,7 +5,7 @@ import { loadEnv } from '../../env';
 
 import { decidirRajada, janelaDeRajada, debounceEfetivo, tetoDaRajada, TETO_DEBOUNCE_MS } from './debounce';
 
-const alvo = { organizationId: 'org1', contactId: 'contato1' };
+const alvo = { organizationId: 'org1', contactId: 'contato1', conversationId: 'conv1' };
 /** Instante fixo: a janela é aritmética e o teste não depende do relógio. */
 const AGORA = 1_700_000_000_000;
 
@@ -13,9 +13,11 @@ const AGORA = 1_700_000_000_000;
 function poolFalso(
   resposta: (sql: string) => { id: string; payload?: unknown }[],
   chamadas: string[] = [],
+  valores: unknown[][] = [],
 ): pg.Pool {
-  const query = vi.fn().mockImplementation((sql: string) => {
+  const query = vi.fn().mockImplementation((sql: string, params: unknown[] = []) => {
     chamadas.push(sql);
+    valores.push(params);
     return { rows: resposta(sql) };
   });
   return { query } as unknown as pg.Pool;
@@ -292,4 +294,19 @@ it('INBOUND_BURST_MAX_MS: aceita até 10 minutos e recusa acima disso', () => {
   expect(loadEnv({ ...base, INBOUND_BURST_MAX_MS: '600000' }).INBOUND_BURST_MAX_MS).toBe(600_000);
   expect(() => loadEnv({ ...base, INBOUND_BURST_MAX_MS: '600001' })).toThrow(/INBOUND_BURST_MAX_MS/);
   expect(() => loadEnv({ ...base, INBOUND_BURST_MAX_MS: '99999999999' })).toThrow(/INBOUND_BURST_MAX_MS/);
+});
+
+/**
+ * Oficial #5926(a) — a chave da carona é a CONVERSA. O filtro mora no SQL e o
+ * dublê não o executa: aqui se prende a linha e o parâmetro; o comportamento no
+ * dreno está em `drain.duas-conversas.test.ts` e, no Postgres, no invariante
+ * `rajada-nao-atravessa-numero`.
+ */
+it('a consulta da carona filtra pela conversa, por texto, com o id como parâmetro', async () => {
+  const chamadas: string[] = [];
+  const valores: unknown[][] = [];
+  await decidirRajada(poolFalso(() => [], chamadas, valores), alvo, 500, AGORA);
+
+  expect(chamadas[0]).toContain("payload->>'conversation_id' = $4::text");
+  expect(valores[0]).toEqual(['org1', 'contato1', 500, 'conv1']);
 });
