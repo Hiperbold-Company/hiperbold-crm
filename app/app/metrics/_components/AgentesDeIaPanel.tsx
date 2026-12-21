@@ -25,6 +25,8 @@ import { useAiUsage, type AiUsageFilters } from "@/hooks/ai/useAiUsage";
 import { UsageFilters, type UsageFiltersAgent } from "@/components/ai/UsageFilters";
 import { UsageChart } from "@/components/ai/UsageChart";
 import { useT } from "@/hooks/i18n/useT";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
+import { formatarPercentual } from "@/lib/metrics/formatar-percentual";
 
 import { CartaoKpi } from "./graficos";
 
@@ -63,6 +65,7 @@ function Esqueletos() {
 
 export function AgentesDeIaPanel({ agents, initial }: Props) {
   const t = useT();
+  const tag = useTagDeIdioma();
   const searchParams = useSearchParams();
 
   const filters: AiUsageFilters = {
@@ -101,7 +104,7 @@ export function AgentesDeIaPanel({ agents, initial }: Props) {
             */}
             <CartaoKpi
               titulo={t("Chamadas de IA")}
-              valor={q.data.totals.invocations.toLocaleString("pt-BR")}
+              valor={q.data.totals.invocations.toLocaleString(tag)}
               detalhe={t("cada resposta do agente pode fazer várias")}
             />
             {/*
@@ -113,7 +116,7 @@ export function AgentesDeIaPanel({ agents, initial }: Props) {
             */}
             <CartaoKpi
               titulo={t("Turnos do agente")}
-              valor={q.data.totals.agent_turns.toLocaleString("pt-BR")}
+              valor={q.data.totals.agent_turns.toLocaleString(tag)}
               detalhe={
                 q.data.totals.agent_turns === 0
                   ? t("sem turnos no período")
@@ -122,14 +125,14 @@ export function AgentesDeIaPanel({ agents, initial }: Props) {
             />
             <CartaoKpi
               titulo={t("Taxa de cache")}
-              valor={`${(q.data.totals.cache_hit_rate * 100).toLocaleString("pt-BR", {
+              valor={`${(q.data.totals.cache_hit_rate * 100).toLocaleString(tag, {
                 maximumFractionDigits: 1,
               })}%`}
               detalhe={t("do texto enviado à IA veio do cache, que custa bem menos")}
             />
             <CartaoKpi
               titulo={t("Passaram para uma pessoa")}
-              valor={`${(q.data.totals.handoff_rate * 100).toFixed(2)}%`}
+              valor={formatarPercentual(q.data.totals.handoff_rate * 100, tag, { casas: 2 })}
               detalhe={t("quanto mais alto, mais a IA precisou de ajuda")}
               tom="alerta"
             />
@@ -142,12 +145,12 @@ export function AgentesDeIaPanel({ agents, initial }: Props) {
             */}
             <CartaoKpi
               titulo={t("Tempo de uma chamada à IA")}
-              valor={`${(q.data.totals.p95_latency_ms / 1000).toLocaleString("pt-BR", {
+              valor={`${(q.data.totals.p95_latency_ms / 1000).toLocaleString(tag, {
                 maximumFractionDigits: 1,
               })} s`}
               detalhe={`${t("a maioria responde em")} ${(
                 q.data.totals.p50_latency_ms / 1000
-              ).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} s; ${t("este é o pior caso comum")}`}
+              ).toLocaleString(tag, { maximumFractionDigits: 1 })} s; ${t("este é o pior caso comum")}`}
               tom="info"
             />
           </div>

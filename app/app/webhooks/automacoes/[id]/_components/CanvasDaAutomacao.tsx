@@ -433,7 +433,7 @@ export function CanvasDaAutomacao({ regra }: Props) {
 
   return (
     <div
-      className="flex h-full min-h-[600px] w-full flex-col"
+      className="flex h-full min-h-[min(600px,calc(100dvh-9rem))] w-full flex-col"
       onKeyDown={(e) => {
         const alvo = e.target as HTMLElement;
         const digitando = /INPUT|TEXTAREA|SELECT/.test(alvo.tagName) || alvo.isContentEditable;

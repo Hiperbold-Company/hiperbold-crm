@@ -389,7 +389,12 @@ export function BotaoIniciarConversa({ noCabecalho = false }: { noCabecalho?: bo
   if (noCabecalho) {
     return (
       <>
-        <Button type="button" size="sm" className="gap-1.5" onClick={() => setAberto(true)}>
+        <Button
+          type="button"
+          size="sm"
+          className="h-auto min-h-8 min-w-0 max-w-full gap-1.5 whitespace-normal py-1 text-left"
+          onClick={() => setAberto(true)}
+        >
           <Plus size={14} weight="bold" aria-hidden />
           {t("Iniciar conversa")}
         </Button>
@@ -413,12 +418,12 @@ export function BotaoIniciarConversa({ noCabecalho = false }: { noCabecalho?: bo
       {/* COMPACTO no computador (#5472): o botão ocupava a linha inteira acima da
           busca e pesava mais que a lista; `flex` + `size="sm"` mantêm o alvo do
           tamanho do rótulo. O v2 usa `CabecalhoDaLista` e não passa por aqui. */}
-      <div className="flex px-3 pt-2 pb-1 max-md:hidden">
+      <div className="flex min-w-0 px-3 pt-2 pb-1 max-md:hidden">
         <Button
           type="button"
           variant="outline"
           size="sm"
-          className="gap-1.5"
+          className="h-auto min-h-8 min-w-0 max-w-full gap-1.5 whitespace-normal py-1 text-left"
           onClick={() => setAberto(true)}
         >
           <ChatCircle size={16} weight="regular" aria-hidden />

@@ -487,7 +487,7 @@ function Resultados({
                     <span className="text-sm font-medium">{t(d.label)}</span>
                     <span
                       className={cn(
-                        "truncate text-[10px] font-medium tracking-wider uppercase",
+                        "truncate pb-0.5 text-[10px] leading-4 font-medium tracking-wider uppercase",
                         secundario,
                       )}
                     >

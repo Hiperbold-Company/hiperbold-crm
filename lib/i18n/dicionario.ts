@@ -26262,6 +26262,7 @@ export const DICIONARIO: Traducoes = {
   Dimensão: { es: "Dimensión" },
   "Mídia (utm_medium)": { es: "Medio (utm_medium)" },
   "Nenhum negócio criado no período.": { es: "Ningún negocio creado en el período." },
+  ganho: { es: "ganado" },
   ganhos: { es: "ganados" },
   "Valor ganho": { es: "Valor ganado" },
   "Mostrando as 50 origens com mais negócios.": {

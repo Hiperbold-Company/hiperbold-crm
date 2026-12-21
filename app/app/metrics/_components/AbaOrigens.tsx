@@ -16,6 +16,8 @@ import { useDesempenhoOrigens, type LinhaDeOrigem } from "@/hooks/metrics/useDes
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { variacaoPercentual } from "@/lib/metrics/desempenho";
 import { queryDoPeriodoAnterior, textoDaVariacao } from "@/lib/metrics/periodo-anterior";
+import { formatarPercentual } from "@/lib/metrics/formatar-percentual";
+import { rotuloPorQuantidade } from "@/lib/metrics/meta-do-mes";
 import { formatValorDoNegocio } from "@/lib/money";
 import { useMarcaDasMetricas } from "@/lib/redesign/metricas";
 
@@ -65,7 +67,7 @@ export function AbaOrigens({ query, janela }: { query: string; janela: { from: s
           titulo={t("Com origem rastreada")}
           tom="info"
           valor={comOrigem.toLocaleString()}
-          detalhe={d.total > 0 ? `${Math.round((comOrigem / d.total) * 100)}%` : "—"}
+          detalhe={d.total > 0 ? formatarPercentual((comOrigem / d.total) * 100, tag, { casas: 0 }) : "—"}
         />
         <CartaoKpi
           titulo={t("Ganhos")}
@@ -76,7 +78,7 @@ export function AbaOrigens({ query, janela }: { query: string; janela: { from: s
         <CartaoKpi
           titulo={t("Taxa de ganho")}
           tom="ganho"
-          valor={d.total > 0 ? `${Math.round((ganhos / d.total) * 1000) / 10}%` : "—"}
+          valor={d.total > 0 ? formatarPercentual((ganhos / d.total) * 100, tag) : "—"}
         />
       </div>
 
@@ -106,7 +108,7 @@ export function AbaOrigens({ query, janela }: { query: string; janela: { from: s
                 chave: l.chave ?? "__sem__",
                 rotulo: rotulo(l.chave),
                 valor: l.total,
-                detalhe: `${l.ganhos} ${t("ganhos")}`,
+                detalhe: `${l.ganhos} ${rotuloPorQuantidade(l.ganhos, t("ganho"), t("ganhos"))}`,
               }))}
             />
             <div className="overflow-x-auto" data-testid="desempenho-tabela-origens">

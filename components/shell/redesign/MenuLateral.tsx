@@ -50,9 +50,11 @@ import { TodasAsSecoes } from "./TodasAsSecoes";
 /**
  * Rótulo do trilho recolhido: o item tem 59px úteis e "Conversas" pede 60,
  * "Automações" 70 (medido). O rótulo avança 6px sobre o respiro de cada lado
- * (71px), ainda dentro dos 76px do trilho, e só corta o que passar disso.
+ * (71px), ainda dentro dos 76px do trilho, e o que passar disso quebra em duas linhas (nunca
+ * reticências: em inglês "Conversations" e "Automations" são maiores).
  */
-const RECOLHIDO_ROTULO = "-mx-1.5 max-w-[calc(100%+0.75rem)]";
+const RECOLHIDO_ROTULO =
+  "-mx-1.5 max-w-[calc(100%+0.75rem)] text-center leading-tight [overflow-wrap:anywhere]";
 
 /**
  * Os ícones do trilho, como no v49 (balão em Conversas, brilho na IA, raio em
@@ -150,7 +152,7 @@ export function MenuLateral({ collapsed }: { collapsed: boolean }) {
                       <Contador item={item} compacto={false} />
                     </span>
                   </span>
-                  <span className={cn("truncate", aberto ? "max-w-full" : RECOLHIDO_ROTULO, aberto && "flex-1")}>{t(area.rotulo)}</span>
+                  <span className={cn(aberto ? "max-w-full truncate" : RECOLHIDO_ROTULO, aberto && "flex-1")}>{t(area.rotulo)}</span>
                 </Link>
               </li>
             );
@@ -165,7 +167,7 @@ export function MenuLateral({ collapsed }: { collapsed: boolean }) {
                   className={classeDoItem(aberto, maisAberto)}
                 >
                   <SquaresFour size={20} weight={maisAberto ? "fill" : "regular"} aria-hidden />
-                  <span className={cn("truncate", aberto ? "max-w-full" : RECOLHIDO_ROTULO, aberto && "flex-1 text-left")}>{t("Mais")}</span>
+                  <span className={cn(aberto ? "max-w-full truncate" : RECOLHIDO_ROTULO, aberto && "flex-1 text-left")}>{t("Mais")}</span>
                 </button>
               </SheetTrigger>
               <SheetContent side="left" className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-0 p-0">
@@ -204,7 +206,7 @@ export function MenuLateral({ collapsed }: { collapsed: boolean }) {
             className={classeDoItem(aberto, false)}
           >
             <Question size={20} aria-hidden />
-            <span className={cn("truncate", aberto ? "max-w-full" : RECOLHIDO_ROTULO, aberto && "flex-1")}>
+            <span className={cn(aberto ? "max-w-full truncate" : RECOLHIDO_ROTULO, aberto && "flex-1")}>
               {aberto ? t("Central de ajuda") : t("Ajuda")}
             </span>
             {aberto && (
@@ -224,7 +226,7 @@ export function MenuLateral({ collapsed }: { collapsed: boolean }) {
             className={classeDoItem(aberto, nav.pathname.startsWith(nav.rodape.href) || nav.gruposDasConfiguracoes.length > 0)}
           >
             <Gear size={20} aria-hidden />
-            <span className={cn("truncate", aberto ? "max-w-full" : RECOLHIDO_ROTULO, aberto && "flex-1")}>
+            <span className={cn(aberto ? "max-w-full truncate" : RECOLHIDO_ROTULO, aberto && "flex-1")}>
               {aberto ? t(nav.rodape.label) : t("Ajustes")}
             </span>
           </Link>
