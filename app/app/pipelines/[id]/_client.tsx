@@ -724,6 +724,7 @@ export function PipelinePageClient({
           // Pela RESPOSTA, não pelo botão: entre o clique e a leitura nova, a
           // coluna desenhada sem os negócios dela mostraria "0".
           ocultarFechados={data.ganhos_e_perdidos_ocultos === true}
+          recorte={JSON.stringify(filters)}
         />
       )}
       {!arquivado && (
