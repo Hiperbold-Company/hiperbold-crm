@@ -185,14 +185,14 @@ beforeEach(async () => {
 });
 
 describe("a sequência medida em produção", () => {
-  it("connected, connecting, connected, connecting, connecting, connected: 1 queda e 1 volta", async () => {
+  it("connected, connecting, connected, connecting, connecting, connected: 1 queda na Central, e-mail nenhum", async () => {
     const status = await rodarEstados(["connected", "connecting", "connected", "connecting", "connecting", "connected"]);
 
     // A coluna não pisca na passagem isolada nem na 1ª leitura da que persiste.
     expect(status).toEqual(["WORKING", "WORKING", "WORKING", "WORKING", "SCAN_QR_CODE", "WORKING"]);
-    expect(emailsDe("caiu")).toHaveLength(1);
-    expect(emailsDe("caiu")[0]?.titulo).toMatch(/WhatsApp "Vendas" desconectado/);
-    expect(emailsDe("voltou")).toHaveLength(1);
+    // O e-mail de queda espera 30 min (`ESPERA_PARA_EMAIL_DE_QUEDA_MS`); aqui o relógio
+    // não anda. A espera é provada em `email-de-queda-espera-30-min.test.ts`.
+    expect(emails).toHaveLength(0);
     expect(tabelas.agent_inbox_items).toHaveLength(1);
     expect(avisosAbertos()).toHaveLength(0);
   });
@@ -204,9 +204,9 @@ describe("a sequência medida em produção", () => {
     expect(tabelas.agent_inbox_items).toHaveLength(0);
   });
 
-  it("queda que persiste não repete o e-mail nas leituras seguintes", async () => {
+  it("queda que persiste não repete o aviso nas leituras seguintes", async () => {
     await rodarEstados(["connecting", "connecting", "connecting", "connecting", "connecting"]);
-    expect(emailsDe("caiu")).toHaveLength(1);
+    expect(tabelas.agent_inbox_items).toHaveLength(1);
     expect(emailsDe("voltou")).toHaveLength(0);
     expect(avisosAbertos()).toHaveLength(1);
   });
@@ -230,22 +230,24 @@ describe("a sequência medida em produção", () => {
   });
 });
 
-describe("queda certa continua avisando na hora", () => {
-  it("disconnected na 1ª leitura: coluna, aviso crítico e e-mail na hora", async () => {
+describe("queda certa continua avisando na hora (na Central; o e-mail espera 30 min)", () => {
+  it("disconnected na 1ª leitura: coluna e aviso crítico na hora, e-mail ainda não", async () => {
     const status = await rodarEstados(["disconnected"]);
     expect(status).toEqual(["SCAN_QR_CODE"]);
-    expect(emailsDe("caiu")).toHaveLength(1);
+    expect(emails).toHaveLength(0);
     expect(avisosAbertos()[0]).toMatchObject({ kind: "qr_rescan", severity: "critical" });
   });
 
   it("hibernated na 1ª leitura: aviso na hora", async () => {
     await rodarEstados(["hibernated"]);
-    expect(emailsDe("caiu")).toHaveLength(1);
+    expect(avisosAbertos()).toHaveLength(1);
   });
 
-  it("connecting depois de disconnected (já fora do ar) segue o caminho de sempre, sem 2º e-mail", async () => {
+  it("connecting depois de disconnected (já fora do ar) segue o caminho de sempre, sem 2º aviso", async () => {
     await rodarEstados(["disconnected", "connecting", "connected"]);
-    expect(emailsDe("caiu")).toHaveLength(1);
-    expect(emailsDe("voltou")).toHaveLength(1);
+    expect(tabelas.agent_inbox_items).toHaveLength(1);
+    expect(avisosAbertos()).toHaveLength(0);
+    // Queda de 10 min: nem e-mail de queda, nem de volta.
+    expect(emails).toHaveLength(0);
   });
 });
