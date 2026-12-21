@@ -24,6 +24,7 @@
 import { z } from "zod";
 
 import type { AdminTenantRow } from "@/hooks/useAdminTenants";
+import { escaparLike } from "@/lib/contacts/consulta";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 // ---------------------------------------------------------------------------
@@ -59,10 +60,13 @@ function encodeCursor(payload: CursorPayload): string {
   return Buffer.from(JSON.stringify(payload)).toString("base64url");
 }
 
+/** Forma de uuid. O `id` do cursor entra cru no filtro, então nada além disso passa. */
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 function decodeCursor(cursor: string): CursorPayload | null {
   try {
     const p = JSON.parse(Buffer.from(cursor, "base64url").toString("utf-8")) as Partial<CursorPayload>;
-    return typeof p.display_name === "string" && typeof p.id === "string" ? (p as CursorPayload) : null;
+    return typeof p.display_name === "string" && typeof p.id === "string" && UUID.test(p.id) ? (p as CursorPayload) : null;
   } catch {
     return null;
   }
@@ -122,7 +126,10 @@ export async function listarTenants(
   }
 
   if (q) {
-    query = query.or(`display_name.ilike.%${q}%,slug::text.ilike.%${q}%,cnpj.ilike.%${q}%`);
+    // Curingas do LIKE escapados E valor entre aspas: o termo é texto literal nos dois níveis.
+    const termo = entreAspas(`%${escaparLike(q)}%`);
+    // `slug` é citext e aceita `ilike` direto; converter o tipo no nome do campo é 400 no PostgREST.
+    query = query.or(`display_name.ilike.${termo},slug.ilike.${termo},cnpj.ilike.${termo}`);
   }
 
   if (cursorPayload) {

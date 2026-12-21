@@ -41,6 +41,7 @@ describe("capabilities da instância em servidor próprio", () => {
       interactive: "native",
       // Agenda do aparelho (capability nova do upstream): o adapter da UAZAPI não lê.
       phonebook: false,
+      saudeMedeONumero: true,
     });
   });
 

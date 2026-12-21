@@ -75,6 +75,7 @@ import { logger } from "@/lib/logger";
 import { decryptWebhookSecret, encryptWebhookSecret } from "@/lib/webhooks/secrets";
 
 import { CHANNEL_PROVIDER_UAZAPI } from "../capabilities";
+import { alterarMetadataDaConexao } from "../metadata-da-conexao";
 import {
   UAZAPI_METADATA_WEBHOOK_ID,
   enderecoNaoAlcancavel,
@@ -471,8 +472,8 @@ async function acharSessao(
 
 /**
  * Atualiza colunas e, quando há o que gravar nele, MESCLA o `metadata` (a linha
- * guarda também o acesso da IA e os números de teste). Devolve o código do erro do
- * banco, ou `null`.
+ * guarda também o acesso da IA e os números de teste): se a leitura falhar, nada é
+ * gravado (`alterarMetadataDaConexao`). Devolve o erro do banco, ou `null`.
  */
 async function atualizarSessao(
   admin: SupabaseClient,
@@ -481,21 +482,18 @@ async function atualizarSessao(
   colunas: Record<string, unknown>,
   metadata: Record<string, unknown> = {},
 ): Promise<string | null> {
-  const patch: Record<string, unknown> = { ...colunas };
   if (Object.keys(metadata).length > 0) {
-    const { data } = await admin
-      .from("channel_sessions")
-      .select("metadata")
-      .eq("organization_id", organizationId)
-      .eq("id", id)
-      .maybeSingle();
-    const atual = ((data as { metadata: Record<string, unknown> | null } | null)?.metadata ??
-      {}) as Record<string, unknown>;
-    patch.metadata = { ...atual, ...metadata };
+    const gravacao = await alterarMetadataDaConexao(
+      admin,
+      { id, organization_id: organizationId },
+      (atual) => ({ ...atual, ...metadata }),
+      { gravarJunto: colunas },
+    );
+    return gravacao.desfecho === "falhou" ? gravacao.motivo : null;
   }
   const { error } = await admin
     .from("channel_sessions")
-    .update(patch)
+    .update(colunas)
     .eq("organization_id", organizationId)
     .eq("id", id);
   return error?.code ?? error?.message ?? null;

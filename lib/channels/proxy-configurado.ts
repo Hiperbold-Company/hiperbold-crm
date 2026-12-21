@@ -32,6 +32,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { alterarMetadataDaConexao } from "@/lib/channels/metadata-da-conexao";
 import { ehChaveDeCifraAusente } from "@/lib/extensions/segredo-do-modulo";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import { getWahaClient } from "@/lib/waha/client";
@@ -148,37 +149,32 @@ export async function salvarProxyDoCanal(
   entrada: ProxyInformado | null,
   confirmarReconexao: boolean,
 ): Promise<ResultadoDoProxyDoCanal | { erro: string } | null> {
-  const { data: canal, error } = await db
-    .from("channel_sessions")
-    .select("metadata, waha_session_name, status")
-    .eq("organization_id", organizationId)
-    .eq("id", canalId)
-    .is("archived_at", null)
-    .maybeSingle();
-  if (error || !canal) return null;
-  const linha = canal as { metadata?: Record<string, unknown> | null; waha_session_name?: string | null; status?: string | null };
-  const metadata = { ...((linha.metadata ?? {}) as Record<string, unknown>) };
-
-  let proprio: ProxyDeSaida | null = null;
-  if (entrada) {
-    const preparado = await prepararParaGravar(entrada, lerProxyDoCanal(metadata));
-    if ("erro" in preparado) return preparado;
-    proprio = preparado.proxy;
-    metadata[METADATA_PROXY] = preparado.gravado;
-  } else if (METADATA_PROXY in metadata) {
-    delete metadata[METADATA_PROXY];
-    // Sem a marca, a próxima reconexão não saberia que deve tirar o proxy.
-    metadata[PROXY_REMOVIDO] = true;
-  }
-
-  const { error: erroAoGravar } = await db
-    .from("channel_sessions")
-    .update({ metadata })
-    .eq("organization_id", organizationId)
-    .eq("id", canalId)
-    .select("id")
-    .maybeSingle();
-  if (erroAoGravar) return null;
+  let proprio = null as ProxyDeSaida | null;
+  let recusa = null as { erro: string } | null;
+  const r = await alterarMetadataDaConexao(
+    db,
+    { id: canalId, organization_id: organizationId },
+    async (metadata) => {
+      if (entrada) {
+        const preparado = await prepararParaGravar(entrada, lerProxyDoCanal(metadata));
+        if ("erro" in preparado) {
+          recusa = preparado;
+          return "manter";
+        }
+        proprio = preparado.proxy;
+        metadata[METADATA_PROXY] = preparado.gravado;
+      } else if (METADATA_PROXY in metadata) {
+        delete metadata[METADATA_PROXY];
+        // Sem a marca, a próxima reconexão não saberia que deve tirar o proxy.
+        metadata[PROXY_REMOVIDO] = true;
+      }
+      return metadata;
+    },
+    { colunas: ["waha_session_name", "status"], soNaoArquivada: true },
+  );
+  if (r.desfecho === "falhou") return null;
+  if (recusa) return recusa;
+  const linha = r.linha as { waha_session_name?: string | null; status?: string | null };
 
   const { data: org } = await db.from("organizations").select("settings").eq("id", organizationId).maybeSingle();
   const empresa = lerProxyDaEmpresa((org as { settings?: unknown } | null)?.settings);

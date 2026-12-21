@@ -26,7 +26,7 @@ import { RetomarComoNovoNegocioDialog } from "./RetomarComoNovoNegocioDialog";
 import { atalhosDoFunil } from "@/lib/leads/atalhos-do-card";
 import { linhasDoCartao } from "@/lib/kanban/linhas-do-cartao";
 import { camposDoFunilVisiveis, camposPorEscopo } from "@/lib/leads/campos-do-funil";
-import { colunasVisiveis } from "@/lib/kanban/ganhos-e-perdidos";
+import { colunasVisiveis, idsDasEtapasDeFechamento } from "@/lib/kanban/ganhos-e-perdidos";
 
 interface KanbanBoardProps {
   pipelineId: string;
@@ -71,6 +71,8 @@ interface KanbanBoardProps {
    * resposta da rota disse (`ganhos_e_perdidos_ocultos`).
    */
   ocultarFechados?: boolean;
+  /** Identidade do filtro que gerou `leads` — atravessa até a coluna. */
+  recorte?: string;
 }
 
 function groupLeadsByStage(stages: Stage[], leads: Lead[]): Map<string, Lead[]> {
@@ -122,6 +124,7 @@ export function KanbanBoard({
   corNaColuna = false,
   somenteLeitura = false,
   ocultarFechados = false,
+  recorte,
 }: KanbanBoardProps) {
   const t = useT();
   const rd = useMarcaDoPipeline();
@@ -227,10 +230,17 @@ export function KanbanBoard({
     [data, fechadosOcultos],
   );
 
+  // Pelas duas listas, e não por `data`: com os dados vindo da página, `data` é um
+  // objeto novo a cada render, e a coluna leria "a lista mudou" em todos eles.
+  const etapasDoQuadro = data?.stages;
+  const negociosDoQuadro = data?.leads;
   const grouped = useMemo(() => {
-    if (!data) return null;
-    return groupLeadsByStage(data.stages, data.leads);
-  }, [data]);
+    if (!etapasDoQuadro || !negociosDoQuadro) return null;
+    return groupLeadsByStage(etapasDoQuadro, negociosDoQuadro);
+  }, [etapasDoQuadro, negociosDoQuadro]);
+  // Solto no fim da parte desenhada, o cartão cai logo depois do corte da coluna:
+  // sem isto ele sumia da tela na hora (`lib/kanban/limite-da-coluna.ts`).
+  const [soltoId, setSoltoId] = useState<string | null>(null);
 
   // Um conjunto por vez, e não um card por vez: o board recebe o resultado do
   // gesto já resolvido pela coluna (um card, um intervalo, a etapa inteira). A
@@ -285,15 +295,20 @@ export function KanbanBoard({
     (lead: Lead, stageId: string) => {
       const funil = qc.getQueryData<BoardData>(chaveDoQuadro(pipelineId))?.leads ?? data?.leads ?? [];
       const etapa = funil.filter((l) => l.stage_id === stageId);
+      // Coluna de fechamento escondida: a rota não mandou os cartões dela, e o
+      // "topo" calculado aqui daria a mesma posição a todos. O servidor calcula.
+      const destinoEscondido =
+        fechadosOcultos && !!data && idsDasEtapasDeFechamento(data.stages).includes(stageId);
       moverPara({
         leadId: lead.id,
         stageId,
         positionInStage:
           stageId === lead.stage_id ? posicaoNoFimDaEtapa(etapa, lead.id) : posicaoNoTopoDaEtapa(etapa, lead.id),
+        ...(destinoEscondido ? { posicaoPeloServidor: true } : {}),
         expectedUpdatedAt: lead.updated_at,
       });
     },
-    [qc, pipelineId, data, moverPara],
+    [qc, pipelineId, data, moverPara, fechadosOcultos],
   );
 
   const handleDragEnd = useCallback(
@@ -349,6 +364,7 @@ export function KanbanBoard({
         return;
       }
 
+      setSoltoId(lead.id);
       moverPara({
         leadId: lead.id,
         stageId: destStageId,
@@ -442,6 +458,8 @@ export function KanbanBoard({
               corNaColuna={corNaColuna}
               somenteLeitura={somenteLeitura}
               linhas={linhasDoCartaoDoFunil}
+              soltoId={soltoId}
+              recorte={recorte}
             />
           ))}
         </div>

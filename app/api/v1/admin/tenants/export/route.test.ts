@@ -51,12 +51,21 @@ const CABECALHO =
 type Linha = Record<string, unknown>;
 type Predicado = (linha: Linha) => boolean;
 
-/** Separa os termos de um `.or()` do PostgREST respeitando os parênteses. */
+/** Separa os termos de um `.or()` do PostgREST respeitando os parênteses e as aspas. */
 function termos(expressao: string): string[] {
   const partes: string[] = [];
   let atual = "";
   let profundidade = 0;
+  let entreAspas = false;
+  let escapado = false;
   for (const caractere of expressao) {
+    if (entreAspas || caractere === '"') {
+      atual += caractere;
+      if (escapado) escapado = false;
+      else if (caractere === "\\") escapado = true;
+      else if (caractere === '"') entreAspas = !entreAspas;
+      continue;
+    }
     if (caractere === "(") profundidade += 1;
     if (caractere === ")") profundidade -= 1;
     if (caractere === "," && profundidade === 0) {

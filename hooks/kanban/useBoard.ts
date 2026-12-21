@@ -1,7 +1,7 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ehEcoLocal } from "@/lib/kanban/local-echo";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ecoEscondiaMudanca, ehEcoLocal, type EventoIgnorado } from "@/lib/kanban/local-echo";
 import { semExclusoesPendentes } from "@/lib/kanban/exclusao-pendente";
 import { useRealtimeChannel } from "@/hooks/realtime/useRealtimeChannel";
 import { useRefetchDeSeguranca } from "@/hooks/realtime/useRefetchDeSeguranca";
@@ -62,6 +62,27 @@ function idDoEvento(payload: unknown): string | null {
 }
 
 /**
+ * No máximo uma releitura do quadro por este intervalo, por mais eventos de
+ * outras pessoas que cheguem: cada uma baixa o funil inteiro, e uma ação em lote
+ * num funil grande dispara centenas de eventos seguidos.
+ */
+const JANELA_DE_RELEITURA_MS = 1_000;
+
+/** De quanto em quanto tempo olhar se a ação dona do eco já assentou. */
+const CONFERENCIA_DO_ECO_MS = 300;
+
+/** O pedaço do evento que basta para conferir, depois, se ele era mesmo eco. */
+function resumoDoEvento(payload: unknown): EventoIgnorado {
+  const p = payload as { eventType?: unknown; new?: { updated_at?: unknown; stage_id?: unknown } };
+  const texto = (v: unknown) => (typeof v === "string" ? v : null);
+  return {
+    updatedAt: texto(p.new?.updated_at),
+    stageId: texto(p.new?.stage_id),
+    apagado: p.eventType === "DELETE",
+  };
+}
+
+/**
  * A CHAVE DE CACHE DO QUADRO — uma só, e exportada.
  *
  * `useMotivosDePerdaDoFunil` lê o quadro pela cache em vez de buscar de novo. Com
@@ -95,7 +116,9 @@ export function useBoard(
   opcoes?: { enabled?: boolean; incluirFechados?: boolean },
 ) {
   const qc = useQueryClient();
-  const queryKey = chaveDoQuadro(pipelineId);
+  // Estável entre renders: `useRefetchDeSeguranca` a põe nas dependências do
+  // intervalo, e uma chave nova por render o reiniciaria sem nunca conferir (#1527).
+  const queryKey = useMemo(() => chaveDoQuadro(pipelineId), [pipelineId]);
   const ativo = !!pipelineId && (opcoes?.enabled ?? true);
   /**
    * As colunas de Ganho e Perdido (padrão: fora). A escolha NÃO entra na chave:
@@ -105,6 +128,14 @@ export function useBoard(
    */
   const incluirFechados = opcoes?.incluirFechados ?? false;
   const incluirFechadosRef = useRef(incluirFechados);
+  /** A escolha com que a última leitura SAIU (`null`: nenhuma, ou foi cancelada). */
+  const lidoCom = useRef<boolean | null>(null);
+  const escolhaAnterior = useRef(incluirFechados);
+  // ANTES do `useQuery`: a leitura que ele dispara ao ser ligado, no mesmo render
+  // em que a escolha chega do navegador, já sai com a escolha certa.
+  useEffect(() => {
+    incluirFechadosRef.current = incluirFechados;
+  }, [incluirFechados]);
 
   /**
    * Cards que acabaram de mudar POR EVENTO REMOTO — o pulso da Wave 3.
@@ -121,10 +152,12 @@ export function useBoard(
     queryKey,
     // Card com exclusão em voo não volta por uma leitura que chegou antes do
     // DELETE terminar (ver `lib/kanban/exclusao-pendente.ts`).
-    queryFn: () =>
-      fetchBoard(pipelineId as string, leadPedido, incluirFechadosRef.current).then(
+    queryFn: () => {
+      lidoCom.current = incluirFechadosRef.current;
+      return fetchBoard(pipelineId as string, leadPedido, incluirFechadosRef.current).then(
         semExclusoesPendentes,
-      ),
+      );
+    },
     enabled: ativo,
     // Com o staleTime global de 30 s (lib/query/client.ts), um quadro fresco no
     // cache seria entregue sem buscar, e o `?lead=` não chegaria à rota. A chave
@@ -133,26 +166,125 @@ export function useBoard(
     refetchOnMount: leadPedido ? "always" : true,
   });
 
-  // Trocar a escolha atualiza o ref e relê o quadro. O primeiro valor não relê
-  // nada: a leitura inicial já saiu com ele.
+  // Trocar a escolha relê o quadro. O primeiro valor não relê nada, e a leitura no
+  // ar que já saiu com a escolha nova também não é refeita.
   useEffect(() => {
-    if (incluirFechadosRef.current === incluirFechados) return;
-    incluirFechadosRef.current = incluirFechados;
-    if (ativo) void qc.invalidateQueries({ queryKey, exact: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `queryKey` é nova a cada render; o que importa é o funil
-  }, [incluirFechados, ativo, qc, pipelineId]);
+    if (escolhaAnterior.current === incluirFechados) return;
+    escolhaAnterior.current = incluirFechados;
+    if (!ativo) return;
+    if (lidoCom.current === incluirFechados && qc.isFetching({ queryKey, exact: true }) > 0) return;
+    lidoCom.current = null;
+    // Cancela ANTES de pedir: sem dado em cache (a primeira leitura ainda no ar),
+    // `invalidateQueries` se junta à leitura em andamento, feita com a escolha
+    // antiga, e o quadro ficaria sem as colunas pedidas.
+    void qc
+      .cancelQueries({ queryKey, exact: true })
+      .then(() => qc.invalidateQueries({ queryKey, exact: true }));
+  }, [incluirFechados, ativo, qc, queryKey]);
+
+  // A primeira releitura sai na hora; o que chegar dentro da janela vira UMA no
+  // fim dela, que sempre acontece. Se ainda houver leitura no ar, a do fim espera:
+  // pedir outra cancelaria a primeira, e um quadro lento com eventos seguidos
+  // nunca terminaria de ler.
+  const janela = useRef<ReturnType<typeof setInterval> | null>(null);
+  const releituraPendente = useRef(false);
+  const relerQuadro = useCallback(() => {
+    if (janela.current) {
+      releituraPendente.current = true;
+      return;
+    }
+    // Primeira leitura ainda no ar: o pedido se junta a ela, que pode ter lido o
+    // banco antes da mudança. Fica outra para o fim da janela.
+    releituraPendente.current =
+      qc.isFetching({ queryKey, exact: true }) > 0 && qc.getQueryData(queryKey) === undefined;
+    void qc.invalidateQueries({ queryKey });
+    janela.current = setInterval(() => {
+      if (releituraPendente.current) {
+        if (qc.isFetching({ queryKey, exact: true }) > 0) return;
+        releituraPendente.current = false;
+        void qc.invalidateQueries({ queryKey });
+        return;
+      }
+      if (janela.current) clearInterval(janela.current);
+      janela.current = null;
+    }, JANELA_DE_RELEITURA_MS);
+  }, [qc, queryKey]);
+
+  // Trocar de funil ou sair da tela fecha a janela. O que estava pendente só marca
+  // o quadro como velho, para a próxima abertura buscar.
+  useEffect(
+    () => () => {
+      if (janela.current) clearInterval(janela.current);
+      janela.current = null;
+      if (releituraPendente.current) void qc.invalidateQueries({ queryKey, refetchType: "none" });
+      releituraPendente.current = false;
+    },
+    [qc, queryKey],
+  );
+
+  // Eventos ignorados como eco, à espera de a ação assentar para conferir se
+  // algum era de outra pessoa (`ecoEscondiaMudanca`). Um por negócio: o mais novo.
+  const ignorados = useRef<Map<string, EventoIgnorado>>(new Map());
+  const conferencia = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pararConferencia = useCallback(() => {
+    if (conferencia.current) clearInterval(conferencia.current);
+    conferencia.current = null;
+  }, []);
+
+  const conferirDepois = useCallback(
+    (leadId: string, evento: EventoIgnorado) => {
+      const anterior = ignorados.current.get(leadId);
+      const maisVelho =
+        anterior && (anterior.apagado || Date.parse(evento.updatedAt ?? "") < Date.parse(anterior.updatedAt ?? ""));
+      if (!maisVelho) ignorados.current.set(leadId, evento);
+      if (conferencia.current) return;
+      conferencia.current = setInterval(() => {
+        // Há leitura no ar: ela pode já trazer a mudança. Espera ela gravar.
+        if (qc.isFetching({ queryKey, exact: true }) > 0) return;
+        const quadro = qc.getQueryData<BoardData>(queryKey);
+        let recarregar = false;
+        for (const [id, ignorado] of ignorados.current) {
+          if (ehEcoLocal(id)) continue;
+          ignorados.current.delete(id);
+          recarregar = recarregar || ecoEscondiaMudanca(id, ignorado, quadro);
+        }
+        if (ignorados.current.size === 0) pararConferencia();
+        if (recarregar) relerQuadro();
+      }, CONFERENCIA_DO_ECO_MS);
+    },
+    [qc, queryKey, pararConferencia, relerQuadro],
+  );
+
+  // Trocar de funil ou sair da tela descarta a conferência pendente.
+  useEffect(() => {
+    const pendentes = ignorados.current;
+    return () => {
+      pararConferencia();
+      pendentes.clear();
+    };
+  }, [queryKey, pararConferencia]);
 
   const onChange = useCallback(
     (payload: unknown) => {
-      // Conservative: invalidate the board on any change. Optimistic patches
-      // arrive faster via useMoveCard's onMutate; this just reconciles
-      // cross-user changes within ~250ms.
-      qc.invalidateQueries({ queryKey });
-
       const leadId = idDoEvento(payload);
-      // Janela, não marca gasta por evento: uma ação minha chega aqui em DUAS
-      // parcelas (o movimento e o carimbo de `last_activity_at` da atividade).
-      if (!leadId || ehEcoLocal(leadId)) return;
+      // O eco da MINHA ação não relê o quadro: o `onSuccess` da mutação já
+      // gravou o que o servidor devolveu, e cada arrasto produz 2-3 eventos
+      // (movimento + carimbo de atividade) — cada um baixava o funil inteiro.
+      // Evento de OUTRO usuário (sem marca) segue invalidando, como antes.
+      // Como a marca cobre o negócio inteiro, o evento ignorado é conferido
+      // depois: se era de outra pessoa, o quadro recarrega uma vez.
+      if (leadId && ehEcoLocal(leadId)) {
+        conferirDepois(leadId, resumoDoEvento(payload));
+        return;
+      }
+
+      // Qualquer mudança de fora relê o quadro (no máximo uma vez por janela).
+      relerQuadro();
+
+      // Sem id de negócio não há o que pulsar. (O eco local já saiu acima: a
+      // janela vale por ação, não por evento — uma ação minha chega em DUAS
+      // parcelas, o movimento e o carimbo de `last_activity_at`.)
+      if (!leadId) return;
 
       // CONTADOR, não booleano. Com um Set, o segundo evento remoto no mesmo
       // card dentro da janela não mudava nada: o id já estava lá, a classe
@@ -182,7 +314,7 @@ export function useBoard(
         }, PULSE_MS),
       );
     },
-    [qc, queryKey],
+    [relerQuadro, conferirDepois],
   );
 
   // O STATUS DO CANAL NÃO PODE SER DESCARTADO. `useRealtimeChannel` calcula

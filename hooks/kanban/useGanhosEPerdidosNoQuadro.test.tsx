@@ -41,6 +41,27 @@ describe("useGanhosEPerdidosNoQuadro", () => {
     expect(window.localStorage.getItem(chave)).toBeNull();
   });
 
+  it("usuário que chega depois: só fica pronto com ele, e o clique dado antes vale e é gravado", () => {
+    const { result, rerender } = renderHook(({ u }: { u?: string }) => useGanhosEPerdidosNoQuadro(u, "p-1"), {
+      initialProps: {} as { u?: string },
+    });
+    expect(result.current.pronto).toBe(false);
+    act(() => result.current.alternar());
+    expect(result.current.exibir).toBe(true);
+    rerender({ u: "u-1" });
+    expect(result.current).toMatchObject({ exibir: true, pronto: true });
+    expect(window.localStorage.getItem(chaveDosGanhosEPerdidos("u-1", "p-1"))).toBe("exibir");
+  });
+
+  it("usuário que chega depois, sem clique: vale o que estava gravado", () => {
+    window.localStorage.setItem(chaveDosGanhosEPerdidos("u-1", "p-1"), "exibir");
+    const { result, rerender } = renderHook(({ u }: { u?: string }) => useGanhosEPerdidosNoQuadro(u, "p-1"), {
+      initialProps: {} as { u?: string },
+    });
+    rerender({ u: "u-1" });
+    expect(result.current).toMatchObject({ exibir: true, pronto: true });
+  });
+
   it("trocar de funil relê a escolha do funil novo", () => {
     window.localStorage.setItem(chaveDosGanhosEPerdidos("u-1", "p-2"), "exibir");
     const { result, rerender } = renderHook(({ p }) => useGanhosEPerdidosNoQuadro("u-1", p), {

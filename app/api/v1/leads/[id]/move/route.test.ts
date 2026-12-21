@@ -48,6 +48,8 @@ function bancoFalso(
     /** `false` = a pessoa NÃO é membro da organização (suporte da plataforma). */
     membro?: boolean;
   } = {},
+  /** As posições que a etapa de destino já tem. */
+  posicoesNoDestino: number[] = [],
 ) {
   const banco = {
     updatedAt: CARREGADO,
@@ -133,7 +135,20 @@ function bancoFalso(
     if (tabela === "crm_leads") {
       return {
         select: () => {
-          const leitura = { eq: () => leitura, maybeSingle: async () => ({ data: lead(), error: null }) };
+          const leitura = {
+            eq: () => leitura,
+            maybeSingle: async () => ({ data: lead() as unknown, error: null }),
+            // Só a leitura da ponta da etapa ordena.
+            order: (_coluna: string, { ascending }: { ascending: boolean }) => {
+              const [ponta] = [...posicoesNoDestino].sort((a, b) => (ascending ? a - b : b - a));
+              leitura.maybeSingle = async () => ({
+                data: ponta === undefined ? null : { position_in_stage: ponta },
+                error: null,
+              });
+              return leitura;
+            },
+            limit: () => leitura,
+          };
           return leitura;
         },
         update: (valores: { stage_id?: string } & Record<string, unknown>) => {
@@ -201,6 +216,21 @@ describe("POST /api/v1/leads/[id]/move", () => {
     const corpo = (await response.json()) as { data: { updated_at: string; stage_id: string } };
     expect(corpo.data.stage_id).toBe(STAGE_B);
     expect(corpo.data.updated_at).toBe(DEPOIS_DA_ATIVIDADE);
+  });
+
+  it.each([
+    ["etapa com cartões: um passo acima do primeiro", STAGE_B, [3000, -2000, 1000], -3000],
+    ["etapa vazia", STAGE_B, [], 1000],
+    ["a mesma etapa: no fim", STAGE_A, [3000, 1000], 4000],
+  ])("sem position_in_stage, o servidor calcula — %s", async (_nome, etapa, posicoes, esperada) => {
+    const db = bancoFalso(null, {}, "open", {}, posicoes);
+    vi.mocked(createClient).mockResolvedValue(db as never);
+    const { POST } = await import("./route");
+    const res = await POST(request({ stage_id: etapa, expected_updated_at: CARREGADO }), {
+      params: Promise.resolve({ id: LEAD_ID }),
+    });
+    expect(res.status).toBe(200);
+    expect(db.banco.ultimoPatch).toMatchObject({ position_in_stage: esperada });
   });
 
   // ── CAMPOS OBRIGATÓRIOS (issue #1536) ──────────────────────────────────────

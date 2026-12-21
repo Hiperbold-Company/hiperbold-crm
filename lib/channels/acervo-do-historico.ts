@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { alterarMetadataDaConexao } from "@/lib/channels/metadata-da-conexao";
 import { webhookDaSessaoWaha } from "@/lib/channels/webhook-da-sessao-waha";
 import { getWahaClient } from "@/lib/waha/client";
 
@@ -36,8 +37,8 @@ import { getWahaClient } from "@/lib/waha/client";
  * migration — proibida aqui. O que existe é uma troca de uma chave só, feita
  * por um administrador numa tela, e as outras chaves do `metadata`
  * (`ai_gate*`, `onboarding`) são relidas antes da escrita para serem
- * devolvidas como estavam. Se um dia dois desses painéis rodarem ao mesmo
- * tempo, o conserto é a RPC, não um bloqueio em aplicação.
+ * devolvidas como estavam. A gravação é condicional ao `updated_at` lido
+ * (`alterarMetadataDaConexao`), então duas trocas ao mesmo tempo não se apagam.
  */
 export const GUARDAR_HISTORICO = "guardar_historico";
 
@@ -80,24 +81,14 @@ export async function salvarAcervoDoCanal(
   canalId: string,
   guardar: boolean,
 ): Promise<{ guardar_historico: boolean; aplicado: boolean } | null> {
-  const { data, error } = await db
-    .from("channel_sessions")
-    .select("metadata, waha_session_name")
-    .eq("organization_id", organizationId)
-    .eq("id", canalId)
-    .is("archived_at", null)
-    .maybeSingle();
-  if (error || !data) return null;
-  const metadata = { ...((data.metadata ?? {}) as Record<string, unknown>), [GUARDAR_HISTORICO]: guardar };
-  const { error: erroAoGravar } = await db
-    .from("channel_sessions")
-    .update({ metadata })
-    .eq("organization_id", organizationId)
-    .eq("id", canalId)
-    .select("id")
-    .maybeSingle();
-  if (erroAoGravar) return null;
-  const nome = (data as { waha_session_name?: string | null }).waha_session_name;
+  const r = await alterarMetadataDaConexao(
+    db,
+    { id: canalId, organization_id: organizationId },
+    (metadata) => ({ ...metadata, [GUARDAR_HISTORICO]: guardar }),
+    { colunas: ["waha_session_name"], soNaoArquivada: true },
+  );
+  if (r.desfecho === "falhou") return null;
+  const nome = r.linha.waha_session_name as string | null | undefined;
   const cliente = getWahaClient();
   if (!cliente || !nome) return { guardar_historico: guardar, aplicado: false };
   // O PUT da convergência reenvia o `config.webhooks` lido do GET; com o webhook

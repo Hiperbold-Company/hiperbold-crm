@@ -131,11 +131,12 @@ function movesEnviados(): Array<{ url: string; corpo: Record<string, unknown> }>
     .map(([url, init]) => ({ url: String(url), corpo: JSON.parse(String((init as RequestInit).body)) }));
 }
 
-function montar(visiveis: Lead[] = [MOVIDO, VISIVEL_NO_CONTATO]) {
+function montar(visiveis: Lead[] = [MOVIDO, VISIVEL_NO_CONTATO], fechadosOcultos = false) {
   const funil: BoardData = {
     pipeline: { id: PIPELINE, settings: {} } as unknown as BoardData["pipeline"],
     stages: ETAPAS,
     leads: [...visiveis, ESCONDIDO_NO_CONTATO],
+    ganhos_e_perdidos_ocultos: fechadosOcultos,
   };
   qc.setQueryData<BoardData>(["board", PIPELINE], funil);
   render(
@@ -145,6 +146,7 @@ function montar(visiveis: Lead[] = [MOVIDO, VISIVEL_NO_CONTATO]) {
         stages={ETAPAS}
         leads={visiveis}
         pipeline={funil.pipeline}
+        ocultarFechados={fechadosOcultos}
       />
     </QueryClientProvider>,
   );
@@ -210,6 +212,22 @@ describe("Mover para… no menu do card", () => {
 
     await waitFor(() => expect(movesEnviados()).toHaveLength(1));
     expect(movesEnviados()[0]?.corpo).toMatchObject({ stage_id: "s-3", lost_reason: motivo.value });
+  });
+
+  it("com as colunas de fechamento escondidas, quem calcula a posição é o servidor", async () => {
+    // A rota não mandou os cartões de Perdido: calculada aqui, a posição sairia
+    // 1000 para todos, e eles empatariam.
+    const user = userEvent.setup();
+    montar(undefined, true);
+    await abrirMenuDoMovido(user);
+    await user.click(screen.getByRole("menuitem", { name: "Perdido" }));
+    const janela = await screen.findByRole("dialog", { name: "Marcar como perdido" });
+    await user.click(janela.querySelector<HTMLInputElement>('input[type="radio"]')!);
+    await user.click(screen.getByRole("button", { name: "Confirmar" }));
+
+    await waitFor(() => expect(movesEnviados()).toHaveLength(1));
+    expect(movesEnviados()[0]?.corpo).toMatchObject({ stage_id: "s-3" });
+    expect(movesEnviados()[0]?.corpo).not.toHaveProperty("position_in_stage");
   });
 
   it("a recusa de campos obrigatórios que volta do menu abre a janela de campos", async () => {

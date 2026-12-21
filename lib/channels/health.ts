@@ -30,8 +30,11 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { logger } from "@/lib/logger";
+
 import { avisarConexaoPorEmail } from "./aviso-por-email";
 import { PROVIDERS_DE_MENSAGEM } from "./capabilities";
+import { alterarMetadataDaConexao } from "./metadata-da-conexao";
 import { ehNomeDeSessaoE2E } from "./sessoes-e2e";
 
 /** Único estado em que mensagem entra e sai. Contrato do CRM (uppercase). */
@@ -202,7 +205,7 @@ export const ESPERA_PARA_EMAIL_DE_QUEDA_MS = 30 * 60_000;
 
 /**
  * Chave em `channel_sessions.metadata` com a queda em curso:
- * `{ desde, titulo, corpo, email_enviado_em? }`.
+ * `{ desde, titulo, corpo, email_enviado_em?, email_tentativas? }`.
  *
  * `desde` é o instante em que o episódio abriu (não o relógio da rodada) e NÃO
  * reinicia quando só o rótulo muda (`SCAN_QR_CODE`→`FAILED`, empurrão ↔
@@ -220,7 +223,16 @@ interface QuedaEmCurso {
   titulo: string;
   corpo: string | null;
   email_enviado_em?: string;
+  /** Quantas vezes o envio foi tentado (`TENTATIVAS_DO_EMAIL_DE_QUEDA`). */
+  email_tentativas?: number;
 }
+
+/**
+ * Quantas rodadas tentam mandar o e-mail de queda quando o ENVIO falha. Uma por
+ * rodada do vigia (5 min). Depois disso a queda fica só na Central e na faixa: um
+ * servidor de e-mail que aceita e responde erro repetiria o aviso sem parar.
+ */
+export const TENTATIVAS_DO_EMAIL_DE_QUEDA = 3;
 
 function lerQueda(metadata: unknown): QuedaEmCurso | null {
   const v = (metadata as Record<string, unknown> | null | undefined)?.[METADATA_QUEDA_EM_CURSO];
@@ -232,56 +244,51 @@ function lerQueda(metadata: unknown): QuedaEmCurso | null {
     titulo: typeof q.titulo === "string" ? q.titulo : "",
     corpo: typeof q.corpo === "string" ? q.corpo : null,
     ...(typeof q.email_enviado_em === "string" ? { email_enviado_em: q.email_enviado_em } : {}),
+    ...(typeof q.email_tentativas === "number" ? { email_tentativas: q.email_tentativas } : {}),
   };
 }
 
-async function lerMetadata(
+/**
+ * Decide o que fazer com a marca da queda e grava, sem apagar escrita alheia
+ * (`alterarMetadataDaConexao`: a marca mora no `metadata`, junto da restrição da IA).
+ *
+ * `antes` é a marca da última leitura (`undefined` = nenhuma leitura deu certo).
+ * Nunca lança: a marca é acessória e não pode derrubar o aviso da Central.
+ */
+async function alterarQueda(
   admin: SupabaseClient,
   sessao: { id: string; organization_id: string },
-): Promise<{ metadata: Record<string, unknown>; ok: boolean }> {
-  // A marca é acessória: uma falha aqui não pode derrubar o aviso da Central.
+  decidir: (atual: QuedaEmCurso | null) => QuedaEmCurso | null | "manter",
+): Promise<{ desfecho: "gravou" | "manteve" | "falhou"; antes: QuedaEmCurso | null | undefined }> {
+  let antes = undefined as QuedaEmCurso | null | undefined;
+  let motivo: string;
   try {
-    const { data, error } = await admin
-      .from("channel_sessions")
-      .select("metadata")
-      .eq("id", sessao.id)
-      .eq("organization_id", sessao.organization_id)
-      .maybeSingle();
-    const m = (data as { metadata?: unknown } | null)?.metadata;
-    return {
-      metadata: m && typeof m === "object" ? { ...(m as Record<string, unknown>) } : {},
-      ok: !error,
-    };
-  } catch {
-    return { metadata: {}, ok: false };
+    const r = await alterarMetadataDaConexao(admin, sessao, (metadata) => {
+      antes = lerQueda(metadata);
+      const queda = decidir(antes);
+      if (queda === "manter" || (queda === null && antes === null)) return "manter";
+      if (queda) metadata[METADATA_QUEDA_EM_CURSO] = queda;
+      else delete metadata[METADATA_QUEDA_EM_CURSO];
+      return metadata;
+    });
+    if (r.desfecho !== "falhou") return { desfecho: r.desfecho, antes };
+    motivo = r.motivo;
+  } catch (err) {
+    motivo = err instanceof Error ? err.message : "erro";
   }
+  logger.warn("[channel-health] a marca da queda não foi gravada", {
+    sessionId: sessao.id,
+    detail: motivo,
+  });
+  return { desfecho: "falhou", antes };
 }
 
 /**
- * Grava (ou apaga) a marca da queda. Relê e regrava o `metadata` inteiro — o
- * mesmo le-modifica-escreve da marca de passagem do vigia —, para não apagar as
- * outras chaves. Devolve `false` quando a escrita não aconteceu.
+ * Sufixo de `escalated_status` no episódio que abriu SEM conseguir gravar a marca
+ * da queda. É o que separa esse caso (repetir a marca) do episódio anterior à
+ * regra dos 30 minutos, que também não tem marca mas já mandou o e-mail.
  */
-async function gravarQueda(
-  admin: SupabaseClient,
-  sessao: { id: string; organization_id: string },
-  metadata: Record<string, unknown>,
-  queda: QuedaEmCurso | null,
-): Promise<boolean> {
-  const novo = { ...metadata };
-  if (queda) novo[METADATA_QUEDA_EM_CURSO] = queda;
-  else delete novo[METADATA_QUEDA_EM_CURSO];
-  try {
-    const { error } = await admin
-      .from("channel_sessions")
-      .update({ metadata: novo })
-      .eq("id", sessao.id)
-      .eq("organization_id", sessao.organization_id);
-    return !error;
-  } catch {
-    return false;
-  }
-}
+const SUFIXO_MARCA_PENDENTE = "#marca_pendente";
 
 /**
  * O e-mail de queda que estava esperando os 30 minutos. Chamado pelo vigia em
@@ -290,9 +297,17 @@ async function gravarQueda(
  * `metadataDaRodada` é o retrato que o vigia leu no começo da rodada: se nele
  * não há queda velha o bastante, não há o que mandar (uma marca gravada nesta
  * mesma rodada nasceu agora), e a função sai sem ir ao banco. Só quando o
- * retrato diz "talvez" ela relê a linha, confirma o episódio aberto e grava
+ * retrato diz "talvez" ela confirma o episódio aberto, relê a linha e grava
  * "enviado" ANTES de enviar — e não envia se a gravação falhar, senão o mesmo
- * e-mail sairia a cada 5 minutos.
+ * e-mail sairia a cada 5 minutos. A gravação é condicional (`alterarQueda`):
+ * de duas rodadas sobrepostas, só uma grava, e só ela envia. Se o ENVIO falhar,
+ * a marca é desfeita e a rodada seguinte tenta de novo, até
+ * `TENTATIVAS_DO_EMAIL_DE_QUEDA`; desistir não conta como enviado, então o
+ * "voltou" também não sai.
+ *
+ * `numeroNoAr`: a leitura DESTA rodada disse `WORKING` num canal cuja pergunta
+ * de saúde mede o próprio número (capability `saudeMedeONumero`). Dizer
+ * "desconectado" nessa hora seria falso, então o e-mail espera.
  *
  * Nunca lança: uma exceção aqui derrubaria o vigia das outras sessões.
  */
@@ -301,10 +316,12 @@ export async function enviarEmailDeQuedaPendente(
   sessao: { id: string; organization_id: string },
   apelido: string,
   metadataDaRodada: unknown,
+  numeroNoAr = false,
   agora: Date = new Date(),
-): Promise<"enviado" | "aguardando" | "nada"> {
+): Promise<"enviado" | "aguardando" | "falhou" | "nada"> {
   const pronta = (q: QuedaEmCurso | null) => {
     if (!q || q.email_enviado_em) return "nada" as const;
+    if ((q.email_tentativas ?? 0) >= TENTATIVAS_DO_EMAIL_DE_QUEDA) return "nada" as const;
     const desde = Date.parse(q.desde);
     if (!Number.isFinite(desde)) return "nada" as const;
     return agora.getTime() - desde >= ESPERA_PARA_EMAIL_DE_QUEDA_MS ? ("pronta" as const) : ("aguardando" as const);
@@ -312,11 +329,7 @@ export async function enviarEmailDeQuedaPendente(
   try {
     const previa = pronta(lerQueda(metadataDaRodada));
     if (previa !== "pronta") return previa;
-
-    const { metadata, ok } = await lerMetadata(admin, sessao);
-    if (!ok) return "nada";
-    const queda = lerQueda(metadata);
-    if (pronta(queda) !== "pronta" || !queda) return "nada";
+    if (numeroNoAr) return "aguardando";
 
     const { data: linha } = await admin
       .from("channel_session_health")
@@ -328,19 +341,28 @@ export async function enviarEmailDeQuedaPendente(
       return "nada";
     }
 
-    const gravou = await gravarQueda(admin, sessao, metadata, {
-      ...queda,
-      email_enviado_em: agora.toISOString(),
-    });
-    if (!gravou) return "nada";
+    const enviadoEm = agora.toISOString();
+    const { desfecho, antes: queda } = await alterarQueda(admin, sessao, (atual) =>
+      atual && pronta(atual) === "pronta"
+        ? { ...atual, email_enviado_em: enviadoEm, email_tentativas: (atual.email_tentativas ?? 0) + 1 }
+        : "manter",
+    );
+    if (desfecho !== "gravou" || !queda) return "nada";
 
-    await avisarConexaoPorEmail(admin, {
+    const envio = await avisarConexaoPorEmail(admin, {
       organizationId: sessao.organization_id,
       channelSessionId: sessao.id,
       apelido,
       evento: { tipo: "caiu", titulo: queda.titulo || undefined, corpo: queda.corpo },
     });
-    return "enviado";
+    if (envio !== "falhou") return "enviado";
+    // Só desfaz a PRÓPRIA marca: a queda pode ter fechado durante o envio.
+    await alterarQueda(admin, sessao, (atual) => {
+      if (atual?.email_enviado_em !== enviadoEm) return "manter";
+      const { email_enviado_em: _desfeito, ...resto } = atual;
+      return resto;
+    });
+    return "falhou";
   } catch {
     return "nada";
   }
@@ -607,17 +629,30 @@ export async function sincronizarSaudeDaConexao(
 
   const { data: linha } = await admin
     .from("channel_session_health")
-    .select("escalated_status")
+    .select("escalated_status, updated_at")
     .eq("organization_id", sessao.organization_id)
     .eq("channel_session_id", sessao.id)
     .maybeSingle();
-  const jaEscalado = (linha?.escalated_status as string | null) ?? null;
+  const gravado = (linha?.escalated_status as string | null) ?? null;
+  const marcaPendente = gravado?.endsWith(SUFIXO_MARCA_PENDENTE) ?? false;
+  const jaEscalado = marcaPendente ? gravado!.slice(0, -SUFIXO_MARCA_PENDENTE.length) : gravado;
+
+  // A abertura deste episódio não conseguiu gravar a marca da queda, e sem ela o
+  // e-mail nunca sairia: repete aqui, com o instante em que o episódio abriu.
+  const repetirMarca = async (titulo: string, corpo: string | null) => {
+    if (!marcaPendente || gravado === null) return;
+    const desde = aberturaDoEpisodio(linha?.updated_at);
+    const { desfecho } = await alterarQueda(admin, sessao, (atual) => ({ ...(atual ?? { desde }), titulo, corpo }));
+    if (desfecho === "gravou") await trocarEpisodio(admin, sessao, gravado, jaEscalado);
+  };
 
   if (!aviso) {
     if (!jaEscalado) return "sem_mudanca";
     // O episódio veio do provedor e quem está observando é a varredura: ela não
     // tem como saber se o número deixou de estar suspenso. Não fecha.
     if (origem === "varredura" && jaEscalado.startsWith(PREFIXO_EMPURRAO)) {
+      // Título vazio: o e-mail usa o texto padrão (a varredura não viu a queda).
+      await repetirMarca("", null);
       return "sem_mudanca";
     }
     await admin
@@ -627,7 +662,10 @@ export async function sincronizarSaudeDaConexao(
       .eq("ref_kind", REF_KIND_SESSAO)
       .eq("ref_id", sessao.id)
       .eq("status", "open");
-    await gravarEpisodio(admin, sessao, null);
+    // Condicional: de duas leituras `WORKING` sobrepostas, só uma fecha o
+    // episódio, e só ela manda o "voltou". Se a escrita falhou, o episódio segue
+    // aberto e a próxima rodada fecha.
+    if (!(await trocarEpisodio(admin, sessao, gravado!, null))) return "sem_mudanca";
     // Quem foi avisado da queda precisa saber que acabou — senão o e-mail de
     // queda vira um alarme sem desfecho, e a pessoa fica conferindo a tela.
     // E SÓ quem foi avisado: a queda que voltou antes de
@@ -635,10 +673,8 @@ export async function sincronizarSaudeDaConexao(
     // seria um alarme sobre nada. Sem a marca, o episódio é anterior à regra e
     // o e-mail dele saiu na abertura. Leitura que falhou não manda nada: na
     // dúvida, um "voltou" a menos é melhor que um sobre queda não avisada.
-    const { metadata, ok } = await lerMetadata(admin, sessao);
-    const queda = lerQueda(metadata);
-    if (queda) await gravarQueda(admin, sessao, metadata, null);
-    if (ok && (!queda || queda.email_enviado_em)) {
+    const { antes: queda } = await alterarQueda(admin, sessao, () => null);
+    if (queda !== undefined && (queda ? queda.email_enviado_em : !marcaPendente)) {
       await avisarConexaoPorEmail(admin, {
         organizationId: sessao.organization_id,
         channelSessionId: sessao.id,
@@ -656,7 +692,10 @@ export async function sincronizarSaudeDaConexao(
 
   // Mesmo episódio: já foi avisado, e repetir é ruído. Um episódio DIFERENTE
   // (caiu por QR, agora está FAILED) avisa de novo — mudou o que fazer.
-  if (jaEscalado === episodio) return "ja_avisado";
+  if (jaEscalado === episodio) {
+    await repetirMarca(aviso.title, aviso.body);
+    return "ja_avisado";
+  }
 
   await admin.from("agent_inbox_items").insert({
     organization_id: sessao.organization_id,
@@ -667,7 +706,6 @@ export async function sincronizarSaudeDaConexao(
     ref_kind: REF_KIND_SESSAO,
     ref_id: sessao.id,
   });
-  await gravarEpisodio(admin, sessao, episodio);
   // Fora do navegador, mas NÃO agora. A Central e a faixa só alcançam quem está
   // com o produto aberto, e por isso o e-mail existe; só que a queda que volta
   // sozinha em minutos não precisa de ninguém (`ESPERA_PARA_EMAIL_DE_QUEDA_MS`).
@@ -677,17 +715,15 @@ export async function sincronizarSaudeDaConexao(
   // O relógio só começa quando não havia episódio aberto: troca de rótulo é a
   // MESMA queda. Episódio aberto sem marca é anterior à regra (o e-mail dele já
   // saiu) e continua sem marca.
-  const { metadata, ok } = await lerMetadata(admin, sessao);
-  if (ok) {
-    const anterior = lerQueda(metadata);
-    if (jaEscalado === null || anterior) {
-      const base: QuedaEmCurso =
-        jaEscalado === null || !anterior
-          ? { desde: new Date().toISOString(), titulo: aviso.title, corpo: aviso.body }
-          : anterior;
-      await gravarQueda(admin, sessao, metadata, { ...base, titulo: aviso.title, corpo: aviso.body });
-    }
-  }
+  const abriuAgora = jaEscalado === null;
+  const desde = abriuAgora ? new Date().toISOString() : aberturaDoEpisodio(linha?.updated_at);
+  const { desfecho } = await alterarQueda(admin, sessao, (atual) => {
+    const base = abriuAgora || (marcaPendente && !atual) ? { desde } : atual;
+    return base ? { ...base, titulo: aviso.title, corpo: aviso.body } : "manter";
+  });
+  // Marca que não gravou fica anotada no episódio, para a próxima rodada repetir.
+  const pendente = desfecho === "falhou" && (abriuAgora || marcaPendente);
+  await gravarEpisodio(admin, sessao, pendente ? `${episodio}${SUFIXO_MARCA_PENDENTE}` : episodio);
   return "avisado";
 }
 
@@ -791,7 +827,7 @@ function falhaNaEtapa(etapa: string, erro: { code?: string }): Error {
 async function gravarEpisodio(
   admin: SupabaseClient,
   sessao: SessaoParaVigiar,
-  episodio: string | null,
+  episodio: string,
 ): Promise<void> {
   await admin.from("channel_session_health").upsert(
     {
@@ -803,4 +839,37 @@ async function gravarEpisodio(
     },
     { onConflict: "organization_id,channel_session_id" },
   );
+}
+
+/** O instante em que o episódio foi gravado; sem ele, agora. */
+function aberturaDoEpisodio(updatedAt: unknown): string {
+  return typeof updatedAt === "string" && Number.isFinite(Date.parse(updatedAt)) ? updatedAt : new Date().toISOString();
+}
+
+/** Troca o episódio só se ele ainda é o que se leu. `false` = outra rodada trocou antes, ou a escrita falhou. */
+async function trocarEpisodio(
+  admin: SupabaseClient,
+  sessao: SessaoParaVigiar,
+  de: string,
+  para: string | null,
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from("channel_session_health")
+    .update({
+      status: sessao.status ?? "UNKNOWN",
+      escalated_status: para,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("organization_id", sessao.organization_id)
+    .eq("channel_session_id", sessao.id)
+    .eq("escalated_status", de)
+    .select("id");
+  if (error) {
+    logger.warn("[channel-health] o episódio de saúde não foi atualizado", {
+      sessionId: sessao.id,
+      detail: error.message,
+    });
+    return false;
+  }
+  return (data ?? []).length > 0;
 }

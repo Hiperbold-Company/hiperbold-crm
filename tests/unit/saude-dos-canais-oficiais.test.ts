@@ -269,6 +269,12 @@ describe("a varredura não fecha o que o provedor abriu", () => {
               episodioGravado = (linha.escalated_status as string | null) ?? null;
               return { error: null };
             },
+            // Fechar o episódio é um UPDATE condicional que devolve a linha gravada.
+            update: (linha: Record<string, unknown>) => {
+              episodioGravado = (linha.escalated_status as string | null) ?? null;
+              return cadeia;
+            },
+            then: (r: (v: unknown) => void) => Promise.resolve({ data: [{ id: "h-1" }], error: null }).then(r),
           };
           return cadeia;
         }
@@ -279,7 +285,9 @@ describe("a varredura não fecha o que o provedor abriu", () => {
             return itens;
           },
           eq: () => itens,
-          then: (r: (v: unknown) => void) => Promise.resolve({ error: null }).then(r),
+          select: () => itens,
+          maybeSingle: async () => ({ data: { metadata: {}, updated_at: "2026-12-21T04:00:00.123456+00:00" }, error: null }),
+          then: (r: (v: unknown) => void) => Promise.resolve({ data: [{ id: "x" }], error: null }).then(r),
         };
         return itens;
       },

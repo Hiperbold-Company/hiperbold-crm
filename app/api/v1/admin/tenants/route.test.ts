@@ -261,6 +261,33 @@ describe("GET /api/v1/admin/tenants — ordem alfabética e cursor", () => {
   });
 });
 
+describe("GET /api/v1/admin/tenants — valores que entram no filtro (A-6)", () => {
+  async function filtroOu(consulta: string): Promise<string[]> {
+    const { admin, filtros } = dubleAdmin({ organizations: { data: [], error: null } });
+    vi.mocked(createAdminClient).mockReturnValue(admin as never);
+    expect((await chamar(consulta)).status).toBe(200);
+    return filtros.organizations!.filter(([m]) => m === "or").map(([, a]) => String(a[0]));
+  }
+
+  it("busca com vírgula, parêntese e aspas vai entre aspas, sem virar outro filtro", async () => {
+    const [ou] = await filtroOu(`?q=${encodeURIComponent('Beta, "Ltda" (x),id.not.is.null')}`);
+    const termo = '"%Beta, \\"Ltda\\" (x),id.not.is.null%"';
+    expect(ou).toBe(`display_name.ilike.${termo},slug.ilike.${termo},cnpj.ilike.${termo}`);
+  });
+
+  it("os curingas do ilike são texto literal: % e _ escapados, * vira um caractere qualquer", async () => {
+    const [ou] = await filtroOu(`?q=${encodeURIComponent("100%_a*b")}`);
+    expect(ou).toContain('display_name.ilike."%100\\\\%\\\\_a_b%"');
+  });
+
+  it("cursor cujo id não é uuid é ignorado", async () => {
+    const forjado = Buffer.from(
+      JSON.stringify({ display_name: "Alfa", id: `${ORG_A}),or(id.not.is.null` }),
+    ).toString("base64url");
+    expect(await filtroOu(`?cursor=${forjado}`)).toEqual([]);
+  });
+});
+
 describe("GET /api/v1/admin/tenants — Assinatura", () => {
   const ORG_C = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
   const ORG_D = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";

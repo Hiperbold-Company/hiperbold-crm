@@ -24623,6 +24623,8 @@ export const DICIONARIO: Traducoes = {
   //  objeto literal, e chave repetida é erro de typecheck.)
   "Buscar opções": { es: "Buscar opciones" },
   "Nenhuma opção casa com a busca.": { es: "Ninguna opción coincide con la búsqueda." },
+  // O botão do fim da coluna do funil: "Mostrar mais (1.080)".
+  "Mostrar mais": { es: "Mostrar más" },
   "Mostrar mais opções": { es: "Mostrar más opciones" },
   "Editar vocabulário e campos deste funil": { es: "Editar vocabulario y campos de este embudo" },
   "Esse valor não está na lista. Escolha uma das opções.": {

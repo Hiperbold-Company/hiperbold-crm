@@ -31,8 +31,10 @@ import {
 
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "../archived";
 import { CHANNEL_PROVIDER_UAZAPI } from "../capabilities";
+import { alterarMetadataDaConexao } from "../metadata-da-conexao";
 import { normalizarServidorUazapi } from "./credentials";
 import { lerCorDaConexao, type CorDaConexao } from "@/lib/conexoes/cores";
+import { logger } from "@/lib/logger";
 
 /** Como o canal se chama PARA O USUÁRIO. Mora aqui por causa do lint, e porque é dado, não decisão de tela. */
 export const UAZAPI_CHANNEL_LABEL = "UAZAPI";
@@ -435,18 +437,13 @@ export async function gravarWebhookDaConexao(
   id: string,
   webhookId: string | null,
 ): Promise<void> {
-  const { data } = await admin
-    .from("channel_sessions")
-    .select("metadata")
-    .eq("organization_id", organizationId)
-    .eq("id", id)
-    .maybeSingle();
-  const atual = ((data as { metadata: Record<string, unknown> | null } | null)?.metadata ?? {}) as Record<string, unknown>;
-  await admin
-    .from("channel_sessions")
-    .update({ metadata: { ...atual, [UAZAPI_METADATA_WEBHOOK_ID]: webhookId } })
-    .eq("organization_id", organizationId)
-    .eq("id", id);
+  const r = await alterarMetadataDaConexao(admin, { id, organization_id: organizationId }, (metadata) => ({
+    ...metadata,
+    [UAZAPI_METADATA_WEBHOOK_ID]: webhookId,
+  }));
+  if (r.desfecho === "falhou") {
+    logger.warn("[uazapi] o id do webhook não foi guardado na conexão", { sessionId: id, detail: r.motivo });
+  }
 }
 
 /**

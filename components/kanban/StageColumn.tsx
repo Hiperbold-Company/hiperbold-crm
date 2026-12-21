@@ -3,12 +3,14 @@ import { useMarcaDoPipeline } from "@/lib/redesign/pipeline";
 import { useRedesign } from "@/lib/redesign/contexto";
 import { Droppable } from "@hello-pangea/dnd";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { cn } from "@/lib/utils";
 import type { Lead } from "@/lib/types/leads";
 import type { Stage } from "@/lib/kanban/types";
 import { buildCardInput } from "@/lib/kanban/card-state";
+import { CARTOES_POR_VEZ, limiteDepoisDaMudanca } from "@/lib/kanban/limite-da-coluna";
 import { intervaloDaColuna } from "@/lib/kanban/selecao";
 import { formatSomaPorMoeda, formatValorDoNegocio, MOEDA_PADRAO, somaPorMoeda } from "@/lib/money";
 import type { CampoDoCartao } from "@/lib/kanban/linhas-do-cartao";
@@ -60,6 +62,13 @@ interface StageColumnProps {
    * navegador). Desligado, a cor fica só na bolinha do cabeçalho, como sempre foi.
    */
   corNaColuna?: boolean;
+  /** O último cartão solto pelo arraste: aparece mesmo logo depois do corte. */
+  soltoId?: string | null;
+  /**
+   * Identidade do filtro em vigor. Só separa "a lista mudou porque alguém moveu"
+   * de "a lista mudou porque filtraram" — ver `lib/kanban/limite-da-coluna.ts`.
+   */
+  recorte?: string;
 }
 
 /** Variável da cor (sempre que válida) + o tom pastel quando `corNaColuna`. */
@@ -90,8 +99,11 @@ export function StageColumn({
   somenteLeitura = false,
   linhas,
   corNaColuna = false,
+  soltoId = null,
+  recorte = "",
 }: StageColumnProps) {
   const t = useT();
+  const tagDeIdioma = useTagDeIdioma();
   const rd = useMarcaDoPipeline();
   const ligado = useRedesign();
   // O TOTAL É POR MOEDA (#1531). Antes ele somava todos os `value_cents` e
@@ -144,6 +156,39 @@ export function StageColumn({
           moedaDoLead,
         );
 
+  // A coluna desenha por partes. Tudo acima e abaixo (contagem, totais, seleção)
+  // segue com `leads` inteiro. O ajuste do limite é no render, sem um quadro
+  // intermediário em que o cartão some.
+  const [corte, setCorte] = useState({ leads, recorte, limite: CARTOES_POR_VEZ });
+  let limite = corte.limite;
+  if (corte.leads !== leads || corte.recorte !== recorte) {
+    if (corte.recorte === recorte) {
+      limite = limiteDepoisDaMudanca(corte.leads, leads, limite, soltoId);
+    }
+    setCorte({ leads, recorte, limite });
+  }
+  const desenhados = leads.length > limite ? leads.slice(0, limite) : leads;
+  const faltam = leads.length - desenhados.length;
+
+  // Pelo TECLADO, o foco segue para o primeiro cartão novo: o botão desce cem
+  // cartões (ou some, no último clique) e o foco iria junto.
+  const colunaRef = useRef<HTMLDivElement>(null);
+  const focarNoCartao = useRef<string | null>(null);
+  useEffect(() => {
+    const id = focarNoCartao.current;
+    if (!id) return;
+    focarNoCartao.current = null;
+    colunaRef.current
+      ?.querySelector<HTMLElement>(`[data-rfd-drag-handle-draggable-id=${JSON.stringify(id)}]`)
+      ?.focus();
+  }, [limite]);
+
+  const mostrarMais = (e: MouseEvent<HTMLButtonElement>) => {
+    if (e.detail === 0) focarNoCartao.current = leads[limite]?.id ?? null;
+    setCorte((c) => ({ ...c, limite: c.limite + CARTOES_POR_VEZ }));
+  };
+  const rotuloMostrarMais = `${t("Mostrar mais")} (${faltam.toLocaleString(tagDeIdioma)})`;
+
   const idsVisiveis = leads.map((l) => l.id);
   const selecionadosAqui = idsVisiveis.filter((id) => selectedLeadIds?.has(id)).length;
   const todosSelecionados = idsVisiveis.length > 0 && selecionadosAqui === idsVisiveis.length;
@@ -174,6 +219,7 @@ export function StageColumn({
 
   return (
     <div
+      ref={colunaRef}
       /*
         `w-[85vw] max-w-80 snap-center md:w-80` — a coluna cabe na tela do
         celular, e uma por vez.
@@ -327,7 +373,7 @@ export function StageColumn({
               snapshot.isDraggingOver && "bg-accent/5",
             )}
           >
-            {leads.map((lead, idx) => (
+            {desenhados.map((lead, idx) => (
               <KanbanCard
                 key={lead.id}
                 card={buildCardInput(lead, {
@@ -353,6 +399,19 @@ export function StageColumn({
               />
             ))}
             {provided.placeholder}
+            {faltam > 0 && (
+              <button
+                type="button"
+                onClick={mostrarMais}
+                // O nome da etapa vai no rótulo: com várias colunas compridas, o
+                // leitor de tela leria o mesmo botão repetido.
+                aria-label={`${rotuloMostrarMais}: ${stage.name}`}
+                data-testid="mostrar-mais-da-coluna"
+                className="shrink-0 rounded-md border border-border bg-surface px-3 py-2 text-xs font-medium text-text tabular-nums hover:border-border-strong focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                {rotuloMostrarMais}
+              </button>
+            )}
             {leads.length === 0 && !snapshot.isDraggingOver && (
               <div
                 className="flex h-20 items-center justify-center text-2xs text-text-muted"

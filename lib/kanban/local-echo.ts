@@ -1,3 +1,6 @@
+import { idsDasEtapasDeFechamento } from "@/lib/kanban/ganhos-e-perdidos";
+import type { BoardData } from "@/lib/kanban/types";
+
 /**
  * O que EU acabei de mudar — para o card não pulsar na minha própria ação.
  *
@@ -131,6 +134,36 @@ export function ehEcoLocal(leadId: string, agora = Date.now()): boolean {
     return false;
   }
   return true;
+}
+
+/** O que se guarda de um evento ignorado como eco, para conferir depois. */
+export interface EventoIgnorado {
+  updatedAt: string | null;
+  stageId: string | null;
+  apagado: boolean;
+}
+
+/**
+ * O evento ignorado escondia uma mudança de OUTRA pessoa no mesmo negócio?
+ *
+ * A marca de eco vale por negócio e por tempo, então cobre também quem mexeu nele
+ * na mesma janela. Conferido DEPOIS que a ação assentou: a resposta da mutação já
+ * deixou no cache o `updated_at` final dela, e só um evento mais novo que ele é de
+ * fora. Compara instantes: o realtime e a API escrevem o mesmo instante com textos
+ * diferentes.
+ *
+ * Negócio fora do cache: ou foi para uma coluna escondida (nada a mostrar), ou
+ * alguém o pôs numa etapa à vista (a tela precisa dele).
+ */
+export function ecoEscondiaMudanca(leadId: string, evento: EventoIgnorado, quadro: BoardData | undefined): boolean {
+  if (!quadro) return false;
+  const card = quadro.leads.find((l) => l.id === leadId);
+  if (evento.apagado) return card !== undefined;
+  if (card) return Date.parse(evento.updatedAt ?? "") > Date.parse(card.updated_at);
+  if (!evento.stageId) return false;
+  return !(
+    quadro.ganhos_e_perdidos_ocultos && idsDasEtapasDeFechamento(quadro.stages).includes(evento.stageId)
+  );
 }
 
 /** Só para testes: zera o estado de módulo. */
