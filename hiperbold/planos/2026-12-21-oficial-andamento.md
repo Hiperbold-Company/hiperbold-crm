@@ -28,7 +28,8 @@ Todo turno do porte começa lendo este arquivo. A lista de itens está em [`2026
 | Fase 4 | conferida: 39 a portar, 3 já temos, 6 não se aplicam, 2 incertos (60, 168) |
 | Fase 3 | conferida: 25 a portar, 3 já temos, 4 não se aplicam |
 | Fase 5 | conferida: 48 a portar, 2 já temos, 10 não se aplicam, 1 incerto (67) |
-| Fases 6 e 7 e as 38 dúvidas | conferência em andamento |
+| Fase 7 | conferida: 21 valem (18 entregas), 5 já temos, 9 não valem |
+| Fase 6 e as 38 dúvidas | conferência em andamento |
 
 ## As 15 urgentes: conferência de 21/12/2026
 
@@ -164,3 +165,14 @@ Nenhuma falha explorável por anônimo nem entre empresas foi achada na leitura.
 - Alta: 72, 79, 123, 171 e 176.
 - Migrations em série: 440, 23, 105, 83 e 377; se aprovados, 423, 471 e 472.
 - Decisões do Filipe: 380 e 350 (senha de 12 caracteres), 23 e 15 (recusar pedido LGPD com motivo), 74 (apagar o token ao desinstalar a loja), 472 (guardar IP do visitante), 423.
+
+## Fase 7: conferência de 21/12/2026
+
+Já temos: 55, 98, 112, 163 (em parte) e 495. Não valem: 54, 56, 81, 90, 117, 287, 288, 372 e 397. Valem, em ordem de valor por esforço: 161, 53, 425, 188, 57, 137, 447, 99 (auditor), 216, 426 (auditor), 312, 240, 396 (auditor, risco alto), 375, SMS (211, 190, 185 e 157, auditor), 160, 374 e 422 (auditor).
+
+- Em série, por causa do `InboxLayout.tsx`: 53 com 425, 137, 57 com 375, 312 com 240.
+- Migrations, partindo da nossa última definição: 216, 426, 396, 375, 211 e 374.
+- 396 não se copia: a nossa regra de leitura continuaria valendo ao lado da do oficial e a restrição não teria efeito.
+- Sobra do 98: renovar a inscrição de notificação quando o navegador a troca (`pushsubscriptionchange` em `public/notify-sw.js`).
+- Correção do plano: Propostas existe no fork (`app/app/proposals`, `lib/propostas`), atrás de duas chaves. Os 13 itens dela precisam ser conferidos.
+- Decisões do Filipe: 240 (follow-up, automação ou os dois), 396 (esconder contatos entre vendedores), SMS (quando entra), 287 (setores).
