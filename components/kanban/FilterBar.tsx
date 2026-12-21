@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRedesign } from "@/lib/redesign/contexto";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAbaixoDeMd } from "@/hooks/useAbaixoDeMd";
-import { FunnelSimple, MagnifyingGlass } from "@/lib/ui/icons";
+import { Eye, EyeSlash, FunnelSimple, MagnifyingGlass } from "@/lib/ui/icons";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useT } from "@/hooks/i18n/useT";
 import { Input } from "@/components/ui/input";
@@ -62,6 +62,12 @@ interface FilterBarProps {
   acoes?: ReactNode;
   /** O fuso da organização: "hoje − 8 dias" do atalho Parados conta nele. */
   fuso?: string | null;
+  /**
+   * Só no QUADRO: o botão que mostra ou esconde as colunas de Ganho e Perdido
+   * (`useGanhosEPerdidosNoQuadro`; escondidas por padrão). A Lista não passa,
+   * e o botão não aparece nela.
+   */
+  ganhosEPerdidos?: { exibir: boolean; alternar: () => void };
 }
 
 /**
@@ -82,7 +88,16 @@ const STATUS_OPTIONS: Array<{ value: NonNullable<LeadFilters["status"]>; label: 
   { value: "lost", label: "Perdidos" },
 ];
 
-export function FilterBar({ filters, onChange, leads, settings, comParados = true, acoes, fuso = null }: FilterBarProps) {
+export function FilterBar({
+  filters,
+  onChange,
+  leads,
+  settings,
+  comParados = true,
+  acoes,
+  fuso = null,
+  ganhosEPerdidos,
+}: FilterBarProps) {
   const t = useT();
   const rd = useMarcaDoPipeline();
   const ligado = useRedesign();
@@ -257,6 +272,24 @@ export function FilterBar({ filters, onChange, leads, settings, comParados = tru
         {t("Parados há mais de 7 dias")}
       </Button>
     ) : null;
+  // Logo depois de "Parados" e antes de "Mais filtros". O texto diz o que o
+  // clique FAZ; `aria-pressed` diz o estado (exibindo).
+  const botaoDeGanhosEPerdidos = ganhosEPerdidos ? (
+    <Button
+      variant="outline"
+      size="sm"
+      aria-pressed={ganhosEPerdidos.exibir}
+      data-testid="alternar-ganhos-e-perdidos"
+      onClick={ganhosEPerdidos.alternar}
+    >
+      {ganhosEPerdidos.exibir ? (
+        <EyeSlash size={14} aria-hidden className="mr-1.5" />
+      ) : (
+        <Eye size={14} aria-hidden className="mr-1.5" />
+      )}
+      {ganhosEPerdidos.exibir ? t("Esconder ganhos e perdidos") : t("Exibir ganhos e perdidos")}
+    </Button>
+  ) : null;
   // O que "Mais filtros" recolhe (tudo menos responsável e parados).
   const secundariosAtivos = [
     marcadoresEscolhidos.length > 0,
@@ -512,6 +545,7 @@ export function FilterBar({ filters, onChange, leads, settings, comParados = tru
       {ligado ? (
         <>
           {botaoDeParados}
+          {botaoDeGanhosEPerdidos}
           {celular ? (
             filtrosSecundarios
           ) : (
@@ -529,7 +563,10 @@ export function FilterBar({ filters, onChange, leads, settings, comParados = tru
           )}
         </>
       ) : (
-        filtrosSecundarios
+        <>
+          {botaoDeGanhosEPerdidos}
+          {filtrosSecundarios}
+        </>
       )}
       </FiltrosNoCelular>
 

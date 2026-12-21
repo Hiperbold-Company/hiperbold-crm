@@ -93,6 +93,8 @@ vi.mock("@/components/kanban/LeadDossier", () => ({ LeadDossier: () => null }));
 vi.mock("@/hooks/auth/AuthProvider", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/auth/AuthProvider")>()),
   useActiveOrg: () => ({ orgId: "org-1", role: "admin" }),
+  // A escolha de exibir Ganho e Perdido é por pessoa (`useGanhosEPerdidosNoQuadro`).
+  useUser: () => ({ id: "u-1" }),
 }));
 vi.mock("@/hooks/inbox/useAssignableMembers", () => ({
   useAssignableMembers: () => ({ data: [] }),

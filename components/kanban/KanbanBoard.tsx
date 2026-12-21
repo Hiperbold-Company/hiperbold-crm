@@ -26,6 +26,7 @@ import { RetomarComoNovoNegocioDialog } from "./RetomarComoNovoNegocioDialog";
 import { atalhosDoFunil } from "@/lib/leads/atalhos-do-card";
 import { linhasDoCartao } from "@/lib/kanban/linhas-do-cartao";
 import { camposDoFunilVisiveis, camposPorEscopo } from "@/lib/leads/campos-do-funil";
+import { colunasVisiveis } from "@/lib/kanban/ganhos-e-perdidos";
 
 interface KanbanBoardProps {
   pipelineId: string;
@@ -63,6 +64,13 @@ interface KanbanBoardProps {
    * É a razão de o funil arquivado ser abrível sem desarquivar.
    */
   somenteLeitura?: boolean;
+  /**
+   * Esconde as COLUNAS de Ganho e Perdido (o padrão do quadro desde 21/12/2026 —
+   * `lib/kanban/ganhos-e-perdidos.ts`). Só as colunas: "Mover para…" e o dossiê
+   * seguem oferecendo as etapas de fechamento. Sem dados de fora, vale o que a
+   * resposta da rota disse (`ganhos_e_perdidos_ocultos`).
+   */
+  ocultarFechados?: boolean;
 }
 
 function groupLeadsByStage(stages: Stage[], leads: Lead[]): Map<string, Lead[]> {
@@ -113,6 +121,7 @@ export function KanbanBoard({
   denso = false,
   corNaColuna = false,
   somenteLeitura = false,
+  ocultarFechados = false,
 }: KanbanBoardProps) {
   const t = useT();
   const rd = useMarcaDoPipeline();
@@ -209,6 +218,14 @@ export function KanbanBoard({
     dossieId && !somenteLeitura
       ? (data?.leads.find((l) => l.id === dossieId) ?? null)
       : null;
+
+  const fechadosOcultos = useExternal
+    ? ocultarFechados
+    : queryResult.data?.ganhos_e_perdidos_ocultos === true;
+  const colunas = useMemo(
+    () => (data ? colunasVisiveis(data.stages, fechadosOcultos) : []),
+    [data, fechadosOcultos],
+  );
 
   const grouped = useMemo(() => {
     if (!data) return null;
@@ -403,7 +420,7 @@ export function KanbanBoard({
           className="flex min-h-full w-max items-stretch gap-3"
           data-faixa-das-etapas
         >
-          {data.stages.map((stage) => (
+          {colunas.map((stage) => (
             <StageColumn
               key={stage.id}
               stage={stage}

@@ -7,7 +7,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useT } from "@/hooks/i18n/useT";
 import { useBoard } from "@/hooks/kanban/useBoard";
 import { useEventosManuais } from "@/hooks/kanban/useEventosManuais";
-import { useActiveOrg } from "@/hooks/auth/AuthProvider";
+import { useActiveOrg, useUser } from "@/hooks/auth/AuthProvider";
+import { useGanhosEPerdidosNoQuadro } from "@/hooks/kanban/useGanhosEPerdidosNoQuadro";
 import { useDensidadeDoQuadro } from "@/hooks/kanban/useDensidadeDoQuadro";
 import { useCorDaEtapaNoQuadro } from "@/hooks/kanban/useCorDaEtapaNoQuadro";
 
@@ -155,6 +156,14 @@ export function PipelinePageClient({
    * de realtime e a rede de segurança —, e o que a tela paga é a página da
    * rota `…/leads` mais as duas consultas leves do server component.
    */
+  /**
+   * As colunas de Ganho e Perdido ficam FORA do quadro por padrão (21/12/2026):
+   * é o que tira o histórico do funil da leitura (`lib/kanban/ganhos-e-perdidos.ts`).
+   * A escolha é de quem olha, por funil, guardada no navegador; o quadro espera
+   * lê-la (`pronto`) para não buscar duas vezes ao abrir.
+   */
+  const usuario = useUser();
+  const ganhosEPerdidos = useGanhosEPerdidosNoQuadro(usuario?.id, pipelineId);
   const { data, isLoading, error, pulses, realtimeStatus, seguranca } = useBoard(
     pipelineId,
     searchParams.get("lead"),
@@ -162,7 +171,11 @@ export function PipelinePageClient({
     // não é desenhada, então a consulta do quadro não pode ficar desligada pela
     // visão CRUA — a tela cairia em "Carregando…" para sempre. O funil do
     // servidor já diz se está arquivado antes de o quadro chegar.
-    { enabled: visao !== "lista" || funilInicial.is_archived === true },
+    {
+      enabled:
+        ganhosEPerdidos.pronto && (visao !== "lista" || funilInicial.is_archived === true),
+      incluirFechados: ganhosEPerdidos.exibir,
+    },
   );
   const router = useRouter();
   const pathname = usePathname();
@@ -604,6 +617,14 @@ export function PipelinePageClient({
         onChange={setFilters}
         leads={data?.leads ?? []}
         settings={data?.pipeline.settings}
+        {...(visaoEfetiva === "quadro"
+          ? {
+              ganhosEPerdidos: {
+                exibir: ganhosEPerdidos.exibir,
+                alternar: ganhosEPerdidos.alternar,
+              },
+            }
+          : {})}
         {...(ligado
           ? {
               fuso: fusoDaOrganizacao,
@@ -700,6 +721,9 @@ export function PipelinePageClient({
           denso={cardsCompactos}
           corNaColuna={corNaColuna}
           somenteLeitura={arquivado}
+          // Pela RESPOSTA, não pelo botão: entre o clique e a leitura nova, a
+          // coluna desenhada sem os negócios dela mostraria "0".
+          ocultarFechados={data.ganhos_e_perdidos_ocultos === true}
         />
       )}
       {!arquivado && (

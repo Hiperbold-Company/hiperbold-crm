@@ -6,6 +6,7 @@ import { semExclusoesPendentes } from "@/lib/kanban/exclusao-pendente";
 import { useRealtimeChannel } from "@/hooks/realtime/useRealtimeChannel";
 import { useRefetchDeSeguranca } from "@/hooks/realtime/useRefetchDeSeguranca";
 import { apiClient } from "@/lib/api/client";
+import { PARAMETRO_INCLUIR_FECHADOS } from "@/lib/kanban/ganhos-e-perdidos";
 import type { BoardData } from "@/lib/kanban/types";
 
 /**
@@ -16,10 +17,19 @@ import type { BoardData } from "@/lib/kanban/types";
  * and PostgREST returns PGRST116. Routing through /api/v1/pipelines/[id]/board
  * uses the server-side cookie reader, identical to every other authed query.
  */
-async function fetchBoard(pipelineId: string, leadPedido: string | null): Promise<BoardData> {
+async function fetchBoard(
+  pipelineId: string,
+  leadPedido: string | null,
+  incluirFechados: boolean,
+): Promise<BoardData> {
   // `?lead=` faz o recorte de encerrados antigos (#2995) manter o negócio que o
   // link pediu, para o dossiê dele abrir mesmo com a opção ligada.
-  const qs = leadPedido ? `?lead=${encodeURIComponent(leadPedido)}` : "";
+  const params = new URLSearchParams();
+  if (leadPedido) params.set("lead", leadPedido);
+  // Sem o parâmetro a rota deixa de fora as colunas de Ganho e Perdido
+  // (`lib/kanban/ganhos-e-perdidos.ts`).
+  if (incluirFechados) params.set(PARAMETRO_INCLUIR_FECHADOS, "1");
+  const qs = params.size > 0 ? `?${params.toString()}` : "";
   const res = await apiClient.get<{ data: BoardData }>(
     `/api/v1/pipelines/${pipelineId}/board${qs}`,
   );
@@ -82,11 +92,19 @@ export function chaveDoQuadro(pipelineId: string | null) {
 export function useBoard(
   pipelineId: string | null,
   leadPedido: string | null = null,
-  opcoes?: { enabled?: boolean },
+  opcoes?: { enabled?: boolean; incluirFechados?: boolean },
 ) {
   const qc = useQueryClient();
   const queryKey = chaveDoQuadro(pipelineId);
   const ativo = !!pipelineId && (opcoes?.enabled ?? true);
+  /**
+   * As colunas de Ganho e Perdido (padrão: fora). A escolha NÃO entra na chave:
+   * `useMoveCard`, `KanbanBoard` e `useMotivosDePerdaDoFunil` leem e escrevem a
+   * chave exata (`chaveDoQuadro`). Ela vai num ref que a `queryFn` lê na hora, e
+   * trocar a escolha pede uma leitura nova da mesma chave (efeito abaixo).
+   */
+  const incluirFechados = opcoes?.incluirFechados ?? false;
+  const incluirFechadosRef = useRef(incluirFechados);
 
   /**
    * Cards que acabaram de mudar POR EVENTO REMOTO — o pulso da Wave 3.
@@ -103,7 +121,10 @@ export function useBoard(
     queryKey,
     // Card com exclusão em voo não volta por uma leitura que chegou antes do
     // DELETE terminar (ver `lib/kanban/exclusao-pendente.ts`).
-    queryFn: () => fetchBoard(pipelineId as string, leadPedido).then(semExclusoesPendentes),
+    queryFn: () =>
+      fetchBoard(pipelineId as string, leadPedido, incluirFechadosRef.current).then(
+        semExclusoesPendentes,
+      ),
     enabled: ativo,
     // Com o staleTime global de 30 s (lib/query/client.ts), um quadro fresco no
     // cache seria entregue sem buscar, e o `?lead=` não chegaria à rota. A chave
@@ -111,6 +132,15 @@ export function useBoard(
     // leem e escrevem a chave exata.
     refetchOnMount: leadPedido ? "always" : true,
   });
+
+  // Trocar a escolha atualiza o ref e relê o quadro. O primeiro valor não relê
+  // nada: a leitura inicial já saiu com ele.
+  useEffect(() => {
+    if (incluirFechadosRef.current === incluirFechados) return;
+    incluirFechadosRef.current = incluirFechados;
+    if (ativo) void qc.invalidateQueries({ queryKey, exact: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `queryKey` é nova a cada render; o que importa é o funil
+  }, [incluirFechados, ativo, qc, pipelineId]);
 
   const onChange = useCallback(
     (payload: unknown) => {

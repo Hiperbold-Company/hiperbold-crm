@@ -43,6 +43,8 @@ vi.mock("@/hooks/kanban/useEventosManuais", () => ({ useEventosManuais: () => un
 vi.mock("@/hooks/auth/AuthProvider", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/auth/AuthProvider")>()),
   useActiveOrg: () => ({ orgId: "org-1", role: "admin" }),
+  // A escolha de exibir Ganho e Perdido é por pessoa (`useGanhosEPerdidosNoQuadro`).
+  useUser: () => ({ id: "u-1" }),
 }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (texto: string) => texto }));
 
