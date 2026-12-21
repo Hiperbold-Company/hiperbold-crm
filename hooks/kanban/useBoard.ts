@@ -144,15 +144,20 @@ export function useBoard(
 
   const onChange = useCallback(
     (payload: unknown) => {
-      // Conservative: invalidate the board on any change. Optimistic patches
-      // arrive faster via useMoveCard's onMutate; this just reconciles
-      // cross-user changes within ~250ms.
+      const leadId = idDoEvento(payload);
+      // O eco da MINHA ação não relê o quadro: o `onSuccess` da mutação já
+      // gravou o que o servidor devolveu, e cada arrasto produz 2-3 eventos
+      // (movimento + carimbo de atividade) — cada um baixava o funil inteiro.
+      // Evento de OUTRO usuário (sem marca) segue invalidando, como antes.
+      if (leadId && ehEcoLocal(leadId)) return;
+
+      // Conservative: invalidate the board on any remote change.
       qc.invalidateQueries({ queryKey });
 
-      const leadId = idDoEvento(payload);
-      // Janela, não marca gasta por evento: uma ação minha chega aqui em DUAS
-      // parcelas (o movimento e o carimbo de `last_activity_at` da atividade).
-      if (!leadId || ehEcoLocal(leadId)) return;
+      // Sem id de negócio não há o que pulsar. (O eco local já saiu acima: a
+      // janela vale por ação, não por evento — uma ação minha chega em DUAS
+      // parcelas, o movimento e o carimbo de `last_activity_at`.)
+      if (!leadId) return;
 
       // CONTADOR, não booleano. Com um Set, o segundo evento remoto no mesmo
       // card dentro da janela não mudava nada: o id já estava lá, a classe

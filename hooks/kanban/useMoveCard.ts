@@ -6,6 +6,7 @@ import { ApiError } from "@/lib/api/types";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import type { Lead } from "@/lib/types/leads";
 import type { BoardData } from "@/lib/kanban/types";
+import { idsDasEtapasDeFechamento } from "@/lib/kanban/ganhos-e-perdidos";
 
 export interface MoveArgs {
   leadId: string;
@@ -95,18 +96,25 @@ export function useMoveCard(pipelineId: string, opcoes: OpcoesDeMove = {}) {
       return { snapshot };
     },
     onSuccess: (res, args) => {
-      // A resposta é o lead como o servidor o deixou, com o `updated_at` final.
-      // Sem gravá-la aqui, o cache seguia com o valor de antes até o refetch do
-      // `onSettled` chegar, e arrastar o mesmo card de novo nesse intervalo
-      // mandava `expected_updated_at` velho → 409 (issue #916).
-      qc.setQueryData<BoardData>(queryKey, (atual) =>
-        atual
-          ? {
-              ...atual,
-              leads: atual.leads.map((l) => (l.id === args.leadId ? { ...l, ...res.data } : l)),
-            }
-          : atual,
-      );
+      // A resposta é o lead como o servidor o deixou, com o `updated_at` final
+      // (a rota relê a linha DEPOIS dos gatilhos). É ela que mantém o quadro
+      // certo SEM baixar o funil inteiro de novo: o cartão, a etapa, a posição,
+      // o status e o motivo vêm daqui; contagem e soma das colunas o cliente
+      // calcula dos cartões. Sem gravá-la, o `expected_updated_at` do segundo
+      // arrasto do mesmo cartão sairia velho → 409 (issue #916).
+      qc.setQueryData<BoardData>(queryKey, (atual) => {
+        if (!atual) return atual;
+        // Colunas de Ganho/Perdido escondidas: o cartão que entrou numa delas
+        // deixa o quadro (a rota não o traria numa leitura nova).
+        const destinoFecha = idsDasEtapasDeFechamento(atual.stages).includes(args.stageId);
+        if (atual.ganhos_e_perdidos_ocultos && destinoFecha) {
+          return { ...atual, leads: atual.leads.filter((l) => l.id !== args.leadId) };
+        }
+        return {
+          ...atual,
+          leads: atual.leads.map((l) => (l.id === args.leadId ? { ...l, ...res.data } : l)),
+        };
+      });
     },
     onError: (err, args, ctx) => {
       if (ctx?.snapshot) qc.setQueryData(queryKey, ctx.snapshot);
@@ -139,11 +147,14 @@ export function useMoveCard(pipelineId: string, opcoes: OpcoesDeMove = {}) {
       }
       showApiError(err);
     },
-    onSettled: (_data, _err, args) => {
+    onSettled: (_data, err, args) => {
       // A marca fecha com a AÇÃO, não com o relógio: daqui em diante só a folga
       // curta do último evento da cascata (ver lib/kanban/local-echo.ts).
       liberarEcoLocal(args.leadId);
-      qc.invalidateQueries({ queryKey });
+      // Sucesso NÃO relê o quadro: o `onSuccess` já gravou o retorno do servidor
+      // (245 KB e ~1.000 negócios por arrasto num funil grande). Só o erro
+      // reconcilia, depois de devolver o snapshot.
+      if (err) qc.invalidateQueries({ queryKey });
     },
   });
 }
