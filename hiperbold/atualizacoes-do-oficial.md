@@ -9,7 +9,7 @@ Controle de até onde o Hiperbold CRM acompanhou o repositório oficial (`melgar
 | **Última versão do oficial analisada e trazida** | **1.142.0** (09/12/2026) |
 | **Último PR do oficial analisado** | #5897, commit `16239369fc` |
 | **Entrou no Hiperbold CRM** | 2.19.0, em 14/12/2026 (PR #114) |
-| **Próxima leva começa em** | tudo depois de `16239369fc` (1.143.0 em diante) |
+| **Próxima leva** | 1.143.0 a 1.167.0 (depois de `16239369fc`): triada, porte não iniciado |
 
 "Analisada" não quer dizer que tudo entrou: cada leva é triada, e o que ficou de fora está em "Pendências da 1.142".
 
@@ -68,18 +68,23 @@ As decisões ficam em [`funcoes-novas.md`](funcoes-novas.md), "Item 5: o que fic
 
 Meta mensal em valor: o fork já tem a dele, por empresa e por vendedor (conta só negócio ganho). A meta por funil do oficial (segunda parte do #4796, PR #5322) não entra.
 
-## Fila: 1.143.0 em diante (ainda sem triagem)
+## Leva em andamento: 1.143.0 a 1.167.0
 
-Medição de 21/12/2026, a partir de `16239369fc`, com o oficial na 1.166.0: 1.696 commits sem merges (165 funções novas, 897 correções) e 84 migrations.
+Triada em 21/12/2026 pelas 518 notas do CHANGELOG do oficial, até `23c550ebb1`: [`planos/2026-12-21-oficial-1.143-a-1.167.md`](planos/2026-12-21-oficial-1.143-a-1.167.md). O andamento de cada item se marca lá.
 
-Candidatos vistos pelo título, sem análise nem decisão de trazer:
+| Destino | Itens |
+|---|---|
+| Correções, fases 1 a 5 | 261 |
+| Textos em inglês, fase 6 | 30 |
+| Funções novas, fase 7 | 35 |
+| Dúvida | 38 |
+| Depende de função-base que não temos | 29 |
+| Já temos | 6 |
+| Fora | 119 |
 
-- Canal de SMS (#4415): comparar com o plano próprio de SMS pela Twilio antes de desenvolver
-- Compra da Hotmart levada ao card aberto (#4901)
-- Vendas e conversão por anúncio e campanha no Desempenho
-- "A IA preenche este campo" no negócio (#5317)
-- Desfazer uma importação
-- Funil no celular com filtros em gaveta (#6466)
+- A triagem leu as notas, não os diffs: cada item se confere no código na hora do porte (já existe, portar ou não se aplica).
+- A fase 1 começa depois da 2.30.1, pelos itens 34, 46, 51, 155, 217, 252, 262, 320, 390, 409, 413, 457, 480, 41 e 21.
+- O ponto do topo deste arquivo continua na 1.142.0 até as 38 dúvidas serem decididas e a leva ser publicada.
 
 ## Como atualizar este arquivo
 
