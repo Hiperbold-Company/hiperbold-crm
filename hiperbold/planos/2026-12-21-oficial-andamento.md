@@ -193,3 +193,17 @@ Já temos: 55, 98, 112, 163 (em parte) e 495. Não valem: 54, 56, 81, 90, 117, 2
 
 **Correção achada à parte (fase 4):** listas que cortam sem avisar: Propostas em 500, importações em 50, Empresas e Pessoas em 50 a 100.
 **Decisão técnica:** a versão 13 da biblioteca do editor de fluxos (162) não entra: sem ganho para o cliente e exige retestar o editor.
+
+## Decisões do Filipe (21/12/2026): seguir todas as recomendações
+
+- **153:** mostrar o botão Assumir também em conversa que já é de um colega.
+- **215 e 232:** "Li e aceito" o risco antes do QR Code, com registro.
+- **131:** respostas rápidas prontas no fim do cadastro, sem pressa.
+- **396** (esconder contatos entre vendedores): só quando um cliente pedir.
+- **240** (vários cartões num follow-up): por último, com limite por dia.
+- **SMS:** depois das 7 fases.
+- **380 e 350:** senha de 12 caracteres em contas novas e trocas; quem já tem conta continua entrando.
+- **23:** recusar pedido LGPD com motivo.
+- **Não trazer agora:** 241, 371 e 287.
+
+Sem decisão própria ainda: 15 (avisar o titular por e-mail), 74 (apagar o token ao desinstalar a loja), 472, 423, 212, 320 e 217.
