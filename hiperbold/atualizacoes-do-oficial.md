@@ -35,26 +35,27 @@ git show upstream/main:CHANGELOG.md | grep -m1 -E '^## \[[0-9]'                 
 | 1.101 a 1.130 | adaptado, por fases | triagem em 01/12/2026 | [`funcoes-novas.md`](funcoes-novas.md), fases 1 a 12 |
 | 1.131 e 1.132 | adaptado | levantamento em 03/12/2026 | `funcoes-novas.md`, fase 15 |
 | depois da 1.132, até 04/12 | adaptado | 03 e 04/12/2026 | `funcoes-novas.md`, fases 16, 17 e 19 |
-| 1.133 a 1.142 | adaptado, em 5 lotes (fase 20) | 14/12/2026 | PR #114, versão 2.19.0 |
+| 1.133 a 1.142 | adaptado, em 5 lotes (fase 20) | 14/12/2026 | PR #114, versão 2.19.0; complemento #4145 no PR #127, versão 2.24.0 (18/12) |
 
 Triagem da fase 20: 247 PRs. 103 para trazer, 71 em dúvida (decididos lote a lote), 22 já existiam aqui e 51 fora.
 
 ## Pendências da 1.142
 
-Fonte: anotações de andamento da fase 20 (09 e 10/12/2026). Conferido com o chat principal em 21/12/2026.
+Fonte: anotações de andamento da fase 20 (09 e 10/12/2026). Conferido com o chat principal em 21/12/2026. A decisão das 71 dúvidas não foi consolidada item a item, então a lista pode não estar completa.
 
 | PR do oficial | O que é | Situação anotada |
 |---|---|---|
-| "Registrar venda em qualquer negócio" | Venda como registro próprio | Aprovado pelo Filipe em 09/12; **não iniciado**. Sugestão do chat principal: ser o próximo, antes da nova triagem |
+| #5087, "Registrar venda em qualquer negócio" | Venda como registro próprio | Aprovado pelo Filipe em 09/12; **não iniciado**. Sugestão do chat principal: ser o próximo, antes da nova triagem |
 | ChatGPT por login (OAuth) | Conectar o ChatGPT ao CRM | Aprovado em 09/12 (só gerente e admin); **não iniciado** |
 | #5612 | Mensagem única por conexão | Separado: pede auditoria e OK do Filipe para o índice em produção |
-| #5695, #5735, #5528, #5681 | Recebimento de mensagens pelo WAHA e nota de voz | Ficaram por último; sem registro de que entraram |
+| #5695, #5735, #5528, #5681 | Recebimento de mensagens pelo WAHA e nota de voz | Ficaram por último; sem registro de que entraram; comportamento não comparado |
 | #5843 | Checklist no card | Depende do #4726; decisão do Filipe |
 | #5884 | Mencionar participantes em grupo | Adiado (35 arquivos) |
 | #5746 | Subir planilha na Nova campanha | Decisão de produto |
 | #5500, #5743 | Cor por número no rótulo do canal | Decisão visual do design |
-| #5628, #5855 | Funil grande mais rápido | Dependem de outras partes do oficial |
-| #5868, #5898, #5863, #5747, #5744, #5518, #4741 | Card com contato e empresa, prévia da importação, etiquetas do WhatsApp Business, contatos novos por anúncio, trava de repetição na tela, quadro da agenda por tipo, endereço na busca | Dependem de partes que o fork não tem |
+| #5628, #5855 | Funil grande mais rápido | Dependem do #4788 e do #4321 |
+| #5868, #5898, #5863, #5747, #5744, #5518, #4741 | Card com contato e empresa, prévia da importação, etiquetas do WhatsApp Business, contatos novos por anúncio, trava de repetição na tela, quadro da agenda por tipo, endereço na busca | Dependem de partes que o fork não tem (#5863: #5828; #4741: #3918; #5744: #3851) |
+| #5742, #5881, #5885 | Busca ⌘K; "Limpar dados de teste" | Trazidos em parte |
 | #5805 | Ressincronizar o webhook social | Fora: depende do Zernio, que não usamos |
 | #5638, #5490 | Destino interno em http; escrita de módulo consentida | Fora do lote 1 |
 
@@ -62,7 +63,7 @@ Fonte: anotações de andamento da fase 20 (09 e 10/12/2026). Conferido com o ch
 
 As decisões ficam em [`funcoes-novas.md`](funcoes-novas.md), "Item 5: o que fica de fora": prospecção, conversões, Google Ads e Meta Ads, cobrança e planos do oficial, módulos setoriais e de agência, Telegram, TikTok, chat no site, Status do WhatsApp, Ouvidoria e Outlook. Só mudam por decisão do Filipe.
 
-Meta mensal em valor: o fork já tem a dele, por empresa e por vendedor (conta só negócio ganho). A meta por funil do oficial (#4796) não entra.
+Meta mensal em valor: o fork já tem a dele, por empresa e por vendedor (conta só negócio ganho). A meta por funil do oficial (segunda parte do #4796, PR #5322) não entra.
 
 ## Fila: 1.143.0 em diante (ainda sem triagem)
 
