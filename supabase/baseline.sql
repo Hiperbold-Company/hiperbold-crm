@@ -130123,6 +130123,37 @@ $hb_0998_grants_por_coluna$;
 
 do $f$ begin perform public.fn_aplicar_travas_de_suporte(); end $f$;
 
+-- ---- avisos da automação ao atendente fora do chat (migration 1271, D-261) ----
+-- Espelho idempotente da 1271; racional no arquivo da migration. Antes do bloco da 1006, que tem de vir depois
+-- de toda tabela (a tabela é deny-all, sem política permissiva, então a 1006 não a toca).
+
+create table if not exists public.automacao_avisos_enviados (
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  impressao text not null,
+  tipo text not null check (tipo in ('id', 'conteudo')),
+  channel_session_id uuid references public.channel_sessions(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (organization_id, impressao)
+);
+
+create index if not exists automacao_avisos_enviados_created_at_idx
+  on public.automacao_avisos_enviados (organization_id, created_at);
+
+comment on table public.automacao_avisos_enviados is
+  '1271 (D-261): impressões sha256 dos avisos da ação "Avisar atendente no WhatsApp" (id da mensagem no WhatsApp e destino+texto), para a ingestão não gravar o aviso no chat. Sem telefone nem texto. Retenção de 2 dias. Server-side only.';
+
+alter table public.automacao_avisos_enviados enable row level security;
+
+-- Deny-all, como `meta_social_envios` (0987): RLS ligada, zero policies e nenhum
+-- grant a anon/authenticated. Só o servidor grava e lê, filtrando organization_id.
+revoke all on public.automacao_avisos_enviados from anon, authenticated;
+grant select, insert, update, delete on public.automacao_avisos_enviados to service_role;
+
+-- As travas do modo somente leitura do suporte alcançam a tabela nova.
+do $f$ begin perform public.fn_aplicar_travas_de_suporte(); end $f$;
+
+notify pgrst, 'reload schema';
+
 -- ---- a sessão sem o segundo fator também não lê o dado da empresa (migration 1006, fork Hiperbold, D-092) ----
 -- Fica no FIM do arquivo, depois de toda tabela: a varredura do catálogo só alcança o que já existe.
 -- Não cria função: pode ficar depois da VARREDURA anon. Mesmo corpo da migration 1006.
