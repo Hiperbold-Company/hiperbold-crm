@@ -176,3 +176,45 @@ describe("paleta do follow-up (roteiro de atendimento, #1130)", () => {
     expect(tipos).toContain("action");
   });
 });
+
+describe("o tempo do card sai na maior unidade redonda", () => {
+  const en = (texto: string) => traduzir(texto, "en");
+  const espera = (minutos: number, t = pt) =>
+    describeNodeConfig("wait", { mode: "fixed", duration_ms: minutos * 60_000 }, t);
+
+  it.each([
+    [15, "15 min", "15 min"],
+    [60, "1 h", "1 h"],
+    [90, "90 min", "90 min"],
+    [120, "2 h", "2 h"],
+    [1440, "1 dia", "1 day"],
+    [1500, "25 h", "25 h"],
+    [2880, "2 dias", "2 days"],
+  ])("%i minutos", (minutos, emPortugues, emIngles) => {
+    expect(espera(minutos)).toBe(emPortugues);
+    expect(espera(minutos, en)).toBe(emIngles);
+  });
+
+  it("não arredonda o que não fecha em minuto", () => {
+    expect(describeNodeConfig("wait", { mode: "delay", duration_s: 45 }, pt)).toBe("45 s");
+    expect(describeNodeConfig("wait", { mode: "delay", duration_s: 90 }, pt)).toBe("90 s");
+  });
+
+  it("vale para a espera até responder e para a espera da resposta", () => {
+    expect(describeNodeConfig("wait", { mode: "until_reply", timeout_ms: 86_400_000 }, pt)).toBe("Até responder · 1 dia");
+    expect(
+      describeNodeConfig("ai_classify", { classes: ["a"], grace_timeout_ms: 7_200_000, target: "last_reply" }, pt),
+    ).toBe("1 classe · espera 2 h");
+  });
+
+  it.each([
+    [5, 30, "5–30 min (adaptativo)"],
+    [1440, 2880, "1–2 dias (adaptativo)"],
+    [30, 120, "30 min–2 h (adaptativo)"],
+    [720, 1440, "12 h–1 dia (adaptativo)"],
+  ])("intervalo adaptativo de %i a %i minutos", (min, max, esperado) => {
+    expect(
+      describeNodeConfig("wait", { mode: "smart", min_ms: min * 60_000, max_ms: max * 60_000 }, pt),
+    ).toBe(esperado);
+  });
+});

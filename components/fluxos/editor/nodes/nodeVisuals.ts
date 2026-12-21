@@ -312,9 +312,31 @@ export const NODE_VISUAL_LIST = NOS_DA_SUPERFICIE.followup.map((tipo) => NODE_VI
 
 type ConfigOf<T extends NodeType> = Extract<FlowNode, { type: T }>["config"];
 
-/** "15 min", com espaço — o mesmo formato do card de espera, que dizia "5 min" enquanto este dizia "15min". */
-function minutos(ms: number): string {
-  return `${Math.round(ms / 60_000)} min`;
+/** A maior unidade em que o tempo dá conta redonda: nunca arredonda, para não prometer outro prazo. */
+function partesDoTempo(ms: number, t: (texto: string) => string): { valor: number; unidade: string } {
+  if (ms % 86_400_000 === 0) {
+    const valor = ms / 86_400_000;
+    return { valor, unidade: valor === 1 ? t("dia") : t("dias") };
+  }
+  if (ms % 3_600_000 === 0) return { valor: ms / 3_600_000, unidade: "h" };
+  if (ms % 60_000 === 0) return { valor: ms / 60_000, unidade: "min" };
+  return { valor: ms / 1000, unidade: "s" };
+}
+
+/** "15 min", "1 h", "2 dias" — com espaço, o mesmo formato em todos os cards. */
+function tempo(ms: number, t: (texto: string) => string): string {
+  const { valor, unidade } = partesDoTempo(ms, t);
+  return `${valor} ${unidade}`;
+}
+
+/** "5–30 min"; quando as pontas pedem unidades diferentes, "30 min–2 h". */
+function intervalo(minMs: number, maxMs: number, t: (texto: string) => string): string {
+  const de = partesDoTempo(minMs, t);
+  const ate = partesDoTempo(maxMs, t);
+  // Sem tradução e sem o plural: "1–2 dias" é a mesma unidade.
+  const unidadeDe = (ms: number) => partesDoTempo(ms, semTraducao).unidade.replace("dias", "dia");
+  const mesmaUnidade = unidadeDe(minMs) === unidadeDe(maxMs);
+  return mesmaUnidade ? `${de.valor}–${tempo(maxMs, t)}` : `${de.valor} ${de.unidade}–${ate.valor} ${ate.unidade}`;
 }
 
 /**
@@ -348,19 +370,19 @@ export function describeNodeConfig(
       const c = config as ConfigOf<"wait">;
       const soNoHorario = (texto: string, h: unknown) => (h ? `${texto} · ${t("só em horário comercial")}` : texto);
       if (c.mode === "delay")
-        return soNoHorario(c.duration_s < 60 ? `${c.duration_s} s` : minutos(c.duration_s * 1000), c.ate_o_horario);
+        return soNoHorario(tempo(c.duration_s * 1000, t), c.ate_o_horario);
       // Lote 6: a frase vem do plano de tempo (`Até amanhã, 09:00`).
       if (c.mode === "until_time") return soNoHorario(primeiraMaiuscula(fraseDaEsperaAteODia(c)), c.ate_o_horario);
       if (c.mode === "until_date_field")
         return soNoHorario(primeiraMaiuscula(fraseDaEsperaAteAData(c)), c.ate_o_horario);
-      if (c.mode === "until_reply") return `${t("Até responder")} · ${minutos(c.timeout_ms)}`;
-      // O horário da espera aparece no card: sem isto, "1440 min" prometia o
+      if (c.mode === "until_reply") return `${t("Até responder")} · ${tempo(c.timeout_ms, t)}`;
+      // O horário da espera aparece no card: sem isto, "1 dia" prometia o
       // toque à mesma hora do dia seguinte, e o motor o segura até a próxima abertura.
       return c.mode === "fixed"
         ? c.ate_o_horario
-          ? `${minutos(c.duration_ms)} · ${t("só em horário comercial")}`
-          : minutos(c.duration_ms)
-        : `${Math.round(c.min_ms / 60_000)}–${minutos(c.max_ms)} ${t("(adaptativo)")}`;
+          ? `${tempo(c.duration_ms, t)} · ${t("só em horário comercial")}`
+          : tempo(c.duration_ms, t)
+        : `${intervalo(c.min_ms, c.max_ms, t)} ${t("(adaptativo)")}`;
     }
     case "condition": {
       const c = config as ConfigOf<"condition">;
@@ -376,11 +398,11 @@ export function describeNodeConfig(
     // O card dizia o número com dois nomes na mesma tela.
     case "ai_classify": {
       const c = config as ConfigOf<"ai_classify">;
-      return `${c.classes.length} ${c.classes.length === 1 ? t("classe · espera") : t("classes · espera")} ${minutos(c.grace_timeout_ms)}`;
+      return `${c.classes.length} ${c.classes.length === 1 ? t("classe · espera") : t("classes · espera")} ${tempo(c.grace_timeout_ms, t)}`;
     }
     case "match_reply": {
       const c = config as ConfigOf<"match_reply">;
-      return `${c.branches.length} ${c.branches.length === 1 ? t("regra · espera") : t("regras · espera")} ${minutos(c.grace_timeout_ms)}${
+      return `${c.branches.length} ${c.branches.length === 1 ? t("regra · espera") : t("regras · espera")} ${tempo(c.grace_timeout_ms, t)}${
         c.save_to
           ? ` · ${t("grava resposta")}${c.if_exists === "skip" ? ` · ${t("pula se já existir")}` : c.if_exists === "confirm" ? ` · ${t("confirma se já existir")}` : ""}`
           : ""

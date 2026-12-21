@@ -6,8 +6,11 @@ as fontes do Google **durante o `next build`** — e o build do CI falhava sempr
 que essa busca falhava (`Can't resolve '@vercel/turbopack-next/internal/font/google/font'`).
 Com os arquivos aqui, o build não depende de rede para fonte.
 
-Os arquivos são os **servidos pelo próprio Google Fonts**, sem nenhuma
-alteração nossa. Família, pesos, eixos e cobertura de caracteres são os mesmos
+Os arquivos são os **servidos pelo próprio Google Fonts**, sem alteração nossa,
+**menos os três da Assistant**: neles o `Ç` maiúsculo do Google vem sem a cedilha
+(o glifo `uni0327.cap` está vazio) e "AVALIAÇÃO" aparecia "AVALIACÃO". Aqui o `Ç`
+usa a cedilha da própria Assistant; nenhuma outra letra muda. Ao baixá-los de novo,
+rode `uv run --with fonttools --with brotli python app/fonts/corrigir-cedilha-da-assistant.py <origem> <destino>`. Família, pesos, eixos e cobertura de caracteres são os mesmos
 que o `next/font/google` baixava.
 
 | Arquivo | Família | Pesos | Cobertura | Origem (fonts.gstatic.com) |
