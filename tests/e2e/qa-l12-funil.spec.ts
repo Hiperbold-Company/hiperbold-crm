@@ -211,6 +211,9 @@ test.describe("Lote 12 — quadro do funil", () => {
   }) => {
     await login(page, c.users.manager!.email, c.password);
     await abreQuadro(page, pipelineId, `Arrasto ${SUFIXO}`);
+    // Ganho e Perdido começam escondidas (2.30.0): o arrasto até a perda pede a coluna à vista.
+    await page.getByRole("button", { name: "Exibir ganhos e perdidos" }).click();
+    await expect(page.getByRole("button", { name: "Esconder ganhos e perdidos" })).toBeVisible();
     const card = page.getByRole("group", { name: `Negócio: Arrasto ${SUFIXO}` });
 
     const moves: string[] = [];
