@@ -428,13 +428,13 @@ export function describeNodeConfig(
       const c = config as ConfigOf<"crm_action">;
       const primeira = c.actions[0];
       const resto = c.actions.length > 1 ? ` +${c.actions.length - 1}` : "";
-      return primeira ? `${fraseDaAcao(primeira, nomes)}${resto}` : "";
+      return primeira ? `${fraseDaAcao(primeira, nomes, t)}${resto}` : "";
     }
     case "field_op": {
       const c = config as ConfigOf<"field_op">;
       const primeira = c.ops[0];
       const resto = c.ops.length > 1 ? ` +${c.ops.length - 1}` : "";
-      return primeira ? `${fraseDaOperacao(primeira)}${resto}` : "";
+      return primeira ? `${fraseDaOperacao(primeira, t)}${resto}` : "";
     }
     case "message": {
       const c = config as ConfigOf<"message">;

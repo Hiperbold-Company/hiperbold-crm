@@ -9,6 +9,8 @@ import type { DbDaStripePlanos, PlanoEmDolar } from "@/lib/billing/stripe/checko
 import { urlsDeVoltaDaStripe } from "@/lib/billing/stripe/checkout";
 import { criarClienteStripePlanos } from "@/lib/billing/stripe/cliente";
 import { isPublicPath } from "@/lib/auth/public-paths";
+import { termosDoPais, VERSAO_DOS_TERMOS_EM_INGLES } from "@/lib/legal/termos-do-pais";
+import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
 
 import { ROTULO_DO_CICLO, idiomaDaEmpresa, idiomaDoNavegador } from "./apresentacao";
 import { FORMATO_DO_CODIGO, hashDoCodigo, novoCodigo } from "./codigo";
@@ -29,7 +31,9 @@ const LINK_ID = "55555555-5555-4555-8555-555555555555";
 const PLANO_ID = "33333333-3333-4333-8333-333333333333";
 const VERSAO_ANTIGA = "66666666-6666-4666-8666-666666666666";
 const PLANO: PlanoEmDolar = { id: PLANO_ID, code: "pro", name: "Pro", usd: { monthly: 4900, semiannual: null, yearly: 49000 } };
-const TERMOS = "2026-10-29";
+// A empresa do link é dos EUA (`pais: "US"`): o texto vigente para ela é o dos Termos em inglês.
+const TERMOS = VERSAO_DOS_TERMOS_EM_INGLES;
+const termosVigentes = (pais: string | null) => termosDoPais(pais).versao;
 const CODIGO = novoCodigo();
 const REVOGADO = novoCodigo();
 
@@ -87,7 +91,7 @@ function montar(over: {
   };
   const emailDoAdmin = vi.fn(over.email ?? (async () => "admin.antigo@gilson.com"));
   const pagar = (codigo: string, termos: string | null = TERMOS, ip = "203.0.113.9") =>
-    pagarPeloLink({ ...deps, urlDoApp: "https://crm.exemplo.com", emailDoAdmin, termosVigentes: TERMOS }, { codigo, ip, termosAceitos: termos });
+    pagarPeloLink({ ...deps, urlDoApp: "https://crm.exemplo.com", emailDoAdmin, termosVigentes }, { codigo, ip, termosAceitos: termos });
   return { deps, db, stripe, fetch, limitar, emailDoAdmin, pagar };
 }
 
@@ -196,7 +200,7 @@ describe("estadoDoLink (a página)", () => {
     expect(comIp.limitar).toHaveBeenCalledWith("pagar-link:203.0.113.9", LIMITE_DA_PAGINA_POR_IP);
     const botao = montar();
     await pagarPeloLink(
-      { ...botao.deps, urlDoApp: "https://crm.exemplo.com", emailDoAdmin: async () => "a@b.com", termosVigentes: TERMOS },
+      { ...botao.deps, urlDoApp: "https://crm.exemplo.com", emailDoAdmin: async () => "a@b.com", termosVigentes },
       { codigo: CODIGO, ip: null, termosAceitos: TERMOS },
     );
     expect(botao.limitar).toHaveBeenCalledWith("pagar-link-checkout:sem-ip", LIMITE_SEM_IP);
@@ -213,7 +217,15 @@ describe("pagarPeloLink (o botão Pagar)", () => {
   it("cria o Checkout com a organização do LINK, o e-mail do admin mais antigo da empresa e a volta pública", async () => {
     const { pagar, fetch, emailDoAdmin, stripe } = montar();
     const r = await pagar(CODIGO);
-    expect(r).toMatchObject({ tipo: "checkout", url: "https://checkout.stripe.com/c/pay/cs_1", organizationId: ORG, linkId: LINK_ID, planCode: "pro", ciclo: "monthly" });
+    expect(r).toMatchObject({
+      tipo: "checkout",
+      url: "https://checkout.stripe.com/c/pay/cs_1",
+      organizationId: ORG,
+      linkId: LINK_ID,
+      planCode: "pro",
+      ciclo: "monthly",
+      termosVersao: VERSAO_DOS_TERMOS_EM_INGLES,
+    });
     expect(emailDoAdmin).toHaveBeenCalledWith(ORG);
     const [cliente] = corpos(fetch, "/customers");
     expect(cliente!.get("email")).toBe("admin.antigo@gilson.com");
@@ -275,7 +287,8 @@ describe("pagarPeloLink (o botão Pagar)", () => {
   });
 
   it("sem aceite dos Termos vigentes: não cria checkout", async () => {
-    for (const termos of [null, "2020-01-01"]) {
+    // A versão em português é vigente, mas não para a empresa dos EUA: ela aceita o texto em inglês e só ele.
+    for (const termos of [null, "2020-01-01", VERSAO_DOS_TERMOS]) {
       const { pagar, fetch } = montar();
       expect(await pagar(CODIGO, termos)).toEqual({ tipo: "termos" });
       expect(fetch).not.toHaveBeenCalled();

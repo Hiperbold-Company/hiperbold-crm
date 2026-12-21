@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { criarClienteStripePlanos } from "@/lib/billing/stripe/cliente";
 import { hashDoCodigo, novoCodigo } from "@/lib/billing/link-de-pagamento/codigo";
 import type { DependenciasDoLink } from "@/lib/billing/link-de-pagamento/link";
-import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
+import { VERSAO_DOS_TERMOS_EM_INGLES } from "@/lib/legal/termos-do-pais";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const PLANO_ID = "33333333-3333-4333-8333-333333333333";
@@ -53,7 +53,8 @@ vi.mock("@/lib/billing/link-de-pagamento/dependencias", () => ({
 const { POST } = await import("./route");
 
 function pedido(cabecalhos: Record<string, string>): Request {
-  const corpo = new URLSearchParams({ termos: VERSAO_DOS_TERMOS });
+  // A empresa do link é dos EUA: o aceite é o dos Termos em inglês.
+  const corpo = new URLSearchParams({ termos: VERSAO_DOS_TERMOS_EM_INGLES });
   return new Request(`https://crm.exemplo.com/pagar/${CODIGO}/checkout`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", ...cabecalhos },
@@ -76,6 +77,8 @@ describe("POST /pagar/<código>/checkout — IP da auditoria", () => {
     expect(auditado).toHaveBeenCalledTimes(1);
     const entrada = auditado.mock.calls[0]![0] as { action: string; ip: unknown; organizationId: string };
     expect(entrada).toMatchObject({ action: "billing.payment_link_checkout_started", organizationId: ORG, ip: "203.0.113.9" });
+    // O aceite auditado é o texto que vale para a empresa do link (EUA: os Termos em inglês).
+    expect(entrada).toMatchObject({ metadata: { termos_versao: VERSAO_DOS_TERMOS_EM_INGLES } });
     expect(JSON.stringify(entrada)).not.toContain(CODIGO);
   });
 

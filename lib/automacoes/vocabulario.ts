@@ -2,9 +2,11 @@
  * Vocabulário das AUTOMAÇÕES em português — rótulos de campo, operador, ação e
  * gatilho, e as frases que o card, o histórico da execução e o publish leem.
  *
- * Puro e sem `t()`: a tela passa cada rótulo pelo `t()` (o dicionário tem as
- * versões em inglês e espanhol); o histórico, que é texto do servidor, fica em
- * português como o resto de `eventos-legiveis.ts`.
+ * Os rótulos (mapas abaixo) saem em português e a tela passa cada um pelo
+ * `t()`. As FRASES (`fraseDaAcao`, `fraseDaRegraNova`, `fraseDaOperacao`,
+ * `nomeDoCampo`) recebem o `t()` da tela como último parâmetro; sem ele saem em
+ * português, e é assim que o servidor as chama (histórico em
+ * `eventos-legiveis.ts`, validação de publicação).
  */
 import type { NovaConditionCheck, QuestionValidation } from "@/lib/followup/graph-schema";
 import { rotuloDoMotivoDePerda } from "@/lib/schemas/leads";
@@ -145,19 +147,33 @@ export const REGRAS_NOVAS: Record<NovaConditionCheck["kind"], string> = {
   carteira: "Carteira do contato",
 };
 
-/** O nome do campo como a pessoa o lê. */
-export function nomeDoCampo(ref: FieldRef): string {
+/** Tradutor da tela (`useT()`); sem ele a frase sai em português, que é o texto do servidor. */
+export type Traduz = (texto: string) => string;
+
+const semTraducao: Traduz = (texto) => texto;
+
+/**
+ * Preenche os marcadores `{nome}` de um modelo já traduzido. Uma passada só: um
+ * valor digitado pelo cliente que contenha `{outro}` não é preenchido de novo, e
+ * `$` no valor não vira padrão de substituição.
+ */
+function preencher(modelo: string, valores: Record<string, string>): string {
+  return modelo.replace(/\{(\w+)\}/g, (marcador, nome: string) => (Object.hasOwn(valores, nome) ? valores[nome]! : marcador));
+}
+
+/** O nome do campo como a pessoa o lê. O `key` do campo personalizado e o caminho da variável são do cliente e não se traduzem. */
+export function nomeDoCampo(ref: FieldRef, t: Traduz = semTraducao): string {
   switch (ref.scope) {
     case "contact":
-      return CAMPOS_PADRAO_DO_CONTATO[ref.key];
+      return t(CAMPOS_PADRAO_DO_CONTATO[ref.key]);
     case "lead":
-      return CAMPOS_PADRAO_DO_NEGOCIO[ref.key];
+      return t(CAMPOS_PADRAO_DO_NEGOCIO[ref.key]);
     case "contact_custom":
-      return `Campo do contato “${ref.key}”`;
+      return preencher(t("Campo do contato “{nome}”"), { nome: ref.key });
     case "lead_custom":
-      return `Campo do negócio “${ref.key}”`;
+      return preencher(t("Campo do negócio “{nome}”"), { nome: ref.key });
     case "var":
-      return `Variável {{${ref.path}}}`;
+      return preencher(t("Variável {variavel}"), { variavel: `{{${ref.path}}}` });
   }
 }
 
@@ -167,94 +183,121 @@ const aspas = (v: unknown) => `“${String(v)}”`;
 const DIAS_CURTOS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"] as const;
 
 /** A regra inteira em uma frase. */
-export function fraseDaRegraNova(check: NovaConditionCheck, nomes: NomesDaAutomacao = {}): string {
+export function fraseDaRegraNova(check: NovaConditionCheck, nomes: NomesDaAutomacao = {}, t: Traduz = semTraducao): string {
   switch (check.kind) {
     case "field": {
-      const campo = nomeDoCampo(check.field);
-      if (OPERADORES_SEM_VALOR.includes(check.op)) return `${campo} ${OPERADORES[check.op]}`;
-      return `${campo} ${OPERADORES[check.op]} ${aspas(check.value ?? "")}`;
+      const campo = nomeDoCampo(check.field, t);
+      const operador = t(OPERADORES[check.op]);
+      if (OPERADORES_SEM_VALOR.includes(check.op)) return preencher(t("{campo} {operador}"), { campo, operador });
+      return preencher(t("{campo} {operador} {valor}"), { campo, operador, valor: aspas(check.value ?? "") });
     }
     case "tag": {
-      const dono = check.target === "lead" ? "O negócio" : "O contato";
-      const lista = check.tags.map(aspas).join(", ");
-      if (check.op === "has_any") return `${dono} tem alguma das tags ${lista}`;
-      if (check.op === "has_all") return `${dono} tem todas as tags ${lista}`;
-      return `${dono} não tem as tags ${lista}`;
+      const tags = check.tags.map(aspas).join(", ");
+      if (check.target === "lead") {
+        if (check.op === "has_any") return preencher(t("O negócio tem alguma das tags {tags}"), { tags });
+        if (check.op === "has_all") return preencher(t("O negócio tem todas as tags {tags}"), { tags });
+        return preencher(t("O negócio não tem as tags {tags}"), { tags });
+      }
+      if (check.op === "has_any") return preencher(t("O contato tem alguma das tags {tags}"), { tags });
+      if (check.op === "has_all") return preencher(t("O contato tem todas as tags {tags}"), { tags });
+      return preencher(t("O contato não tem as tags {tags}"), { tags });
     }
     case "stage": {
-      const etapas = check.stage_ids.map((id) => nomes.etapa?.(id) ?? "etapa").join(", ");
-      return check.op === "in" ? `O negócio está em ${etapas}` : `O negócio não está em ${etapas}`;
+      const etapas = check.stage_ids.map((id) => nomes.etapa?.(id) ?? t("etapa")).join(", ");
+      return check.op === "in"
+        ? preencher(t("O negócio está em {etapas}"), { etapas })
+        : preencher(t("O negócio não está em {etapas}"), { etapas });
     }
     case "open_deal_in_pipeline":
-      return `Tem negócio aberto no funil ${nomes.funil?.(check.pipeline_id) ?? "escolhido"}`;
+      return preencher(t("Tem negócio aberto no funil {funil}"), { funil: nomes.funil?.(check.pipeline_id) ?? t("escolhido") });
     case "deal_exists":
-      return "O contato já tem algum negócio";
+      return t("O contato já tem algum negócio");
     case "deal_status":
-      return `O negócio está ${check.status === "open" ? "em aberto" : check.status === "won" ? "ganho" : "perdido"}`;
+      return t(
+        check.status === "open"
+          ? "O negócio está em aberto"
+          : check.status === "won"
+            ? "O negócio está ganho"
+            : "O negócio está perdido",
+      );
     case "lost_reason": {
-      const motivo = check.value.trim() ? `“${rotuloDoMotivoDePerda(check.value.trim())}”` : "(a preencher)";
-      return check.op === "eq" ? `O motivo da perda é ${motivo}` : `O motivo da perda não é ${motivo}`;
+      const motivo = check.value.trim() ? `“${rotuloDoMotivoDePerda(check.value.trim())}”` : t("(a preencher)");
+      return check.op === "eq"
+        ? preencher(t("O motivo da perda é {motivo}"), { motivo })
+        : preencher(t("O motivo da perda não é {motivo}"), { motivo });
     }
     case "window_open":
-      return "A janela de 24h do WhatsApp está aberta (dá para mandar texto livre)";
+      return t("A janela de 24h do WhatsApp está aberta (dá para mandar texto livre)");
     case "carteira":
-      return check.op === "tem" ? "Contato tem carteira" : "Contato sem carteira";
+      return t(check.op === "tem" ? "Contato tem carteira" : "Contato sem carteira");
     case "business_hours": {
       const dias = [...check.weekdays]
         .sort((a, b) => a - b)
-        .map((d) => DIAS_CURTOS[d] ?? "")
+        .map((d) => (DIAS_CURTOS[d] ? t(DIAS_CURTOS[d]) : ""))
         .filter(Boolean)
         .join(", ");
-      return `Agora está entre ${check.start || "--:--"} e ${check.end || "--:--"}${dias ? ` (${dias})` : ""}, no fuso da organização`;
+      const valores = { inicio: check.start || "--:--", fim: check.end || "--:--", dias };
+      return dias
+        ? preencher(t("Agora está entre {inicio} e {fim} ({dias}), no fuso da organização"), valores)
+        : preencher(t("Agora está entre {inicio} e {fim}, no fuso da organização"), valores);
     }
   }
 }
 
 /** Uma ação de CRM numa frase (card do bloco e histórico). */
-export function fraseDaAcao(acao: CrmAction, nomes: NomesDaAutomacao = {}): string {
+export function fraseDaAcao(acao: CrmAction, nomes: NomesDaAutomacao = {}, t: Traduz = semTraducao): string {
+  const pessoa = (id: string, padrao: string) => nomes.pessoa?.(id) ?? padrao;
   switch (acao.type) {
     case "create_deal":
-      return `Criar negócio em ${nomes.etapa?.(acao.stage_id) ?? "etapa escolhida"}`;
+      return preencher(t("Criar negócio em {etapa}"), { etapa: nomes.etapa?.(acao.stage_id) ?? t("etapa escolhida") });
     case "move_deal":
-      return `Mover para ${nomes.etapa?.(acao.stage_id) ?? "etapa escolhida"}`;
+      return preencher(t("Mover para {etapa}"), { etapa: nomes.etapa?.(acao.stage_id) ?? t("etapa escolhida") });
     case "win_deal":
-      return "Marcar o negócio como ganho";
+      return t("Marcar o negócio como ganho");
     case "lose_deal":
-      return "Marcar o negócio como perdido";
+      return t("Marcar o negócio como perdido");
     case "add_tags":
-      return `Adicionar ${acao.tags.map(aspas).join(", ")}`;
+      return preencher(t("Adicionar {tags}"), { tags: acao.tags.map(aspas).join(", ") });
     case "remove_tags":
-      return `Remover ${acao.tags.map(aspas).join(", ")}`;
+      return preencher(t("Remover {tags}"), { tags: acao.tags.map(aspas).join(", ") });
     case "set_owner":
       return acao.mode.m === "user"
-        ? `Responsável: ${nomes.pessoa?.(acao.mode.user_id) ?? "pessoa escolhida"}`
-        : "Responsável por rodízio";
-    case "set_carteira":
-      return `Carteira: ${nomes.pessoa?.(acao.user_id) ?? "vendedor escolhido"}${acao.se_ja_tiver === "manter" ? " (mantém o dono de quem já tem)" : " (troca o dono de quem já tem)"}`;
-    case "assign_conversation":
-      return `Atribuir ${acao.todas ? "todas as conversas" : "a conversa"} a ${nomes.pessoa?.(acao.user_id) ?? "pessoa escolhida"}`;
+        ? preencher(t("Responsável: {pessoa}"), { pessoa: pessoa(acao.mode.user_id, t("pessoa escolhida")) })
+        : t("Responsável por rodízio");
+    case "set_carteira": {
+      const vendedor = pessoa(acao.user_id, t("vendedor escolhido"));
+      return acao.se_ja_tiver === "manter"
+        ? preencher(t("Carteira: {pessoa} (mantém o dono de quem já tem)"), { pessoa: vendedor })
+        : preencher(t("Carteira: {pessoa} (troca o dono de quem já tem)"), { pessoa: vendedor });
+    }
+    case "assign_conversation": {
+      const quem = pessoa(acao.user_id, t("pessoa escolhida"));
+      return acao.todas
+        ? preencher(t("Atribuir todas as conversas a {pessoa}"), { pessoa: quem })
+        : preencher(t("Atribuir a conversa a {pessoa}"), { pessoa: quem });
+    }
     case "notify":
-      return "Avisar a equipe";
+      return t("Avisar a equipe");
     case "notify_whatsapp":
       return acao.to === "owner"
-        ? "Avisar o responsável no WhatsApp"
-        : `Avisar no WhatsApp: ${acao.to.map((id) => nomes.pessoa?.(id) ?? "pessoa escolhida").join(", ")}`;
+        ? t("Avisar o responsável no WhatsApp")
+        : preencher(t("Avisar no WhatsApp: {pessoas}"), { pessoas: acao.to.map((id) => pessoa(id, t("pessoa escolhida"))).join(", ") });
     case "create_task":
-      return `Criar tarefa ${aspas(acao.title)}`;
+      return preencher(t("Criar tarefa {titulo}"), { titulo: aspas(acao.title) });
     case "add_note":
-      return "Adicionar nota";
+      return t("Adicionar nota");
     case "start_automation":
-      return `Iniciar a automação ${aspas(nomes.automacao?.(acao.pointer_id) ?? "escolhida")}`;
+      return preencher(t("Iniciar a automação {nome}"), { nome: aspas(nomes.automacao?.(acao.pointer_id) ?? t("escolhida")) });
   }
 }
 
-export function fraseDaOperacao(op: FieldOp): string {
-  const campo = nomeDoCampo(op.target);
+export function fraseDaOperacao(op: FieldOp, t: Traduz = semTraducao): string {
+  const campo = nomeDoCampo(op.target, t);
   switch (op.op) {
     case "set":
       return `${campo} = ${aspas(op.value ?? "")}`;
     case "clear":
-      return `Limpar ${campo}`;
+      return preencher(t("Limpar {campo}"), { campo });
     case "append":
       return `${campo} + ${aspas(op.value ?? "")}`;
     case "increment":

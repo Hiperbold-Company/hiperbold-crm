@@ -106,4 +106,34 @@ describe("aceite do cadastro → onboarding_state.welcome", () => {
     });
     expect(insertsEmOrganizations[0]).not.toHaveProperty("onboarding_state");
   });
+
+  it("aceite do texto de outro país (Termos em inglês, empresa que nasce no Brasil) não vale", async () => {
+    const { VERSAO_DOS_TERMOS_EM_INGLES } = await import("@/lib/legal/termos-do-pais");
+    const { ensureTenantForUser } = await import("@/lib/auth/provision");
+    await ensureTenantForUser({
+      id: "user-1",
+      email: "a@b.test",
+      user_metadata: { org_name: "Empresa X" },
+      app_metadata: { aceite_termos: { versao: VERSAO_DOS_TERMOS_EM_INGLES, aceito_em: ACEITE.aceito_em } },
+    });
+    expect(insertsEmOrganizations[0]).not.toHaveProperty("onboarding_state");
+  });
+
+  it("aceite dos Termos em inglês numa empresa que nasce nos EUA vale", async () => {
+    const { VERSAO_DOS_TERMOS_EM_INGLES } = await import("@/lib/legal/termos-do-pais");
+    const { ensureTenantForUser } = await import("@/lib/auth/provision");
+    await ensureTenantForUser(
+      {
+        id: "user-1",
+        email: "a@b.test",
+        user_metadata: { org_name: "Empresa X" },
+        app_metadata: { aceite_termos: { versao: VERSAO_DOS_TERMOS_EM_INGLES, aceito_em: ACEITE.aceito_em } },
+      },
+      { pistas: { pais: "US" } },
+    );
+    expect(insertsEmOrganizations[0]?.country).toBe("US");
+    expect(insertsEmOrganizations[0]?.onboarding_state).toMatchObject({
+      welcome: { terms_version: VERSAO_DOS_TERMOS_EM_INGLES },
+    });
+  });
 });

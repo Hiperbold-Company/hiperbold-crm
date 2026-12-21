@@ -111,7 +111,7 @@ export function FieldOpForm({
               />
             </Campo>
           )}
-          <p className="text-xs text-text-muted">{fraseDaOperacao(op)}</p>
+          <p className="text-xs text-text-muted">{fraseDaOperacao(op, t)}</p>
         </div>
       ))}
       {rascunho.ops.length < 20 && (

@@ -10,7 +10,7 @@ import { z } from "zod";
 
 import { audit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
+import { termosDoPais } from "@/lib/legal/termos-do-pais";
 import { welcomeSchema } from "@/lib/schemas/onboarding";
 import { decidirTrocaDePaisNoOnboarding } from "@/lib/onboarding/troca-de-pais";
 import { requireOnboardingCtx, patchOnboardingState, OnboardingError, type DadosDaOrgNoOnboarding } from "./_shared";
@@ -86,6 +86,21 @@ export async function acceptWelcome(formData: FormData): Promise<AcceptWelcomeRe
     }
   }
 
+  // Qual texto dos Termos foi aceito depende do país (`termosDoPais`): Estados Unidos, o inglês; os demais,
+  // o português. Com país no formulário, é ele (a troca acima já foi decidida); sem país, o da organização,
+  // lido no servidor. Leitura que falha recusa: gravar a versão de outro texto seria pior que pedir de novo.
+  let paisDoAceite: string | null = input.country ?? null;
+  if (!input.country) {
+    const { data, error } = await createAdminClient()
+      .from("organizations")
+      .select("country")
+      .eq("id", ctx.orgId)
+      .maybeSingle();
+    if (error) return { ok: false, error: "db_error", details: error.message };
+    paisDoAceite = (data as { country?: string | null } | null)?.country ?? null;
+  }
+  const versaoDosTermos = termosDoPais(paisDoAceite).versao;
+
   try {
     await patchOnboardingState(
       ctx.orgId,
@@ -94,7 +109,7 @@ export async function acceptWelcome(formData: FormData): Promise<AcceptWelcomeRe
           // B4: a data do aceite é SEMPRE a hora do servidor, ao lado da versão dos Termos. Nada que
           // venha do navegador (nem o campo opcional `accepted_terms_at` do schema) entra aqui.
           accepted_at: new Date().toISOString(),
-          terms_version: VERSAO_DOS_TERMOS,
+          terms_version: versaoDosTermos,
           timezone: input.timezone,
           display_name: input.display_name,
           ...(input.o_que_faz ? { o_que_faz: input.o_que_faz } : {}),
@@ -144,7 +159,7 @@ export async function acceptWelcome(formData: FormData): Promise<AcceptWelcomeRe
     metadata: {
       display_name: input.display_name,
       timezone: input.timezone,
-      terms_version: VERSAO_DOS_TERMOS,
+      terms_version: versaoDosTermos,
       ...(paisTrocado ? { country: paisTrocado, currency: dadosDaOrg.currency ?? null } : {}),
     },
   });

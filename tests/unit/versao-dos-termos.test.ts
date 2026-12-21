@@ -15,12 +15,25 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { VERSAO_DOS_TERMOS_EM_INGLES } from "@/lib/legal/termos-do-pais";
 import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
 
 const REGISTRO = {
   versao: "2026-10-29",
   impressaoDaPagina: "0157138aea5430fcb4760421da78a4bff293727abf28ce92ffc4d1268a0f6c07",
 };
+
+// Termos em inglês (quem paga em dólar, pela Stripe). Mesma regra: texto mudou, versão muda.
+const REGISTRO_EM_INGLES = {
+  versao: "en-2026-12-20",
+  impressaoDaPagina: "90a467be8079c333a067a030e3b6f05610d1d086b9f715e824f8a49e2a0f9d14",
+};
+
+function impressaoDoTexto(caminho: string): string | undefined {
+  const pagina = readFileSync(join(process.cwd(), caminho), "utf8").replace(/\r\n/g, "\n");
+  const texto = /<main[^>]*>([\s\S]*?)<\/main>/.exec(pagina)?.[1];
+  return texto ? createHash("sha256").update(texto).digest("hex") : undefined;
+}
 
 describe("versão dos Termos de Uso", () => {
   it("é uma data AAAA-MM-DD", () => {
@@ -37,5 +50,15 @@ describe("versão dos Termos de Uso", () => {
       "o texto dos Termos mudou: atualize VERSAO_DOS_TERMOS e o registro deste teste",
     ).toBe(REGISTRO.impressaoDaPagina);
     expect(VERSAO_DOS_TERMOS).toBe(REGISTRO.versao);
+  });
+
+  it("o texto dos Termos em inglês é o que a versão em inglês descreve", () => {
+    const impressao = impressaoDoTexto("public/site/en/legal/terms/index.html");
+    expect(impressao, "a página dos Termos em inglês sumiu ou perdeu o <main>").toBeTruthy();
+    expect(
+      impressao,
+      "o texto dos Termos em inglês mudou: atualize VERSAO_DOS_TERMOS_EM_INGLES e o registro deste teste",
+    ).toBe(REGISTRO_EM_INGLES.impressaoDaPagina);
+    expect(VERSAO_DOS_TERMOS_EM_INGLES).toBe(REGISTRO_EM_INGLES.versao);
   });
 });

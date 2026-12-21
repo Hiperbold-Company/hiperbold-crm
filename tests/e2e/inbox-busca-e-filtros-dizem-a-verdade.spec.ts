@@ -209,8 +209,13 @@ test("número e Não lidos sobrevivem à recarga e permanecem na sua organizaç�
   };
   const trocar = async (id: string) => {
     const seletor = page.getByTestId("tenant-switcher");
+    const item = page.getByTestId(`tenant-switcher-item-${id}`);
+    // O menu anterior (fechado por Escape ou por um clique de item) ainda pode
+    // estar saindo da tela: clicar no gatilho nesse instante perde o clique, e o
+    // item nunca aparece. Só abre depois que ele sumiu.
+    await expect(item).toHaveCount(0);
     await seletor.click();
-    await page.getByTestId(`tenant-switcher-item-${id}`).click();
+    await item.click();
     await expect(seletor).toBeEnabled();
     await expect.poll(async () => (await page.context().cookies()).find((cookie) => cookie.name === "active_org")?.value).toBe(id);
   };

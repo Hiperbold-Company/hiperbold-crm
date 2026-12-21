@@ -26,7 +26,7 @@ import { enviarVerificacaoDeEmail } from "@/lib/auth/enviar-verificacao-email";
 import { gravarNoAppMetadata } from "@/lib/auth/verificacao-email";
 import { sanitizarCiclo, sanitizarPlano } from "@/lib/auth/plano-escolhido";
 import { contaRecemCriada } from "@/lib/auth/conta-recem-criada";
-import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
+import { termosDoPais } from "@/lib/legal/termos-do-pais";
 import { normalizarIdioma, parseAcceptLanguage } from "@/lib/i18n/idiomas";
 import { logger } from "@/lib/logger";
 import {
@@ -34,6 +34,7 @@ import {
   CHAVE_IDIOMA_DO_CADASTRO,
   CHAVE_PAIS_DO_CADASTRO,
   pistasParaGuardar,
+  sanitizarPais,
 } from "@/lib/auth/perfil-da-empresa-nova";
 
 /** As pistas saneadas, nas chaves que o provisionamento lê. */
@@ -109,12 +110,14 @@ export type SignUpResult =
 async function aposCriarConta(p: {
   userId: string;
   sessaoAtiva: boolean;
+  /** O país do link de cadastro, já saneado: decide qual texto dos Termos foi aceito (`termosDoPais`). */
+  pais: string | null;
   idioma: ReturnType<typeof normalizarIdioma>;
   requestId: string | null;
   ip: string | null;
   userAgent: string | null;
 }): Promise<void> {
-  const aceite = { aceite_termos: { versao: VERSAO_DOS_TERMOS, aceito_em: new Date().toISOString() } };
+  const aceite = { aceite_termos: { versao: termosDoPais(p.pais).versao, aceito_em: new Date().toISOString() } };
   try {
     if (p.sessaoAtiva) {
       const r = await enviarVerificacaoDeEmail({
@@ -410,6 +413,7 @@ export async function signUp(
     await aposCriarConta({
       userId: data.user.id,
       sessaoAtiva: data.session !== null,
+      pais: sanitizarPais(pistas?.pais),
       idioma: normalizarIdioma(parseAcceptLanguage(hdrs.get("accept-language"))),
       requestId,
       ip,

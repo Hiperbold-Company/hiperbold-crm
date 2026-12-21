@@ -102,6 +102,7 @@ import { supportWriteError } from "@/lib/impersonate/support";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 import { erroDoDocumento } from "@/lib/documentos/cpf-cnpj";
 import { cepNormalizado, celularNormalizado, ufValida } from "@/app/app/settings/plano/_logica-compra";
+import { termosDoPais, VERSAO_DOS_TERMOS_EM_INGLES } from "@/lib/legal/termos-do-pais";
 import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
@@ -364,10 +365,15 @@ function montarDeps(
  * D-133: a compra só segue com o aceite da versão VIGENTE dos Termos. Sem versão: pede o aceite. Versão
  * diferente da vigente (a página ficou aberta enquanto o texto mudou): pede para recarregar e aceitar o
  * texto novo. A versão gravada é sempre a constante do servidor, nunca texto vindo do navegador.
+ *
+ * A vigente depende do país da organização (`termosDoPais`: Estados Unidos aceita o texto em inglês, os
+ * demais o português). Antes de ler o país, só se confere que a versão é de um texto vigente
+ * (chamada sem país); depois de ler o país, que é a dele e só ela (chamada com `versaoDoPais`).
  */
-function conferirAceiteDosTermos(versaoEnviada: string | undefined): string | null {
+function conferirAceiteDosTermos(versaoEnviada: string | undefined, versaoDoPais?: string): string | null {
   if (!versaoEnviada) return MENSAGEM_TERMOS_NAO_ACEITOS;
-  if (versaoEnviada !== VERSAO_DOS_TERMOS) return MENSAGEM_TERMOS_ATUALIZADOS;
+  const aceitas = versaoDoPais ? [versaoDoPais] : [VERSAO_DOS_TERMOS, VERSAO_DOS_TERMOS_EM_INGLES];
+  if (!aceitas.includes(versaoEnviada)) return MENSAGEM_TERMOS_ATUALIZADOS;
   return null;
 }
 
@@ -431,8 +437,9 @@ export async function iniciarAssinatura(input: {
   // assina pelo Asaas: seriam duas assinaturas cobrando. Leitura que falha recusa. `iniciarCompra` confere de
   // novo e o gatilho de billing_orders recusa no banco.
   let provedor: "asaas" | "stripe";
+  let pais: string | null;
   try {
-    provedor = (await provedorDaOrganizacao(admin, auth.orgId)).provedor;
+    ({ provedor, pais } = await provedorDaOrganizacao(admin, auth.orgId));
   } catch (err) {
     logger.error("asaas_assinatura_ler_provedor_falhou", {
       org: auth.orgId,
@@ -441,6 +448,9 @@ export async function iniciarAssinatura(input: {
     return { tipo: "erro", mensagem: MENSAGEM_TENTE_DE_NOVO_EM_INSTANTES };
   }
   if (provedor === "stripe") return { tipo: "erro", mensagem: MENSAGEM_ASSINATURA_PELA_STRIPE };
+  const versaoDosTermos = termosDoPais(pais).versao;
+  const recusaDosTermosDoPais = conferirAceiteDosTermos(parsed.data.termosVersao, versaoDosTermos);
+  if (recusaDosTermosDoPais) return { tipo: "erro", mensagem: recusaDosTermosDoPais };
 
   // Conta Asaas sem chave Pix ativa: o POST do Pix falharia. Recusa ANTES de criar pedido ou chamar o Asaas.
   if (parsed.data.metodo === "PIX" && !(await pixDisponivel())) {
@@ -457,7 +467,7 @@ export async function iniciarAssinatura(input: {
     chave: parsed.data.chave,
     parcelas: parsed.data.parcelas ?? 1,
     pagador: parsed.data.pagador,
-    termosVersao: VERSAO_DOS_TERMOS,
+    termosVersao: versaoDosTermos,
     ...(parsed.data.cupom ? { cupom: parsed.data.cupom } : {}),
   };
 
@@ -470,7 +480,7 @@ export async function iniciarAssinatura(input: {
 
   if (resultado.tipo !== "erro") {
     await auditarPedido(auth.userId, auth.orgId, {
-      termos_versao: VERSAO_DOS_TERMOS,
+      termos_versao: versaoDosTermos,
       tipo: "assinatura",
       plan_code: parsed.data.planCode,
       ciclo: parsed.data.ciclo,
@@ -559,6 +569,20 @@ export async function comprarPacote(input: {
     return { tipo: "erro", mensagem: MENSAGEM_COMPRA_DESLIGADA };
   }
 
+  // O texto dos Termos que vale é o do país da organização (`termosDoPais`). Leitura que falha recusa.
+  let versaoDosTermos: string;
+  try {
+    versaoDosTermos = termosDoPais((await provedorDaOrganizacao(admin, auth.orgId)).pais).versao;
+  } catch (err) {
+    logger.error("asaas_pacote_ler_pais_falhou", {
+      org: auth.orgId,
+      erro: (err instanceof Error ? err.message : "desconhecido").slice(0, 120),
+    });
+    return { tipo: "erro", mensagem: MENSAGEM_TENTE_DE_NOVO_EM_INSTANTES };
+  }
+  const recusaDosTermosDoPais = conferirAceiteDosTermos(parsed.data.termosVersao, versaoDosTermos);
+  if (recusaDosTermosDoPais) return { tipo: "erro", mensagem: recusaDosTermosDoPais };
+
   // Conta Asaas sem chave Pix ativa: o POST do Pix falharia. Recusa ANTES de criar pedido ou chamar o Asaas.
   if (parsed.data.metodo === "PIX" && !(await pixDisponivel())) {
     return { tipo: "erro", mensagem: MENSAGEM_PIX_INDISPONIVEL };
@@ -572,14 +596,14 @@ export async function comprarPacote(input: {
     metodo: parsed.data.metodo,
     chave: parsed.data.chave,
     pagador: parsed.data.pagador,
-    termosVersao: VERSAO_DOS_TERMOS,
+    termosVersao: versaoDosTermos,
   };
 
   const resultado = await iniciarCompra(montarDeps(config, admin), entrada);
 
   if (resultado.tipo !== "erro") {
     await auditarPedido(auth.userId, auth.orgId, {
-      termos_versao: VERSAO_DOS_TERMOS,
+      termos_versao: versaoDosTermos,
       tipo: "pacote_tokens",
       pacote: parsed.data.pacote,
       metodo: parsed.data.metodo,

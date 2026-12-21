@@ -20,6 +20,12 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
+// Sem país no formulário, a versão dos Termos sai do país da organização (lido no servidor): aqui, Brasil.
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => ({
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { country: null }, error: null }) }) }) }),
+  }),
+}));
 vi.mock("@/lib/schemas/onboarding", () => ({
   welcomeSchema: {
     parse: (raw: Record<string, unknown>) => ({ ...raw, accepted_terms_at: "1999-01-01T00:00:00.000Z" }),

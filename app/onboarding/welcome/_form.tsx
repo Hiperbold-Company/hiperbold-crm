@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/select";
 import { MENSAGEM_CHECKOUT_STRIPE_ABERTO, MENSAGEM_PAIS_COM_ASSINATURA_VIVA } from "@/lib/billing/stripe/provedor";
 import { SeletorDePais } from "@/app/onboarding/_components/SeletorDePais";
+import { termosDoPais } from "@/lib/legal/termos-do-pais";
 import { FUSO_PADRAO, FUSOS_DO_ONBOARDING } from "@/lib/tempo/fusos";
 import { fusoDoNavegador } from "@/lib/tempo/fuso-do-navegador";
 
@@ -163,11 +164,11 @@ export function WelcomeForm({
         />
         <span>
           {t("Li e aceito os")}{" "}
-          <a className="underline" href="/legal/terms" target="_blank" rel="noreferrer">
+          <a className="underline" href={termosDoPais(country).linkDosTermos} target="_blank" rel="noreferrer">
             {t("Termos de Uso")}
           </a>{" "}
           {t("e a")}{" "}
-          <a className="underline" href="/legal/privacy" target="_blank" rel="noreferrer">
+          <a className="underline" href={termosDoPais(country).linkDaPrivacidade} target="_blank" rel="noreferrer">
             {t("Política de Privacidade")}
           </a>
           .

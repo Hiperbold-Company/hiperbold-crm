@@ -8,6 +8,16 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.29.2] — 2026-12-20
+
+### Alterado
+
+- **Site de vendas em inglês e Termos em inglês para quem é dos Estados Unidos** A página de vendas ganhou versão em inglês (início, preços, funcionalidades, Termos de Uso e Política de Privacidade, em /en). O cadastro e a compra de quem é dos Estados Unidos mostram os Termos e a Política em inglês, e o aceite registra que foi o texto em inglês. Para o Brasil nada muda: os links e o registro do aceite continuam os mesmos.
+
+### Corrigido
+
+- **O resumo das caixas de automação e os valores seguem o idioma da tela** Com o CRM em inglês, as frases que resumem cada caixa do editor de automação ("Criar tarefa", "Criar negócio em...", as condições) apareciam em português, assim como o valor em dólar no destaque do atendimento e a contagem de caracteres das instruções do agente. Agora tudo isso sai no idioma escolhido. Em português nada muda, e os nomes de etapa, pessoa, tag e tarefa continuam como você os digitou. Não é preciso mudar nada para atualizar.
+
 ## [2.29.1] — 2026-12-20
 
 ### Corrigido
@@ -15754,7 +15764,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.29.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.29.2...HEAD
+[2.29.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.29.1...v2.29.2
 [2.29.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.29.0...v2.29.1
 [2.29.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.28.1...v2.29.0
 [2.28.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.28.0...v2.28.1

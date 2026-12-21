@@ -12,6 +12,13 @@ export const PUBLIC_PATHS: RegExp[] = [
   /^\/precos\/?$/,
   // Páginas de funcionalidade do site de vendas (D-228) e os prints delas: só um nível, slug em minúsculas.
   /^\/funcionalidades\/[a-z0-9-]+(\.png)?\/?$/,
+  // A versão em inglês do site de vendas (public/site/en/), mesmas regras do português: ancorado, barra
+  // final opcional, um nível só nas funcionalidades e só os dois documentos legais. Sem print: no inglês
+  // as imagens vêm de /_hipercrm/. Endereço sem arquivo cai no 404 do app, nunca no login.
+  /^\/en\/?$/,
+  /^\/en\/pricing\/?$/,
+  /^\/en\/features\/[a-z0-9-]+\/?$/,
+  /^\/en\/legal\/(terms|privacy)\/?$/,
   // Sitemap do site de vendas, exportado para public/site (ver
   // hiperbold/site-de-vendas.md). O matcher do proxy (proxy.ts) só dispensa
   // caminho com extensão .svg/.png/.jpg/.jpeg/.gif/.webp/.ico/.css/.js; .xml

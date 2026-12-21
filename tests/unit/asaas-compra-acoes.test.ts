@@ -27,6 +27,8 @@ let mfaPendente = false;
 let pixAtivo = true;
 /** 1130: o provedor que o servidor resolve (contrato primeiro, país depois); "erro" simula leitura que falha. */
 let provedorDaOrg: "asaas" | "stripe" | "erro" = "asaas";
+/** O país da organização, quando o caso precisa de um diferente do padrão do provedor (Stripe: US; Asaas: BR). */
+let paisDaOrg: string | null | undefined = undefined;
 const provedoresLidos: string[] = [];
 
 const auditadas: Array<Record<string, unknown>> = [];
@@ -95,7 +97,7 @@ vi.mock("@/lib/billing/stripe/db-supabase", () => ({
   provedorDaOrganizacao: vi.fn(async (_admin: unknown, org: string) => {
     provedoresLidos.push(org);
     if (provedorDaOrg === "erro") throw new Error("ler organizations.country: 500");
-    return { provedor: provedorDaOrg, pais: provedorDaOrg === "stripe" ? "US" : "BR", contrato: null };
+    return { provedor: provedorDaOrg, pais: paisDaOrg !== undefined ? paisDaOrg : provedorDaOrg === "stripe" ? "US" : "BR", contrato: null };
   }),
 }));
 vi.mock("@/lib/billing/asaas/pix", () => ({ pixDisponivel: vi.fn(async () => pixAtivo) }));
@@ -112,6 +114,7 @@ vi.mock("@/lib/billing/asaas/compra", () => ({
 
 import { cancelarAssinatura, comprarPacote, iniciarAssinatura } from "@/app/actions/settings/compraDoPlano";
 import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
+import { VERSAO_DOS_TERMOS_EM_INGLES } from "@/lib/legal/termos-do-pais";
 import { MENSAGEM_ASSINATURA_PELA_STRIPE } from "@/lib/billing/stripe/provedor";
 
 /** O cadastro completo de quem paga: obrigatório em toda compra (só o complemento é opcional). */
@@ -160,6 +163,7 @@ beforeEach(() => {
   mfaPendente = false;
   pixAtivo = true;
   provedorDaOrg = "asaas";
+  paisDaOrg = undefined;
   provedoresLidos.length = 0;
   auditadas.length = 0;
   chamadasIniciar.length = 0;
@@ -537,6 +541,36 @@ describe("D-133: o servidor recusa a compra sem o aceite da versão vigente dos 
     await comprarPacote(ENTRADA_PACOTE);
     expect(chamadasIniciar.map((e) => e.termosVersao)).toEqual([VERSAO_DOS_TERMOS, VERSAO_DOS_TERMOS]);
     expect(auditadas.map((a) => (a.metadata as Record<string, unknown>).termos_versao)).toEqual([VERSAO_DOS_TERMOS, VERSAO_DOS_TERMOS]);
+  });
+
+  it("empresa do Brasil não compra com o aceite do texto em inglês", async () => {
+    const r = await iniciarAssinatura({ ...ENTRADA_ASSINATURA, termosVersao: VERSAO_DOS_TERMOS_EM_INGLES });
+    const p = await comprarPacote({ ...ENTRADA_PACOTE, termosVersao: VERSAO_DOS_TERMOS_EM_INGLES });
+    for (const x of [r, p]) expect((x as { mensagem: string }).mensagem).toMatch(/atualizados/);
+    expect(chamadasIniciar).toHaveLength(0);
+  });
+
+  it("empresa dos EUA (ainda no Asaas pelo contrato) aceita o texto em inglês, e só ele, e grava essa versão", async () => {
+    paisDaOrg = "US";
+    const comPortugues = await iniciarAssinatura(ENTRADA_ASSINATURA);
+    const pacoteComPortugues = await comprarPacote(ENTRADA_PACOTE);
+    for (const x of [comPortugues, pacoteComPortugues]) expect((x as { mensagem: string }).mensagem).toMatch(/atualizados/);
+    expect(chamadasIniciar).toHaveLength(0);
+
+    await iniciarAssinatura({ ...ENTRADA_ASSINATURA, termosVersao: VERSAO_DOS_TERMOS_EM_INGLES });
+    await comprarPacote({ ...ENTRADA_PACOTE, termosVersao: VERSAO_DOS_TERMOS_EM_INGLES });
+    expect(chamadasIniciar.map((e) => e.termosVersao)).toEqual([VERSAO_DOS_TERMOS_EM_INGLES, VERSAO_DOS_TERMOS_EM_INGLES]);
+    expect(auditadas.map((a) => (a.metadata as Record<string, unknown>).termos_versao)).toEqual([
+      VERSAO_DOS_TERMOS_EM_INGLES,
+      VERSAO_DOS_TERMOS_EM_INGLES,
+    ]);
+  });
+
+  it("pacote: leitura do país que falha recusa, sem comprar", async () => {
+    provedorDaOrg = "erro";
+    const p = await comprarPacote(ENTRADA_PACOTE);
+    expect(p.tipo).toBe("erro");
+    expect(chamadasIniciar).toHaveLength(0);
   });
 });
 
