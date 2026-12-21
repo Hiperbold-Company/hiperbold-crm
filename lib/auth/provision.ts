@@ -4,6 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/lib/audit";
 import { avisarBoasVindas } from "@/lib/email/conta-e-cobranca/boas-vindas";
 import { compraPeloClienteDisponivel } from "@/lib/onboarding/precisa-pagar";
+import { termosDoPais, VERSAO_DOS_TERMOS_EM_INGLES } from "@/lib/legal/termos-do-pais";
+import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
 import { invalidarUsuario } from "@/lib/auth/cache-curto";
 import {
   CHAVE_FUSO_DO_CADASTRO,
@@ -154,7 +156,15 @@ export async function ensureTenantForUser(
   // Com a compra pelo cliente ligada o passo "Bem-vindo" do wizard deixa de existir: o aceite dos Termos
   // (dado no cadastro) e o nome da empresa já vão para `onboarding_state.welcome`, o mesmo lugar onde
   // `acceptWelcome` os grava. Sem a compra ligada nada muda: o wizard completo segue pedindo tudo.
-  const aceite = aceiteDosTermosDoCadastro(user.app_metadata);
+  // O aceite não vale se for do texto de OUTRO país: quem abriu o cadastro sem ?pais= e ganhou país pelo fuso
+  // ou pelo idioma aceitou o texto do outro país, e o passo de boas-vindas pede o aceite de novo.
+  const aceiteDoCadastro = aceiteDosTermosDoCadastro(user.app_metadata);
+  const versaoDoPais = termosDoPais(perfil.country).versao;
+  const deOutroPais =
+    !!aceiteDoCadastro &&
+    [VERSAO_DOS_TERMOS, VERSAO_DOS_TERMOS_EM_INGLES].includes(aceiteDoCadastro.versao) &&
+    aceiteDoCadastro.versao !== versaoDoPais;
+  const aceite = deOutroPais ? null : aceiteDoCadastro;
   const onboardingState =
     aceite && (await compraPeloClienteDisponivel(admin))
       ? {
