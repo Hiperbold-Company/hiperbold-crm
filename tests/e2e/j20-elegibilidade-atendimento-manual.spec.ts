@@ -135,7 +135,11 @@ test.describe("J20.18 — resposta manual pelo celular pausa a IA (sem apagar a 
             fromMe: false,
             body: "Oi, vi o formulário de vocês. Podem me passar os valores?",
             type: "chat",
-            timestamp: Math.floor(Date.now() / 1000),
+            // 60 s no passado: a resposta do dono (abaixo) sai segundos depois
+            // neste teste, e texto até 5 s depois do começo da fala é a saudação
+            // automática do app, que não pausa a IA (D-262,
+            // `lib/escalacao/resposta-automatica-do-app.ts`). Gente leva mais que isso.
+            timestamp: Math.floor(Date.now() / 1000) - 60,
             _data: { notifyName: "Cliente J20.18" },
           },
         }),

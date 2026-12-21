@@ -46,7 +46,7 @@ import { consumirPedido, credencialDoContato, escoposDoPedido, renovarCredencial
 import { ErroDeOauth, descobrir, registrarCliente } from "./oauth";
 import { TIMEOUT_DA_CHAMADA_NO_TURNO_MS, TIMEOUT_DA_DESCOBERTA_NO_TURNO_MS } from "../tempos-do-turno";
 import { iniciarAutorizacao, processarRetorno } from "./retorno";
-import { revogarAcessosDoContato, revogarAcessosDoServidor, revogarVencidas } from "./revogacao";
+import { lerAcessosDoContatoParaExclusao, revogarAcessosDoServidor, revogarAcessosLidos, revogarVencidas } from "./revogacao";
 
 const ORG = "bcc12320-f555-4fef-8d90-38a0ac5950e0";
 const ORG_Y = "0f0f0f0f-0000-4000-8000-0000000000f0";
@@ -799,18 +799,39 @@ describe("revogação: rodadas sobrepostas, orçamento, troca de origem e exclus
     expect(banco.tabelas.mcp_oauth_pedidos).toHaveLength(0);
   });
 
-  it("antes de excluir o contato: revoga no terceiro e apaga; outra organização não alcança", async () => {
+  it("exclusão do contato: ler antes não revoga nada; revogar a cópia depois fala com o terceiro; outra organização não alcança", async () => {
     await contatoAutoriza(await pedirLink(CONTATO_A, CONVERSA_A), "alice");
-    expect(await revogarAcessosDoContato(banco.cliente as never, ORG_Y, CONTATO_A, rede)).toBe(0);
-    expect(banco.tabelas.contato_mcp_credenciais).toHaveLength(1);
-    expect(stub.revogados).toHaveLength(0);
+    // Outra organização não lê o acesso.
+    expect(await lerAcessosDoContatoParaExclusao(banco.cliente as never, ORG_Y, CONTATO_A)).toEqual([]);
 
-    expect(await revogarAcessosDoContato(banco.cliente as never, ORG, CONTATO_A, rede)).toBe(1);
+    // Passo 1: lê a cópia. O RPC pode recusar daqui em diante: nada foi revogado, nem no terceiro nem no banco.
+    const copias = await lerAcessosDoContatoParaExclusao(banco.cliente as never, ORG, CONTATO_A);
+    expect(copias).toHaveLength(1);
+    expect(copias[0]!.refreshToken).toMatch(/^RT-MARCADOR-alice/);
+    expect(stub.revogados).toHaveLength(0);
+    expect(banco.tabelas.contato_mcp_credenciais).toHaveLength(1);
+    expect(banco.tabelas.contato_mcp_credenciais![0]!.revogado_em ?? null).toBeNull();
+
+    // A cascata da exclusão leva a linha: a revogação precisa funcionar só com a cópia.
+    banco.tabelas.contato_mcp_credenciais!.length = 0;
+    auditSpy.mockClear();
+    expect(await revogarAcessosLidos(banco.cliente as never, ORG, CONTATO_A, copias, rede)).toBe(1);
     expect(stub.revogados.some((t) => t.startsWith("RT-MARCADOR-alice"))).toBe(true);
-    expect(banco.tabelas.contato_mcp_credenciais).toHaveLength(0);
+    expect(stub.revogados.some((t) => t.startsWith("AT-MARCADOR-alice"))).toBe(true);
     expect(auditSpy.mock.calls.map((c) => c[0])).toContainEqual(
       expect.objectContaining({ action: "contact.mcp_acesso_revogado", metadata: expect.objectContaining({ motivo: "exclusao_do_contato" }) }),
     );
+  });
+
+  it("exclusão do contato: erro do terceiro depois do sucesso não vira erro", async () => {
+    await contatoAutoriza(await pedirLink(CONTATO_A, CONVERSA_A), "alice");
+    const copias = await lerAcessosDoContatoParaExclusao(banco.cliente as never, ORG, CONTATO_A);
+    banco.tabelas.contato_mcp_credenciais!.length = 0;
+    const falha = { ...rede, fetch: (async () => { throw new Error("terceiro fora do ar"); }) as unknown as typeof fetch };
+    await expect(revogarAcessosLidos(banco.cliente as never, ORG, CONTATO_A, copias, falha)).resolves.toBeTypeOf("number");
+    // Mesmo com o banco quebrado (servidor ilegível), não lança.
+    const quebrado = { from: () => { throw new Error("banco fora"); } };
+    await expect(revogarAcessosLidos(quebrado as never, ORG, CONTATO_A, copias, rede)).resolves.toBe(0);
   });
 });
 

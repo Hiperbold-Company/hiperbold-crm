@@ -48,6 +48,12 @@ import { camposDeArquivoDoNegocio } from "@/lib/leads/campos-do-funil";
 import { diasDeRecorte, recortaEncerradosAntigos } from "@/lib/kanban/recorte-de-encerrados";
 import { ocultaLevadosParaOutroFunil } from "@/lib/kanban/levados-para-outro-funil";
 import { anexarTarefasAosNegocios, type LinhaDaTarefaNoQuadro } from "@/lib/kanban/tarefas-no-quadro";
+import {
+  idsDasEtapasDeFechamento,
+  PARAMETRO_INCLUIR_FECHADOS,
+  pedeFechados,
+} from "@/lib/kanban/ganhos-e-perdidos";
+import { ehUuid } from "@/lib/query/cursor-seguro";
 import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 import { createClient } from "@/lib/supabase/server";
 import { idsDeContatosPessoais } from "@/app/api/v1/conversations/_handler";
@@ -583,34 +589,76 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   const authUser = authz.user;
   const t = (texto: string) => traduzir(texto, authUser?.idioma ?? "pt-BR");
 
-  const [
-    { data: pipeline, error: pipelineErr },
-    { data: stages, error: stagesErr },
-    { data: leads, error: leadsErr },
-  ] = await Promise.all([
-    supabase.from("crm_pipelines").select("*").eq("id", pipelineId).maybeSingle(),
-    supabase
-      .from("crm_stages")
-      .select("*")
-      .eq("pipeline_id", pipelineId)
-      .eq("is_archived", false)
-      .order("position"),
-    supabase
+  // ─── GANHOS E PERDIDOS FORA, POR PADRÃO (21/12/2026) ─────────────────────
+  // As colunas de fechamento só vêm com `?incluir_fechados=1` — o botão
+  // "Exibir ganhos e perdidos" da barra de filtros. Sem elas, a leitura (e tudo
+  // o que cada negócio puxa depois: contato, conversas, tarefas, score) cai na
+  // proporção do histórico do funil. Ver `lib/kanban/ganhos-e-perdidos.ts`.
+  //
+  // Por isso as etapas vêm ANTES dos negócios, e não em paralelo: o filtro é
+  // pelos ids das etapas de fechamento, que só a leitura das etapas conhece.
+  // Trazem-se TODAS as etapas mesmo escondendo as colunas: "Mover para…", o
+  // dossiê e a ação em lote seguem oferecendo Ganho e Perdido.
+  const incluirFechados = pedeFechados(req.nextUrl.searchParams.get(PARAMETRO_INCLUIR_FECHADOS));
+  const [{ data: pipeline, error: pipelineErr }, { data: stages, error: stagesErr }] =
+    await Promise.all([
+      supabase.from("crm_pipelines").select("*").eq("id", pipelineId).maybeSingle(),
+      supabase
+        .from("crm_stages")
+        .select("*")
+        .eq("pipeline_id", pipelineId)
+        .eq("is_archived", false)
+        .order("position"),
+    ]);
+  const etapasDeFechamento = incluirFechados
+    ? []
+    : idsDasEtapasDeFechamento((stages ?? []) as Stage[]);
+
+  let consultaDosNegocios = supabase
+    .from("crm_leads")
+    .select("*")
+    .eq("pipeline_id", pipelineId)
+    .neq("status", "archived");
+  if (etapasDeFechamento.length > 0) {
+    // `stage_id` é NOT NULL: o `not in` não perde negócio sem etapa.
+    consultaDosNegocios = consultaDosNegocios.not(
+      "stage_id",
+      "in",
+      `(${etapasDeFechamento.join(",")})`,
+    );
+  }
+  const { data: leadsLidos, error: leadsErr } = await consultaDosNegocios
+    .order("position_in_stage")
+    // O DESEMPATE (#3461): a ordem do quadro tem de ser ESTÁVEL. Sem esta
+    // linha, dois cards com a MESMA `position_in_stage` — o lote antigo que
+    // gravou a mesma posição em N linhas, ou duas entradas que empataram —
+    // saem na ordem que o plano escolher, e essa ordem pode mudar de uma
+    // leitura para outra: os dois cards TROCAM DE LUGAR a cada render, sem
+    // ninguém arrastar nada. `id` é imutável, então a ordem é a mesma em toda
+    // leitura. Mesma regra (e mesmo motivo) do `.order("id")` da lista em
+    // `app/api/v1/pipelines/[id]/leads/route.ts`.
+    .order("id");
+
+  // O `?lead=` (o dossiê que o link pediu) abre mesmo quando o negócio está numa
+  // coluna escondida — a mesma exceção do recorte de encerrados abaixo. Só é
+  // lido quando é uuid (vai num filtro) e quando a leitura de cima não o trouxe.
+  let leads = leadsLidos;
+  const leadPedido = req.nextUrl.searchParams.get("lead");
+  if (
+    !leadsErr &&
+    etapasDeFechamento.length > 0 &&
+    ehUuid(leadPedido) &&
+    !((leadsLidos ?? []) as Lead[]).some((l) => l.id === leadPedido)
+  ) {
+    const { data: doLink } = await supabase
       .from("crm_leads")
       .select("*")
+      .eq("id", leadPedido)
       .eq("pipeline_id", pipelineId)
       .neq("status", "archived")
-      .order("position_in_stage")
-      // O DESEMPATE (#3461): a ordem do quadro tem de ser ESTÁVEL. Sem esta
-      // linha, dois cards com a MESMA `position_in_stage` — o lote antigo que
-      // gravou a mesma posição em N linhas, ou duas entradas que empataram —
-      // saem na ordem que o plano escolher, e essa ordem pode mudar de uma
-      // leitura para outra: os dois cards TROCAM DE LUGAR a cada render, sem
-      // ninguém arrastar nada. `id` é imutável, então a ordem é a mesma em toda
-      // leitura. Mesma regra (e mesmo motivo) do `.order("id")` da lista em
-      // `app/api/v1/pipelines/[id]/leads/route.ts`.
-      .order("id"),
-  ]);
+      .maybeSingle();
+    if (doLink) leads = [...((leadsLidos ?? []) as Lead[]), doLink as Lead];
+  }
 
   if (pipelineErr) return falhaInterna("internal_error", pipelineErr, { requestId });
   if (stagesErr) return falhaInterna("internal_error", stagesErr, { requestId });
@@ -780,6 +828,7 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       ),
     } as Pipeline,
     stages: (stages ?? []) as Stage[],
+    ganhos_e_perdidos_ocultos: !incluirFechados,
     leads: leadsComMarcadores.leads.map(
       (lead) =>
         recortarLinha(

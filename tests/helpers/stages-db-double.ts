@@ -347,6 +347,8 @@ export function makeDb(opts: DbOpts = {}): Registro {
     const intervalos: Array<{ coluna: string; op: "gte" | "lte"; valor: string }> = [];
     const pertinencias: Array<[string, unknown[]]> = [];
     const negacoes: Array<[string, unknown]> = [];
+    /** `.not(col, "in", "(a,b)")` — o "fora destas" do PostgREST (as colunas escondidas do quadro). */
+    const exclusoes: Array<[string, string[]]> = [];
     const disjuncoes: Clausula[][] = [];
     let patch: Record<string, unknown> | null = null;
     let nova: Record<string, unknown> | Record<string, unknown>[] | null = null;
@@ -376,6 +378,8 @@ export function makeDb(opts: DbOpts = {}): Registro {
         // `neq` em SQL exclui NULL (`NULL <> v` nao e verdadeiro) — o duble
         // segue o banco, nao o JavaScript.
         .filter((r) => negacoes.every(([c, v]) => r[c] !== null && r[c] !== undefined && r[c] !== v))
+        // `not in` também exclui NULL no SQL (`NULL NOT IN (...)` não é verdadeiro).
+        .filter((r) => exclusoes.every(([c, vs]) => r[c] !== null && r[c] !== undefined && !vs.includes(String(r[c]))))
         // `.or()` é OU entre as cláusulas da MESMA chamada e E com os outros
         // filtros — a mesma combinação do PostgREST.
         .filter((r) =>
@@ -556,6 +560,22 @@ export function makeDb(opts: DbOpts = {}): Registro {
        */
       neq: (c: string, v: unknown) => {
         negacoes.push([c, v]);
+        return b;
+      },
+      /**
+       * `.not(col, "in", "(a,b)")` — a forma do quadro (as etapas de Ganho e
+       * Perdido fora) — e `.not(col, "is", null)`. Qualquer outro operador LANÇA, pelo
+       * mesmo motivo do `.or()`: engolir o filtro mediria o dublê.
+       */
+      not: (c: string, op: string, valor: string | null) => {
+        // `.not(col, "is", null)` — "não nulo" (a leitura de `lead_state` do quadro).
+        if (op === "is" && valor === null) {
+          negacoes.push([c, Symbol("nunca-igual")]);
+          return b;
+        }
+        const m = typeof valor === "string" ? /^\((.*)\)$/.exec(valor) : null;
+        if (op !== "in" || !m) throw new Error(`dublê: .not("${c}", "${op}", ...) não suportado`);
+        exclusoes.push([c, m[1] ? m[1].split(",").map((v) => v.trim()) : []]);
         return b;
       },
       limit: (n: number) => {

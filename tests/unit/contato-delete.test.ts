@@ -9,15 +9,25 @@ vi.mock("@/lib/audit", () => ({
   hashEmail: (e: string) => e,
 }));
 
-// Os acessos OAuth do contato a servidores MCP (9095) são revogados no
-// terceiro ANTES da transação — a cascata leva o token junto.
+// Os acessos OAuth do contato a servidores MCP (9095): LIDOS antes da transação (a cascata leva o
+// token junto) e revogados no terceiro só DEPOIS de a função aceitar.
 const ordem: string[] = [];
-const revogarAcessosSpy = vi.fn(async (_db: unknown, _org: string, _contato: string) => {
+const COPIAS = [
+  { id: "cred-1", servidorId: "srv-1", accessToken: "AT-1", refreshToken: "RT-1" },
+  { id: "cred-2", servidorId: "srv-2", accessToken: "AT-2", refreshToken: null },
+];
+const lerAcessosSpy = vi.fn(async (_db: unknown, _org: string, _contato: string) => {
+  ordem.push("ler_acessos_mcp");
+  return COPIAS;
+});
+const revogarAcessosSpy = vi.fn(async (_db: unknown, _org: string, _contato: string, _copias: unknown) => {
   ordem.push("revogar_acessos_mcp");
   return 0;
 });
 vi.mock("@/lib/mcp/servidor-externo/do-agente/revogacao", () => ({
-  revogarAcessosDoContato: (db: unknown, org: string, contato: string) => revogarAcessosSpy(db, org, contato),
+  lerAcessosDoContatoParaExclusao: (db: unknown, org: string, contato: string) => lerAcessosSpy(db, org, contato),
+  revogarAcessosLidos: (db: unknown, org: string, contato: string, copias: unknown) =>
+    revogarAcessosSpy(db, org, contato, copias),
 }));
 // O cliente de servidor também conta: a contagem de `crm_leads` passa por ele (a RLS do `agent`
 // esconde negócio de outro dono). Registra em `contagens` com a marca `admin`.
@@ -148,6 +158,7 @@ describe("deleteContactHandler", () => {
     rpcs.length = 0;
     ordem.length = 0;
     revogarAcessosSpy.mockClear();
+    lerAcessosSpy.mockClear();
   });
 
   it("apaga a ficha inteira com UMA chamada de função — nenhuma tabela apagada pela rota", async () => {
@@ -189,9 +200,32 @@ describe("deleteContactHandler", () => {
       resourceId: CONTATO,
       organizationId: ORG,
     });
-    // Revogou os acessos MCP do contato, pela organização do ctx, ANTES da transação.
-    expect(revogarAcessosSpy).toHaveBeenCalledWith(ADMIN, ORG, CONTATO);
-    expect(ordem.indexOf("revogar_acessos_mcp")).toBeLessThan(ordem.indexOf(FUNCAO));
+    // Leu os acessos MCP pela organização do ctx ANTES da transação e revogou DEPOIS, a partir da cópia.
+    expect(lerAcessosSpy).toHaveBeenCalledWith(ADMIN, ORG, CONTATO);
+    expect(revogarAcessosSpy).toHaveBeenCalledWith(ADMIN, ORG, CONTATO, COPIAS);
+    expect(ordem.indexOf("ler_acessos_mcp")).toBeLessThan(ordem.indexOf(FUNCAO));
+    expect(ordem.indexOf("revogar_acessos_mcp")).toBeGreaterThan(ordem.indexOf(FUNCAO));
+  });
+
+  it("RPC recusa (erro): nenhuma revogação no terceiro e o erro sobe", async () => {
+    const { deleteContactHandler } = await import("@/app/api/v1/contacts/_handler");
+    await expect(
+      deleteContactHandler(
+        clienteFalso({ rpcErro: { code: "P0001", message: "conversa_fora_do_alcance" } }) as never,
+        ctxFalso(),
+        CONTATO,
+      ),
+    ).rejects.toBeDefined();
+    expect(lerAcessosSpy).toHaveBeenCalled();
+    expect(revogarAcessosSpy).not.toHaveBeenCalled();
+  });
+
+  it("RPC devolve false (ficha fora do alcance): 404 e nenhuma revogação no terceiro", async () => {
+    const { deleteContactHandler } = await import("@/app/api/v1/contacts/_handler");
+    await expect(
+      deleteContactHandler(clienteFalso({ rpcFalse: true }) as never, ctxFalso(), CONTATO),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(revogarAcessosSpy).not.toHaveBeenCalled();
   });
 
   it("falha ao revogar os acessos MCP no terceiro não barra a exclusão", async () => {
@@ -219,6 +253,7 @@ describe("deleteContactHandler", () => {
     expect(rpcs.some((r) => r.nome === FUNCAO)).toBe(false);
     // Nem os acessos MCP: a ficha fica, então o acesso que o cliente deu também.
     expect(revogarAcessosSpy).not.toHaveBeenCalled();
+    expect(lerAcessosSpy).not.toHaveBeenCalled();
     expect(auditSpy).not.toHaveBeenCalledWith(expect.objectContaining({ action: "contact.deleted" }));
     expect(ultimaAuditoria()).toMatchObject({
       action: "contact.delete_blocked",

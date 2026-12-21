@@ -46,6 +46,7 @@ import { marcarConversaComMensagem } from "../marcar-conversa";
 import { gravarReacaoDeMensagem } from "../reacao";
 import { canonicalPhoneBR, phoneLookupVariants } from "../phone-variants";
 import type { ChannelTenantScope } from "../types";
+import { ehAvisoAoAtendente } from "@/lib/automacoes/aviso-na-ingestao";
 import { nomeDeArquivoLimpo } from "@/lib/messaging/media/nome-de-arquivo";
 import { previaDaMensagem } from "@/lib/messaging/previa-da-mensagem";
 import type {
@@ -237,6 +238,20 @@ export async function ingestMetaInbound(
   if (!sessao) return { status: "no_session" };
 
   const orgId = sessao.organization_id;
+
+  // ── O AVISO DA AUTOMAÇÃO AO ATENDENTE NÃO ENTRA NO CHAT (D-261) ─────────
+  // Antes do contato: a linha teria dado do lead fora do alcance da anonimização.
+  if (
+    await ehAvisoAoAtendente(admin, {
+      organizationId: orgId,
+      channelSessionId: sessao.id,
+      direction: "inbound",
+      externalId: e.externalId,
+      texto: e.text,
+    })
+  ) {
+    return { status: "ignored", reason: "aviso_ao_atendente" };
+  }
 
   // ── O NÚMERO INTERNO DE AVISOS NÃO VIRA ATENDIMENTO ─────────────────────
   //

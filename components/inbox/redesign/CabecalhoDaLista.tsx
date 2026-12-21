@@ -15,7 +15,7 @@ export function CabecalhoDaLista() {
       data-rd-chat="cabecalho-da-lista"
       className="flex items-center justify-between gap-2 px-4 pt-4"
     >
-      <h1 data-rd-chat="titulo-da-lista" className="text-xl font-bold">
+      <h1 data-rd-chat="titulo-da-lista" className="min-w-0 text-xl font-bold">
         {t("Conversas")}
       </h1>
       <BotaoIniciarConversa noCabecalho />

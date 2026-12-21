@@ -21,7 +21,8 @@ vi.mock("@/lib/audit", () => ({
   hashEmail: (e: string) => e,
 }));
 vi.mock("@/lib/mcp/servidor-externo/do-agente/revogacao", () => ({
-  revogarAcessosDoContato: async () => 0,
+  lerAcessosDoContatoParaExclusao: async () => [],
+  revogarAcessosLidos: async () => 0,
 }));
 // O cliente de servidor: a contagem de `crm_leads` da lixeira passa por ele (a RLS do `agent`
 // esconde o negócio de outro dono). Cada teste diz o que ele enxerga.

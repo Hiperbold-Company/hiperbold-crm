@@ -105,6 +105,8 @@ test.describe("gestão de funis", () => {
     // ---- o funil nasce com as quatro colunas (senão o quadro é morto) ----
     await linhaDoFunil(page, NOME).getByRole("link").click();
     await page.waitForURL(/\/app\/pipelines\//);
+    // Ganho e Perdido começam escondidas no quadro (2.30.0): exibe para conferir as quatro.
+    await page.getByRole("button", { name: "Exibir ganhos e perdidos" }).click();
     // Quem cria funil é manager+: para ele o nome da etapa é o campo editável
     // do cabeçalho (#1738), e `getByText` não lê o valor de um <input>.
     for (const coluna of ["Novo", "Em andamento", "Ganho", "Perdido"]) {

@@ -76,9 +76,15 @@ vi.mock("@/lib/supabase/admin", () => ({
     return {
       // Poda sem nada a fazer: o que este arquivo mede é a varredura.
       rpc: async () => ({ data: 0, error: null }),
-      // Os relatos de problema (migration 1018): mesma regra, superfície própria e vazia.
+      // Os relatos de problema (migration 1018) e os avisos ao atendente (1271, D-261):
+      // mesma regra, superfície própria e vazia.
       from: (t: string) =>
-        t === "conversation_drafts" || t === "bug_reports" || t === "email_send_log" ? rascunhosVazios() : cascata.from(t),
+        t === "conversation_drafts" ||
+        t === "bug_reports" ||
+        t === "email_send_log" ||
+        t === "automacao_avisos_enviados"
+          ? rascunhosVazios()
+          : cascata.from(t),
     };
   },
 }));

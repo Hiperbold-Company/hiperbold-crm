@@ -68,6 +68,7 @@ import {
 } from "@/lib/metas/receita";
 import { nomesDasPessoas } from "@/lib/metrics/nomes";
 import { type NegocioComValor, separarValoresDoPeriodo } from "@/lib/metrics/valores-do-periodo";
+import { semMetaNoMes } from "@/lib/metrics/meta-do-mes";
 import { lerPaginado } from "@/lib/supabase/pagina";
 import { createClient } from "@/lib/supabase/server";
 
@@ -381,7 +382,11 @@ export async function GET(req: NextRequest): Promise<Response> {
     logger.warn("metas.meta_receita_indisponivel", { err: e instanceof Error ? e.message : String(e) });
   }
 
-  const semMeta = saida.length === 0 && metasReceitaVendedores.length === 0;
+  const semMeta = semMetaNoMes({
+    metasDeVendas: saida,
+    metaReceita,
+    metasReceitaVendedores,
+  });
 
   return ok(
     {

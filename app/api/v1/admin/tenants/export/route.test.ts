@@ -77,7 +77,9 @@ function casoumTermo(termo: string, linha: Linha): boolean {
   const resto = termo.slice(primeiroPonto + 1);
   const segundoPonto = resto.indexOf(".");
   const operador = resto.slice(0, segundoPonto);
-  const valor = resto.slice(segundoPonto + 1);
+  const bruto = resto.slice(segundoPonto + 1);
+  // O cursor da listagem manda o nome entre aspas (com `\\` e `\"` escapados), como o PostgREST espera.
+  const valor = /^".*"$/.test(bruto) ? bruto.slice(1, -1).replace(/\\(["\\])/g, "$1") : bruto;
   const coluna = colunaComTipo.split("::")[0] as string;
   const atual = linha[coluna];
   switch (operador) {
@@ -85,6 +87,8 @@ function casoumTermo(termo: string, linha: Linha): boolean {
       return atual === valor;
     case "lt":
       return String(atual ?? "") < valor;
+    case "gt":
+      return String(atual ?? "") > valor;
     case "ilike": {
       const alvo = valor.replace(/^%|%$/g, "").toLowerCase();
       return String(atual ?? "").toLowerCase().includes(alvo);

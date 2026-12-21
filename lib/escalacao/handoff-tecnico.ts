@@ -31,6 +31,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { logger } from "@/lib/logger";
 import { DERIVACAO_TERMINADA } from "@/lib/messaging/media/derivable";
 import { devolverAtendimentoAoAgente } from "@/lib/escalacao/retomada";
+import {
+  FOLGA_PARA_PULAR_RESPOSTAS_AUTOMATICAS,
+  semRespostasAutomaticas,
+} from "@/lib/escalacao/resposta-automatica-do-app";
 
 /** Chave do objeto dentro de `conversations.metadata`. */
 export const CHAVE_DO_HANDOFF_TECNICO = "handoff_tecnico";
@@ -504,18 +508,23 @@ async function humanoRespondeuDepoisDe(
 ): Promise<boolean> {
   const { data, error } = await admin
     .from("messages")
-    .select("id")
+    .select("id, metadata")
     .eq("organization_id", organizationId)
     .eq("conversation_id", conversationId)
     .eq("direction", "outbound")
     .in("sent_via", ["user", "external_device"])
     .gt("created_at", marcadoEm)
-    .limit(1);
+    // A saudação automática do app sai como `external_device` e não é gente
+    // (D-262): lê algumas a mais e não conta as marcadas.
+    .limit(FOLGA_PARA_PULAR_RESPOSTAS_AUTOMATICAS);
   if (error) {
     logger.warn("handoff-tecnico: nao consegui saber se um humano respondeu", { error: error.message });
     return true;
   }
-  return (data ?? []).length > 0;
+  return (
+    semRespostasAutomaticas((data ?? []) as Array<{ id: string; metadata?: Record<string, unknown> | null }>)
+      .length > 0
+  );
 }
 
 /**

@@ -152,6 +152,7 @@ import {
   montarEstadoDeElegibilidade,
   ttlDaAutorizacaoMs,
 } from "@/lib/ai/elegibilidade/gate";
+import { CHAVE_RESPOSTA_AUTOMATICA } from "@/lib/escalacao/resposta-automatica-do-app";
 import { logger } from "@/lib/logger";
 
 import { flowGraphSchema } from "./graph-schema";
@@ -585,6 +586,68 @@ const STATUS_ENCERRADOS = ["completed", "cancelled", "dead"] as const;
 /** Teto de linhas por resposta do PostgREST (`max-rows`); páginas maiores voltam cortadas em silêncio. */
 const PAGINA_DE_INSCRICOES = 1000;
 
+export interface RespondidoPelaUltimaSaida {
+  contactId: string;
+  conversationId: string;
+  /** `conversations.last_outbound_at` que deu o contato por respondido. */
+  saidaEm: string;
+}
+
+/**
+ * D-262 — dos contatos que `last_outbound_at` deu por respondidos, os cuja última
+ * saída é a saudação automática do app (`resposta_automatica_do_app`): para o
+ * cliente, ninguém respondeu.
+ *
+ * Basta olhar a saída de `last_outbound_at`. A saudação só nasce sem pessoa
+ * falando na conversa e segundos depois de o cliente começar a falar; resposta
+ * de gente depois dela passa a ser a última saída.
+ *
+ * Erro de leitura devolve TODOS: o knob falha fechado (não inscrever), como o
+ * resto do contrato de `loadContatosSemRespostaDaEquipe`.
+ */
+export async function respondidosSoPelaSaudacao(
+  admin: SupabaseClient,
+  orgId: string,
+  candidatos: readonly RespondidoPelaUltimaSaida[],
+): Promise<Set<string>> {
+  const so = new Set<string>();
+  for (let i = 0; i < candidatos.length; i += LOTE_DE_CONTATOS) {
+    const lote = candidatos.slice(i, i + LOTE_DE_CONTATOS);
+    const desde = new Date(Math.min(...lote.map((c) => Date.parse(c.saidaEm)))).toISOString();
+    const saudacoes: Array<{ conversation_id: string; sent_at: string }> = [];
+    for (let de = 0; ; de += PAGINA_DE_INSCRICOES) {
+      const { data, error } = await admin
+        .from("messages")
+        .select("conversation_id, sent_at")
+        .eq("organization_id", orgId)
+        .in("conversation_id", [...new Set(lote.map((c) => c.conversationId))])
+        .eq("direction", "outbound")
+        // Filtro POSITIVO na chave: só as saudações voltam (nada de NULL aqui).
+        .eq(`metadata->>${CHAVE_RESPOSTA_AUTOMATICA}`, "true")
+        .gte("sent_at", desde)
+        .order("id")
+        .range(de, de + PAGINA_DE_INSCRICOES - 1);
+      if (error) {
+        logger.warn("[silence-sweep] saudação automática não conferida — vale como não respondido", {
+          organization_id: orgId,
+          detail: error.message.slice(0, 160),
+        });
+        return new Set(candidatos.map((c) => c.contactId));
+      }
+      const linhas = (data ?? []) as Array<{ conversation_id: string; sent_at: string }>;
+      saudacoes.push(...linhas);
+      if (linhas.length < PAGINA_DE_INSCRICOES) break;
+    }
+    for (const c of lote) {
+      const saida = Date.parse(c.saidaEm);
+      if (saudacoes.some((s) => s.conversation_id === c.conversationId && Date.parse(s.sent_at) === saida)) {
+        so.add(c.contactId);
+      }
+    }
+  }
+  return so;
+}
+
 /** Production adapter: `SilenceSweepDb` sobre o client service-role real. */
 export function createSupabaseSilenceSweepDb(admin: SupabaseClient): SilenceSweepDb {
   const origins = new Map<string, ServiceBoundary>();
@@ -593,6 +656,9 @@ export function createSupabaseSilenceSweepDb(admin: SupabaseClient): SilenceSwee
   const ultimaMensagem = new Map<string, number>();
   const pessoaNoComando = new Set<string>();
   const semRespostaDaEquipe = new Set<string>();
+  // D-262: quem `last_outbound_at` deu por respondido, com a saída que respondeu —
+  // conferida só quando o knob pede (`loadContatosSemRespostaDaEquipe`).
+  const respondidoPela = new Map<string, RespondidoPelaUltimaSaida>();
   // #3852: número da conversa que produziu o silêncio, por contato — lido na
   // MESMA consulta de `loadSilentContactIds`, servido sem ida nova ao banco.
   const canalDoContato = new Map<string, string>();
@@ -703,6 +769,9 @@ export function createSupabaseSilenceSweepDb(admin: SupabaseClient): SilenceSwee
           permitidoPeloGate: boolean;
           pessoaNoComando: boolean;
           respondido: boolean;
+          /** `last_outbound_at` da conversa do inbound vencedor (D-262). */
+          saidaEm: string | null;
+          conversa: string;
           /** Número da conversa do inbound vencedor — a que o enrollment pinará (#3852). */
           canal: string | null;
         }
@@ -763,6 +832,8 @@ export function createSupabaseSilenceSweepDb(admin: SupabaseClient): SilenceSwee
               row.last_outbound_at != null &&
               Date.parse(row.last_outbound_at) > at &&
               Date.parse(row.last_outbound_at) <= cutoff,
+            saidaEm: row.last_outbound_at ?? null,
+            conversa: row.id,
             pessoaNoComando:
               row.assignee_kind === "user" ||
               row.contacts?.force_human === true ||
@@ -791,6 +862,9 @@ export function createSupabaseSilenceSweepDb(admin: SupabaseClient): SilenceSwee
         ultimaMensagem.set(`${orgId}:${contactId}`, v.at);
         if (v.respondido) semRespostaDaEquipe.delete(`${orgId}:${contactId}`);
         else semRespostaDaEquipe.add(`${orgId}:${contactId}`);
+        if (v.respondido && v.saidaEm) {
+          respondidoPela.set(`${orgId}:${contactId}`, { contactId, conversationId: v.conversa, saidaEm: v.saidaEm });
+        } else respondidoPela.delete(`${orgId}:${contactId}`);
         if (v.canal) canalDoContato.set(`${orgId}:${contactId}`, v.canal);
         else canalDoContato.delete(`${orgId}:${contactId}`);
         if (v.pessoaNoComando) pessoaNoComando.add(`${orgId}:${contactId}`);
@@ -837,7 +911,15 @@ export function createSupabaseSilenceSweepDb(admin: SupabaseClient): SilenceSwee
     },
 
     async loadContatosSemRespostaDaEquipe(orgId, contactIds) {
-      return new Set(contactIds.filter((id) => semRespostaDaEquipe.has(`${orgId}:${id}`)));
+      const sem = new Set(contactIds.filter((id) => semRespostaDaEquipe.has(`${orgId}:${id}`)));
+      // D-262: a saudação automática do app move `last_outbound_at` (é a régua do
+      // gatilho "contato sem resposta"), mas não responde o cliente.
+      const respondidos = contactIds
+        .filter((id) => !sem.has(id))
+        .map((id) => respondidoPela.get(`${orgId}:${id}`))
+        .filter((r): r is RespondidoPelaUltimaSaida => r !== undefined);
+      for (const id of await respondidosSoPelaSaudacao(admin, orgId, respondidos)) sem.add(id);
+      return sem;
     },
 
     async loadContatosQueSoResponderamAAutomacao(orgId, contactIds) {

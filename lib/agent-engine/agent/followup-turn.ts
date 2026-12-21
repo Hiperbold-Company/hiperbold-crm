@@ -290,10 +290,11 @@ function lastInboundOf(context: LeadContext): { body: string; sentAt: string } |
  * desde a última vez que falamos" vira `null` (onda 5: o classify SÓ tem algo
  * pra classificar quando o lead respondeu DEPOIS do nosso último envio).
  */
-function lastInboundSinceLastOutbound(context: LeadContext): LeadContextMessage | null {
+export function lastInboundSinceLastOutbound(context: LeadContext): LeadContextMessage | null {
   let lastOutboundAt: number | null = null;
   for (const m of context.messages) {
-    if (m.direction === 'outbound') lastOutboundAt = Date.parse(m.sent_at);
+    // A saudação automática do app não é "a última vez que falamos" (D-262).
+    if (m.direction === 'outbound' && !m.resposta_automatica_do_app) lastOutboundAt = Date.parse(m.sent_at);
   }
   for (let i = context.messages.length - 1; i >= 0; i -= 1) {
     const m = context.messages[i]!;
@@ -371,9 +372,12 @@ async function envioDoFluxoFechadoEm(pool: pg.Pool, orgId: string, enrollmentId:
  * vale o horário, no segundo — a resposta que chegou entre o envio e o
  * fechamento do passo fica de fora só nesse caso.
  */
-function respostaAoEnvioDoFluxo(context: LeadContext, envioFechadoEm: Date): LeadContextMessage | null {
+export function respostaAoEnvioDoFluxo(context: LeadContext, envioFechadoEm: Date): LeadContextMessage | null {
   const limite = envioFechadoEm.getTime();
-  const envio = context.messages.findLastIndex((m) => m.direction === 'outbound' && Date.parse(m.sent_at) <= limite);
+  // A saudação automática do app não é a mensagem do fluxo (D-262).
+  const envio = context.messages.findLastIndex(
+    (m) => m.direction === 'outbound' && !m.resposta_automatica_do_app && Date.parse(m.sent_at) <= limite,
+  );
   const piso = Math.floor(limite / 1000) * 1000;
   const resposta = context.messages
     .slice(envio + 1)

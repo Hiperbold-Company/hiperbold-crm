@@ -9,7 +9,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createAdminClient } from "@/lib/supabase/admin";
-import { revogarAcessosDoContato } from "@/lib/mcp/servidor-externo/do-agente/revogacao";
+import { lerAcessosDoContatoParaExclusao, revogarAcessosLidos } from "@/lib/mcp/servidor-externo/do-agente/revogacao";
 import { logger } from "@/lib/logger";
 import { observeServiceOrigin } from "@/lib/atendimento/origem";
 import { ApiError } from "@/lib/api/types";
@@ -1460,17 +1460,23 @@ export async function deleteContactHandler(
   // disso devolve false. O filtro de `organization_id` é do banco (argumento +
   // where), não do chamador.
   //
-  // A exceção, antes da transação: os acessos OAuth do contato a servidores
-  // MCP externos (9095). A cascata apaga o token, e sem ele não há revogação no
-  // terceiro (RFC 7009) — então revoga primeiro. A tabela é server-side only
-  // (service role), filtrada pela organização do ctx. Melhor esforço: falha
-  // do terceiro não barra a exclusão.
-  await revogarAcessosDoContato(createAdminClient(), ctx.organization_id, contactId).catch((err: unknown) => {
-    logger.warn("revogacao dos acessos MCP do contato falhou antes da exclusao", {
-      organization_id: ctx.organization_id,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  });
+  // A exceção, em três tempos: os acessos OAuth do contato a servidores MCP
+  // externos (9095). A cascata apaga o token, e sem ele não há revogação no
+  // terceiro (RFC 7009). Revogar ANTES do RPC deixaria o contato sem acesso se o
+  // RPC recusasse (ex.: `conversa_fora_do_alcance`); revogar DEPOIS releria uma
+  // linha que a cascata já levou. Então: (1) copia os acessos vivos em memória,
+  // filtrados pela organização do ctx; (2) o RPC; (3) só se ele apagou, revoga
+  // no terceiro a partir da cópia. Melhor esforço: falha aqui não desfaz a
+  // exclusão.
+  const acessosMcp = await lerAcessosDoContatoParaExclusao(createAdminClient(), ctx.organization_id, contactId).catch(
+    (err: unknown) => {
+      logger.warn("leitura dos acessos MCP do contato falhou antes da exclusao", {
+        organization_id: ctx.organization_id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return [];
+    },
+  );
   let apagou = false;
   try {
     const { data, error: rpcErr } = await supabase.rpc("fn_apagar_contato_com_historico", {
@@ -1509,6 +1515,15 @@ export async function deleteContactHandler(
       ctx.requestId,
       traduzir("Contato não encontrado.", ctx.idioma ?? "pt-BR"),
     );
+  }
+
+  if (acessosMcp.length > 0) {
+    await revogarAcessosLidos(createAdminClient(), ctx.organization_id, contactId, acessosMcp).catch((err: unknown) => {
+      logger.warn("revogacao dos acessos MCP do contato falhou depois da exclusao", {
+        organization_id: ctx.organization_id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
   }
 
   await supabase

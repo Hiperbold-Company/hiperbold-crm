@@ -29,6 +29,10 @@ import {
 } from "@/lib/escalacao/atendimento-manual";
 import { agenteAceitaComandoDeCelular, lerComandoDeControle } from "@/lib/escalacao/comando-de-canal";
 import { devolverAtendimentoAoAgente } from "@/lib/escalacao/retomada";
+import {
+  CHAVE_RESPOSTA_AUTOMATICA,
+  saidaEhRespostaAutomaticaDoApp,
+} from "@/lib/escalacao/resposta-automatica-do-app";
 import { getWahaClient } from "@/lib/waha/client";
 import { lerBloqueioDeChamadas } from "@/lib/organizacao/bloqueio-de-chamadas";
 import { acelerarPipelineDeEventos } from "@/lib/dev/kick-local-pipeline";
@@ -59,6 +63,7 @@ import {
   type ChatIdentidade,
 } from "@/lib/escalacao/numero-interno-de-aviso";
 import { consumirRespostaDoSuporteNoWhatsApp } from "@/lib/escalacao/resposta-whatsapp-ao-caso";
+import { ehAvisoAoAtendente } from "@/lib/automacoes/aviso-na-ingestao";
 import { levaLinkDeConvite } from "@/lib/team/caminho-do-aceite";
 
 export type Admin = ReturnType<typeof createAdminClient>;
@@ -1182,6 +1187,18 @@ async function handleInbound(
     return;
   }
 
+  // ── O AVISO DA AUTOMAÇÃO AO ATENDENTE NÃO ENTRA NO CHAT (D-261) ─────────
+  // Pelo id ou pelo conteúdo do envio, nunca pelo remetente: cobre o `@lid` sem telefone.
+  if (await ehAvisoAoAtendente(admin, {
+    organizationId: session.organization_id,
+    channelSessionId: session.id,
+    direction: "inbound",
+    externalId: p.id,
+    texto,
+  })) {
+    return;
+  }
+
   // ── O NÚMERO INTERNO DE AVISOS NÃO VIRA ATENDIMENTO ─────────────────────
   //
   // Aqui, e não em `pos-entrada`: é o INSERT da conversa (logo abaixo) que
@@ -1638,6 +1655,19 @@ async function handleOutboundFromUserPhone(
   // conversa com o número do plantão. É a MESMA identidade que o ramo de
   // entrada já passa (`handleInbound`) — os dois lados do aviso perguntam a
   // mesma coisa e precisam perguntar do mesmo jeito.
+  // ── O ECO DO AVISO DA AUTOMAÇÃO AO ATENDENTE (D-261) ────────────────────
+  // Envio direto, sem linha em `messages`: o dedup de eco abaixo não o reconhece.
+  if (!grupo && (await ehAvisoAoAtendente(admin, {
+    organizationId: session.organization_id,
+    channelSessionId: session.id,
+    direction: "outbound",
+    externalId: p.id,
+    texto: bodyOf(p),
+    telefoneDoDestino: identidadeDoRemetente(p, parsed).phone,
+  }))) {
+    return;
+  }
+
   if (!grupo && (await ehNumeroInternoDeAviso(admin, session.organization_id, identidadeDoRemetente(p, parsed)))) {
     await registrarMensagemIgnorada(admin, session.organization_id, {
       direction: "outbound",
@@ -1729,6 +1759,19 @@ async function handleOutboundFromUserPhone(
   const comando = lerComandoDeControle(bodyOf(p));
 
   const now = new Date().toISOString();
+  // O instante da linha, e o do carimbo da conversa: `fn_mark_conversation_message`
+  // reconhece a saudação pela linha com este `sent_at` (D-262).
+  const sentAt = dataDoTimestamp(p.timestamp, now);
+  // A saudação que o app WhatsApp Business manda sozinho (D-262), decidida antes
+  // do INSERT para a marca nascer com a linha. Só com o instante do PROVEDOR: o
+  // `now` de reserva não diz quando a mensagem saiu.
+  const instanteDoProvedor = dataDoTimestamp(p.timestamp, "");
+  const respostaAutomatica = await saidaEhRespostaAutomaticaDoApp(admin as unknown as SupabaseClient, {
+    organizationId: session.organization_id,
+    conversationId,
+    tipo: resolveMessageType(p),
+    enviadaEm: instanteDoProvedor ? new Date(instanteDoProvedor) : null,
+  });
   const nomeDoArquivo = mediaFilenameOf(p);
   const { data: insertedOutbound, error: insertErr } = await admin
     .from("messages")
@@ -1746,11 +1789,12 @@ async function handleOutboundFromUserPhone(
       media_url: mediaUrlOf(p),
       media_mime: mediaMimeOf(p),
       sent_via: "external_device",
-      sent_at: dataDoTimestamp(p.timestamp, now),
+      sent_at: sentAt,
       reply_to_message_id: citadaId,
       metadata: {
         raw_type: p.type,
         fromMe: true,
+        ...(respostaAutomatica ? { [CHAVE_RESPOSTA_AUTOMATICA]: true } : {}),
         // O pino que o dono mandou do celular: mesma chave do inbound.
         ...(localizacaoDoPayload(p) ? { location: localizacaoDoPayload(p) } : {}),
         // Mesmo critério do inbound: cópia do texto só quando não há ponteiro.
@@ -1814,7 +1858,7 @@ async function handleOutboundFromUserPhone(
     }
   }
 
-  await markConversation(admin, session.organization_id, conversationId, "outbound", previewFromMessage(p), now);
+  await markConversation(admin, session.organization_id, conversationId, "outbound", previewFromMessage(p), sentAt);
 
   // ── CONTROLE DO AUTOMÁTICO NESTA CONVERSA ─────────────────────────────────
   //
@@ -1879,11 +1923,14 @@ async function handleOutboundFromUserPhone(
         });
       }
     } else {
+      // A saudação automática do app não é gente: não abre pausa nova nem a
+      // torna durável; silêncio que já existia segue como sempre (D-262).
       await pausarIaPorAtendimentoManual(admin, {
         organizationId: session.organization_id,
         conversationId,
         canal: "waha",
-        duravel: aceita,
+        duravel: aceita && !respostaAutomatica,
+        ...(respostaAutomatica ? { somenteSeJaSilenciada: true } : {}),
       });
     }
     // O comando não é fala de atendimento: esconde do cliente depois de aplicar.

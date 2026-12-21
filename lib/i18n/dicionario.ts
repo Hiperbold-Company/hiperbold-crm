@@ -23262,6 +23262,7 @@ export const DICIONARIO: Traducoes = {
   Cobrança: { es: "Cobro" },
   "Teste grátis": { es: "Prueba gratis" },
   "Em dia": { es: "Al día" },
+  Isenta: { es: "Exenta" },
   "Em atraso": { es: "Atrasada" },
   "Os planos que você vende e as empresas que pagam. Empresa sem plano é isenta: não paga e não tem limites.":
     {
@@ -26262,6 +26263,7 @@ export const DICIONARIO: Traducoes = {
   Dimensão: { es: "Dimensión" },
   "Mídia (utm_medium)": { es: "Medio (utm_medium)" },
   "Nenhum negócio criado no período.": { es: "Ningún negocio creado en el período." },
+  ganho: { es: "ganado" },
   ganhos: { es: "ganados" },
   "Valor ganho": { es: "Valor ganado" },
   "Mostrando as 50 origens com mais negócios.": {
@@ -30378,6 +30380,8 @@ export const DICIONARIO: Traducoes = {
   "Buscar negócio ou telefone": { es: "Buscar negocio o teléfono", en: "Search deal or phone" },
   "Todos os responsáveis": { es: "Todos los responsables", en: "All owners" },
   "Parados há mais de 7 dias": { es: "Detenidos hace más de 7 días", en: "Idle for more than 7 days" },
+  "Exibir ganhos e perdidos": { es: "Mostrar ganados y perdidos", en: "Show won and lost" },
+  "Esconder ganhos e perdidos": { es: "Ocultar ganados y perdidos", en: "Hide won and lost" },
   "Mais filtros": { es: "Más filtros", en: "More filters" },
   "Funcionando": { es: "Funcionando", en: "Working" },
   "{n} de {total} conexões": { es: "{n} de {total} conexiones", en: "{n} of {total} connections" },

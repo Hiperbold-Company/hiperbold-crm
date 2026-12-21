@@ -55,6 +55,7 @@ import { logger } from "@/lib/logger";
 
 import { textoDaVariavel, type AcaoDeAvisoNoWhatsapp } from "../aviso-ao-atendente";
 import { impressaoDaMensagem, rastreioDoAviso, referenciaDoAviso } from "../entrega-do-aviso";
+import { registrarConteudoDoAviso, registrarIdDoAviso } from "../aviso-na-ingestao";
 import { renderizar } from "../template-vars";
 import type { Contexto, Passo } from "./index";
 
@@ -274,16 +275,34 @@ export async function executarAvisarAtendente(
   // Só a plataforma oficial devolve o rastreio nos status da mensagem.
   const rastreavel = conteudo.m === "template" && !adapter.sendTemplate;
 
-  const enviar = async (to: string, referencia: string): Promise<string | null> => {
+  /**
+   * O id do aviso, para a ingestão não o gravar no chat em nenhuma das pontas
+   * (D-261). Gravado AQUI, assim que a plataforma devolve, e não depois do
+   * `comPrazo`: o envio que responde depois do prazo perdeu a corrida, mas saiu,
+   * e o id dele ainda tem de chegar à tabela.
+   */
+  const registrarId = async (externalId: string | null): Promise<string | null> => {
+    await registrarIdDoAviso(c.admin, { organizationId: c.org, channelSessionId: conexao.id, externalId });
+    return externalId;
+  };
+
+  const enviar = async (to: string, telefone: string, referencia: string): Promise<string | null> => {
     if (conteudo.m === "text") {
-      await adapter.send({
+      // ANTES do envio: o eco do canal por QR pode chegar antes de o id voltar (D-261).
+      await registrarConteudoDoAviso(c.admin, {
+        organizationId: c.org,
+        channelSessionId: conexao.id,
+        telefone,
+        texto: conteudo.body,
+      });
+      const enviado = await adapter.send({
         organizationId: c.org,
         sessionRef,
         to,
         kind: "text",
         body: conteudo.body,
       } as never);
-      return null;
+      return registrarId(enviado?.externalId ?? null);
     }
     const { enviarModeloDireto } = await import("@/lib/channels/modelo-direto");
     const { externalId } = await enviarModeloDireto(c.admin, {
@@ -297,7 +316,7 @@ export async function executarAvisarAtendente(
       values: conteudo.values,
       ...(rastreavel ? { rastreio: rastreioDoAviso(c.enrollmentId, referencia, c.chave) } : {}),
     });
-    return externalId;
+    return registrarId(externalId);
   };
 
   /** Corre contra o que resta do prazo: o transporte do modelo não tem limite próprio. */
@@ -396,7 +415,7 @@ export async function executarAvisarAtendente(
     const referencia = referenciaDoAviso(c.enrollmentId, c.chave, userId);
     const rastro = rastreavel ? { aviso: referencia } : {};
     try {
-      const externalId = await comPrazo(enviar(to, referencia));
+      const externalId = await comPrazo(enviar(to, telefone, referencia));
       jaAvisados.push(telefone);
       return {
         resultado: "enviado",

@@ -94,6 +94,8 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { semRespostasAutomaticas } from "@/lib/escalacao/resposta-automatica-do-app";
+
 /**
  * Quanto tempo depois da mensagem automática a resposta ainda conta como
  * resposta a ELA. 48 h: o bastante para quem lê no dia seguinte, curto o
@@ -196,7 +198,7 @@ export async function contatosQueSoResponderamAAutomacao(
       for (let de = 0; ; de += PAGINA_DE_MENSAGENS) {
         const { data, error } = await admin
           .from("messages")
-          .select("conversation_id, sent_via, sent_at")
+          .select("conversation_id, sent_via, sent_at, metadata")
           .eq("organization_id", orgId)
           .eq("direction", "outbound")
           .in("conversation_id", lote)
@@ -212,8 +214,11 @@ export async function contatosQueSoResponderamAAutomacao(
           conversation_id: string;
           sent_via: string | null;
           sent_at: string;
+          metadata?: Record<string, unknown> | null;
         }>;
-        for (const linha of linhas) {
+        // A saudação automática do app não é a mensagem que o cliente respondeu
+        // (D-262): ela é pulada, e vale a saída anterior.
+        for (const linha of semRespostasAutomaticas(linhas)) {
           const fato = porConversa.get(linha.conversation_id);
           if (!fato) continue;
           const sentMs = Date.parse(linha.sent_at);

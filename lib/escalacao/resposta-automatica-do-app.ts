@@ -58,6 +58,26 @@ export function ehMarcadaComoRespostaAutomatica(
 }
 
 /**
+ * Das linhas, as que NÃO são resposta automática do app, na mesma ordem. É a
+ * forma TS de "a saudação não conta como resposta" para as consultas do
+ * PostgREST: lá, `.neq` na chave do jsonb descartaria a linha SEM a chave (NULL
+ * no SQL), que é toda fala de gente.
+ */
+export function semRespostasAutomaticas<T extends { metadata?: Record<string, unknown> | null }>(
+  linhas: readonly T[],
+): T[] {
+  return linhas.filter((l) => !ehMarcadaComoRespostaAutomatica(l.metadata));
+}
+
+/**
+ * Quantas saídas a mais ler quando a consulta quer "a última resposta de gente"
+ * e a saudação pode estar na frente. A saudação só nasce numa conversa sem
+ * pessoa falando nas últimas 24 h, depois de 10 min sem o cliente escrever:
+ * enfileirar mais que isto em cima da resposta de gente não acontece.
+ */
+export const FOLGA_PARA_PULAR_RESPOSTAS_AUTOMATICAS = 20;
+
+/**
  * Predicado SQL "esta saída NÃO é resposta automática do app", para as consultas
  * que perguntam se o cliente já foi respondido. `alias` é o da tabela `messages`,
  * escrito no código, nunca vindo de fora.

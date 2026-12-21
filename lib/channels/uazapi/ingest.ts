@@ -27,6 +27,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { logger } from "@/lib/logger";
+import { ehAvisoAoAtendente } from "@/lib/automacoes/aviso-na-ingestao";
 import { encontrarContatoPorTelefone } from "@/lib/channels/contato-por-telefone";
 import { canonicalPhoneBR } from "@/lib/channels/phone-variants";
 import { marcarConversaComMensagem } from "@/lib/channels/marcar-conversa";
@@ -73,6 +74,22 @@ export async function ingestUazapiMensagem(
   },
 ): Promise<UazapiIngestResult> {
   const { msg } = input;
+
+  // O aviso da automação ao atendente (D-261), nas duas pontas: o eco na conexão
+  // que enviou e a entrada na conexão de quem recebe. Antes do contato.
+  if (
+    await ehAvisoAoAtendente(admin, {
+      organizationId: input.organizationId,
+      channelSessionId: input.channelSessionId,
+      direction: msg.direction,
+      externalId: msg.externalId,
+      texto: msg.text,
+      // Na saída o destino é o chat; na entrada, a própria conexão (lida lá).
+      telefoneDoDestino: msg.direction === "outbound" ? msg.phone : null,
+    })
+  ) {
+    return { status: "ignored", reason: "aviso_ao_atendente" };
+  }
 
   const contactId = await upsertContact(admin, input.organizationId, msg);
   if (contactId === "sem_identidade") return { status: "ignored", reason: "sem_identidade_utilizavel" };

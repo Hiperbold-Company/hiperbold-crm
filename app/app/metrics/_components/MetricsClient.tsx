@@ -102,7 +102,7 @@ export function MetricsClient({
     ? "carregando"
     : metasDoMes.isError || !metasDoMes.data
       ? "erro"
-      : metasDoMes.data.data.motivo === "sem_meta"
+      : metasDoMes.data.data.motivo === "sem_meta" && !metasDoMes.data.data.meta_receita
         ? "vazio"
         : "ok";
 
