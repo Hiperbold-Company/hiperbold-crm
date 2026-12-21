@@ -202,7 +202,10 @@ const CLAIM_SQL = `
     for update of j skip locked
   )
   update job_queue
-  set status = 'running', locked_by = $2, locked_at = now(), attempts = attempts + 1
+  set status = 'running', locked_by = $2, locked_at = now(), attempts = attempts + 1,
+      -- A batida é da aquisição ANTERIOR (renovarLease): sem apagá-la aqui, a
+      -- próxima execução herdaria o sinal de vida da que morreu.
+      payload = payload - 'lease_renovado_em'
   where id in (select id from runnable)
   returning *, locked_at::text as claim_acquired_at`;
 
@@ -307,6 +310,32 @@ export async function claimJobs(pool: Pool, opts: ClaimOptions): Promise<JobRow[
   } finally {
     client.release(erroNaTransacao);
   }
+}
+
+/**
+ * Renova a posse de um job 'running' SEM mexer em `locked_at` (oficial #5926).
+ *
+ * `locked_at` é a MARCA DA AQUISIÇÃO, comparada por igualdade em `completeJob`,
+ * `failJob`, `cancelJob`, `rescheduleJob` e na cerca do envio
+ * (`requireCurrentAutonomousTurn`): mexer nela invalidaria a posse que o próprio
+ * worker está usando. O sinal de vida vai no `payload`, e só o reaper o lê.
+ *
+ * Exige o carimbo da aquisição, e não só `locked_by`: o `workerId` é um por
+ * PROCESSO, então a batida de uma execução que perdeu o job casaria com a
+ * aquisição nova do mesmo worker. Devolve `false` quando a posse não é mais desta
+ * execução.
+ */
+export async function renovarLease(
+  db: Queryable,
+  posse: { jobId: string; workerId: string; acquiredAt: string },
+): Promise<boolean> {
+  const { rowCount } = await db.query(
+    `update job_queue
+        set payload = payload || jsonb_build_object('lease_renovado_em', now())
+      where id = $1 and status = 'running' and locked_by = $2 and locked_at = $3::timestamptz`,
+    [posse.jobId, posse.workerId, posse.acquiredAt],
+  );
+  return rowCount === 1;
 }
 
 /**
@@ -480,14 +509,24 @@ export async function rescheduleJob(
 }
 
 /**
- * Reaper do visibility timeout: job 'running' com locked_at mais velho que o timeout
+ * Reaper do visibility timeout: job 'running' sem sinal de vida há mais que o timeout
  * é de um worker morto — volta a 'pending' (re-claim) ou, se já esgotou max_attempts,
  * vira 'dead' + agent_inbox_items. Timeout é knob (QUEUE_VISIBILITY_TIMEOUT_MS, env.ts).
+ *
+ * O sinal de vida é o mais recente entre a aquisição (`locked_at`) e a batida
+ * (`payload.lease_renovado_em`, ver `renovarLease`). Job que nunca bateu conta só
+ * pelo `locked_at`, como sempre.
+ *
+ * O `inbound_turn` que JÁ entregou bolha vira 'done', e não 'pending' (oficial
+ * #5926): a segunda execução recomeça o `seq` do zero — a bolha 1 vira
+ * `already_sent` e a 2 sai —, e o cliente recebe a resposta de duas execuções.
+ * É o que fecha a porta quando a batida para no teto ou falha. Só `accepted`
+ * conta: `queued` é retido, nada saiu, e esse turno volta à fila.
  */
 export async function reapExpiredJobs(
   db: Queryable,
   opts: { visibilityTimeoutMs: number },
-): Promise<{ revived: number; dead: number }> {
+): Promise<{ revived: number; dead: number; concluidos: number }> {
   const { rows } = await db.query<{ id: string; status: JobStatus }>(
     `with expired as (
        update job_queue
@@ -498,10 +537,17 @@ export async function reapExpiredJobs(
            select 1 from send_ledger l where l.organization_id=job_queue.organization_id
            and l.job_id=job_queue.id and l.seq=1 and l.status='accepted'
          ) then 'pending'
+         when kind='inbound_turn' and exists(
+           select 1 from send_ledger l where l.organization_id=job_queue.organization_id
+           and l.job_id=job_queue.id and l.status='accepted'
+         ) then 'done'
          when attempts >= max_attempts then 'dead' else 'pending' end,
            locked_by = null, locked_at = null,
            last_error = coalesce(last_error, 'visibility timeout excedido (worker morto?)')
-       where status = 'running' and locked_at < now() - ($1 * interval '1 millisecond')
+       where status = 'running'
+         -- greatest() ignora nulo: sem batida, vale o locked_at.
+         and greatest(locked_at, (payload->>'lease_renovado_em')::timestamptz)
+             < now() - ($1 * interval '1 millisecond')
        -- last_error PRECISA sair no returning: a CTE do alerta abaixo só
        -- enxerga as colunas devolvidas aqui, não as da tabela. Faltando ela, a
        -- query inteira morre com "column last_error does not exist" — e como
@@ -529,6 +575,7 @@ export async function reapExpiredJobs(
   return {
     revived: rows.filter((r) => r.status === 'pending').length,
     dead: rows.filter((r) => r.status === 'dead').length,
+    concluidos: rows.filter((r) => r.status === 'done').length,
   };
 }
 
