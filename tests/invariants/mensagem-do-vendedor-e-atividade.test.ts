@@ -389,6 +389,11 @@ describe("0686 · a mensagem do vendedor é atividade do negócio", () => {
     conferir(medir({ sentVia: "external_device", metadata: `'{"historico_importado": true}'` }), []);
   });
 
+  it("(8c) a saudação automática do app (metadata.resposta_automatica_do_app=true) não é fala do vendedor (D-262)", () => {
+    // Mesma saída do aparelho do caso (2), que carimba: só a marca muda.
+    conferir(medir({ sentVia: "external_device", metadata: `'{"resposta_automatica_do_app": true}'` }), []);
+  });
+
   it("(9) a fala do CLIENTE (inbound) não é trabalho do vendedor: quem espera resposta é o risco que o radar deve mostrar", () => {
     conferir(medir({ sentVia: "external_device", direction: "inbound" }), []);
   });

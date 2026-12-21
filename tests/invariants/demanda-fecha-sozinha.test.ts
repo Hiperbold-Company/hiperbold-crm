@@ -111,6 +111,7 @@ const casos = {
   passagemAberta: ids(15),
   duasNaConversa: ids(16),
   prazoFuturo: ids(17),
+  soSaudacao: ids(18),
 };
 
 beforeAll(() => {
@@ -280,6 +281,17 @@ beforeAll(() => {
   sql(`update public.demandas set prazo_em = now() + interval '1 day'
         where contact_id = '${casos.prazoFuturo.contato}';`);
 
+  // 18. Só a saudação automática do app respondeu (D-262): ela não é a equipe.
+  //     Mesmo quadro do caso 1, que fecha — é o controle.
+  preparaCaso(18);
+  mensagem(casos.soSaudacao, { direction: "inbound", horasAtras: 26 });
+  mensagem(casos.soSaudacao, {
+    direction: "outbound",
+    horasAtras: 25,
+    sentVia: "external_device",
+    metadata: { resposta_automatica_do_app: true },
+  });
+
   // 12. Outra organização, mesmo quadro do caso 1.
   preparaCaso(12, ORG_B, SESSION_B);
   mensagem(casos.outraOrg, { direction: "inbound", horasAtras: 26 }, ORG_B, SESSION_B);
@@ -331,6 +343,7 @@ describe("a demanda respondida fecha sozinha depois de 24 h sem o cliente escrev
     ["15 — resposta da IA com passagem para pessoa aberta", () => casos.passagemAberta],
     ["16 — a aberta à mão ao lado da de entrada", () => casos.duasNaConversa],
     ["17 — prazo no futuro", () => casos.prazoFuturo],
+    ["18 — só a saudação automática do app (D-262)", () => casos.soSaudacao],
   ])("caso %s: continua aberta", (_nome, caso) => {
     // A primeira por aberta_em é a demanda do caso (no 7, a original).
     const [original] = demandas(caso().contato);

@@ -46,7 +46,7 @@ const MOTIVO_FALSO = "O cliente enviou áudios duas vezes seguidas e não há tr
 
 let conversaRow: Record<string, unknown> = {};
 /** O que a consulta "um humano respondeu depois da marca?" devolve (`sent_via` user/external_device). */
-let respostasHumanas: { data: Array<{ id: string }> | null; error: { message: string } | null } = {
+let respostasHumanas: { data: Array<{ id: string; metadata?: Record<string, unknown> }> | null; error: { message: string } | null } = {
   data: [],
   error: null,
 };
@@ -298,6 +298,34 @@ describe("a derivação que conclui depois do handoff (#2210)", () => {
     // A pergunta é a certa: gente (inbox ou celular), depois da marca.
     expect(filtrosDaRespostaHumana).toContainEqual(["in:sent_via", ["user", "external_device"]]);
     expect(filtrosDaRespostaHumana).toContainEqual(["gt:created_at", "2026-10-03T21:05:58.000Z"]);
+  });
+
+  it("só a SAUDAÇÃO automática do app saiu depois da marca: devolve, como sem resposta (D-262)", async () => {
+    // A saudação sai como `external_device`, igual ao celular, mas não é gente.
+    respostasHumanas = {
+      data: [{ id: "saudacao", metadata: { resposta_automatica_do_app: true } }],
+      error: null,
+    };
+
+    await deriveMessageMedia(eventRow());
+
+    expect(devolverMock, "a saudação foi lida como atendente respondendo").toHaveBeenCalledTimes(1);
+    expect(dispatchesEmitidos()).toHaveLength(1);
+  });
+
+  it("saudação E resposta de gente depois da marca: a de gente vale, e não devolve (D-262)", async () => {
+    respostasHumanas = {
+      data: [
+        { id: "saudacao", metadata: { resposta_automatica_do_app: true } },
+        { id: "out-celular", metadata: {} },
+      ],
+      error: null,
+    };
+
+    await deriveMessageMedia(eventRow());
+
+    expect(devolverMock).not.toHaveBeenCalled();
+    expect(dispatchesEmitidos()).toHaveLength(0);
   });
 
   it("não deu para saber se alguém respondeu: falha fechado — não devolve", async () => {

@@ -33,6 +33,7 @@
  */
 import type pg from 'pg';
 
+import { sqlNaoEhRespostaAutomatica } from '@/lib/escalacao/resposta-automatica-do-app';
 import { DERIVACAO_TERMINADA, TIPOS_DERIVAVEIS } from '@/lib/messaging/media/derivable';
 
 type Queryable = Pick<pg.Pool, 'query'>;
@@ -213,8 +214,10 @@ export async function respostaFicouObsoleta(
          from job_queue where organization_id = $1 and id = $3
      ),
      ultima_out as (
-       select max(created_at) as em from messages
-        where organization_id = $1 and conversation_id = $2 and direction = 'outbound'
+       -- A saudação automática do app não responde a pendência (D-262).
+       select max(o.created_at) as em from messages o
+        where o.organization_id = $1 and o.conversation_id = $2 and o.direction = 'outbound'
+          and ${sqlNaoEhRespostaAutomatica('o')}
      ),
      pendente as (
        select min(m.created_at) as em from messages m cross join ultima_out o
