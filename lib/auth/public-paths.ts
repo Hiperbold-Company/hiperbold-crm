@@ -19,6 +19,10 @@ export const PUBLIC_PATHS: RegExp[] = [
   // do /icon logo abaixo).
   /^\/sitemap-index\.xml$/,
   /^\/sitemap-0\.xml$/,
+  // Arquivos do build do site de vendas (fontes, CSS, JS, imagens). As fontes .woff2 também não estão na
+  // exceção de extensão do matcher: sem esta linha viravam 307 para /login e o site caía na fonte reserva.
+  // Só um nível: o rewrite entrega apenas o que está em public/site/_hipercrm, que é público por natureza.
+  /^\/_hipercrm\/[A-Za-z0-9@._-]+$/,
   /^\/login(\/.*)?$/,
   /^\/signup$/,
   /^\/auth\/confirm$/,
