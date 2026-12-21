@@ -29,7 +29,8 @@ Todo turno do porte começa lendo este arquivo. A lista de itens está em [`2026
 | Fase 3 | conferida: 25 a portar, 3 já temos, 4 não se aplicam |
 | Fase 5 | conferida: 48 a portar, 2 já temos, 10 não se aplicam, 1 incerto (67) |
 | Fase 7 | conferida: 21 valem (18 entregas), 5 já temos, 9 não valem |
-| Fase 6 e as 38 dúvidas | conferência em andamento |
+| Fase 6 | conferida: 7 a portar, 10 já temos, 13 não se aplicam hoje |
+| 38 dúvidas | 4 a portar (100, 387, 388, 401), 2 já temos, 19 não se aplicam, 13 a decidir |
 
 ## As 15 urgentes: conferência de 21/12/2026
 
@@ -176,3 +177,19 @@ Já temos: 55, 98, 112, 163 (em parte) e 495. Não valem: 54, 56, 81, 90, 117, 2
 - Sobra do 98: renovar a inscrição de notificação quando o navegador a troca (`pushsubscriptionchange` em `public/notify-sw.js`).
 - Correção do plano: Propostas existe no fork (`app/app/proposals`, `lib/propostas`), atrás de duas chaves. Os 13 itens dela precisam ser conferidos.
 - Decisões do Filipe: 240 (follow-up, automação ou os dois), 396 (esconder contatos entre vendedores), SMS (quando entra), 287 (setores).
+
+## Fase 6 e dúvidas: conferência de 21/12/2026
+
+**Fase 6.** A portar: 5, 48, 194, 293, 458, 459 e 462. Já temos: 85, 114, 196, 198, 219, 251, 266, 267, 269 e 329. Um executor só, por causa do dicionário. Entram também, fora dos 30 itens: as cerca de 176 frases de erro de rota e 46 avisos de tela sem inglês, os números no formato brasileiro fixo, e uma cerca que cobre inglês como já cobre espanhol.
+
+**Dúvidas a portar:** 100 (fase 5, migration e auditor: prazo de guarda de telefone e trecho de mensagem nos eventos internos), 387 e 388 (fase 6), 401 (fase 7, migration e auditor: foto do perfil). Já temos: 92 e 246.
+
+**Decisões do Filipe, com a recomendação:**
+- 153: mostrar o botão Assumir em conversa que já é de um colega. Recomendado sim.
+- 215 e 232: "Li e aceito" o risco antes do QR Code. Recomendado sim.
+- 131: respostas rápidas prontas no fim do cadastro. Recomendado sim, sem pressa.
+- 241 e 371: vagas por dia na agenda e fornecedor no rodízio. Recomendado não, até alguém pedir.
+- 69, 223, 154, 474, 164, 165 e 166: visual. Passar ao design v2, sem copiar.
+
+**Correção achada à parte (fase 4):** listas que cortam sem avisar: Propostas em 500, importações em 50, Empresas e Pessoas em 50 a 100.
+**Decisão técnica:** a versão 13 da biblioteca do editor de fluxos (162) não entra: sem ganho para o cliente e exige retestar o editor.
