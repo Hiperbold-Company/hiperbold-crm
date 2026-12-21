@@ -71,6 +71,8 @@ let tabelasLidas: string[] = [];
  * ele apaga está no fim deste arquivo — é o que prova `houveEfeito` contando.
  */
 let rascunhosApagados: Array<{ id: string }> = [];
+/** O que a poda de `automacao_avisos_enviados` (1271, D-261) apaga nesta rodada. */
+let avisosApagados: Array<{ impressao: string }> = [];
 // A poda dos relatos de problema (migration 1018) também chama `from`; aqui ela não tem o que
 // apagar: a superfície devolve vazio, e o que o arquivo mede segue sendo o resto da rodada.
 function relatosVazios() {
@@ -115,7 +117,10 @@ vi.mock("@/lib/supabase/admin", () => ({
           return apagando;
         },
         then: (r: (v: unknown) => unknown) =>
-          Promise.resolve({ data: rascunhosApagados, error: null }).then(r),
+          Promise.resolve({
+            data: tabela === "automacao_avisos_enviados" ? avisosApagados : rascunhosApagados,
+            error: null,
+          }).then(r),
       };
       return { select: () => q, update: () => q, delete: () => apagando };
     },
@@ -864,7 +869,30 @@ describe("o handler HTTP — a falha entra na trilha, o vazio não", () => {
     auditou.mockClear();
     contatosAnonimizados = [];
     rascunhosApagados = [];
+    avisosApagados = [];
     tabelasLidas = [];
+  });
+
+  it("D-261: a rodada poda as impressões vencidas dos avisos ao atendente, com `order`, e AUDITA", async () => {
+    respostaRpc = { data: 0, error: null };
+    avisosApagados = [{ impressao: "a" }, { impressao: "b" }];
+    const resposta = await GET(requisicaoAutorizada());
+    expect(resposta.status).toBe(200);
+    expect(JSON.stringify(await resposta.json())).toContain('"avisos_enviados_apagados":2');
+    expect(tabelasLidas).toContain("automacao_avisos_enviados");
+    expect(auditou).toHaveBeenCalledTimes(1);
+    expect(auditou.mock.calls[0]?.[0]).toMatchObject({
+      action: "retention.sweep_run",
+      metadata: { avisos_enviados_apagados: 2, avisos_enviados_tem_resto: false },
+    });
+    expect((auditou.mock.calls[0]?.[0] as { metadata: Record<string, unknown> }).metadata.falhou).toBeUndefined();
+  });
+
+  it("D-261: sem impressão vencida a poda roda e a rodada vazia NÃO audita", async () => {
+    respostaRpc = { data: 0, error: null };
+    await GET(requisicaoAutorizada());
+    expect(tabelasLidas).toContain("automacao_avisos_enviados");
+    expect(auditou).not.toHaveBeenCalled();
   });
 
   it("rodada que não apagou nada responde 200 e NÃO audita", async () => {

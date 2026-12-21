@@ -1,7 +1,8 @@
 /**
  * D-261 pelo caminho REAL da ingestão: o aviso da automação ao atendente não
  * cria contato, conversa nem linha em `messages`, nas duas pontas, no canal por
- * QR (UAZAPI e WAHA) e no oficial (Meta); a mensagem comum do mesmo número entra.
+ * QR (UAZAPI e WAHA) e no oficial (Meta e Zernio); a mensagem comum do mesmo
+ * número entra.
  *
  * O registro do envio é feito pelas funções de verdade
  * (`registrarIdDoAviso`/`registrarConteudoDoAviso`) num falso em memória; o que
@@ -37,6 +38,7 @@ import { ingestMetaInbound } from "@/lib/channels/meta/ingest";
 import { ingestUazapiMensagem } from "@/lib/channels/uazapi/ingest";
 import type { UazapiMensagemLida } from "@/lib/channels/uazapi/webhook";
 import { dispatchWahaEvent } from "@/lib/waha/ingest";
+import { ingestZernioInbound } from "@/lib/channels/zernio/ingest";
 
 const ORG = "00000000-0000-4000-8000-000000000001";
 const DA_EMPRESA = "sess-empresa";
@@ -310,6 +312,61 @@ describe("Meta (canal oficial)", () => {
       { organizationId: ORG, channelSessionId: DA_ATENDENTE } as never,
     );
     expect(r.status).not.toBe("ignored");
+    expect(criouContato()).toBe(true);
+  });
+});
+
+describe("Zernio (canal oficial por provedor)", () => {
+  const evento = (direcao: "incoming" | "outgoing", over: Record<string, unknown> = {}) => ({
+    id: "evt_1",
+    event: direcao === "incoming" ? "message.received" : "message.sent",
+    account: { id: "acc_1" },
+    conversation: { participantId: FONE_DA_ATENDENTE.replace(/\D/g, ""), participantName: "Tati" },
+    message: {
+      id: "m_1",
+      conversationId: "conv-zernio-1",
+      platform: "whatsapp",
+      platformMessageId: wamid(FONE_DA_EMPRESA, ID),
+      direction: direcao,
+      text: TEXTO_DO_AVISO,
+      attachments: [],
+      sender: { phoneNumber: FONE_DA_EMPRESA, name: "Empresa" },
+      sentAt: "2026-12-21T12:00:00.000Z",
+      ...over,
+    },
+  });
+
+  it("(a) entrada do aviso na conexão da atendente: ignorada pelo id, sem contato", async () => {
+    await avisoEnviado();
+    const r = await ingestZernioInbound(admin(), {
+      organizationId: ORG,
+      channelSessionId: DA_ATENDENTE,
+      payload: evento("incoming"),
+    });
+    expect(r).toEqual({ status: "ignored", reason: "aviso_ao_atendente" });
+    expect(criouContato()).toBe(false);
+    expect(mensagensInseridas).toBe(0);
+  });
+
+  it("(a) eco do aviso na conexão que enviou, antes de o id voltar: ignorado pelo conteúdo", async () => {
+    await avisoEnviado(null);
+    const r = await ingestZernioInbound(admin(), {
+      organizationId: ORG,
+      channelSessionId: DA_EMPRESA,
+      payload: evento("outgoing", { platformMessageId: wamid(FONE_DA_ATENDENTE, "3EB0FFFF00001111") }),
+    });
+    expect(r).toEqual({ status: "ignored", reason: "aviso_ao_atendente" });
+    expect(criouContato()).toBe(false);
+  });
+
+  it("(b) mensagem comum do mesmo número entra", async () => {
+    await avisoEnviado();
+    const r = await ingestZernioInbound(admin(), {
+      organizationId: ORG,
+      channelSessionId: DA_ATENDENTE,
+      payload: evento("incoming", { platformMessageId: wamid(FONE_DA_EMPRESA, "3EB0AAAA22223333"), text: "Bom dia" }),
+    });
+    expect(r.reason).not.toBe("aviso_ao_atendente");
     expect(criouContato()).toBe(true);
   });
 });
