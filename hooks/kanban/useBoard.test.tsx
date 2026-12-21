@@ -60,3 +60,23 @@ describe("useBoard — `?lead=` com o quadro no cache", () => {
     expect(get).not.toHaveBeenCalled();
   });
 });
+
+describe("useBoard — ganhos e perdidos (21/12/2026)", () => {
+  it("⭐ sem a escolha, pede o quadro sem os fechados; trocar a escolha relê COM eles, na mesma chave", async () => {
+    get.mockReset().mockResolvedValue({ data: { pipeline: { id: PIPE }, stages: [], leads: [] } });
+    const qc = makeQueryClient();
+
+    const { rerender } = renderHook(
+      ({ incluir }: { incluir: boolean }) => useBoard(PIPE, null, { incluirFechados: incluir }),
+      { wrapper: envolver(qc), initialProps: { incluir: false } },
+    );
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+    expect(get).toHaveBeenLastCalledWith(`/api/v1/pipelines/${PIPE}/board`);
+
+    rerender({ incluir: true });
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    expect(get).toHaveBeenLastCalledWith(`/api/v1/pipelines/${PIPE}/board?incluir_fechados=1`);
+    // A chave é a de sempre: useMoveCard e companhia continuam achando o quadro.
+    expect(qc.getQueryData(chaveDoQuadro(PIPE))).toBeDefined();
+  });
+});

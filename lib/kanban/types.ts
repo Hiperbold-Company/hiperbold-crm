@@ -46,4 +46,12 @@ export interface BoardData {
   pipeline: Pipeline;
   stages: Stage[];
   leads: Lead[];
+  /**
+   * `true` quando a rota deixou de fora os negócios das etapas de Ganho e
+   * Perdido (o padrão; `?incluir_fechados=1` os traz). O quadro esconde essas
+   * colunas por ESTE campo, e não pela escolha do botão: entre o clique e a
+   * resposta, uma coluna desenhada sem os negócios dela diria "0" a quem olha.
+   * Ausente = resposta antiga, que trazia tudo.
+   */
+  ganhos_e_perdidos_ocultos?: boolean;
 }
