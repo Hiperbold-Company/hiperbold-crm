@@ -1,4 +1,4 @@
-import { IDS_POR_LOTE } from "./em-lotes";
+import { IDS_POR_LOTE, comTeto } from "./em-lotes";
 
 /**
  * Leitura de uma tabela por PÁGINAS, com o fim provado — nunca por página curta.
@@ -51,8 +51,6 @@ export async function lerPaginado<T>(
   return { linhas, truncado: true, erro: null };
 }
 
-/** Consultas simultâneas de uma leitura: não ocupar sozinha as conexões do banco. */
-export const LEITURAS_SIMULTANEAS = 6;
 const TENTATIVAS_DE_LEITURA_COMPLETA = 3;
 
 type LerPagina<T> = (
@@ -60,20 +58,6 @@ type LerPagina<T> = (
   fim: number,
   contar: boolean,
 ) => PromiseLike<{ data: T[] | null; error: { message: string } | null; count?: number | null }>;
-
-/** Roda `tarefa` para cada item, até `LEITURAS_SIMULTANEAS` por vez, na ordem dos itens. */
-async function comTeto<I, R>(itens: readonly I[], tarefa: (item: I) => Promise<R>): Promise<R[]> {
-  const respostas: R[] = new Array<R>(itens.length);
-  let proximo = 0;
-  const fila = async () => {
-    while (proximo < itens.length) {
-      const i = proximo++;
-      respostas[i] = await tarefa(itens[i]!);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(LEITURAS_SIMULTANEAS, itens.length) }, fila));
-  return respostas;
-}
 
 /**
  * Lê TUDO ou devolve erro — nunca um pedaço. Para tela que mostra o conjunto
@@ -110,6 +94,48 @@ export async function lerTudo<T>(
     if (porChave.size >= total) return { linhas: [...porChave.values()], erro: null };
   }
   return { linhas: [], erro: "leitura incompleta: as linhas mudaram durante a paginação" };
+}
+
+/**
+ * Lê TUDO seguindo um CURSOR: cada página começa depois da última linha da
+ * anterior. Não conta o total nem pula linhas (`offset`), então linha que entra
+ * no começo durante a leitura não desloca as páginas seguintes.
+ *
+ * `pagina(ultima)` devolve a página seguinte à linha `ultima` (`null` = a
+ * primeira), sempre na mesma ordem TOTAL. Quem define o tamanho real da página é
+ * o servidor (`max_rows`), então a primeira página curta não prova o fim. Prova:
+ * página vazia, ou página menor que uma anterior (o servidor já mostrou que
+ * entrega mais que isso).
+ *
+ * Linha que desceu durante a leitura aparece em duas páginas: vale a última
+ * versão lida. A que subiu para trás do cursor sem ter sido lida fica de fora
+ * desta leitura; é o evento do tempo real que faz a tela reler.
+ */
+export async function lerPorCursor<T>(
+  pagina: (ultima: T | null) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+  chave: (linha: T) => string = (linha) => (linha as { id: string }).id,
+): Promise<{ linhas: T[]; erro: string | null }> {
+  const porChave = new Map<string, T>();
+  let ultima: T | null = null;
+  let maiorPagina = 0;
+  for (;;) {
+    const { data, error } = await pagina(ultima);
+    if (error) return { linhas: [], erro: error.message };
+    const lote = data ?? [];
+    for (const linha of lote) {
+      porChave.delete(chave(linha));
+      porChave.set(chave(linha), linha);
+    }
+    if (lote.length === 0 || lote.length < maiorPagina) {
+      return { linhas: [...porChave.values()], erro: null };
+    }
+    const proxima: T = lote[lote.length - 1]!;
+    if (ultima !== null && chave(proxima) === chave(ultima)) {
+      return { linhas: [], erro: "leitura incompleta: o cursor não avançou" };
+    }
+    ultima = proxima;
+    maiorPagina = lote.length;
+  }
 }
 
 /**

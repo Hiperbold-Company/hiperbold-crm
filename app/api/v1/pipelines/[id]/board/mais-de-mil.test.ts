@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 
+import { lerNegociosDoFunil } from "@/lib/leads/leitura-do-funil";
 import { carregarPrevisao } from "@/lib/leads/previsao";
 import { ORG_ID, OUTRA_ORG, PIPE, authOk, funil, funilRow, makeDb, negocio } from "@/tests/helpers/stages-db-double";
 
@@ -74,6 +75,33 @@ describe("GET /board — funil com mais de 1.000 negócios", () => {
     expect((await quadro("?incluir_fechados=1")).ids).toEqual(naOrdem(NEGOCIOS));
   });
 
+  it("toda página filtra a organização ativa, e o campo do cursor não vai na resposta", async () => {
+    const filtros: Array<Array<[string, unknown]>> = [];
+    montar({
+      readError: (tabela, f) => {
+        if (tabela === "crm_leads") filtros.push(f);
+        return null;
+      },
+    });
+    const r = await quadro("?incluir_fechados=1");
+    // As páginas do quadro; a leitura de candidatos da próxima ação não filtra funil.
+    const paginas = filtros.filter((f) => f.some(([c]) => c === "pipeline_id"));
+    expect(paginas).toHaveLength(3);
+    for (const f of paginas) expect(f).toContainEqual(["organization_id", ORG_ID]);
+    expect(r.leads[0]).not.toHaveProperty("posicao_do_cursor");
+  });
+
+  it("posições negativas, quebradas e empatadas na virada da página: a ordem inteira se mantém", async () => {
+    const posicoes = [-1000.5, -1000.5, -3, 0, 0.0000152587890625, 1000];
+    const leads = Array.from({ length: 700 }, (_, i) =>
+      negocio(`l-${n4((i * 11) % 700)}`, "e1", {
+        status: "open", position_in_stage: posicoes[i % posicoes.length], contact_id: null,
+      }),
+    );
+    montar({ leads, maxRows: 90 });
+    expect((await quadro()).ids).toEqual(naOrdem(leads));
+  });
+
   it("falha numa página do meio é erro da rota, nunca quadro parcial", async () => {
     let leituras = 0;
     montar({
@@ -132,12 +160,41 @@ describe("GET /board — funil com mais de 1.000 negócios", () => {
   });
 });
 
+describe("o cursor que vai ao banco", () => {
+  it("leva a posição como TEXTO, sem arredondar, e só nomes de coluna puros nos filtros", async () => {
+    // 21 casas: como número do JSON viraria 1000.1234567890124.
+    const posicao = "1000.123456789012345678901";
+    const pedidos: string[][] = [];
+    const paginas = [[{ id: "a", posicao_do_cursor: posicao }], []];
+    await lerNegociosDoFunil(() => {
+      const pedido: string[] = [];
+      pedidos.push(pedido);
+      const c = {
+        gte: (coluna: string, v: string) => (pedido.push(`${coluna}=gte.${v}`), c),
+        or: (f: string) => (pedido.push(`or=(${f})`), c),
+        order: (coluna: string) => (pedido.push(`order=${coluna}`), c),
+        limit: async () => ({ data: paginas.shift(), error: null }),
+      };
+      return c;
+    });
+    expect(pedidos).toEqual([
+      ["order=position_in_stage", "order=id"],
+      [
+        `position_in_stage=gte.${posicao}`,
+        `or=(position_in_stage.gt.${posicao},and(position_in_stage.eq.${posicao},id.gt.a))`,
+        "order=position_in_stage",
+        "order=id",
+      ],
+    ]);
+  });
+});
+
 describe("previsão do funil com mais de 1.000 negócios abertos", () => {
   it("soma todos, e só os da organização", async () => {
     const aberto = { status: "open", value_cents: 100, currency: "BRL", expected_close_date: null } as never;
     const db = montar({
       leads: [
-        ...Array.from({ length: 1700 }, (_, i) => negocio(`l-${n4(i)}`, "e1", aberto)),
+        ...Array.from({ length: 1700 }, (_, i) => negocio(`l-${n4(i)}`, "e1", { ...(aberto as object), position_in_stage: i } as never)),
         negocio("alheio", "e1", { ...(aberto as object), organization_id: OUTRA_ORG } as never),
       ],
     });
@@ -146,5 +203,24 @@ describe("previsão do funil com mais de 1.000 negócios abertos", () => {
     });
     expect(JSON.stringify(previsao)).toContain("170000");
     expect(JSON.stringify(previsao)).not.toContain("170100");
+  });
+
+  it("pela IA: lê só as pontuações dos negócios do funil, em lotes, e só da organização", async () => {
+    const aberto = { status: "open", value_cents: 100, currency: "BRL", expected_close_date: null } as never;
+    const db = montar({
+      pipelines: [funilRow({ id: PIPE, name: "F", settings: { previsao: { fonte: "ia_quando_houver" } } })],
+      leads: Array.from({ length: 250 }, (_, i) => negocio(`l-${n4(i)}`, "e1", { ...(aberto as object), position_in_stage: i } as never)),
+    });
+    const tabelas = db.tabelas as unknown as Record<string, unknown[]>;
+    tabelas.crm_lead_scores = [
+      ...Array.from({ length: 250 }, (_, i) => ({ lead_id: `l-${n4(i)}`, organization_id: ORG_ID, ai_probability: 50 })),
+      // De outro funil: não pode ser lida.
+      ...Array.from({ length: 3000 }, (_, i) => ({ lead_id: `x-${n4(i)}`, organization_id: ORG_ID, ai_probability: 50 })),
+    ];
+    tabelas.crm_lead_scores.push({ lead_id: "l-0000", organization_id: OUTRA_ORG, ai_probability: 0 });
+    const previsao = await carregarPrevisao(db.client as never, { organizationId: ORG_ID, pipelineId: PIPE, requestId: "r" });
+    expect(previsao.totais).toEqual([{ moeda: "BRL", bruto_cents: 25_000, ponderado_cents: 12_500, n: 250 }]);
+    // 250 negócios = 3 lotes de até 100; a organização inteira seriam 4 páginas.
+    expect(db.leituras.filter((t) => t === "crm_lead_scores")).toHaveLength(3);
   });
 });

@@ -292,7 +292,7 @@ describe("o envio não pode derrubar o vigia", () => {
         "Comercial",
         metadataDaSessao,
       ),
-    ).toBe("enviado");
+    ).toBe("falhou");
   });
 });
 

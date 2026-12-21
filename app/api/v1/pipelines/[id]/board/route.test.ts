@@ -220,10 +220,11 @@ describe("GET /board — a ordem do quadro é ESTÁVEL (#3461)", () => {
    * determinístico por definição).
    */
   it("a leitura do quadro pede `id` como desempate depois da posição", () => {
-    const fonte = readFileSync(
-      join(process.cwd(), "app/api/v1/pipelines/[id]/board/route.ts"),
-      "utf8",
+    // A ordem mora no leitor do funil, que a rota usa (`lerNegociosDoFunil`).
+    expect(readFileSync(join(process.cwd(), "app/api/v1/pipelines/[id]/board/route.ts"), "utf8")).toMatch(
+      /await lerNegociosDoFunil</,
     );
+    const fonte = readFileSync(join(process.cwd(), "lib/leads/leitura-do-funil.ts"), "utf8");
     // Os COMENTÁRIOS saem antes da medida: eles citam `.order("id")` para
     // explicar a régua, e um comentário não ordena nada. Sem esta linha, apagar
     // a chamada de verdade deixaria o caso verde — medido na sabotagem S3.

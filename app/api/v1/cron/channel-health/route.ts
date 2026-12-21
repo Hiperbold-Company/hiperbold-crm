@@ -61,6 +61,7 @@ import {
   STATUS_SAUDAVEL,
   sincronizarSaudeDaConexao,
 } from "@/lib/channels/health";
+import { alterarMetadataDaConexao } from "@/lib/channels/metadata-da-conexao";
 import { pareamentoQrPendente } from "@/lib/channels/pareamento-qr";
 import { ehNomeDeSessaoE2E } from "@/lib/channels/sessoes-e2e";
 import { logger } from "@/lib/logger";
@@ -323,31 +324,23 @@ async function lerSessoesVigiadas(
 /**
  * Grava (ou apaga) a marca de passagem em `channel_sessions.metadata`.
  *
- * Relê o `metadata` logo antes de escrever, em vez de regravar o retrato do
- * select da rodada: entre um e outro houve chamadas de rede, e as outras chaves
- * (`ai_gate*`, `guardar_historico`, id do webhook) podem ter mudado. É o mesmo
- * le-modifica-escreve de `lib/channels/acervo-do-historico.ts`; uma escrita
- * atômica de uma chave seria uma RPC nova (migration).
+ * Relê o `metadata` na hora de escrever, em vez de regravar o retrato do select da
+ * rodada, e não grava quando a leitura falha: as outras chaves (`ai_gate*`,
+ * `guardar_historico`, id do webhook) moram na mesma coluna.
  */
 async function gravarMarcaDePassagem(
   admin: ReturnType<typeof createAdminClient>,
   s: LinhaDeSessao,
   marca: string | null,
 ): Promise<void> {
-  const { data } = await admin
-    .from("channel_sessions")
-    .select("metadata")
-    .eq("id", s.id)
-    .eq("organization_id", s.organization_id)
-    .maybeSingle();
-  const atual = { ...(((data as { metadata?: unknown } | null)?.metadata ?? {}) as Record<string, unknown>) };
-  if (marca === null) delete atual[METADATA_PASSAGEM_DESDE];
-  else atual[METADATA_PASSAGEM_DESDE] = marca;
-  await admin
-    .from("channel_sessions")
-    .update({ metadata: atual })
-    .eq("id", s.id)
-    .eq("organization_id", s.organization_id);
+  const r = await alterarMetadataDaConexao(admin, s, (metadata) => {
+    if (marca === null) delete metadata[METADATA_PASSAGEM_DESDE];
+    else metadata[METADATA_PASSAGEM_DESDE] = marca;
+    return metadata;
+  });
+  if (r.desfecho === "falhou") {
+    logger.warn("[channel-health] a marca de passagem não foi gravada", { sessionId: s.id, detail: r.motivo });
+  }
 }
 
 export const GET = handle;

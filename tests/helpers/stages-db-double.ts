@@ -309,6 +309,27 @@ function casa(linha: Linha, clausula: Clausula): boolean {
   return valor !== null && valor !== undefined && valor !== clausula.valor;
 }
 
+/** Compara como o Postgres: numérico dos dois lados compara como número; o resto, como texto. */
+function comparaValores(a: unknown, b: unknown): number {
+  const na = typeof a === "number" ? a : Number.NaN;
+  const nb = typeof b === "number" ? b : typeof b === "string" && b.trim() !== "" ? Number(b) : Number.NaN;
+  if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+  const [sa, sb] = [String(a ?? ""), String(b ?? "")];
+  return sa < sb ? -1 : sa > sb ? 1 : 0;
+}
+
+/**
+ * O filtro de CURSOR do PostgREST: `a.gt.X,and(a.eq.X,b.gt.Y)`. Só essa forma,
+ * com nome de coluna puro: conversão no nome (`a::text`) é recusada pelo banco de
+ * verdade e aqui também (cai no `clausulasDoOu`, que lança).
+ */
+function filtroDeCursor(expressao: string): ((linha: Linha) => boolean) | null {
+  const m = /^(\w+)\.gt\.([^,()]+),and\((\w+)\.eq\.([^,()]+),(\w+)\.gt\.([^,()]+)\)$/.exec(expressao);
+  if (!m) return null;
+  const [, a, x, a2, x2, b, y] = m as unknown as string[];
+  return (l) => comparaValores(l[a!], x) > 0 || (comparaValores(l[a2!], x2) === 0 && comparaValores(l[b!], y) > 0);
+}
+
 export function makeDb(opts: DbOpts = {}): Registro {
   const registro: Registro = {
     // preenchido no fim, quando `builder` e `rpc` já existem
@@ -350,6 +371,7 @@ export function makeDb(opts: DbOpts = {}): Registro {
     /** `.not(col, "in", "(a,b)")` — o "fora destas" do PostgREST (as colunas escondidas do quadro). */
     const exclusoes: Array<[string, string[]]> = [];
     const disjuncoes: Clausula[][] = [];
+    const cursores: Array<(linha: Linha) => boolean> = [];
     let patch: Record<string, unknown> | null = null;
     let nova: Record<string, unknown> | Record<string, unknown>[] | null = null;
     let colunas: string[] | null = null;
@@ -385,8 +407,13 @@ export function makeDb(opts: DbOpts = {}): Registro {
         .filter((r) =>
           disjuncoes.every((clausulas) => clausulas.some((clausula) => casa(r, clausula))),
         )
+        .filter((r) => cursores.every((passa) => passa(r)))
         .filter((r) =>
           intervalos.every(({ coluna, op, valor }) => {
+            if (typeof r[coluna] === "number") {
+              const d = comparaValores(r[coluna], valor);
+              return op === "gte" ? d >= 0 : d <= 0;
+            }
             const texto = typeof r[coluna] === "string" ? r[coluna] : String(r[coluna]);
             return op === "gte" ? texto >= valor : texto <= valor;
           }),
@@ -438,8 +465,20 @@ export function makeDb(opts: DbOpts = {}): Registro {
       // respondia 404 "Lead não encontrado" mesmo com o lead presente na
       // tabela — media o dublê, não o handler.
       if (!colunas || colunas.length === 1 && colunas[0] === "*") return rows;
-      const chaves = colunas.map((c) => /^(\w+)\(/.exec(c)?.[1] ?? c);
-      return rows.map((r) => Object.fromEntries(chaves.map((c) => [c, r[c]])));
+      // `*` ao lado de outras colunas é a linha inteira MAIS elas, e
+      // `apelido:coluna::text` devolve o valor como texto na chave `apelido`.
+      return rows.map((r) =>
+        Object.assign(
+          {},
+          ...colunas!.map((c) => {
+            if (c === "*") return r;
+            const texto = /^(\w+):(\w+)::text$/.exec(c);
+            if (texto) return { [texto[1]!]: r[texto[2]!] === undefined ? null : String(r[texto[2]!]) };
+            const chave = /^(\w+)\(/.exec(c)?.[1] ?? c;
+            return { [chave]: r[chave] };
+          }),
+        ),
+      );
     };
 
     async function escreve(
@@ -547,7 +586,9 @@ export function makeDb(opts: DbOpts = {}): Registro {
        * a linha pessoal de OUTRA pessoa e o teste do vazamento mediria o dublê.
        */
       or: (expressao: string) => {
-        disjuncoes.push(clausulasDoOu(expressao));
+        const cursor = filtroDeCursor(expressao);
+        if (cursor) cursores.push(cursor);
+        else disjuncoes.push(clausulasDoOu(expressao));
         return b;
       },
       /**

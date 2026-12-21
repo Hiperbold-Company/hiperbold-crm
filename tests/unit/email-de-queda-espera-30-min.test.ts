@@ -32,10 +32,12 @@ vi.mock("@/lib/env", () => ({
 }));
 
 const emails: Array<{ tipo: string; titulo?: string }> = [];
+/** O que cada envio responde, em ordem; vazio = "enviado". */
+let desfechosDoEnvio: string[] = [];
 vi.mock("@/lib/channels/aviso-por-email", () => ({
   avisarConexaoPorEmail: vi.fn(async (_admin: unknown, args: { evento: { tipo: string; titulo?: string } }) => {
     emails.push(args.evento);
-    return "enviado";
+    return desfechosDoEnvio.shift() ?? "enviado";
   }),
 }));
 
@@ -69,6 +71,8 @@ const carimbo = () => `2026-12-21T04:05:00.${String(++escritas).padStart(6, "0")
 
 /** Roda antes de cada UPDATE; devolver uma mensagem faz a escrita falhar. */
 let antesDoUpdate: ((tabela: string, carga: Linha) => string | void) | null = null;
+/** Roda antes de cada leitura de UMA linha; devolver uma mensagem faz a leitura falhar. */
+let antesDoSelect: ((tabela: string) => string | void) | null = null;
 
 function construtor(tabela: string) {
   const filtros: Array<[string, unknown]> = [];
@@ -135,8 +139,10 @@ function construtor(tabela: string) {
       return { ...r, data: r.data?.slice(0, n) ?? null };
     },
     maybeSingle: async () => {
+      const falha = op === "select" ? antesDoSelect?.(tabela) : undefined;
+      if (falha) return { data: null, error: { message: falha } };
       const r = executar();
-      return { data: (r.data as Linha[] | null)?.[0] ?? null, error: null };
+      return { data: (r.data as Linha[] | null)?.[0] ?? null, error: r.error };
     },
     update: (p: Linha) => {
       op = "update";
@@ -192,6 +198,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   minuto = 0;
   antesDoUpdate = null;
+  antesDoSelect = null;
+  desfechosDoEnvio = [];
   emails.length = 0;
   roteiro = [];
   tabelas = {
@@ -454,6 +462,63 @@ describe("rodadas sobrepostas mandam um e-mail só (A-5)", () => {
     minuto = 40;
     await duasRodadas(viva);
     expect(emailsDe("voltou")).toHaveLength(1);
+  });
+});
+
+describe("o envio do e-mail falhou", () => {
+  it("tenta de novo na rodada seguinte; entregue, não repete, e a volta avisa", async () => {
+    desfechosDoEnvio = ["falhou"];
+    await rodada(caiu);
+    minuto = 30;
+    await rodada(caiu);
+    expect(emailsDe("caiu")).toHaveLength(1);
+    expect(marca()).not.toHaveProperty("email_enviado_em");
+    await rodada(caiu); // 35: sai
+    await rodada(caiu); // 40
+    expect(emailsDe("caiu")).toHaveLength(2);
+    expect(marca()).toHaveProperty("email_enviado_em");
+    await rodada(viva);
+    expect(emailsDe("voltou")).toHaveLength(1);
+  });
+
+  it("falha sempre: desiste no limite, e o 'voltou' não sai porque ninguém foi avisado", async () => {
+    desfechosDoEnvio = Array.from({ length: 20 }, () => "falhou");
+    await rodada(caiu);
+    minuto = 30;
+    for (let i = 0; i < 10; i++) await rodada(caiu);
+    expect(emailsDe("caiu")).toHaveLength(3);
+    await rodada(viva);
+    expect(emailsDe("voltou")).toHaveLength(0);
+    expect(sessao().metadata).toEqual({ ai_gate: "allowlist" });
+  });
+
+  it.each(["sem_destinatario", "email_nao_configurado"])("%s não é falha de envio: não repete", async (d) => {
+    desfechosDoEnvio = [d];
+    await rodada(caiu);
+    minuto = 30;
+    await rodada(caiu);
+    await rodada(caiu);
+    expect(emailsDe("caiu")).toHaveLength(1);
+  });
+});
+
+describe("a marca de passagem não apaga a restrição da IA", () => {
+  const passagem = async (): Promise<Resposta> => {
+    const { DETALHE_ESTADO_DE_PASSAGEM } = await import("@/lib/channels/health");
+    return { reachable: true, status: "SCAN_QR_CODE", detail: DETALHE_ESTADO_DE_PASSAGEM };
+  };
+
+  it("leitura que falha: não grava nada", async () => {
+    antesDoSelect = (tabela) => (tabela === "channel_sessions" ? "canceling statement due to timeout" : undefined);
+    await rodada(await passagem());
+    expect(sessao().metadata).toEqual({ ai_gate: "allowlist" });
+  });
+
+  it("linha mudada no meio: relê e mantém a escrita da outra pessoa", async () => {
+    escreverPorFora(1);
+    await rodada(await passagem());
+    expect(sessao().metadata).toMatchObject({ ai_gate: "allowlist", ai_gate_numeros: "lista-1" });
+    expect(sessao().metadata).toHaveProperty("vigia_passagem_desde");
   });
 });
 

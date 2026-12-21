@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IDS_POR_LOTE, buscaEmLotes } from "./em-lotes";
+import { IDS_POR_LOTE, LEITURAS_SIMULTANEAS, buscaEmLotes } from "./em-lotes";
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `id-${i}`);
 
@@ -45,6 +45,20 @@ describe("buscaEmLotes", () => {
       expect(l.map((x) => encodeURIComponent(`"${x}",`).length).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(2000);
     }
     expect(r.data).toEqual(longos);
+  });
+
+  it("até o teto de consultas ao mesmo tempo, e a ordem continua a dos ids", async () => {
+    let agora = 0;
+    let pico = 0;
+    const r = await buscaEmLotes(ids(3000), async (lote) => {
+      pico = Math.max(pico, ++agora);
+      // Os primeiros lotes respondem por último.
+      await new Promise((ok) => setTimeout(ok, lote[0] === "id-0" ? 15 : 1));
+      agora--;
+      return { data: lote, error: null };
+    });
+    expect(pico).toBe(LEITURAS_SIMULTANEAS);
+    expect(r.data).toEqual(ids(3000));
   });
 
   it("erro em qualquer lote vira erro do todo, não resultado parcial", async () => {

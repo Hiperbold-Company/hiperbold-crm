@@ -164,7 +164,7 @@ export function PipelinePageClient({
    */
   const usuario = useUser();
   const ganhosEPerdidos = useGanhosEPerdidosNoQuadro(usuario?.id, pipelineId);
-  const { data, isLoading, error, pulses, realtimeStatus, seguranca } = useBoard(
+  const { data, isLoading, error, refetch, pulses, realtimeStatus, seguranca } = useBoard(
     pipelineId,
     searchParams.get("lead"),
     // Funil arquivado só tem o quadro (#1298): com `?visao=lista` na URL a lista
@@ -673,6 +673,20 @@ export function PipelinePageClient({
             }
           : {})}
       />
+      {visaoEfetiva !== "lista" && error && data ? (
+        // `status`, não `alert`: convive com o quadro já aberto, não o substitui.
+        <div
+          data-testid="quadro-desatualizado"
+          role="status"
+          aria-live="polite"
+          className="flex shrink-0 flex-wrap items-center gap-2 rounded-md border border-border bg-warning-bg p-2 text-xs"
+        >
+          <p className="text-foreground">{t("Não consegui ler a última atualização.")}</p>
+          <Button size="sm" variant="outline" onClick={() => void refetch()}>
+            {t("Tentar de novo")}
+          </Button>
+        </div>
+      ) : null}
       {visaoEfetiva === "lista" ? (
         /**
          * ⭐ A LISTA NÃO ESPERA O QUADRO (#3172, item 4 do CR) — e é por isso
@@ -699,7 +713,8 @@ export function PipelinePageClient({
           stages={etapasIniciais}
           filtros={filters}
         />
-      ) : error ? (
+      ) : error && !data ? (
+        // Só sem quadro nenhum: releitura que falha não tira da tela o que já abriu.
         <div className="rounded-md border border-destructive/30 bg-destructive/10 p-4 text-sm">
           {t("Não consegui carregar este funil:")} {formatError(error, t)}
         </div>

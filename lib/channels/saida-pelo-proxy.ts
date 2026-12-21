@@ -52,6 +52,7 @@ import { isIP } from "node:net";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { lookupFixo } from "@/lib/automation/outbound-ip";
+import { alterarMetadataDaConexao } from "@/lib/channels/metadata-da-conexao";
 import { destinoConferidoDoProxy, resolverProxyDeSaida, type ProxyDeSaida } from "@/lib/channels/proxy-de-saida";
 import { logger } from "@/lib/logger";
 
@@ -438,37 +439,21 @@ export async function testarSaidaDoCanal(
   };
   // Relê o metadata AGORA: entre a leitura acima e este ponto correram até ~20 s
   // de rede, e um PATCH de proxy salvo nesse meio não pode ser desfeito por uma
-  // cópia velha. Só a chave da medição é mesclada.
-  // ponytail: ainda resta a janela entre esta releitura e o update (ms); fechar
-  // de vez pede um jsonb_set atômico no banco.
-  const { data: fresco, error: erroAoReler } = await db
-    .from("channel_sessions")
-    .select("metadata")
-    .eq("organization_id", organizationId)
-    .eq("id", canalId)
-    .is("archived_at", null)
-    .maybeSingle();
-  // Canal arquivado no meio do teste (ou releitura falhou): não grava — gravar
-  // sobre um metadata vazio apagaria o resto dele.
-  let erroAoGravar = erroAoReler?.message ?? (fresco ? null : "canal_sumiu_durante_o_teste");
-  if (!erroAoGravar) {
-    const metadataFresco = ((fresco as { metadata?: Record<string, unknown> | null }).metadata ?? {}) as Record<string, unknown>;
-    const { error } = await db
-      .from("channel_sessions")
-      .update({ metadata: { ...metadataFresco, [METADATA_SAIDA]: saida } })
-      .eq("organization_id", organizationId)
-      .eq("id", canalId)
-      .select("id")
-      .maybeSingle();
-    erroAoGravar = error?.message ?? null;
-  }
-  if (erroAoGravar) {
+  // cópia velha. Só a chave da medição é mesclada. Canal arquivado no meio do
+  // teste, ou releitura que falhou: não grava.
+  const gravacao = await alterarMetadataDaConexao(
+    db,
+    { id: canalId, organization_id: organizationId },
+    (metadata) => ({ ...metadata, [METADATA_SAIDA]: saida }),
+    { soNaoArquivada: true },
+  );
+  if (gravacao.desfecho === "falhou") {
     // O resultado já é verdadeiro para quem clicou; não guardá-lo só faz a tela
     // pedir o teste de novo. O log diz o que aconteceu, sem ecoar o endereço.
     logger.warn("[saida-pelo-proxy] resultado medido não pôde ser guardado no canal", {
       organizationId,
       canalId,
-      erro: erroAoGravar,
+      erro: gravacao.motivo,
     });
   }
 

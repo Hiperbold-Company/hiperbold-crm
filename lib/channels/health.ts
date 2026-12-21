@@ -34,6 +34,7 @@ import { logger } from "@/lib/logger";
 
 import { avisarConexaoPorEmail } from "./aviso-por-email";
 import { PROVIDERS_DE_MENSAGEM } from "./capabilities";
+import { alterarMetadataDaConexao } from "./metadata-da-conexao";
 import { ehNomeDeSessaoE2E } from "./sessoes-e2e";
 
 /** Único estado em que mensagem entra e sai. Contrato do CRM (uppercase). */
@@ -204,7 +205,7 @@ export const ESPERA_PARA_EMAIL_DE_QUEDA_MS = 30 * 60_000;
 
 /**
  * Chave em `channel_sessions.metadata` com a queda em curso:
- * `{ desde, titulo, corpo, email_enviado_em? }`.
+ * `{ desde, titulo, corpo, email_enviado_em?, email_tentativas? }`.
  *
  * `desde` é o instante em que o episódio abriu (não o relógio da rodada) e NÃO
  * reinicia quando só o rótulo muda (`SCAN_QR_CODE`→`FAILED`, empurrão ↔
@@ -222,7 +223,16 @@ interface QuedaEmCurso {
   titulo: string;
   corpo: string | null;
   email_enviado_em?: string;
+  /** Quantas vezes o envio foi tentado (`TENTATIVAS_DO_EMAIL_DE_QUEDA`). */
+  email_tentativas?: number;
 }
+
+/**
+ * Quantas rodadas tentam mandar o e-mail de queda quando o ENVIO falha. Uma por
+ * rodada do vigia (5 min). Depois disso a queda fica só na Central e na faixa: um
+ * servidor de e-mail que aceita e responde erro repetiria o aviso sem parar.
+ */
+export const TENTATIVAS_DO_EMAIL_DE_QUEDA = 3;
 
 function lerQueda(metadata: unknown): QuedaEmCurso | null {
   const v = (metadata as Record<string, unknown> | null | undefined)?.[METADATA_QUEDA_EM_CURSO];
@@ -234,22 +244,13 @@ function lerQueda(metadata: unknown): QuedaEmCurso | null {
     titulo: typeof q.titulo === "string" ? q.titulo : "",
     corpo: typeof q.corpo === "string" ? q.corpo : null,
     ...(typeof q.email_enviado_em === "string" ? { email_enviado_em: q.email_enviado_em } : {}),
+    ...(typeof q.email_tentativas === "number" ? { email_tentativas: q.email_tentativas } : {}),
   };
 }
 
-/** Leituras + gravações da marca antes de desistir (cada disputa perdida relê a linha). */
-const TENTATIVAS_DA_MARCA = 4;
-
 /**
- * Lê a marca da queda, decide o que fazer com ela e grava, sem apagar escrita alheia.
- *
- * A marca mora dentro de `channel_sessions.metadata`, que outros lugares também
- * leem e regravam inteiro (a restrição da IA a números de teste, por exemplo).
- * Por isso a gravação é CONDICIONAL ao `updated_at` lido: o gatilho
- * `trg_channel_sessions_updated_at` o troca em todo UPDATE, então linha mudada no
- * meio devolve zero linhas, e aqui se relê e se decide de novo. O valor vai e
- * volta como TEXTO: passar por `Date` cortaria os microssegundos e a condição
- * nunca casaria.
+ * Decide o que fazer com a marca da queda e grava, sem apagar escrita alheia
+ * (`alterarMetadataDaConexao`: a marca mora no `metadata`, junto da restrição da IA).
  *
  * `antes` é a marca da última leitura (`undefined` = nenhuma leitura deu certo).
  * Nunca lança: a marca é acessória e não pode derrubar o aviso da Central.
@@ -259,45 +260,21 @@ async function alterarQueda(
   sessao: { id: string; organization_id: string },
   decidir: (atual: QuedaEmCurso | null) => QuedaEmCurso | null | "manter",
 ): Promise<{ desfecho: "gravou" | "manteve" | "falhou"; antes: QuedaEmCurso | null | undefined }> {
-  let antes: QuedaEmCurso | null | undefined;
-  let motivo = "";
-  for (let tentativa = 0; tentativa < TENTATIVAS_DA_MARCA; tentativa++) {
-    try {
-      const { data, error } = await admin
-        .from("channel_sessions")
-        .select("metadata, updated_at")
-        .eq("id", sessao.id)
-        .eq("organization_id", sessao.organization_id)
-        .maybeSingle();
-      if (error) {
-        motivo = error.message;
-        continue;
-      }
-      if (!data) {
-        motivo = "conexão não encontrada";
-        break;
-      }
-      const linha = data as { metadata?: unknown; updated_at?: string };
-      antes = lerQueda(linha.metadata);
+  let antes = undefined as QuedaEmCurso | null | undefined;
+  let motivo: string;
+  try {
+    const r = await alterarMetadataDaConexao(admin, sessao, (metadata) => {
+      antes = lerQueda(metadata);
       const queda = decidir(antes);
-      if (queda === "manter" || (queda === null && antes === null)) return { desfecho: "manteve", antes };
-
-      const novo = { ...((linha.metadata ?? {}) as Record<string, unknown>) };
-      if (queda) novo[METADATA_QUEDA_EM_CURSO] = queda;
-      else delete novo[METADATA_QUEDA_EM_CURSO];
-      const { data: gravadas, error: erroDeEscrita } = await admin
-        .from("channel_sessions")
-        .update({ metadata: novo })
-        .eq("id", sessao.id)
-        .eq("organization_id", sessao.organization_id)
-        .eq("updated_at", linha.updated_at as string)
-        .select("id");
-      if (erroDeEscrita) motivo = erroDeEscrita.message;
-      else if ((gravadas ?? []).length > 0) return { desfecho: "gravou", antes };
-      else motivo = "a linha mudou entre a leitura e a gravação";
-    } catch (err) {
-      motivo = err instanceof Error ? err.message : "erro";
-    }
+      if (queda === "manter" || (queda === null && antes === null)) return "manter";
+      if (queda) metadata[METADATA_QUEDA_EM_CURSO] = queda;
+      else delete metadata[METADATA_QUEDA_EM_CURSO];
+      return metadata;
+    });
+    if (r.desfecho !== "falhou") return { desfecho: r.desfecho, antes };
+    motivo = r.motivo;
+  } catch (err) {
+    motivo = err instanceof Error ? err.message : "erro";
   }
   logger.warn("[channel-health] a marca da queda não foi gravada", {
     sessionId: sessao.id,
@@ -323,7 +300,10 @@ const SUFIXO_MARCA_PENDENTE = "#marca_pendente";
  * retrato diz "talvez" ela confirma o episódio aberto, relê a linha e grava
  * "enviado" ANTES de enviar — e não envia se a gravação falhar, senão o mesmo
  * e-mail sairia a cada 5 minutos. A gravação é condicional (`alterarQueda`):
- * de duas rodadas sobrepostas, só uma grava, e só ela envia.
+ * de duas rodadas sobrepostas, só uma grava, e só ela envia. Se o ENVIO falhar,
+ * a marca é desfeita e a rodada seguinte tenta de novo, até
+ * `TENTATIVAS_DO_EMAIL_DE_QUEDA`; desistir não conta como enviado, então o
+ * "voltou" também não sai.
  *
  * `numeroNoAr`: a leitura DESTA rodada disse `WORKING` num canal cuja pergunta
  * de saúde mede o próprio número (capability `saudeMedeONumero`). Dizer
@@ -338,9 +318,10 @@ export async function enviarEmailDeQuedaPendente(
   metadataDaRodada: unknown,
   numeroNoAr = false,
   agora: Date = new Date(),
-): Promise<"enviado" | "aguardando" | "nada"> {
+): Promise<"enviado" | "aguardando" | "falhou" | "nada"> {
   const pronta = (q: QuedaEmCurso | null) => {
     if (!q || q.email_enviado_em) return "nada" as const;
+    if ((q.email_tentativas ?? 0) >= TENTATIVAS_DO_EMAIL_DE_QUEDA) return "nada" as const;
     const desde = Date.parse(q.desde);
     if (!Number.isFinite(desde)) return "nada" as const;
     return agora.getTime() - desde >= ESPERA_PARA_EMAIL_DE_QUEDA_MS ? ("pronta" as const) : ("aguardando" as const);
@@ -360,18 +341,28 @@ export async function enviarEmailDeQuedaPendente(
       return "nada";
     }
 
+    const enviadoEm = agora.toISOString();
     const { desfecho, antes: queda } = await alterarQueda(admin, sessao, (atual) =>
-      atual && pronta(atual) === "pronta" ? { ...atual, email_enviado_em: agora.toISOString() } : "manter",
+      atual && pronta(atual) === "pronta"
+        ? { ...atual, email_enviado_em: enviadoEm, email_tentativas: (atual.email_tentativas ?? 0) + 1 }
+        : "manter",
     );
     if (desfecho !== "gravou" || !queda) return "nada";
 
-    await avisarConexaoPorEmail(admin, {
+    const envio = await avisarConexaoPorEmail(admin, {
       organizationId: sessao.organization_id,
       channelSessionId: sessao.id,
       apelido,
       evento: { tipo: "caiu", titulo: queda.titulo || undefined, corpo: queda.corpo },
     });
-    return "enviado";
+    if (envio !== "falhou") return "enviado";
+    // Só desfaz a PRÓPRIA marca: a queda pode ter fechado durante o envio.
+    await alterarQueda(admin, sessao, (atual) => {
+      if (atual?.email_enviado_em !== enviadoEm) return "manter";
+      const { email_enviado_em: _desfeito, ...resto } = atual;
+      return resto;
+    });
+    return "falhou";
   } catch {
     return "nada";
   }

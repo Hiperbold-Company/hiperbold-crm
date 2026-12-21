@@ -272,7 +272,7 @@ describe("GET /api/v1/admin/tenants — valores que entram no filtro (A-6)", () 
   it("busca com vírgula, parêntese e aspas vai entre aspas, sem virar outro filtro", async () => {
     const [ou] = await filtroOu(`?q=${encodeURIComponent('Beta, "Ltda" (x),id.not.is.null')}`);
     const termo = '"%Beta, \\"Ltda\\" (x),id.not.is.null%"';
-    expect(ou).toBe(`display_name.ilike.${termo},slug::text.ilike.${termo},cnpj.ilike.${termo}`);
+    expect(ou).toBe(`display_name.ilike.${termo},slug.ilike.${termo},cnpj.ilike.${termo}`);
   });
 
   it("os curingas do ilike são texto literal: % e _ escapados, * vira um caractere qualquer", async () => {

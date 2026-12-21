@@ -38,6 +38,23 @@ function pesoNaUrl(id: string): number {
   return encodeURIComponent(`"${id}",`).length;
 }
 
+/** Consultas simultâneas de uma leitura: não ocupar sozinha as conexões do banco. */
+export const LEITURAS_SIMULTANEAS = 6;
+
+/** Roda `tarefa` para cada item, até `LEITURAS_SIMULTANEAS` por vez, na ordem dos itens. */
+export async function comTeto<I, R>(itens: readonly I[], tarefa: (item: I) => Promise<R>): Promise<R[]> {
+  const respostas: R[] = new Array<R>(itens.length);
+  let proximo = 0;
+  const fila = async () => {
+    while (proximo < itens.length) {
+      const i = proximo++;
+      respostas[i] = await tarefa(itens[i]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(LEITURAS_SIMULTANEAS, itens.length) }, fila));
+  return respostas;
+}
+
 export async function buscaEmLotes<T>(
   ids: readonly string[],
   consulta: (lote: string[]) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
@@ -68,7 +85,7 @@ export async function buscaEmLotes<T>(
     }
     if (atual.length > 0) lotes.push(atual);
   }
-  const respostas = await Promise.all(lotes.map((lote) => consulta(lote)));
+  const respostas = await comTeto(lotes, async (lote) => consulta(lote));
   const data: T[] = [];
   for (const r of respostas) {
     if (r.error) return { data: [], error: r.error };

@@ -128,7 +128,8 @@ export async function listarTenants(
   if (q) {
     // Curingas do LIKE escapados E valor entre aspas: o termo é texto literal nos dois níveis.
     const termo = entreAspas(`%${escaparLike(q)}%`);
-    query = query.or(`display_name.ilike.${termo},slug::text.ilike.${termo},cnpj.ilike.${termo}`);
+    // `slug` é citext e aceita `ilike` direto; converter o tipo no nome do campo é 400 no PostgREST.
+    query = query.or(`display_name.ilike.${termo},slug.ilike.${termo},cnpj.ilike.${termo}`);
   }
 
   if (cursorPayload) {

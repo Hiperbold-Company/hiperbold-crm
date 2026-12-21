@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { LEITURAS_SIMULTANEAS, lerPaginadoEmLotes, lerTudo } from "./pagina";
+import { LEITURAS_SIMULTANEAS } from "./em-lotes";
+import { lerPaginadoEmLotes, lerPorCursor, lerTudo } from "./pagina";
 
 type L = { id: string };
 const linhas = (n: number): L[] => Array.from({ length: n }, (_, i) => ({ id: String(i).padStart(5, "0") }));
@@ -53,6 +54,48 @@ describe("lerTudo", () => {
     }));
     expect(r.linhas).toEqual([]);
     expect(r.erro).toMatch(/incompleta/);
+  });
+});
+
+describe("lerPorCursor", () => {
+  /** Página depois da linha `ultima`, cortada pelo servidor em `corte`. */
+  const depois = (base: L[], ultima: L | null, corte: number) => ({
+    data: base.filter((l) => !ultima || l.id > ultima.id).slice(0, corte),
+    error: null,
+  });
+
+  it.each([
+    [0, 1000], [1, 1000], [1000, 1000], [1001, 1000], [7300, 1000], [1000, 300], [900, 300],
+  ])("%i linhas com o servidor cortando em %i: todas, na ordem", async (n, corte) => {
+    const base = linhas(n);
+    expect(await lerPorCursor<L>(async (u) => depois(base, u, corte))).toEqual({ linhas: base, erro: null });
+  });
+
+  it("linha nova no começo a cada página: nenhuma das outras é pulada, sem releitura e sem erro", async () => {
+    const base = linhas(3500);
+    let paginas = 0;
+    const r = await lerPorCursor<L>(async (u) => {
+      const agora = [...Array.from({ length: paginas++ }, (_, i) => ({ id: `!novo-${i}` })), ...base];
+      return depois(agora, u, 1000);
+    });
+    expect(r).toEqual({ linhas: base, erro: null });
+    expect(paginas).toBe(4);
+  });
+
+  it("linha que desceu durante a leitura vale uma vez, na versão mais nova", async () => {
+    const paginas = [[{ id: "a", v: 1 }, { id: "b", v: 1 }], [{ id: "c", v: 1 }, { id: "a", v: 2 }], []];
+    const r = await lerPorCursor<{ id: string; v: number }>(async () => ({ data: paginas.shift()!, error: null }));
+    expect(r.linhas).toEqual([{ id: "b", v: 1 }, { id: "c", v: 1 }, { id: "a", v: 2 }]);
+  });
+
+  it("falha no meio é erro sem linha nenhuma; cursor que não avança também, em vez de laço", async () => {
+    const falha = await lerPorCursor<L>(async (u) =>
+      u ? { data: null, error: { message: "timeout" } } : depois(linhas(2000), u, 1000),
+    );
+    expect(falha).toEqual({ linhas: [], erro: "timeout" });
+    const parado = await lerPorCursor<L>(async () => ({ data: linhas(3), error: null }));
+    expect(parado.linhas).toEqual([]);
+    expect(parado.erro).toMatch(/cursor não avançou/);
   });
 });
 

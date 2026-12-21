@@ -61,6 +61,13 @@ function idDoEvento(payload: unknown): string | null {
   return typeof id === "string" ? id : null;
 }
 
+/**
+ * No máximo uma releitura do quadro por este intervalo, por mais eventos de
+ * outras pessoas que cheguem: cada uma baixa o funil inteiro, e uma ação em lote
+ * num funil grande dispara centenas de eventos seguidos.
+ */
+const JANELA_DE_RELEITURA_MS = 1_000;
+
 /** De quanto em quanto tempo olhar se a ação dona do eco já assentou. */
 const CONFERENCIA_DO_ECO_MS = 300;
 
@@ -154,8 +161,54 @@ export function useBoard(
   useEffect(() => {
     if (incluirFechadosRef.current === incluirFechados) return;
     incluirFechadosRef.current = incluirFechados;
-    if (ativo) void qc.invalidateQueries({ queryKey, exact: true });
+    if (!ativo) return;
+    // Cancela ANTES de pedir: sem dado em cache (a primeira leitura ainda no ar),
+    // `invalidateQueries` se junta à leitura em andamento, feita com a escolha
+    // antiga, e o quadro ficaria sem as colunas pedidas.
+    void qc
+      .cancelQueries({ queryKey, exact: true })
+      .then(() => qc.invalidateQueries({ queryKey, exact: true }));
   }, [incluirFechados, ativo, qc, queryKey]);
+
+  // A primeira releitura sai na hora; o que chegar dentro da janela vira UMA no
+  // fim dela, que sempre acontece. Se ainda houver leitura no ar, a do fim espera:
+  // pedir outra cancelaria a primeira, e um quadro lento com eventos seguidos
+  // nunca terminaria de ler.
+  const janela = useRef<ReturnType<typeof setInterval> | null>(null);
+  const releituraPendente = useRef(false);
+  const relerQuadro = useCallback(() => {
+    if (janela.current) {
+      releituraPendente.current = true;
+      return;
+    }
+    // Primeira leitura ainda no ar: o pedido se junta a ela, que pode ter lido o
+    // banco antes da mudança. Fica outra para o fim da janela.
+    releituraPendente.current =
+      qc.isFetching({ queryKey, exact: true }) > 0 && qc.getQueryData(queryKey) === undefined;
+    void qc.invalidateQueries({ queryKey });
+    janela.current = setInterval(() => {
+      if (releituraPendente.current) {
+        if (qc.isFetching({ queryKey, exact: true }) > 0) return;
+        releituraPendente.current = false;
+        void qc.invalidateQueries({ queryKey });
+        return;
+      }
+      if (janela.current) clearInterval(janela.current);
+      janela.current = null;
+    }, JANELA_DE_RELEITURA_MS);
+  }, [qc, queryKey]);
+
+  // Trocar de funil ou sair da tela fecha a janela. O que estava pendente só marca
+  // o quadro como velho, para a próxima abertura buscar.
+  useEffect(
+    () => () => {
+      if (janela.current) clearInterval(janela.current);
+      janela.current = null;
+      if (releituraPendente.current) void qc.invalidateQueries({ queryKey, refetchType: "none" });
+      releituraPendente.current = false;
+    },
+    [qc, queryKey],
+  );
 
   // Eventos ignorados como eco, à espera de a ação assentar para conferir se
   // algum era de outra pessoa (`ecoEscondiaMudanca`). Um por negócio: o mais novo.
@@ -184,10 +237,10 @@ export function useBoard(
           recarregar = recarregar || ecoEscondiaMudanca(id, ignorado, quadro);
         }
         if (ignorados.current.size === 0) pararConferencia();
-        if (recarregar) void qc.invalidateQueries({ queryKey });
+        if (recarregar) relerQuadro();
       }, CONFERENCIA_DO_ECO_MS);
     },
-    [qc, queryKey, pararConferencia],
+    [qc, queryKey, pararConferencia, relerQuadro],
   );
 
   // Trocar de funil ou sair da tela descarta a conferência pendente.
@@ -213,8 +266,8 @@ export function useBoard(
         return;
       }
 
-      // Conservative: invalidate the board on any remote change.
-      qc.invalidateQueries({ queryKey });
+      // Qualquer mudança de fora relê o quadro (no máximo uma vez por janela).
+      relerQuadro();
 
       // Sem id de negócio não há o que pulsar. (O eco local já saiu acima: a
       // janela vale por ação, não por evento — uma ação minha chega em DUAS
@@ -249,7 +302,7 @@ export function useBoard(
         }, PULSE_MS),
       );
     },
-    [qc, queryKey, conferirDepois],
+    [relerQuadro, conferirDepois],
   );
 
   // O STATUS DO CANAL NÃO PODE SER DESCARTADO. `useRealtimeChannel` calcula

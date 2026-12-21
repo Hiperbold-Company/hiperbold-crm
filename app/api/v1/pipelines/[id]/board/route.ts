@@ -33,6 +33,7 @@ import {
   type PropostaAmbigua,
 } from "@/lib/leads/next-action";
 import type { LeadCandidate } from "@/lib/leads/active-lead";
+import { COLUNA_DO_CURSOR, lerNegociosDoFunil } from "@/lib/leads/leitura-do-funil";
 import {
   anexarCargoEEmpresaDoContato,
   anexarDadosDoContato,
@@ -55,7 +56,7 @@ import {
 } from "@/lib/kanban/ganhos-e-perdidos";
 import { ehUuid } from "@/lib/query/cursor-seguro";
 import { buscaEmLotes } from "@/lib/supabase/em-lotes";
-import { lerPaginadoEmLotes, lerTudo } from "@/lib/supabase/pagina";
+import { lerPaginadoEmLotes } from "@/lib/supabase/pagina";
 import { createClient } from "@/lib/supabase/server";
 import { idsDeContatosPessoaisCompletos } from "@/app/api/v1/conversations/_handler";
 import type { BoardData, Pipeline, Stage } from "@/lib/kanban/types";
@@ -642,28 +643,21 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   // Lidos por PÁGINAS: o PostgREST corta toda resposta em 1.000 linhas sem erro,
   // e o negócio que passasse disso sumia do quadro calado. A consulta é montada
   // inteira a cada página, com os mesmos filtros; falha em qualquer uma é 500.
-  const { linhas: leadsLidos, erro: leadsErr } = await lerTudo<Lead>((inicio, fim, contar) => {
+  // A ordem (`position_in_stage`, com `id` de DESEMPATE — #3461) e o cursor moram
+  // em `lerNegociosDoFunil`. O filtro de organização vai em toda página: é a
+  // primeira coluna dos índices do funil, e o quadro é sempre o da ativa.
+  const { linhas: leadsLidos, erro: leadsErr } = await lerNegociosDoFunil<Lead>(() => {
     let consulta = supabase
       .from("crm_leads")
-      .select("*", contar ? { count: "exact" } : undefined)
+      .select(`*, ${COLUNA_DO_CURSOR}`)
+      .eq("organization_id", authz.org.orgId)
       .eq("pipeline_id", pipelineId)
       .neq("status", "archived");
     if (etapasDeFechamento.length > 0) {
       // `stage_id` é NOT NULL: o `not in` não perde negócio sem etapa.
       consulta = consulta.not("stage_id", "in", `(${etapasDeFechamento.join(",")})`);
     }
-    return consulta
-      .order("position_in_stage")
-      // O DESEMPATE (#3461): a ordem do quadro tem de ser ESTÁVEL. Sem esta
-      // linha, dois cards com a MESMA `position_in_stage` — o lote antigo que
-      // gravou a mesma posição em N linhas, ou duas entradas que empataram —
-      // saem na ordem que o plano escolher, e essa ordem pode mudar de uma
-      // leitura para outra: os dois cards TROCAM DE LUGAR a cada render, sem
-      // ninguém arrastar nada. `id` é imutável, então a ordem é a mesma em toda
-      // leitura. Mesma regra (e mesmo motivo) do `.order("id")` da lista em
-      // `app/api/v1/pipelines/[id]/leads/route.ts`.
-      .order("id")
-      .range(inicio, fim);
+    return consulta;
   });
 
   // O `?lead=` (o dossiê que o link pediu) abre mesmo quando o negócio está numa
@@ -681,6 +675,7 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       .from("crm_leads")
       .select("*")
       .eq("id", leadPedido)
+      .eq("organization_id", authz.org.orgId)
       .eq("pipeline_id", pipelineId)
       .neq("status", "archived")
       .maybeSingle();
@@ -718,7 +713,7 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   //
   // Mesmo lugar e mesma técnica do filtro de contato pessoal acima — em MEMÓRIA,
   // sobre a lista já lida —, e pelo mesmo motivo: o quadro lê o funil inteiro
-  // (`lerTudo`), então filtrar depois de ler
+  // (`lerNegociosDoFunil`), então filtrar depois de ler
   // não perde nada e evita uma segunda ida ao banco só para saber a opção antes
   // de buscar. É pergunta de EXIBIÇÃO: a linha continua no banco com o
   // histórico intacto, e desligar a opção a traz de volta inteira. Nada aqui

@@ -28,7 +28,8 @@
  * Etapas `is_won` e `is_lost` valem implicitamente 100 e 0 — na regra, não
  * gravado (migration 0426).
  */
-import { lerTudo } from "@/lib/supabase/pagina";
+import { COLUNA_DO_CURSOR, lerNegociosDoFunil } from "@/lib/leads/leitura-do-funil";
+import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ApiError } from "@/lib/api/types";
@@ -262,7 +263,7 @@ export async function carregarPrevisao(
 
   const fonte = fontePrevisao(funil.settings);
 
-  const [etapasRes, leadsRes, scoresRes] = await Promise.all([
+  const [etapasRes, leadsRes] = await Promise.all([
     supabase
       .from("crm_stages")
       .select("id, name, is_won, is_lost, win_probability")
@@ -270,42 +271,39 @@ export async function carregarPrevisao(
       .eq("pipeline_id", pipelineId)
       .eq("is_archived", false)
       .order("position", { ascending: true }),
-    // As duas por páginas: o PostgREST corta em 1.000 linhas sem erro, e o total
+    // Por páginas: o PostgREST corta em 1.000 linhas sem erro, e o total
     // previsto sairia menor que o do funil.
-    lerTudo<LeadDaPrevisao>((inicio, fim, contar) =>
+    lerNegociosDoFunil<LeadDaPrevisao>(() =>
       supabase
         .from("crm_leads")
-        .select(
-          "id, stage_id, status, value_cents, currency, expected_close_date",
-          contar ? { count: "exact" } : undefined,
-        )
+        .select(`id, stage_id, status, value_cents, currency, expected_close_date, ${COLUNA_DO_CURSOR}`)
         .eq("organization_id", organizationId)
         .eq("pipeline_id", pipelineId)
-        .eq("status", "open")
-        .order("position_in_stage", { ascending: true })
-        .order("id")
-        .range(inicio, fim),
+        .eq("status", "open"),
     ),
-    fonte === "ia_quando_houver"
-      ? lerTudo<{ lead_id: string; ai_probability: number | null }>(
-          (inicio, fim, contar) =>
-            supabase
-              .from("crm_lead_scores")
-              .select("lead_id, ai_probability", contar ? { count: "exact" } : undefined)
-              .eq("organization_id", organizationId)
-              .order("lead_id")
-              .range(inicio, fim),
-          (linha) => linha.lead_id,
-        )
-      : Promise.resolve({ linhas: [], erro: null }),
   ]);
 
   if (etapasRes.error) throw new Error(etapasRes.error.message);
   if (leadsRes.erro !== null) throw new Error(leadsRes.erro);
-  if (scoresRes.erro !== null) throw new Error(scoresRes.erro);
+
+  // Só as pontuações DESTES negócios, em lotes (uma linha por negócio): a leitura
+  // da organização inteira custava o mesmo num funil de 10 e num de 10.000.
+  const scoresRes =
+    fonte === "ia_quando_houver"
+      ? await buscaEmLotes<{ lead_id: string; ai_probability: number | null }>(
+          leadsRes.linhas.map((l) => l.id),
+          (lote) =>
+            supabase
+              .from("crm_lead_scores")
+              .select("lead_id, ai_probability")
+              .eq("organization_id", organizationId)
+              .in("lead_id", lote),
+        )
+      : { data: [], error: null };
+  if (scoresRes.error) throw new Error(scoresRes.error.message);
 
   const probabilidadesDaIa = new Map<string, number | null>();
-  for (const linha of scoresRes.linhas) {
+  for (const linha of scoresRes.data) {
     probabilidadesDaIa.set(linha.lead_id, linha.ai_probability);
   }
 
