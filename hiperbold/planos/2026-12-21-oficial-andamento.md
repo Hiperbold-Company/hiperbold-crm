@@ -26,7 +26,8 @@ Todo turno do porte começa lendo este arquivo. A lista de itens está em [`2026
 | Fase 1 (restante) | conferida: 50 a portar, 3 já temos, 5 não se aplicam, 1 incerto (364) |
 | Fase 2 (restante) | conferida: 34 a portar, 2 já temos, 7 não se aplicam, 1 a decidir (12) |
 | Fase 4 | conferida: 39 a portar, 3 já temos, 6 não se aplicam, 2 incertos (60, 168) |
-| Fases 3 e 5 | conferência em andamento |
+| Fase 3 | conferida: 25 a portar, 3 já temos, 4 não se aplicam |
+| Fase 5 | conferência em andamento |
 | Fases 6 e 7 | não iniciadas |
 
 ## As 15 urgentes: conferência de 21/12/2026
@@ -118,3 +119,23 @@ Já temos: 306, 337 e 498. Não se aplica: 59, 260, 311, 341, 343 e 431. Incerto
 - Alta: 443, 274, 169, 42, 43, 206, 511, 272, 84, 465, 303 e 296. O 84 e o 465 perdem urgência se não houver contato pessoal na produção: medir.
 - 499 depois do 175; 84 depois do grupo B; 47 e 50 mexem no fechamento do negócio (conferir com o "Registrar venda").
 - Decisões de produto: 168 (recomendado não trazer sem uso real) e 393 (junto do 372, da fase 7).
+
+## Fase 3: conferência de 21/12/2026
+
+Já temos: 228, 476 e 510. Não se aplica: 147, 254, 275 e 362 (reavaliar o 362 ao portar o 443). A portar, um executor por grupo:
+
+| Grupo | Itens, na ordem |
+|---|---|
+| A. Motor de follow-up | 146 (migration), 482 com 505, 236 (só a fatia da janela) |
+| B. Regras antigas | 37, #5099, 370, 367, 127 com 61, 212 |
+| C. Campanhas | 193 com 149, 334, 25, 24 |
+| D. Painel da conversa | 418 |
+| E. Agenda (auditor) | 331 |
+| F. Editor de fluxos | 62 |
+| G. Regras: tela e formulário | 13, 14, 432 |
+| H. Soltos | 506, 144, 298 com 430 |
+
+- Alta: 418, 331, 146, 482 com 505, 37 e 193.
+- 146: não copiar a função do oficial; a nossa `fn_followup_patch` grava `vars` (0986).
+- Visual v2: 24, 62, 193 e 212. Decisões de produto: 212 e 24.
+- Achado à parte: `app/app/campaigns/settings/_client.tsx` não trata a recusa ao salvar texto ou excluir telefone.
