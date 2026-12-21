@@ -27,8 +27,8 @@ Todo turno do porte começa lendo este arquivo. A lista de itens está em [`2026
 | Fase 2 (restante) | conferida: 34 a portar, 2 já temos, 7 não se aplicam, 1 a decidir (12) |
 | Fase 4 | conferida: 39 a portar, 3 já temos, 6 não se aplicam, 2 incertos (60, 168) |
 | Fase 3 | conferida: 25 a portar, 3 já temos, 4 não se aplicam |
-| Fase 5 | conferência em andamento |
-| Fases 6 e 7 | não iniciadas |
+| Fase 5 | conferida: 48 a portar, 2 já temos, 10 não se aplicam, 1 incerto (67) |
+| Fases 6 e 7 e as 38 dúvidas | conferência em andamento |
 
 ## As 15 urgentes: conferência de 21/12/2026
 
@@ -139,3 +139,28 @@ Já temos: 228, 476 e 510. Não se aplica: 147, 254, 275 e 362 (reavaliar o 362 
 - 146: não copiar a função do oficial; a nossa `fn_followup_patch` grava `vars` (0986).
 - Visual v2: 24, 62, 193 e 212. Decisões de produto: 212 e 24.
 - Achado à parte: `app/app/campaigns/settings/_client.tsx` não trata a recusa ao salvar texto ou excluir telefone.
+
+## Fase 5: conferência de 21/12/2026
+
+Nenhuma falha explorável por anônimo nem entre empresas foi achada na leitura. Já temos: 74 e 444. Não se aplica: 6, 22, 87, 308, 318, 456, 494, 504, 507 e 509 (o 456 volta a valer com o "Registrar venda"). Incerto: 67. A portar, um executor por grupo:
+
+| Grupo | Itens |
+|---|---|
+| A. Next 16.5.2 | 72 (primeiro da fase) |
+| B. LGPD, listas e prazo | 86 com 151, 20, 7, 19, 451, 466 |
+| C. LGPD, pedido e cópia (auditor, depois do B) | 79, 123, 23, 17, 15 |
+| D. Anonimização | 440 |
+| E. Nuvemshop | 105, 83, 70 |
+| F. Saída e administração (auditor) | 179, 445, 446 |
+| G. Senha (auditor) | 380 com 350, 467 |
+| H. Conversões | 171, 235, 402, 423, 273 com 58, 471 e 472 |
+| I. Relatórios | 276, 208, 36, 304 |
+| J. Admin | 176, 184, 416, 463 |
+| K. Menu e tempo real | 433 com 26, 218 (mexe em `useBoard.ts`) |
+| L. Soltos | 152, 202, 35 (sem o redirecionamento do oficial), 351 |
+| M. Idioma | 189 |
+| N. Índice | 377 |
+
+- Alta: 72, 79, 123, 171 e 176.
+- Migrations em série: 440, 23, 105, 83 e 377; se aprovados, 423, 471 e 472.
+- Decisões do Filipe: 380 e 350 (senha de 12 caracteres), 23 e 15 (recusar pedido LGPD com motivo), 74 (apagar o token ao desinstalar a loja), 472 (guardar IP do visitante), 423.
