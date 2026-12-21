@@ -128,6 +128,14 @@ export function useBoard(
    */
   const incluirFechados = opcoes?.incluirFechados ?? false;
   const incluirFechadosRef = useRef(incluirFechados);
+  /** A escolha com que a última leitura SAIU (`null`: nenhuma, ou foi cancelada). */
+  const lidoCom = useRef<boolean | null>(null);
+  const escolhaAnterior = useRef(incluirFechados);
+  // ANTES do `useQuery`: a leitura que ele dispara ao ser ligado, no mesmo render
+  // em que a escolha chega do navegador, já sai com a escolha certa.
+  useEffect(() => {
+    incluirFechadosRef.current = incluirFechados;
+  }, [incluirFechados]);
 
   /**
    * Cards que acabaram de mudar POR EVENTO REMOTO — o pulso da Wave 3.
@@ -144,10 +152,12 @@ export function useBoard(
     queryKey,
     // Card com exclusão em voo não volta por uma leitura que chegou antes do
     // DELETE terminar (ver `lib/kanban/exclusao-pendente.ts`).
-    queryFn: () =>
-      fetchBoard(pipelineId as string, leadPedido, incluirFechadosRef.current).then(
+    queryFn: () => {
+      lidoCom.current = incluirFechadosRef.current;
+      return fetchBoard(pipelineId as string, leadPedido, incluirFechadosRef.current).then(
         semExclusoesPendentes,
-      ),
+      );
+    },
     enabled: ativo,
     // Com o staleTime global de 30 s (lib/query/client.ts), um quadro fresco no
     // cache seria entregue sem buscar, e o `?lead=` não chegaria à rota. A chave
@@ -156,12 +166,14 @@ export function useBoard(
     refetchOnMount: leadPedido ? "always" : true,
   });
 
-  // Trocar a escolha atualiza o ref e relê o quadro. O primeiro valor não relê
-  // nada: a leitura inicial já saiu com ele.
+  // Trocar a escolha relê o quadro. O primeiro valor não relê nada, e a leitura no
+  // ar que já saiu com a escolha nova também não é refeita.
   useEffect(() => {
-    if (incluirFechadosRef.current === incluirFechados) return;
-    incluirFechadosRef.current = incluirFechados;
+    if (escolhaAnterior.current === incluirFechados) return;
+    escolhaAnterior.current = incluirFechados;
     if (!ativo) return;
+    if (lidoCom.current === incluirFechados && qc.isFetching({ queryKey, exact: true }) > 0) return;
+    lidoCom.current = null;
     // Cancela ANTES de pedir: sem dado em cache (a primeira leitura ainda no ar),
     // `invalidateQueries` se junta à leitura em andamento, feita com a escolha
     // antiga, e o quadro ficaria sem as colunas pedidas.

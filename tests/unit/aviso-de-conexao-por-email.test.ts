@@ -183,6 +183,20 @@ describe("quem recebe o aviso", () => {
     expect(enviados).toHaveLength(0);
   });
 
+  it("leitura do admin que falha é FALHA (tenta de novo), não falta de destinatário", async () => {
+    const admin = fakeAdmin() as unknown as { auth: { admin: { getUserById: unknown } } };
+    admin.auth.admin.getUserById = async () => ({ data: { user: null }, error: { message: "timeout" } });
+
+    expect(
+      await avisarConexaoPorEmail(admin as never, {
+        organizationId: "org-1",
+        apelido: "Comercial",
+        evento: { tipo: "caiu" },
+      }),
+    ).toBe("falhou");
+    expect(enviados).toHaveLength(0);
+  });
+
   it("o assunto diz QUAL número caiu — com dois ligados, 'caiu' obriga a adivinhar", async () => {
     await avisarConexaoPorEmail(fakeAdmin(), {
       organizationId: "org-1",

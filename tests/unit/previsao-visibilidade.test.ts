@@ -55,6 +55,10 @@ function clienteFake(
       select: () => typeof q;
       order: () => typeof q;
       range: () => typeof q;
+      gte: () => typeof q;
+      or: () => typeof q;
+      in: (col: string, valores: unknown[]) => typeof q;
+      limit: () => typeof q;
       eq: (col: string, valor: unknown) => typeof q;
       maybeSingle: () => Promise<{ data: Linha | null; error: null }>;
       then: (ok?: (v: unknown) => unknown, erro?: (e: unknown) => unknown) => Promise<unknown>;
@@ -62,6 +66,21 @@ function clienteFake(
       select: () => q,
       order: () => q,
       range: () => q,
+      // Leitura por cursor: o `gte` só sai da segunda página em diante, e aqui tudo
+      // cabe na primeira. O `limit` traz a coluna do cursor, que o `select` pede.
+      gte: () => {
+        linhas = [];
+        return q;
+      },
+      or: () => q,
+      in: (col, valores) => {
+        linhas = linhas.filter((l) => valores.includes(l[col]));
+        return q;
+      },
+      limit: () => {
+        linhas = linhas.map((l) => ({ posicao_do_cursor: "1000", ...l }));
+        return q;
+      },
       eq: (col, valor) => {
         filtros.push([col, valor]);
         linhas = linhas.filter((l) => l[col] === valor);

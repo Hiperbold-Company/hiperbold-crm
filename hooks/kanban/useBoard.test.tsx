@@ -115,6 +115,20 @@ describe("useBoard — ganhos e perdidos (21/12/2026)", () => {
     expect((result.current.data as { ganhos_e_perdidos_ocultos?: boolean }).ganhos_e_perdidos_ocultos).toBe(ocultos);
     expect(result.current.isFetching).toBe(false);
   });
+
+  it("⭐ escolha guardada que chega junto com a liberação do quadro: UMA leitura, já com os fechados", async () => {
+    get.mockReset().mockImplementation(async (url: string) => quadroDe(url));
+    const { result, rerender } = renderHook(
+      (o: { enabled: boolean; incluirFechados: boolean }) => useBoard(PIPE, null, o),
+      { wrapper: envolver(makeQueryClient()), initialProps: { enabled: false, incluirFechados: false } },
+    );
+    rerender({ enabled: true, incluirFechados: true });
+    await waitFor(() => expect(result.current.data).toBeDefined());
+    await act(async () => {
+      await new Promise((ok) => setTimeout(ok, 20));
+    });
+    expect(get.mock.calls.map((c) => c[0])).toEqual([`/api/v1/pipelines/${PIPE}/board?incluir_fechados=1`]);
+  });
 });
 
 describe("useBoard — releituras por evento de outra pessoa", () => {

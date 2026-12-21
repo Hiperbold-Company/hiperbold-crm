@@ -130,7 +130,9 @@ export async function lerPorCursor<T>(
       return { linhas: [...porChave.values()], erro: null };
     }
     const proxima: T = lote[lote.length - 1]!;
-    if (ultima !== null && chave(proxima) === chave(ultima)) {
+    // A linha INTEIRA, não só a chave: um negócio que desceu entre as duas leituras
+    // volta como último com outra posição, e ali o cursor avançou.
+    if (ultima !== null && JSON.stringify(proxima) === JSON.stringify(ultima)) {
       return { linhas: [], erro: "leitura incompleta: o cursor não avançou" };
     }
     ultima = proxima;

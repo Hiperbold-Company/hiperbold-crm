@@ -67,8 +67,14 @@ export interface EventoDeConexao {
  *
  * O endereço mora no GoTrue, não numa tabela nossa: `user_organizations` só
  * guarda o vínculo. É o mesmo caminho que `app/api/v1/team/route.ts` já usa.
+ *
+ * `leituraFalhou` separa "não há admin com e-mail" de "não consegui ler": só a
+ * primeira é definitiva, e a segunda pede nova tentativa.
  */
-async function destinatarios(admin: SupabaseClient, organizationId: string): Promise<string[]> {
+async function destinatarios(
+  admin: SupabaseClient,
+  organizationId: string,
+): Promise<{ emails: string[]; leituraFalhou: boolean }> {
   const { data, error } = await admin
     .from("user_organizations")
     .select("user_id")
@@ -76,15 +82,17 @@ async function destinatarios(admin: SupabaseClient, organizationId: string): Pro
     .eq("role", "admin")
     .is("revoked_at", null)
     .limit(TETO);
-  if (error || !data) return [];
+  if (error || !data) return { emails: [], leituraFalhou: true };
 
+  let leituraFalhou = false;
   const emails: string[] = [];
   for (const linha of data as { user_id: string }[]) {
-    const { data: u } = await admin.auth.admin.getUserById(linha.user_id);
+    const { data: u, error: erroDoUsuario } = await admin.auth.admin.getUserById(linha.user_id);
+    if (erroDoUsuario) leituraFalhou = true;
     const email = u?.user?.email?.trim();
     if (email) emails.push(email);
   }
-  return [...new Set(emails)];
+  return { emails: [...new Set(emails)], leituraFalhou };
 }
 
 async function nomeDaOrganizacao(admin: SupabaseClient, organizationId: string): Promise<string> {
@@ -169,7 +177,7 @@ export async function avisarConexaoPorEmail(
   },
 ): Promise<DesfechoDoAviso> {
   try {
-    const [admins, dona] = await Promise.all([
+    const [{ emails: admins, leituraFalhou }, dona] = await Promise.all([
       destinatarios(admin, input.organizationId),
       input.channelSessionId
         ? donaDaConexao(admin, input.organizationId, input.channelSessionId).catch((err) => {
@@ -184,7 +192,7 @@ export async function avisarConexaoPorEmail(
     // Dona que também é admin já está em `admins`: um e-mail só, o dos admins.
     const donaAvisavel =
       dona && !admins.some((e) => e.toLowerCase() === dona.email.toLowerCase()) ? dona : null;
-    if (admins.length === 0 && !donaAvisavel) return "sem_destinatario";
+    if (admins.length === 0 && !donaAvisavel) return leituraFalhou ? "falhou" : "sem_destinatario";
 
     const [marca, orgName] = await Promise.all([
       marcaDaSaida(input.organizationId),

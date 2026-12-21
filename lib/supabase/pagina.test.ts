@@ -88,6 +88,12 @@ describe("lerPorCursor", () => {
     expect(r.linhas).toEqual([{ id: "b", v: 1 }, { id: "c", v: 1 }, { id: "a", v: 2 }]);
   });
 
+  it("único negócio que mudou de posição entre as leituras: o cursor avançou, não é erro", async () => {
+    const paginas = [[{ id: "a", v: 1 }], [{ id: "a", v: 2 }], []];
+    const r = await lerPorCursor<{ id: string; v: number }>(async () => ({ data: paginas.shift()!, error: null }));
+    expect(r).toEqual({ linhas: [{ id: "a", v: 2 }], erro: null });
+  });
+
   it("falha no meio é erro sem linha nenhuma; cursor que não avança também, em vez de laço", async () => {
     const falha = await lerPorCursor<L>(async (u) =>
       u ? { data: null, error: { message: "timeout" } } : depois(linhas(2000), u, 1000),
