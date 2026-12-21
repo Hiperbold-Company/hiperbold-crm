@@ -87,3 +87,8 @@ Já temos: 203, 305 e 483. Não se aplica: 264, 292, 357, 359 e 408. Incerto: 36
 - Dependem dos PRs pendentes da 1.142: 407 e 348 (#5528; o 407 também #5735 e #4875), 454 (#5681), 200, 205 e 207 (#5612, #5695, #5528), 481 e 398 (#3895).
 - 359: o caso oficial não existe aqui, mas `lib/escalacao/handoff-tecnico.ts` regrava o metadata inteiro: tratar com o 490.
 - 292: assumir e devolver sem escrever deixa a última mensagem do cliente sem resposta; é decisão de produto.
+
+## Uso real na produção (21/12/2026, só leitura)
+
+- Conexões ativas: 11 UAZAPI, 3 API oficial da Meta, 3 redes sociais e **nenhuma WAHA**. Os itens que só valem para WAHA (51, 320, 63, 77, 200, 205, 207, 384, 470, 348, 481 e 398) vão para o fim da fila. Não saem do plano, porque o WAHA continua visível aos clientes.
+- Nenhuma empresa usa a devolução ao rodízio por falta de resposta (`unanswered_return_minutes`): 360, 439 e 442 também vão para o fim.
