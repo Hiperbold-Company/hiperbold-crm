@@ -3,6 +3,8 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * GET  — chave VAPID pública (ou enabled=false se o operador não configurou) e a
  *        opção da empresa para a tela bloqueada, que a bandeja do app aberto aplica.
  * PUT  — grava a inscrição deste navegador.
+ * PATCH — o navegador trocou a inscrição (`pushsubscriptionchange`, no service
+ *        worker): grava a nova na MESMA empresa da antiga e apaga a antiga.
  * DELETE — remove a inscrição pelo endpoint.
  */
 import { randomUUID } from "node:crypto";
@@ -10,8 +12,10 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 
 import { ok, fail, falhaInterna } from "@/lib/api/wrappers";
+import { lerCorpoComTeto } from "@/lib/api/corpo-com-teto";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
+import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { lerTelaBloqueada } from "@/lib/notifications/tela-bloqueada";
@@ -36,6 +40,37 @@ const subSchema = z.object({
     auth: z.string().min(1),
   }),
 });
+
+/** O corpo da renovação cabe folgado em 8 KB. */
+const TETO_DA_RENOVACAO_BYTES = 8 * 1024;
+
+const renovacaoSchema = z.object({
+  endpoint: z
+    .string()
+    .url()
+    .max(2048)
+    .refine(endpointDePushPermitido, "endpoint fora dos serviços de push conhecidos"),
+  keys: z.object({ p256dh: z.string().min(1).max(128), auth: z.string().min(1).max(64) }),
+  // Só serve para achar a linha do PRÓPRIO usuário: nada é enviado a ele.
+  endpoint_antigo: z.string().url().max(2048).optional(),
+});
+
+/** Corpo recusado, igual no PUT e no PATCH. */
+function recusaDoCorpo(erro: z.ZodError, t: (texto: string) => string, requestId: string): Response {
+  // Recusa própria: a frase do `refine` morria em `details`, e a tela só
+  // mostrava "Campos inválidos.".
+  if (erro.issues.some((i) => i.path[0] === "endpoint" && i.code === "custom")) {
+    return fail(
+      "push_service_unsupported",
+      t(
+        "O serviço de push deste navegador não está entre os que esta instalação entrega — atualize o navegador e refaça a inscrição.",
+      ),
+      422,
+      { requestId, details: erro.flatten() },
+    );
+  }
+  return fail("validation_failed", t("Campos inválidos."), 422, { requestId, details: erro.flatten() });
+}
 
 export async function GET(): Promise<Response> {
   const requestId = randomUUID();
@@ -64,24 +99,7 @@ export async function PUT(req: NextRequest): Promise<Response> {
     return fail("invalid_request", t("Body JSON inválido."), 400, { requestId });
   }
   const parsed = subSchema.safeParse(raw);
-  if (!parsed.success) {
-    // Recusa própria: a frase do `refine` morria em `details`, e a tela só
-    // mostrava "Campos inválidos.".
-    if (parsed.error.issues.some((i) => i.path[0] === "endpoint" && i.code === "custom")) {
-      return fail(
-        "push_service_unsupported",
-        t(
-          "O serviço de push deste navegador não está entre os que esta instalação entrega — atualize o navegador e refaça a inscrição.",
-        ),
-        422,
-        { requestId, details: parsed.error.flatten() },
-      );
-    }
-    return fail("validation_failed", t("Campos inválidos."), 422, {
-      requestId,
-      details: parsed.error.flatten(),
-    });
-  }
+  if (!parsed.success) return recusaDoCorpo(parsed.error, t, requestId);
 
   const { user, org } = authz;
   const supabase = await createClient();
@@ -112,6 +130,96 @@ export async function PUT(req: NextRequest): Promise<Response> {
     resourceType: "push_subscription",
     requestId,
     metadata: { channel: "web_push" },
+  });
+
+  return ok({ ok: true }, { requestId });
+}
+
+export async function PATCH(req: NextRequest): Promise<Response> {
+  const supportDenied = await requireSupportWrite();
+  if (supportDenied) return supportDenied;
+
+  const requestId = randomUUID();
+  const authz = await requireRole("viewer", { requestId, resource: "push_subscriptions" });
+  if (!authz.ok) return authz.response;
+  const t = (texto: string) => traduzir(texto, authz.user.idioma);
+  if (!vapidPronto()) {
+    return fail("unavailable", t("Web Push não configurado nesta instalação."), 503, { requestId });
+  }
+
+  const lido = await lerCorpoComTeto(req, TETO_DA_RENOVACAO_BYTES, { requestId, idioma: authz.user.idioma });
+  if (!lido.ok) return lido.response;
+  let raw: unknown;
+  try {
+    raw = await lido.corpo.json();
+  } catch {
+    return fail("invalid_request", t("Body JSON inválido."), 400, { requestId });
+  }
+  const parsed = renovacaoSchema.safeParse(raw);
+  if (!parsed.success) return recusaDoCorpo(parsed.error, t, requestId);
+
+  const { user, org } = authz;
+  const { endpoint, keys } = parsed.data;
+  const antigo = parsed.data.endpoint_antigo === endpoint ? undefined : parsed.data.endpoint_antigo;
+  const supabase = await createClient();
+
+  // A empresa é a que o aparelho JÁ avisava, não a que está aberta agora: quem é
+  // de duas empresas teria os avisos trocados de empresa por uma renovação que
+  // ela nem viu acontecer. O filtro por `user_id` impede herdar de inscrição alheia.
+  let organizationId = org.orgId;
+  for (const alvo of antigo ? [antigo, endpoint] : [endpoint]) {
+    const { data, error } = await supabase
+      .from("push_subscriptions" as never)
+      .select("organization_id")
+      .eq("user_id" as never, user.id)
+      .eq("endpoint" as never, alvo)
+      .maybeSingle();
+    if (error) return falhaInterna("internal_error", error, { requestId });
+    const linha = data as { organization_id: string } | null;
+    if (linha) {
+      organizationId = linha.organization_id;
+      break;
+    }
+  }
+
+  const { error } = await supabase.from("push_subscriptions" as never).upsert(
+    {
+      organization_id: organizationId,
+      user_id: user.id,
+      endpoint,
+      p256dh: keys.p256dh,
+      auth: keys.auth,
+      user_agent: truncarUserAgent(req.headers.get("user-agent")),
+      updated_at: new Date().toISOString(),
+    } as never,
+    { onConflict: "endpoint" },
+  );
+  if (error) return falhaInterna("internal_error", error, { requestId });
+
+  if (antigo) {
+    // A nova já está gravada: se a antiga sobrar, sai no primeiro envio que o
+    // serviço de push recusar (404/410). Não derruba a renovação.
+    const { error: erroAoApagar } = await supabase
+      .from("push_subscriptions" as never)
+      .delete()
+      .eq("endpoint" as never, antigo)
+      .eq("user_id" as never, user.id);
+    if (erroAoApagar) {
+      logger.warn("notifications.push: não apagou a inscrição antiga", {
+        request_id: requestId,
+        erro: erroAoApagar.message,
+      });
+    }
+  }
+
+  void audit({
+    action: "notification_prefs.changed",
+    actorUserId: user.id,
+    organizationId,
+    resourceType: "push_subscription",
+    requestId,
+    // Nunca o endpoint nem as chaves: são credenciais de entrega.
+    metadata: { channel: "web_push", motivo: "renovacao" },
   });
 
   return ok({ ok: true }, { requestId });

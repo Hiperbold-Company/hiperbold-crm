@@ -29,6 +29,7 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => servico }));
 
 import { POST } from "@/app/api/v1/conversations/[id]/scheduled-messages/route";
 import { DELETE, PATCH } from "@/app/api/v1/scheduled-messages/[id]/route";
+import { GET as GET_ANEXO } from "@/app/api/v1/scheduled-messages/[id]/media/route";
 
 const ORG_A = "aaaaaaaa-0000-4000-8000-000000000001";
 const ORG_B = "bbbbbbbb-0000-4000-8000-000000000002";
@@ -408,5 +409,119 @@ describe("a repetição da agendada (migration 1056)", () => {
     const res = await PATCH(req("PATCH", { expected_updated_at: VISTO, repeticao: { recorrencia: "nenhuma" } }), params(SM_A));
     expect(res.status).toBe(200);
     expect(sm(SM_A)).toMatchObject({ recorrencia: "nenhuma", inicio_local: null, tz: null });
+  });
+});
+
+describe("o anexo da agendada (migration 1302)", () => {
+  const CAMINHO = `${ORG_A}/${CONV_A}/out-1.pdf`;
+  /** O Storage de verdade é a borda: aqui, os objetos que existem e os links pedidos. */
+  let objetos: Record<string, { contentType: string; size: number }>;
+  let erroDoStorage: Record<string, unknown> | null;
+  let assinados: Array<{ caminho: string; opcoes: unknown }>;
+
+  beforeEach(() => {
+    objetos = { [CAMINHO]: { contentType: "application/pdf", size: 1234 } };
+    erroDoStorage = null;
+    assinados = [];
+    (servico as unknown as { storage: unknown }).storage = {
+      from: () => ({
+        info: async (caminho: string) =>
+          erroDoStorage
+            ? { data: null, error: erroDoStorage }
+            : objetos[caminho]
+              ? { data: objetos[caminho], error: null }
+              : { data: null, error: { message: "Object not found", status: 400, statusCode: "404" } },
+        createSignedUrl: async (caminho: string, _s: number, opcoes: unknown) => {
+          assinados.push({ caminho, opcoes });
+          return { data: { signedUrl: `https://storage.test/${caminho}?token=t` }, error: null };
+        },
+      }),
+    };
+  });
+
+  const agendar = (extra: Record<string, unknown>) =>
+    POST(req("POST", { body: "", send_at: "2026-11-17T14:00:00Z", ...extra }), params(CONV_A));
+  const gravadas = () => servico.tabelas.scheduled_messages!.length;
+
+  it("sem texto e com arquivo: agenda, com tipo e tamanho lidos do Storage e não do pedido", async () => {
+    sessaoComo(ANA, "agent");
+    const res = await agendar({
+      anexo: { storage_path: CAMINHO, media_filename: "Orçamento.pdf", media_mime: "image/png", media_size_bytes: 1 },
+    });
+    expect(res.status).toBe(201);
+    expect(servico.tabelas.scheduled_messages!.at(-1)).toMatchObject({
+      body: "",
+      media_storage_path: CAMINHO,
+      media_filename: "Orçamento.pdf",
+      media_mime: "application/pdf",
+      media_size_bytes: 1234,
+    });
+  });
+
+  it("sem texto e sem arquivo é 422", async () => {
+    sessaoComo(ANA, "agent");
+    expect((await agendar({})).status).toBe(422);
+  });
+
+  it("arquivo de outra empresa, de outra conversa ou com caminho que escapa é 422, mesmo existindo", async () => {
+    sessaoComo(ANA, "agent");
+    const antes = gravadas();
+    for (const caminho of [`${ORG_B}/${CONV_B}/x.pdf`, `${ORG_A}/${CONV_B}/x.pdf`, `${ORG_A}/${CONV_A}/../../${ORG_B}/x.pdf`]) {
+      objetos[caminho] = { contentType: "application/pdf", size: 10 };
+      const res = await agendar({ anexo: { storage_path: caminho } });
+      expect(res.status, caminho).toBe(422);
+      expect((await res.json()).error.code).toBe("anexo_nao_encontrado");
+    }
+    expect(gravadas()).toBe(antes);
+  });
+
+  it("arquivo que não existe e tipo que não se agenda (vídeo) são 422; Storage fora do ar é 500", async () => {
+    sessaoComo(ANA, "agent");
+    const antes = gravadas();
+    const sumiu = await agendar({ anexo: { storage_path: `${ORG_A}/${CONV_A}/sumiu.pdf` } });
+    expect((await sumiu.json()).error.code).toBe("anexo_nao_encontrado");
+    objetos[CAMINHO] = { contentType: "video/mp4", size: 10 };
+    const video = await agendar({ anexo: { storage_path: CAMINHO } });
+    expect(video.status).toBe(422);
+    expect((await video.json()).error.code).toBe("anexo_tipo");
+    erroDoStorage = { message: "timeout", status: 503 };
+    expect((await agendar({ anexo: { storage_path: CAMINHO } })).status).toBe(500);
+    expect(gravadas()).toBe(antes);
+  });
+
+  it("editar: a legenda pode ficar vazia com anexo, e não sem ele; o arquivo não se troca", async () => {
+    sessaoComo(ANA, "agent");
+    expect((await PATCH(req("PATCH", { expected_updated_at: VISTO, body: "" }), params(SM_A))).status).toBe(422);
+    expect(sm(SM_A).body).toBe("texto");
+    Object.assign(sm(SM_A), { media_storage_path: CAMINHO, media_mime: "application/pdf", media_size_bytes: 1234 });
+    const res = await PATCH(
+      req("PATCH", { expected_updated_at: VISTO, body: "", anexo: { storage_path: `${ORG_A}/${CONV_A}/outro.pdf` } }),
+      params(SM_A),
+    );
+    expect(res.status).toBe(200);
+    expect(sm(SM_A)).toMatchObject({ body: "", media_storage_path: CAMINHO });
+  });
+
+  it("abrir o anexo: 302 com o nome original no download; imagem abre na tela", async () => {
+    sessaoComo(ANA, "viewer");
+    Object.assign(sm(SM_A), { media_storage_path: CAMINHO, media_mime: "application/pdf", media_filename: "Orçamento.pdf" });
+    const res = await GET_ANEXO(req("GET"), params(SM_A));
+    expect(res.status).toBe(302);
+    expect(new URL(res.headers.get("location")!).searchParams.get("download")).toBe("Orçamento.pdf");
+    sm(SM_A).media_mime = "image/png";
+    await GET_ANEXO(req("GET"), params(SM_A));
+    expect(assinados.at(-1)!.opcoes).toBeUndefined();
+  });
+
+  it("anexo de outra empresa, de conversa que a pessoa não vê, ou com caminho alheio é 404 e nada se assina", async () => {
+    sessaoComo(ANA, "admin");
+    Object.assign(sm(SM_B), { media_storage_path: `${ORG_B}/${CONV_B}/x.pdf`, media_mime: "application/pdf" });
+    expect((await GET_ANEXO(req("GET"), params(SM_B))).status).toBe(404);
+    Object.assign(sm(SM_A), { media_storage_path: `${ORG_B}/${CONV_B}/x.pdf`, media_mime: "application/pdf" });
+    expect((await GET_ANEXO(req("GET"), params(SM_A))).status).toBe(404);
+    sm(SM_A).media_storage_path = CAMINHO;
+    sessao.tabelas.conversations = [];
+    expect((await GET_ANEXO(req("GET"), params(SM_A))).status).toBe(404);
+    expect(assinados).toEqual([]);
   });
 });
