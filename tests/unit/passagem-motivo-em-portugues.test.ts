@@ -113,6 +113,12 @@ const USO_COMO_CHAVE: Array<{ arquivo: string; codigo: string; razao: string }> 
     razao:
       "chave do campo no formulário de comportamento da instalação (`trocar(\"orcamento_de_ia\", …)`) — outro conceito, não o motivo da passagem",
   },
+  {
+    arquivo: "app/app/webhooks/_components/ActivityTab.tsx",
+    codigo: "canal_arquivado",
+    razao:
+      "chave de `MOTIVO_DA_PARADA` (parada de automação) — a tela mostra t(MOTIVO_DA_PARADA[motivo]), a frase, nunca o código",
+  },
 ];
 
 /** Os arquivos de tela, onde um código cru vira texto no rosto de quem opera. */
