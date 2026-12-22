@@ -103,7 +103,7 @@ beforeAll(() => {
       ('${GERENTE}', '${COM}', 'manager', now()), ('${AGENTE}', '${COM}', 'agent', now()),
       ('${OUTRO_AGENTE}', '${COM}', 'agent', now());
     insert into public.crm_pipelines (id, organization_id, name, slug) values
-      ('${FUNIL_SEM}', '${SEM}', 'V', 'v'), ('${FUNIL}', '${COM}', 'V', 'v');
+      ('${FUNIL_SEM}', '${SEM}', 'V', 'vendas'), ('${FUNIL}', '${COM}', 'V', 'vendas');
     insert into public.crm_stages (id, organization_id, pipeline_id, name, slug, position) values
       ('${ETAPA_SEM}', '${SEM}', '${FUNIL_SEM}', 'Novo', 'novo', 1000), ('${ETAPA}', '${COM}', '${FUNIL}', 'Novo', 'novo', 1000);
     insert into public.contacts (id, organization_id, display_name, tags) values
