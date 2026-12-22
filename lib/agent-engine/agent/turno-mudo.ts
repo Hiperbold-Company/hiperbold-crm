@@ -1,3 +1,7 @@
+import { z } from 'zod';
+
+import { tool } from '../edge/llm/run-model-call';
+
 /**
  * TURNO MUDO — o turno de resposta que terminou sem mensagem ao cliente.
  *
@@ -28,13 +32,20 @@
  *
  * Fora disso, o motor pede UMA correção, com a mesma conversa e as mesmas
  * ferramentas — o mesmo desenho de `fecharOTurno` para o JSON de fechamento. O
- * modelo ainda pode decidir não responder; o que muda é que ele decide sabendo
- * que nada saiu.
+ * modelo ainda pode decidir não responder, mas DECLARA a decisão pela ferramenta
+ * `finish_without_reply`, que só existe na correção: texto solto não prova silêncio
+ * escolhido, e quem espera resposta não pode depender dessa dúvida.
  */
+export const DECISAO_EXPLICITA_DA_CORRECAO =
+  'Pergunta ou pedido pendente do cliente precisa de resposta por send_message. ' +
+  'Só se não houver nada pendente e o silêncio for deliberado, chame finish_without_reply com ' +
+  'um dos motivos previstos: texto fora das ferramentas não encerra esta correção. ';
+
 export const CORRECAO_DO_TURNO_MUDO =
   'Este turno terminou SEM nenhuma mensagem ao cliente: texto escrito fora de send_message não chega a ele. ' +
   'Se você tem algo a dizer ao cliente (resposta, pergunta, resumo do pedido), chame send_message agora, ' +
-  'no idioma da conversa, com o texto final. Se decidiu de propósito não responder, encerre sem chamar nada. ' +
+  'no idioma da conversa, com o texto final. ' +
+  DECISAO_EXPLICITA_DA_CORRECAO +
   // AGENDA — a receita do caso que a correção JÁ recebeu e errou (medido no
   // teste 10 do aceite, 2026-10-26, job 5ca40cb3): o diálogo trazia o veto
   // `agenda_stall` ("você afirmou confirmado sem a ferramenta") e a correção
@@ -89,4 +100,41 @@ export function turnoMudoPedeCorrecao(t: {
     !t.passouParaAEquipe &&
     !t.capDeEnvio
   );
+}
+
+/**
+ * A ferramenta com que a correção declara "não há nada a responder". Local e sem
+ * efeito: não envia, não escreve no CRM nem passa a conversa. Tentativa de envio NA
+ * CORREÇÃO anula a declaração (a leitura revalida, porque ferramentas do mesmo passo
+ * podem rodar em paralelo): silêncio não esconde um envio barrado.
+ */
+export function criarEncerramentoSemResposta(tentativasNaCorrecao: () => number) {
+  const motivos = z.enum(['acknowledgement_only', 'conversation_closed', 'automatic_message']);
+  let motivo: z.infer<typeof motivos> | null = null;
+  const declarado = () => motivo !== null && tentativasNaCorrecao() === 0;
+  return {
+    declarado,
+    motivo: () => (declarado() ? motivo : null),
+    ferramenta: tool({
+      description:
+        'Encerra esta correção sem resposta, apenas quando não há pergunta ou pedido pendente do cliente. ' +
+        'acknowledgement_only: mero agradecimento ou confirmação; conversation_closed: conversa encerrada ' +
+        'sem pendência; automatic_message: mensagem automática sem pedido. ' +
+        'Não use depois de um envio barrado nesta correção: corrija o texto e envie.',
+      inputSchema: z.object({ reason: motivos }).strict(),
+      execute: async ({ reason }) => {
+        if (tentativasNaCorrecao() > 0) {
+          return {
+            ok: false as const,
+            error: {
+              code: 'reply_already_attempted',
+              message: 'Houve tentativa de resposta nesta correção. Corrija o envio; o silêncio não resolve o veto.',
+            },
+          };
+        }
+        motivo = reason;
+        return { ok: true as const, decision: 'no_reply' as const, reason };
+      },
+    }),
+  };
 }

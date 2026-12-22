@@ -39,6 +39,13 @@ const ler = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 const seam = ler("lib/agent-engine/edge/llm/run-model-call.ts");
 const turno = ler("lib/agent-engine/agent/inbound-turn.ts");
 
+/** Da declaração de `silencioSemRazaoLegitima` até o primeiro desfecho. */
+const condicaoDoSilencio = (fim: number): string => {
+  const inicio = turno.lastIndexOf("const silencioSemRazaoLegitima =", fim);
+  expect(inicio).toBeGreaterThan(-1);
+  return turno.slice(inicio, fim);
+};
+
 describe("seam: finishReason chega nos dois ramos", () => {
   it("o tipo do seam EXIGE finishReason (tirar vira erro de tipo na hora)", () => {
     expect(seam).toMatch(
@@ -64,33 +71,30 @@ describe("turno: detecção, retry limitado e falha terminal visível", () => {
   it("a falha terminal exige truncamento SEM nenhuma mensagem despachada", () => {
     const i = turno.indexOf("output_truncated_recovered_failed");
     expect(i).toBeGreaterThan(-1);
-    const bloco = turno.slice(i - 700, i);
+    const bloco = condicaoDoSilencio(i);
     expect(bloco).toContain("saidaTruncada");
     expect(bloco).toContain("outcomes.length === 0");
     expect(bloco).toContain("seq === 0");
-    expect(bloco).toContain("tentativasDeEnvio === 0");
   });
 
   it("isenta toda razão LEGÍTIMA de silêncio — só o trucamento sobra", () => {
     const i = turno.indexOf("output_truncated_recovered_failed");
-    const bloco = turno.slice(i - 900, i);
+    const bloco = condicaoDoSilencio(i);
     expect(bloco).toContain("!turnoDescartado");
     expect(bloco).toContain("!passouParaAEquipe");
     expect(bloco).toContain("!capDeEnvioAtingido()");
-    // `tentativasDeEnvio === 0` cobre o caso do veto: o modelo CHAMOU e levou
-    // veto → o veto é a razão (e já ensinou), não o trucamento.
-    expect(bloco).toContain("tentativasDeEnvio === 0");
+    // Só o veto que manda PARAR (opt-out, LGPD) é razão para o silêncio; o veto de
+    // ensino não é — quem tentou, levou veto e nada enviou deixou o cliente sem resposta.
+    expect(bloco).toContain("!vetoIrrevogavel");
     // Preview nunca abre caso humano real.
     expect(bloco).toContain("!preview");
   });
 
   it("o desfecho terminal abre caso humano visível com causa própria", () => {
     // A condição única de escala vem logo acima do desfecho.
-    expect(turno).toContain(
-      "if (silencioSemRazaoLegitima && (saidaTruncada || correcaoTruncou)) {",
-    );
+    expect(turno).toMatch(/silencioSemRazaoLegitima &&\s+\(saidaTruncada \|\| correcaoTruncou \|\|/);
     const i = turno.indexOf("output_truncated_recovered_failed");
-    const bloco = turno.slice(i, i + 2600);
+    const bloco = turno.slice(i, turno.indexOf("openCase lançou", i));
     expect(bloco).toContain("openCase(");
     // `kind` vem de TIPOS_DE_CASO ('problema') — senão a tela do time mostra "Outro".
     expect(bloco).toContain("kind: 'problema'");
@@ -107,7 +111,7 @@ describe("turno: detecção, retry limitado e falha terminal visível", () => {
     // O único retry é o bloco existente do turno mudo (UMA correção). O bloco
     // terminal não re-tenta envio: só registra e abre caso.
     const i = turno.indexOf("output_truncated_recovered_failed");
-    const bloco = turno.slice(i, i + 1600);
+    const bloco = turno.slice(i, turno.indexOf("openCase lançou", i));
     expect(bloco).not.toContain("runModelCall");
     expect(bloco).not.toContain("runBeforeSend");
   });

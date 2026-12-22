@@ -129,6 +129,23 @@ describe("wave 2 — human-cases repositório", () => {
     expect(events.rows[0]).toMatchObject({ kind: "opened", actor_kind: "agent" });
   });
 
+  it("duas aberturas ao mesmo tempo na mesma conversa abrem UM caso", async () => {
+    const conv = "cccccccc-0000-4000-8000-000000000098";
+    await seedExtraConversation(conv, "cccccccc-0000-4000-8000-000000000198", ORG_A, SESSION_A);
+    const entrada = { title: "Pedido", summary: "O cliente quer uma pessoa.", blocker: "Só a equipe resolve." };
+    // Duas conexões, como as ferramentas paralelas de um mesmo passo do modelo.
+    const r = await Promise.all([
+      openCase(pool, ids(ORG_A, conv), entrada),
+      openCase(pool, ids(ORG_A, conv), entrada),
+    ]);
+    expect(r.filter((x) => x.ok)).toHaveLength(1);
+    const { rows } = await pool.query(
+      "select count(*)::int as n from agent_cases where conversation_id = $1",
+      [conv],
+    );
+    expect(rows[0].n).toBe(1);
+  });
+
   it("hasOpenCaseForContact reflete o ciclo de vida do caso", async () => {
     expect(await hasOpenCaseForContact(pool, ORG_A, CONV_A)).toBe(true);
 

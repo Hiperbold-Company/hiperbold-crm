@@ -1,16 +1,19 @@
 /**
- * Evidências já consultadas pelo servidor NESTE turno. Não são uma lista de
+ * Evidências já consultadas pelo servidor NESTE turno, mais a memória da
+ * organização, lida no início de todo turno. Não são uma lista de
  * exceções: o classificador continua lendo a candidata inteira e suas condições.
  * Não recebe histórico, notas do contato, prompt do agente ou argumentos de tool.
  */
 export interface EvidenciaComercial {
-  origem: "catalogo" | "conhecimento";
+  /** `memoria`: documento publicado e aprendizados que uma PESSOA da empresa escreveu ou aprovou. */
+  origem: "catalogo" | "conhecimento" | "memoria";
   referencia: string;
   titulo: string;
   conteudo: string;
 }
 
 import { canonizarTipoDeFonte, type TipoDeFonteId } from "@/lib/ai/rag/tipos-de-fonte";
+import { memoriaEscritaPorPessoas, type LoadedOrgMemory } from "../../agent/org-memory";
 import type { Queryable } from "../../queue/queue";
 
 /**
@@ -126,6 +129,37 @@ export function criarEvidenciasComerciaisDoTurno(fontesHabilitadas: readonly str
     }
   }
 
+  /**
+   * A política que a empresa escreveu na memória da organização. Sem isto, o agente
+   * sem material ligado tinha "gratuito", "incluso" e "garantia" vetados mesmo com a
+   * condição escrita na própria memória. Um item por seção: o teto é por evidência, e
+   * um documento grande demais fica de fora INTEIRO sem calar os aprendizados.
+   */
+  function registrarMemoriaDaOrganizacao(mem: LoadedOrgMemory | null) {
+    if (mem === null) return;
+    const escrita = memoriaEscritaPorPessoas(mem);
+    const documento = texto(escrita.content);
+    if (documento !== null) {
+      guardar({
+        origem: "memoria",
+        referencia: "memoria:documento",
+        titulo: "Memória da organização (documento publicado)",
+        conteudo: documento,
+      });
+    }
+    for (const entrada of escrita.entries) {
+      const corpo = texto(entrada.body);
+      if (corpo === null) continue;
+      const titulo = texto(entrada.title);
+      guardar({
+        origem: "memoria",
+        referencia: `memoria:aprendizado:${entrada.id}`,
+        titulo: `Memória da organização: ${titulo ?? "aprendizado"}`,
+        conteudo: titulo !== null ? `${titulo}: ${corpo}` : corpo,
+      });
+    }
+  }
+
   /** Apenas retornos bem-sucedidos da busca de produtos ativos da organização. */
   function registrarCatalogo(resultado: unknown) {
     const r = objeto(resultado);
@@ -149,6 +183,7 @@ export function criarEvidenciasComerciaisDoTurno(fontesHabilitadas: readonly str
 
   return {
     registrarConhecimento,
+    registrarMemoriaDaOrganizacao,
     registrarCatalogo,
     // Relevância escolhe o CONTEXTO, nunca concede autorização. O classificador
     // recebe os trechos completos, inclusive condições/negações, e decide.
@@ -183,7 +218,7 @@ export function criarEvidenciasComerciaisDoTurno(fontesHabilitadas: readonly str
       // Reserva mínima para cada origem: política e produto complementam-se.
       // O restante segue a relevância global, sem duplicar ou truncar itens.
       for (let i = 0; i < 3; i++)
-        for (const origem of ["conhecimento", "catalogo"] as const) {
+        for (const origem of ["conhecimento", "catalogo", "memoria"] as const) {
           const item = ordenadas.filter(({ e }) => e.origem === origem)[i];
           if (item) adicionar(item.e);
         }

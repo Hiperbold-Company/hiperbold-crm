@@ -203,7 +203,7 @@ describe("o motor e a tela usam ESTAS decisões", () => {
     // Presença de texto, não comportamento: o closure do turno não roda sozinho.
     const motor = ler("lib/agent-engine/agent/inbound-turn.ts");
     expect(motor).toMatch(/saidaTruncada: saidaTruncada \|\| correcaoTruncou/);
-    expect(motor).toMatch(/tetoNaCorrecao = tetoDePassosAtingido\(\{/);
+    expect(motor).toMatch(/tetoNaCorrecao = !silencioDeclarado && tetoDePassosAtingido\(\{/);
     expect(motor).toMatch(/\}\) \|\| tetoNaCorrecao/);
   });
 

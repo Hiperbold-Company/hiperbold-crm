@@ -19,7 +19,8 @@ import { TIPOS_DE_CASO, type TipoDeCaso } from "@/lib/ai/case-copy";
  * UPDATE + INSERT do(s) evento(s) na MESMA transação — aqui via um único
  * statement (WITH ... INSERT ... SELECT FROM <cte>), que é atômico por natureza
  * e dispensa BEGIN/COMMIT explícito, então funciona tanto com pg.Pool quanto
- * com pg.PoolClient (Queryable).
+ * com pg.PoolClient (Queryable). A exceção é `openCase`, que precisa de uma trava
+ * antes do statement e por isso abre a própria transação.
  *
  * `agent_cases.lead_id` é FK para `crm_leads` (o lead do pipeline do CRM) — uma
  * entidade DIFERENTE do `contact_id`/`leadId` usado no resto do agent-engine (ver
@@ -231,11 +232,14 @@ export function recusaDeCasoAberto(): OpenCaseResult {
  * Abre o caso: INSERT agent_cases(status='awaiting_human') + INSERT
  * agent_case_events(kind='opened') em UM statement atômico. A guarda de dedup
  * (não abrir 2º caso pra mesma conversa) mora no `where not exists` do próprio
- * INSERT — sem essa condição haveria corrida entre a checagem e a escrita;
- * aqui checagem e escrita são a MESMA operação. Essa atomicidade check-and-write
- * vale DENTRO do statement; a garantia de não-duplicação entre transações
- * CONCORRENTES vem da serialização per-contact do job_queue
- * (uniq_job_queue_one_running_per_contact), não deste statement sozinho.
+ * INSERT, e só enxerga caso já commitado: duas aberturas sobrepostas não se
+ * veriam. A fila não basta para impedir isso, porque as ferramentas de um mesmo
+ * passo do modelo rodam juntas (dois `open_human_case`, ou um deles e o fail-safe
+ * do `send_message`). Por isso a trava por conversa, pedida num comando ANTES do
+ * INSERT: a foto do INSERT tem de ser tirada com a trava na mão.
+ *
+ * Não é índice único porque unir as conversas de um mesmo contato pode juntar dois
+ * casos abertos numa só; com o índice, a atualização do banco falharia ali.
  */
 export async function openCase(
   db: pg.Pool,
@@ -253,40 +257,57 @@ export async function openCase(
   const source = input.source ?? 'agent';
   const actorKind = source === 'agent' ? 'agent' : 'system';
 
-  const { rows } = await db.query<{ case_id: string }>(
-    `with new_case as (
-       insert into agent_cases
-         (organization_id, conversation_id, agent_id, title, summary, blocker, context_snapshot, source, kind)
-       select $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $11
-        where not exists (
-          select 1 from agent_cases
-           where organization_id = $1 and conversation_id = $2
-             and status = any($9::text[])
-        )
-       returning id
-     )
-     insert into agent_case_events (organization_id, case_id, kind, actor_kind)
-     select $1, id, 'opened', $10
-       from new_case
-     returning case_id`,
-    [
-      ids.tenantId,
-      ids.conversationId,
-      ids.agentId ?? null,
-      input.title,
-      input.summary,
-      input.blocker,
-      JSON.stringify({ ...(input.contextSnapshot ?? {}), ...(currentExecutionBoundary() ? { service_boundary: currentExecutionBoundary() } : {}) }),
-      source,
-      OPEN_STATUSES,
-      actorKind,
-      // O default mora aqui e no banco: se um caminho novo esquecer de passar, a
-      // linha nasce classificada como 'outro' em vez de nula.
-      input.kind ?? 'outro',
-    ],
-  );
+  const client = await db.connect();
+  let erroNaTransacao: Error | undefined;
+  let caseId: string | undefined;
+  try {
+    await client.query('begin');
+    await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+      `agent_case:${ids.tenantId}:${ids.conversationId}`,
+    ]);
+    const { rows } = await client.query<{ case_id: string }>(
+      `with new_case as (
+         insert into agent_cases
+           (organization_id, conversation_id, agent_id, title, summary, blocker, context_snapshot, source, kind)
+         select $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $11
+          where not exists (
+            select 1 from agent_cases
+             where organization_id = $1 and conversation_id = $2
+               and status = any($9::text[])
+          )
+         returning id
+       )
+       insert into agent_case_events (organization_id, case_id, kind, actor_kind)
+       select $1, id, 'opened', $10
+         from new_case
+       returning case_id`,
+      [
+        ids.tenantId,
+        ids.conversationId,
+        ids.agentId ?? null,
+        input.title,
+        input.summary,
+        input.blocker,
+        JSON.stringify({ ...(input.contextSnapshot ?? {}), ...(currentExecutionBoundary() ? { service_boundary: currentExecutionBoundary() } : {}) }),
+        source,
+        OPEN_STATUSES,
+        actorKind,
+        // O default mora aqui e no banco: se um caminho novo esquecer de passar, a
+        // linha nasce classificada como 'outro' em vez de nula.
+        input.kind ?? 'outro',
+      ],
+    );
+    await client.query('commit');
+    caseId = rows[0]?.case_id;
+  } catch (err) {
+    erroNaTransacao = err instanceof Error ? err : new Error(String(err));
+    await client.query('rollback').catch(() => undefined);
+    throw err;
+  } finally {
+    // Cliente que falhou no meio da transação é destruído, não devolvido ao pool.
+    client.release(erroNaTransacao);
+  }
 
-  const caseId = rows[0]?.case_id;
   if (caseId === undefined) {
     // A recusa é uma INSTRUÇÃO (não só um erro): é o texto que o modelo lê no
     // resultado da tool, e é ele que impede a promessa de que a equipe foi
@@ -496,6 +517,31 @@ export async function registrarNotaDoAgente(
        from agent_cases c
       where c.organization_id = $1 and c.id = $2 and c.status = any($4::text[])`,
     [tenantId, caseId, body, OPEN_STATUSES],
+  );
+  return transitioned(rowCount);
+}
+
+/**
+ * O retorno da equipe NÃO chegou ao cliente, e quem respondeu precisa saber: o
+ * motivo vira linha na timeline do caso (`agent_noted`, ator `system`).
+ *
+ * Não reusa `registrarNotaDoAgente`: aquele exige caso ABERTO, e o mais comum aqui
+ * é o caso já `resolved` cujo envio não pôde sair.
+ */
+const STATUS_COM_RETORNO_PENDENTE = ['awaiting_human', 'awaiting_lead', 'resolved'] as const;
+
+export async function registrarRetornoNaoEnviado(
+  db: Queryable,
+  tenantId: string,
+  caseId: string,
+  motivo: string,
+): Promise<boolean> {
+  const { rowCount } = await db.query(
+    `insert into agent_case_events (organization_id, case_id, kind, actor_kind, body)
+     select $1::uuid, c.id, 'agent_noted', 'system', $3::text
+       from agent_cases c
+      where c.organization_id = $1 and c.id = $2 and c.status = any($4::text[])`,
+    [tenantId, caseId, `Retorno ao cliente NÃO enviado: ${motivo}`, STATUS_COM_RETORNO_PENDENTE],
   );
   return transitioned(rowCount);
 }
