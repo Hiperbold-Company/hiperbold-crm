@@ -25,6 +25,22 @@ export const PROVIDERS = IDS_DE_PROVEDOR;
 export type Provider = (typeof PROVIDERS)[number];
 
 const UUID = z.string().uuid();
+const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+/**
+ * O horário de um dia dentro de `horario_por_dia`. `end <= start` é VÁLIDO: a
+ * janela termina no dia seguinte e pertence ao dia em que começa, e
+ * `end == start` é o dia inteiro. A leitura que falha aberta mora em
+ * `lib/agent-engine/agent/janela-de-atendimento.ts`.
+ */
+/** A frase que a tela e o servidor usam quando o horário está ligado sem dia nenhum. */
+export const AVISO_NENHUM_DIA_LIGADO =
+  "Ligue pelo menos um dia ou desligue o horário de funcionamento.";
+
+const horarioDoDiaSchema = z.object({
+  start: z.string().regex(HHMM),
+  end: z.string().regex(HHMM),
+});
 
 const triggerConfigSchema = z
   .object({
@@ -40,11 +56,31 @@ const triggerConfigSchema = z
             start: z.string(),
             end: z.string(),
             weekdays: z.array(z.number().int().min(0).max(6)),
+            // A GRADE da semana: chave = dia (0=domingo … 6=sábado), um par por
+            // dia ativo. Sem esta linha o Zod DESCARTA a chave ao salvar e a
+            // grade da tela nunca chega ao motor. Quando existe, é a única fonte
+            // do horário; `start`/`end`/`weekdays` acima viram espelho.
+            horario_por_dia: z
+              .record(z.string().regex(/^[0-6]$/), horarioDoDiaSchema)
+              .nullable()
+              .optional(),
             // Aviso de fora do horário (#1926). Sem esta linha o Zod descarta o
             // campo ao salvar e o aviso nunca liga pela tela. O teto é o mesmo
             // de TAMANHO_MAXIMO_DO_TEXTO em aviso-fora-do-horario.ts.
             notice: z.string().max(1000).nullable().optional(),
           })
+          // Interruptor ligado e nenhum dia ligado: o motor ficaria sem janela
+          // e a IA responderia SEMPRE, enquanto a tela mostra "Fechado" em
+          // todos os dias. Recusar é melhor que gravar uma tela que mente.
+          // "Algum dia" = a grade tem um dia, ou (sem grade) `weekdays` tem um.
+          .refine(
+            (bh) =>
+              Object.keys(bh.horario_por_dia ?? {}).length > 0 || bh.weekdays.length > 0,
+            {
+              message: AVISO_NENHUM_DIA_LIGADO,
+              path: ["horario_por_dia"],
+            },
+          )
           .nullable()
           .optional()
           .default(null),
@@ -71,12 +107,14 @@ const triggerConfigSchema = z
         exclude_pipeline_ids: [],
       }),
     concurrency: z.enum(["one_per_conversation", "one_per_contact"]).default("one_per_conversation"),
+    // Áudio do cliente passa a conversa para a equipe (`agent/pausa-por-audio.ts`,
+    // oficial #6498). Opcional e sem default, de propósito: versão antiga sem a
+    // chave lê como desligado, e salvar não grava a chave em quem nunca mexeu.
+    pausar_em_audio: z.boolean().optional(),
   })
   .strict();
 
 export type TriggerConfig = z.infer<typeof triggerConfigSchema>;
-
-const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 
 /**
  * Janela PROATIVA do follow-up. O fuso não é configurável aqui: quem executa
@@ -344,6 +382,11 @@ export const publishSchema = z.object({ version_id: UUID }).strict();
 export const testRunSchema = z
   .object({
     sample_message: z.string().trim().min(1).max(4000),
+    /**
+     * Contato cadastrado do teste. Só um id: quem resolve a ficha é o servidor,
+     * pela organização da sessão (`lib/ai/agents/contato-do-teste.ts`).
+     */
+    contact_id: UUID.optional(),
     sample_contact: z
       .object({
         name: z.string().trim().min(1).max(120).optional(),
@@ -351,7 +394,11 @@ export const testRunSchema = z
       })
       .optional(),
   })
-  .strict();
+  .strict()
+  .refine(({ contact_id, sample_contact }) => !contact_id || !sample_contact, {
+    path: ["sample_contact"],
+    message: "Escolha um contato cadastrado ou um contato de exemplo, não os dois.",
+  });
 
 export const runsListQuerySchema = z
   .object({

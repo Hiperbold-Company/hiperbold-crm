@@ -42,65 +42,28 @@ import { z } from "zod";
 
 import { fail, falhaInterna, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
-import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { loadAuthUser } from "@/lib/auth/server";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createClient } from "@/lib/supabase/server";
-import { logger } from "@/lib/logger";
+import {
+  ALVO_DE_CONTATO,
+  VINCULO_DE_CONTATO,
+  lerContatosRelacionados,
+} from "@/lib/leads/contatos-relacionados";
 
 export const dynamic = "force-dynamic";
 
-/**
- * O VOCABULÁRIO DESTE VÍNCULO, num lugar só.
- *
- * `target_kind` é polimórfico (CHECK de sete valores no baseline) e
- * `link_kind` é a segunda chave do índice único; escrever os dois literais
- * três vezes — no leitor, no INSERT e no DELETE — é como uma das três pontas
- * diverge e a linha some da tela sem erro nenhum.
- */
-export const ALVO_DE_CONTATO = "contact" as const;
-export const VINCULO_DE_CONTATO = "related" as const;
+// O vocabulário do vínculo, o tipo da linha e a regra de LEITURA moram em
+// `lib/leads/contatos-relacionados.ts`, compartilhados com a ferramenta
+// `crm_get_lead` do agente. Reexportados aqui porque outros leitores importam
+// pela rota (`crm-summary`, `conversas-e-ligacoes`, o dossiê).
+export { ALVO_DE_CONTATO, VINCULO_DE_CONTATO } from "@/lib/leads/contatos-relacionados";
+export type { ContatoRelacionado } from "@/lib/leads/contatos-relacionados";
 
 interface RouteCtx {
   params: Promise<{ id: string }>;
-}
-
-interface LinhaDeContato {
-  id: string;
-  organization_id: string;
-  name: string | null;
-  display_name: string | null;
-  is_merged_into: string | null;
-  is_anonymized: boolean;
-  phone_number?: string | null;
-}
-
-/** O que a tela recebe por pessoa: a âncora, o nome, o papel e o estado LGPD. */
-export interface ContatoRelacionado {
-  contact_id: string;
-  nome: string | null;
-  papel: string | null;
-  anonimizado: boolean;
-  /**
-   * O número da pessoa e a conversa mais recente dela (#3669): com o comprador
-   * e o fixo da loja na mesma lista, o número É o que distingue um do outro, e
-   * a conversa é o atalho que a vendedora procura. AUSENTES quando não há
-   * (sem telefone, anonimizado, nenhuma conversa) — nunca uma string vazia que
-   * a tela teria de adivinhar.
-   */
-  telefone?: string;
-  conversa_id?: string;
-}
-
-/**
- * `metadata.papel` é texto livre, com teto de 40 (o mesmo da régua abaixo);
- * aqui só lemos o que veio.
- */
-function papelDo(metadata: unknown): string | null {
-  const bruto = (metadata as { papel?: unknown } | null | undefined)?.papel;
-  return typeof bruto === "string" && bruto.trim() !== "" ? bruto.trim() : null;
 }
 
 export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
@@ -128,118 +91,11 @@ export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
   if (!lead) return fail("not_found", t("Negócio não encontrado."), 404, { requestId });
   const orgId = (lead as { organization_id: string }).organization_id;
 
-  // Filtro de tenant EXPLÍCITO na tabela (doutrina multi-tenancy da CLAUDE.md),
-  // não só RLS: o lead prova a org na linha acima, e o vínculo é da mesma org.
-  // A checagem de org dos CONTATOS continua embaixo, porque `target_id` não é FK
-  // e nenhuma consulta por id resolve sozinha de quem é o dono da linha.
-  const { data: links, error: linksErr } = await supabase
-    .from("crm_lead_links")
-    .select("target_id, metadata")
-    .eq("lead_id", leadId)
-    .eq("organization_id", orgId)
-    .eq("target_kind", ALVO_DE_CONTATO)
-    .eq("link_kind", VINCULO_DE_CONTATO)
-    // Ordem explícita: sem ela, a ordem da lista e o papel que vence na
-    // deduplicação ficariam por conta da ordem física da tabela.
-    .order("created_at", { ascending: true });
-  if (linksErr) return falhaInterna("internal_error", linksErr, { requestId });
-
-  const linhasDeLink = (links ?? []) as unknown as { target_id: string; metadata: unknown }[];
-  const alvos = [...new Set(linhasDeLink.map((l) => l.target_id))];
-  if (alvos.length === 0) return ok([], { requestId });
-
-  const { data: contatos, error: contatosErr } = await supabase
-    .from("contacts")
-    .select("id, organization_id, name, display_name, is_merged_into, is_anonymized, phone_number")
-    .in("id", alvos);
-  if (contatosErr) return falhaInterna("internal_error", contatosErr, { requestId });
-
-  const porId = new Map<string, LinhaDeContato>();
-  for (const c of (contatos ?? []) as unknown as LinhaDeContato[]) porId.set(c.id, c);
-
-  // Sobe a cadeia de lápides até o ponteiro parar. 5 voltas de teto: fusão
-  // encadeada não deveria existir, mas o laço não pode ser infinito — e se o
-  // vencedor não vier do banco (linha inexistente), o `break` abaixo segura.
-  for (let volta = 0; volta < 5; volta++) {
-    const ponteiros = [
-      ...new Set(
-        [...porId.values()]
-          .map((c) => c.is_merged_into)
-          .filter((id): id is string => !!id && !porId.has(id)),
-      ),
-    ];
-    if (ponteiros.length === 0) break;
-    const { data: vencedores, error: vencedoresErr } = await supabase
-      .from("contacts")
-      .select("id, organization_id, name, display_name, is_merged_into, is_anonymized, phone_number")
-      .in("id", ponteiros);
-    if (vencedoresErr) return falhaInterna("internal_error", vencedoresErr, { requestId });
-    const novos = (vencedores ?? []) as unknown as LinhaDeContato[];
-    if (novos.length === 0) break;
-    for (const v of novos) porId.set(v.id, v);
-  }
-
-  const resultado: ContatoRelacionado[] = [];
-  const vistos = new Set<string>();
-  for (const link of linhasDeLink) {
-    let contato = porId.get(link.target_id) ?? null;
-    const seguidos = new Set<string>();
-    while (contato?.is_merged_into && !seguidos.has(contato.id)) {
-      seguidos.add(contato.id);
-      contato = porId.get(contato.is_merged_into) ?? null;
-    }
-    if (!contato) continue; // alvo apagado e sem vencedor resolvível: sem tela.
-    // DEFESA EM PROFUNDIDADE ALÉM DA RLS — `target_id` não é FK. Um link
-    // forjado de outra org não passa daqui mesmo que a RLS falhe. É esta
-    // linha que o teste da #1506 prende: sabote ela e o teste fica vermelho.
-    if (contato.organization_id !== orgId) continue;
-    if (vistos.has(contato.id)) continue;
-    vistos.add(contato.id);
-    const anonimizado = contato.is_anonymized === true;
-    resultado.push({
-      contact_id: contato.id,
-      nome: nomeDoContato(contato),
-      papel: papelDo(link.metadata),
-      anonimizado,
-      // A cascata LGPD já redigiu o número do anonimizado; a rota não o
-      // mostra nem assim, para não depender da redação ter rodado.
-      ...(!anonimizado && contato.phone_number ? { telefone: contato.phone_number } : {}),
-    });
-  }
-
-  // A CONVERSA de cada pessoa, a mais recente (mesma ordem do quadro, rota
-  // `pipelines/[id]/board`). Uma consulta para a lista inteira, com o filtro de
-  // organização explícito. Falhar aqui não derruba a lista: as pessoas e os
-  // números continuam sendo a resposta, só sem o atalho — e o motivo vai para o
-  // log, não some.
-  if (resultado.length > 0) {
-    const { data: conversas, error: conversasErr } = await supabase
-      .from("conversations")
-      .select("id, contact_id, last_message_at")
-      .eq("organization_id", orgId)
-      .in(
-        "contact_id",
-        resultado.map((p) => p.contact_id),
-      )
-      .order("last_message_at", { ascending: false, nullsFirst: false });
-    if (conversasErr) {
-      logger.warn("contatos-relacionados: conversas não lidas", {
-        requestId,
-        error: conversasErr.message,
-      });
-    } else {
-      const conversaDe = new Map<string, string>();
-      for (const c of (conversas ?? []) as unknown as { id: string; contact_id: string }[]) {
-        if (!conversaDe.has(c.contact_id)) conversaDe.set(c.contact_id, c.id);
-      }
-      for (const pessoa of resultado) {
-        const conversa = conversaDe.get(pessoa.contact_id);
-        if (conversa) pessoa.conversa_id = conversa;
-      }
-    }
-  }
-
-  return ok(resultado, { requestId });
+  // A regra de leitura (links da org, contatos, lápides, conferência de org do
+  // contato, telefone e conversa) é a do módulo comum — a mesma que o agente usa.
+  const lidos = await lerContatosRelacionados(supabase, { organizationId: orgId, leadId }, requestId);
+  if (!lidos.ok) return falhaInterna("internal_error", lidos.error, { requestId });
+  return ok(lidos.data, { requestId });
 }
 
 /** O corpo do POST: quem entra, e com que papel. */
