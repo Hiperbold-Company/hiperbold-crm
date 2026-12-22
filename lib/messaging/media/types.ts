@@ -6,6 +6,11 @@
 
 export const MAX_MEDIA_BYTES = 52_428_800; // 50MB — espelha file_size_limit do bucket
 
+/** A régua da tela (antes de subir) e do servidor: um arquivo acima do teto? */
+export function recusaDeAnexoGrande(sizeBytes: number): boolean {
+  return sizeBytes > MAX_MEDIA_BYTES;
+}
+
 /**
  * O teto de VÍDEO que o WhatsApp entrega: 16 MB (oficial #5326).
  *
