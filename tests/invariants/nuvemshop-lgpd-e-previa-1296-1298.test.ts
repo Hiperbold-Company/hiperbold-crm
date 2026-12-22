@@ -60,6 +60,43 @@ describe("1297 — o pedido de exclusão guarda só o id", () => {
   });
 });
 
+describe("1297 — o pedido concluído guarda só a prova", () => {
+  const PAYLOAD = `{"customer":{"id":7,"email":"x@example.test","name":"Fulana"},"email":"x@example.test","store_id":"1","webhook_log_id":"w","delivery":{"method":"email","address":"x@example.test"}}`;
+  const SO_A_PROVA = { customer: { id: 7 }, store_id: "1", webhook_log_id: "w", delivery: { method: "email" } };
+  const pedido = (status: string) => `insert into lgpd_requests
+      (organization_id,request_type,source,status,received_at,due_at,request_payload)
+      values ('${ORG}','data_request','nuvemshop','${status}',now(),now(),'${PAYLOAD}');`;
+  const ler = (saida: string, chave: string) =>
+    JSON.parse(saida.split("\n").find((l) => l.startsWith(chave))!.slice(chave.length));
+
+  it("ao concluir perde e-mail e endereço; aberto e em revisão seguem inteiros", () => {
+    const out = sql(`begin;
+      ${organizacao}
+      ${pedido("received")}
+      select 'ABERTO:' || request_payload::text from lgpd_requests where organization_id='${ORG}';
+      update lgpd_requests set status='pending_review' where organization_id='${ORG}';
+      select 'REVISAO:' || request_payload::text from lgpd_requests where organization_id='${ORG}';
+      update lgpd_requests set status='completed', completed_at=now() where organization_id='${ORG}';
+      select 'CONCLUIDO:' || request_payload::text from lgpd_requests where organization_id='${ORG}';
+      rollback;`);
+    expect(ler(out, "ABERTO:")).toEqual(JSON.parse(PAYLOAD));
+    expect(ler(out, "REVISAO:")).toEqual(JSON.parse(PAYLOAD));
+    expect(ler(out, "CONCLUIDO:")).toEqual(SO_A_PROVA);
+  });
+
+  it("os já concluídos são reduzidos pela migration, que pode rodar de novo", () => {
+    const out = sql(`begin;
+      ${organizacao}
+      drop trigger if exists trg_lgpd_pedido_concluido on lgpd_requests;
+      ${pedido("completed")}
+      ${M1297}
+      ${M1297}
+      select 'CONCLUIDO:' || request_payload::text from lgpd_requests where organization_id='${ORG}';
+      rollback;`);
+    expect(ler(out, "CONCLUIDO:")).toEqual(SO_A_PROVA);
+  });
+});
+
 describe("1298 — índice da prévia", () => {
   it("existe e reaplicar não quebra", () => {
     const out = sql(`${M1298}
