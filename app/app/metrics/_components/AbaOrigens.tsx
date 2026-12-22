@@ -16,7 +16,14 @@ import { ErroComRetry } from "@/components/empty/ErroComRetry";
 import { useDesempenhoOrigens, type LinhaDeOrigem } from "@/hooks/metrics/useDesempenho";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Info } from "@/lib/ui/icons";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { variacaoPercentual } from "@/lib/metrics/desempenho";
 import { queryDoPeriodoAnterior, textoDaVariacao } from "@/lib/metrics/periodo-anterior";
 import { formatarPercentual } from "@/lib/metrics/formatar-percentual";
@@ -29,7 +36,13 @@ import { Alternador, BarrasHorizontais, COR, CartaoKpi, Painel } from "./grafico
 
 type Dimensao = "source" | "medium" | "campaign" | "ad";
 
-export function AbaOrigens({ query, janela }: { query: string; janela: { from: string; to: string } }) {
+export function AbaOrigens({
+  query,
+  janela,
+}: {
+  query: string;
+  janela: { from: string; to: string };
+}) {
   const t = useT();
   const tag = useTagDeIdioma();
   const rd = useMarcaDasMetricas();
@@ -42,10 +55,17 @@ export function AbaOrigens({ query, janela }: { query: string; janela: { from: s
 
   if (isLoading) return <p className="text-sm text-muted-foreground">{t("Carregando…")}</p>;
   if (isError || !data) {
-    return <ErroComRetry titulo={t("Não foi possível carregar as métricas")} onRetry={() => refetch()} tentando={isFetching} />;
+    return (
+      <ErroComRetry
+        titulo={t("Não foi possível carregar as métricas")}
+        onRetry={() => refetch()}
+        tentando={isFetching}
+      />
+    );
   }
   const d = data.data;
-  const linhas: LinhaDeOrigem[] = dim === "source" ? d.por_source : dim === "medium" ? d.por_medium : d.por_campaign;
+  const linhas: LinhaDeOrigem[] =
+    dim === "source" ? d.por_source : dim === "medium" ? d.por_medium : d.por_campaign;
   const anuncios = d.por_anuncio ?? [];
   const rotulo = (chave: string | null) => chave ?? t("(sem origem)");
   const comOrigem = d.por_source.filter((l) => l.chave !== null).reduce((s, l) => s + l.total, 0);
@@ -72,7 +92,9 @@ export function AbaOrigens({ query, janela }: { query: string; janela: { from: s
           titulo={t("Com origem rastreada")}
           tom="info"
           valor={comOrigem.toLocaleString()}
-          detalhe={d.total > 0 ? formatarPercentual((comOrigem / d.total) * 100, tag, { casas: 0 }) : "—"}
+          detalhe={
+            d.total > 0 ? formatarPercentual((comOrigem / d.total) * 100, tag, { casas: 0 }) : "—"
+          }
         />
         <CartaoKpi
           titulo={t("Ganhos")}
@@ -89,7 +111,9 @@ export function AbaOrigens({ query, janela }: { query: string; janela: { from: s
 
       <Painel
         titulo={t("Negócios por origem")}
-        descricao={t("Negócios criados e ganhos/perdidos no período, pela UTM gravada no negócio. Taxa de ganho = ganhos no período ÷ criados no período.")}
+        descricao={t(
+          "Negócios criados e ganhos/perdidos no período, pela UTM gravada no negócio. Taxa de ganho = ganhos no período ÷ criados no período.",
+        )}
         acoes={
           <div className="flex max-w-full items-center gap-1">
             {/* No celular o seletor rola de lado em vez de quebrar em duas linhas. */}
@@ -110,7 +134,9 @@ export function AbaOrigens({ query, janela }: { query: string; janela: { from: s
               <Tooltip>
                 <TooltipTrigger
                   type="button"
-                  aria-label={t("Pelo anúncio do Meta ou do Google que trouxe o negócio (último toque)")}
+                  aria-label={t(
+                    "Pelo anúncio do Meta ou do Google que trouxe o negócio (último toque)",
+                  )}
                   className="inline-flex size-6 shrink-0 items-center justify-center text-muted-foreground max-md:size-11"
                 >
                   <Info size={14} aria-hidden />
@@ -138,41 +164,54 @@ export function AbaOrigens({ query, janela }: { query: string; janela: { from: s
         ) : linhas.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("Nenhum negócio criado no período.")}</p>
         ) : (
-          <div className="grid gap-6 lg:grid-cols-2">
-            <BarrasHorizontais
-              cor={COR.primaria}
-              linhas={linhas.slice(0, 15).map((l) => ({
-                chave: l.chave ?? "__sem__",
-                rotulo: rotulo(l.chave),
-                valor: l.total,
-                detalhe: `${l.ganhos} ${rotuloPorQuantidade(l.ganhos, t("ganho"), t("ganhos"))}`,
-              }))}
-            />
-            <div className="overflow-x-auto" data-testid="desempenho-tabela-origens" data-rd-metricas={rd("tabela")}>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t("Origem")}</TableHead>
-                    <TableHead className="text-right">{t("Negócios")}</TableHead>
-                    <TableHead className="text-right">{t("Ganhos")}</TableHead>
-                    <TableHead className="text-right">{t("Perdidos")}</TableHead>
-                    <TableHead className="text-right">{t("Taxa de ganho")}</TableHead>
-                    <TableHead className="text-right">{t("Valor ganho")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {linhas.map((l) => (
-                    <TableRow key={l.chave ?? "__sem__"}>
-                      <TableCell className="max-w-48 truncate">{rotulo(l.chave)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{l.total}</TableCell>
-                      <TableCell className="text-right tabular-nums">{l.ganhos}</TableCell>
-                      <TableCell className="text-right tabular-nums">{l.perdidos}</TableCell>
-                      <TableCell className="text-right tabular-nums">{l.total > 0 ? formatarPercentual(l.taxa_de_ganho * 100, tag) : "—"}</TableCell>
-                      <TableCell className="text-right tabular-nums">{valor(l.valor_ganho_cents)}</TableCell>
+          // Lado a lado só quando o cartão comporta as duas metades: a tabela de seis
+          // colunas pede ~500px. Medido pela largura do cartão, não da janela, porque
+          // a barra lateral muda o que sobra (a 1200px a coluna "Valor ganho" saía cortada).
+          <div className="@container">
+            <div className="grid gap-6 @min-[64rem]:grid-cols-2">
+              <BarrasHorizontais
+                cor={COR.primaria}
+                linhas={linhas.slice(0, 15).map((l) => ({
+                  chave: l.chave ?? "__sem__",
+                  rotulo: rotulo(l.chave),
+                  valor: l.total,
+                  detalhe: `${l.ganhos} ${rotuloPorQuantidade(l.ganhos, t("ganho"), t("ganhos"))}`,
+                }))}
+              />
+              <div
+                className="overflow-x-auto"
+                data-testid="desempenho-tabela-origens"
+                data-rd-metricas={rd("tabela")}
+              >
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t("Origem")}</TableHead>
+                      <TableHead className="text-right">{t("Negócios")}</TableHead>
+                      <TableHead className="text-right">{t("Ganhos")}</TableHead>
+                      <TableHead className="text-right">{t("Perdidos")}</TableHead>
+                      <TableHead className="text-right">{t("Taxa de ganho")}</TableHead>
+                      <TableHead className="text-right">{t("Valor ganho")}</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {linhas.map((l) => (
+                      <TableRow key={l.chave ?? "__sem__"}>
+                        <TableCell className="max-w-48 truncate">{rotulo(l.chave)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{l.total}</TableCell>
+                        <TableCell className="text-right tabular-nums">{l.ganhos}</TableCell>
+                        <TableCell className="text-right tabular-nums">{l.perdidos}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {l.total > 0 ? formatarPercentual(l.taxa_de_ganho * 100, tag) : "—"}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {valor(l.valor_ganho_cents)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             </div>
           </div>
         )}
