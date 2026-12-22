@@ -308,7 +308,13 @@ export function ConversationHeader({
     // DUAS LINHAS SEMPRE (decisão do dono do produto, 17/11, a partir do
     // protótipo): em cima quem é o contato, embaixo as ações. Na linha única o
     // nome espremia em três linhas ("Clínica / Bem / Estar") ao lado dos botões.
-    <div data-rd-chat={rd("cabecalho")} className="flex flex-col gap-2 border-b border-border bg-background px-3 py-2 md:px-4 md:py-3">
+    // COLUNA ESTREITA NO TABLET (visual atual): com o menu lateral aberto, a
+    // 768px a conversa fica com ~180px e a barra quebrava em uma ação por linha
+    // — 725px de cabeçalho, e o botão Enviar saía da tela. Abaixo de 26rem de
+    // cabeçalho a barra vira a MESMA fileira que rola do celular. Medida pela
+    // largura do cabeçalho, não da janela: é a coluna que fica estreita. Só no
+    // visual atual; o redesign tem as regras dele.
+    <div data-rd-chat={rd("cabecalho")} className={`flex flex-col gap-2 border-b border-border bg-background px-3 py-2 md:px-4 md:py-3${ligado ? "" : " @container/cabecalho"}`}>
       {/* FAIXA DA CARTEIRA (#2591, regra 2): "este cliente pertence à carteira de
           A". `w-full` a põe numa linha própria acima da identidade, sem disputar
           espaço com a barra de ações — a faixa só existe quando o dono é OUTRA
@@ -403,8 +409,8 @@ export function ConversationHeader({
           máscara apaga a borda direita para dizer que a fileira rola, e o `pr-8`
           deixa o último botão fora da máscara quando rolado até o fim. Tudo
           `max-md:` — no computador encolher a janela não é teclado. */}
-      <div data-rd-chat={rd("acoes")} className="flex w-full min-w-0 flex-col items-start gap-1 max-md:items-stretch max-md:group-data-[teclado-aberto]/conversa:hidden">
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5 max-md:flex-nowrap max-md:overflow-x-auto max-md:pb-1 max-md:pr-8 max-md:[&>*]:shrink-0 max-md:[mask-image:linear-gradient(to_right,black_calc(100%_-_2rem),transparent)]">
+      <div data-rd-chat={rd("acoes")} className="flex w-full min-w-0 flex-col items-start gap-1 max-md:items-stretch @max-[26rem]/cabecalho:items-stretch max-md:group-data-[teclado-aberto]/conversa:hidden">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5 max-md:flex-nowrap max-md:overflow-x-auto max-md:pb-1 max-md:pr-8 max-md:[&>*]:shrink-0 max-md:[mask-image:linear-gradient(to_right,black_calc(100%_-_2rem),transparent)] @max-[26rem]/cabecalho:flex-nowrap @max-[26rem]/cabecalho:overflow-x-auto @max-[26rem]/cabecalho:pb-1 @max-[26rem]/cabecalho:pr-8 @max-[26rem]/cabecalho:[&>*]:shrink-0 @max-[26rem]/cabecalho:[mask-image:linear-gradient(to_right,black_calc(100%_-_2rem),transparent)]">
         {ligado ? (
           <>
             {/* Primeira da barra e sem rótulo escrito: é ferramenta de LEITURA, não
@@ -443,7 +449,7 @@ export function ConversationHeader({
                 variant="default"
                 // No celular, a ação que a pessoa veio fazer abre a fileira — sem
                 // rolar para achá-la. Só CSS: a ordem do DOM não muda.
-                className="max-md:order-first"
+                className="max-md:order-first @max-[26rem]/cabecalho:order-first"
                 disabled={claim.isPending}
                 // O rótulo NÃO muda (é contrato: `inbox-header-nao-trava` e o
                 // dicionário de espanhol o citam). O que faltava era a consequência
@@ -464,7 +470,7 @@ export function ConversationHeader({
               <Button
                 size="sm"
                 variant="outline"
-                className="max-md:order-first"
+                className="max-md:order-first @max-[26rem]/cabecalho:order-first"
                 disabled={release.isPending}
                 // GUIA CURTA (#3003): o rótulo diz o GESTO, não a consequência. "Liberar"
                 // não conta para onde a conversa vai — de volta ao automático ou para a
@@ -782,7 +788,7 @@ export function ConversationHeader({
                 variant="default"
                 // No celular, a ação que a pessoa veio fazer abre a fileira — sem
                 // rolar para achá-la. Só CSS: a ordem do DOM não muda.
-                className="max-md:order-first"
+                className="max-md:order-first @max-[26rem]/cabecalho:order-first"
                 disabled={claim.isPending}
                 // O rótulo NÃO muda (é contrato: `inbox-header-nao-trava` e o
                 // dicionário de espanhol o citam). O que faltava era a consequência
@@ -803,7 +809,7 @@ export function ConversationHeader({
               <Button
                 size="sm"
                 variant="outline"
-                className="max-md:order-first"
+                className="max-md:order-first @max-[26rem]/cabecalho:order-first"
                 disabled={release.isPending}
                 // GUIA CURTA (#3003): o rótulo diz o GESTO, não a consequência. "Liberar"
                 // não conta para onde a conversa vai — de volta ao automático ou para a
