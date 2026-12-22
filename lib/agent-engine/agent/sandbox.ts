@@ -46,6 +46,8 @@ export function montarPreviaDoTeste(
       identidade,
     ),
     contactId: null,
+    // Só a marca, nunca o id: ver `identidadeDeContatoCadastrado` em `TurnPreview`.
+    ...(c ? { identidadeDeContatoCadastrado: true } : {}),
     channelId: input.channelId,
     result,
   };

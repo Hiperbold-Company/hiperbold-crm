@@ -335,3 +335,25 @@ describe("ajustes do auditor: tetos, portão por lista de permissão e grupo", (
     expect(supabase.consultas).not.toContain("crm_lead_links");
   });
 });
+
+describe("crm_get_lead: a IA lê a regra de não revelar as outras pessoas (auditoria do item 422)", () => {
+  // A descrição é o texto que o modelo recebe com a ferramenta. Sem a proibição,
+  // o agente podia dizer ao cliente "vi que a Maria, sua esposa, também está no
+  // negócio" — dado de terceiro que o cliente não trouxe.
+  it("a descrição que chega ao turno proíbe revelar nome ou papel e só deixa reconhecer quem o cliente citar", () => {
+    const ferramentas = pickToolsFromMcp({
+      toolIds: ["crm_get_lead"],
+      auth: { organizationId: ORG, role: "ai_operator", scopes: ["mcp:read"], actor: AGENTE, apiTokenId: "tok-1" },
+      ctx: { organizationId: ORG, role: "ai_operator", actor: AGENTE, apiTokenId: "tok-1", requestId: "req-1", supabase },
+      supabase,
+      pipelineIds: [FUNIL],
+      handoffToolEnabled: false,
+      handoffSignal: { triggered: false },
+      contatoDoTurno: DA_CONVERSA,
+    } as never);
+    const texto = String((ferramentas.crm_get_lead as { description?: string }).description ?? "");
+    expect(texto).toContain("NUNCA revele ao cliente o nome, o papel ou a existência dessas pessoas");
+    expect(texto).toContain("Só reconheça alguém da lista quando o próprio cliente citar essa pessoa primeiro");
+    expect(getToolByName("crm_get_lead")!.description).toContain("NUNCA revele ao cliente");
+  });
+});

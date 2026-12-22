@@ -335,7 +335,9 @@ export const crmGetLead: McpToolDefinition<typeof getInputShape> = {
     "Retorna um lead pelo UUID. Inclui pipeline_id, stage_id, status, owner. " +
     "Governança: owner_user_id + owner_user_name (só o nome, sem email/telefone), stage ({ id, name } legível) e tags[]." +
     " Em conversa de atendimento, só abre negócio do contato desta conversa." +
-    " contatos_relacionados: as outras pessoas ligadas ao negócio (nome e papel, ex.: cônjuge, quem paga); não são o cliente desta conversa.",
+    " contatos_relacionados: as outras pessoas ligadas ao negócio (nome e papel, ex.: cônjuge, quem paga); não são o cliente desta conversa." +
+    " Servem só de contexto interno: NUNCA revele ao cliente o nome, o papel ou a existência dessas pessoas." +
+    " Só reconheça alguém da lista quando o próprio cliente citar essa pessoa primeiro na conversa.",
   inputSchema: getInputShape,
   category: "read",
   requiresRole: "agent",

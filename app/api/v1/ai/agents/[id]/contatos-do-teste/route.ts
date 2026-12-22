@@ -7,9 +7,10 @@
  *
  * A régua da busca é a da lista de contatos (`consultaDeContatos`, a mesma da
  * contagem, do lote e da exportação), dentro de `buscarContatosParaOTeste`, que
- * acrescenta o que o teste exige: fora anonimizado, bloqueado, pessoal, grupo e
- * lápide de fusão — sem aviso, para não vazar que existem. A organização vem da
- * sessão/token, nunca da query. O telefone sai MASCARADO no meio; o número
+ * acrescenta o que o teste exige: fora anonimizado, bloqueado, pessoal, grupo,
+ * "sempre atendimento humano" e lápide de fusão — sem aviso, para não vazar que
+ * existem. A organização vem da sessão, nunca da query; token de integração
+ * recebe 403, como no próprio teste. O telefone sai MASCARADO no meio; o número
  * inteiro não é necessário para escolher o contato.
  *
  * Não cria a rota de contatos de novo: `GET /api/v1/contacts` devolve o
@@ -18,7 +19,7 @@
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 
-import { resolveAuthDual } from "@/lib/api/auth-dual";
+import { resolveAuthDual, tetoDeEscritaDoToken } from "@/lib/api/auth-dual";
 import { ESCOPOS_DE_ESCRITA_DA_CONFIGURACAO } from "@/lib/api/auth-dual-admin";
 import { ok, fail } from "@/lib/api/wrappers";
 import { buscarContatosParaOTeste } from "@/lib/ai/agents/contato-do-teste";
@@ -46,6 +47,23 @@ export async function GET(req: NextRequest, ctx: Ctx): Promise<Response> {
   });
   if (!authz.ok) return authz.response;
   const t = (texto: string) => traduzir(texto, authz.idioma ?? "pt-BR");
+
+  // O mesmo teto da rota irmã (`versions/:vid/test`): toda rota com
+  // `resolveAuthDual` o aplica, mesmo que o token seja recusado logo abaixo.
+  const teto = await tetoDeEscritaDoToken(authz, "ai_agents_test", requestId);
+  if (teto) return teto;
+
+  // Contato real só pela SESSÃO de um admin, como no próprio teste
+  // (`versions/:vid/test`): um token de integração com `config:write` não
+  // lista a base de clientes por esta porta (auditoria do item 99).
+  if (authz.via === "token") {
+    return fail(
+      "forbidden",
+      t("O teste com contato cadastrado só pode ser feito pela tela, por um administrador."),
+      403,
+      { requestId },
+    );
+  }
 
   // O agente do caminho tem de ser desta organização: a porta não lista
   // contatos em nome de um agente alheio.

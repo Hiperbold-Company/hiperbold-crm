@@ -44,6 +44,14 @@ export interface TurnPreview {
   feedback?: string;
   /** Null means a scenario, never a synthetic identifier passed to SQL. */
   contactId: string | null;
+  /**
+   * O cenário do Teste carrega a ficha de um contato CADASTRADO (nome, telefone,
+   * e-mail). `contactId` segue `null`, então as consultas que filtram pelo
+   * contato do turno ficam sem filtro: com esta marca, ferramenta MCP externa e
+   * `crm_query_external_data` não rodam (o modelo levaria a identidade real a
+   * uma base de dados alheia, sem amarra ao cliente). Nunca guarda o id.
+   */
+  identidadeDeContatoCadastrado?: boolean;
   channelId: string | null;
   gateContext?: GateContext;
   result: PreviewResult;
@@ -346,6 +354,25 @@ export function applyPreviewPolicy(
         'read_skill_reference',
       ].includes(name);
       const catalog = getToolByName(name);
+      // Auditoria do item 99: com a ficha de um contato real no cenário, consulta
+      // a dado externo não roda — nem a externa aprovada como consulta.
+      if (
+        p.identidadeDeContatoCadastrado === true &&
+        (ehFerramentaExterna(name) || name === 'crm_query_external_data')
+      )
+        return [
+          name,
+          {
+            ...definition,
+            execute: async () => ({
+              ok: false,
+              error: {
+                code: 'scenario_contact_unavailable',
+                message: 'Esta consulta precisa de um contato real autorizado.',
+              },
+            }),
+          },
+        ];
       if (
         nativeRead ||
         // Ferramenta de conexão MCP que a montagem do turno aprovou como

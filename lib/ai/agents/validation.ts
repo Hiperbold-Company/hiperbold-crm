@@ -37,6 +37,25 @@ const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 export const AVISO_NENHUM_DIA_LIGADO =
   "Ligue pelo menos um dia ou desligue o horário de funcionamento.";
 
+/** A frase do servidor quando o fuso gravado não existe (ex.: "Lua/Base"). */
+export const AVISO_FUSO_INVALIDO =
+  "Fuso horário inválido. Escolha um fuso da lista, como America/Sao_Paulo.";
+
+/**
+ * Fuso IANA que o próprio runtime reconhece. Sem esta régua, um fuso inventado
+ * era gravado e o motor, ao ler a janela, caía no comportamento "sem horário"
+ * (a IA responderia a qualquer hora) enquanto a tela mostrava o horário salvo.
+ */
+function fusoExiste(fuso: string): boolean {
+  if (!fuso.trim()) return false;
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone: fuso });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const horarioDoDiaSchema = z.object({
   start: z.string().regex(HHMM),
   end: z.string().regex(HHMM),
@@ -52,7 +71,7 @@ const triggerConfigSchema = z
         keyword_regex: z.string().nullable().optional().default(null),
         business_hours: z
           .object({
-            timezone: z.string(),
+            timezone: z.string().refine(fusoExiste, { message: AVISO_FUSO_INVALIDO }),
             start: z.string(),
             end: z.string(),
             weekdays: z.array(z.number().int().min(0).max(6)),
