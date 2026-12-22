@@ -325,6 +325,109 @@ describe("a venda na meta e nos relatórios", () => {
   });
 });
 
+describe("primeira venda num negócio já Ganho e com valor", () => {
+  const estado = (n: number) =>
+    noBanco(`select l.value_cents || '|' || l.valor_pelas_vendas || '|' || coalesce(l.valor_digitado_cents::text, '-') || '|' ||
+                    (select count(*) from public.crm_lead_vendas v where v.lead_id = l.id)
+               from public.crm_leads l where l.id = '${lead(n)}';`);
+  const ganhoEmSetembro = (n: number, campos: Partial<Record<string, string>> = {}) =>
+    // 23h30 do dia 30 em São Paulo já é outubro em UTC: a data é a do fuso da empresa.
+    novoNegocio(n, { status: "'won'", closed_at: "'2027-10-01T02:30Z'", value_cents: "1000000", ...campos });
+
+  it("setembro continua com o valor original, e a nova soma no dia dela", () => {
+    ganhoEmSetembro(40);
+    expect(receitaDe("2027-09-01")).toBe(1000000);
+    const antes = ganhos("2027-09-01T03:00Z", "2027-10-01T03:00Z");
+    registrar(40, 50000, "2027-12-22");
+    expect(receitaDe("2027-09-01")).toBe(1000000);
+    expect(receitaDe("2027-10-01")).toBe(0);
+    expect(receitaDe("2027-12-01")).toBe(50000);
+    expect(ganhos("2027-09-01T03:00Z", "2027-10-01T03:00Z")).toEqual(antes);
+    expect(estado(40)).toBe("1050000|true|1000000|2");
+    expect(
+      noBanco(`select data || ' ' || valor_cents from public.crm_lead_vendas where lead_id = '${lead(40)}' and do_fechamento;`),
+    ).toBe("2027-09-30 1000000");
+    // As duas nascem na mesma transação: é por aqui que a rota sabe que a do fechamento é desta venda.
+    expect(
+      noBanco(`select count(distinct created_at) from public.crm_lead_vendas where lead_id = '${lead(40)}';`),
+    ).toBe("1");
+  });
+
+  it("a segunda venda não grava outro fechamento; excluir a nova volta tudo ao que era, sem sobra", () => {
+    registrar(40, 700, "2027-12-23");
+    expect(estado(40)).toBe("1050700|true|1000000|3");
+    sql(`delete from public.crm_lead_vendas where lead_id = '${lead(40)}' and valor_cents = 700;`);
+    expect(estado(40)).toBe("1050000|true|1000000|2");
+    sql(`delete from public.crm_lead_vendas where lead_id = '${lead(40)}' and valor_cents = 50000;`);
+    expect(estado(40)).toBe("1000000|false|-|0");
+    expect(receitaDe("2027-09-01")).toBe(1000000);
+    expect(receitaDe("2027-12-01")).toBe(0);
+  });
+
+  it("vale para o valor que veio dos produtos, e a volta é a soma deles", () => {
+    novoNegocio(41);
+    sql(`insert into public.crm_lead_itens (organization_id, lead_id, nome_snapshot, quantidade, valor_unitario_cents)
+         values ('${COM}', '${lead(41)}', 'Item', 2, 4000);
+         set session_replication_role = replica;
+         update public.crm_leads set status = 'won', closed_at = '2028-02-10T15:00Z' where id = '${lead(41)}';`);
+    registrar(41, 100, "2028-03-01");
+    expect(receitaDe("2028-02-01")).toBe(8000);
+    expect(receitaDe("2028-03-01")).toBe(100);
+    expect(valorDe(41)).toBe("8100");
+    apagarVendas(41);
+    expect(estado(41)).toBe("8000|false|-|0");
+  });
+
+  it("Ganho sem valor, ou aberto, não ganha venda de fechamento; de fora ninguém a declara", () => {
+    ganhoEmSetembro(42, { value_cents: "null" });
+    registrar(42, 100, "2028-04-01");
+    novoNegocio(43, { value_cents: "900" });
+    sql(`insert into public.crm_lead_vendas (organization_id, lead_id, valor_cents, data, do_fechamento)
+         values ('${COM}', '${lead(43)}', 100, '2028-04-01', true);`);
+    expect(
+      noBanco(`select count(*) || '|' || count(*) filter (where do_fechamento)
+                 from public.crm_lead_vendas where lead_id in ('${lead(42)}', '${lead(43)}');`),
+    ).toBe("2|0");
+    apagarVendas(42);
+    apagarVendas(43);
+  });
+
+  it("com mensalidade: o valor e a mensalidade do fechamento ficam no mês dele", () => {
+    ganhoEmSetembro(44, { recurring_value_cents: "500", recurring_period: "'monthly'", closed_at: "'2028-05-10T15:00Z'" });
+    registrar(44, 100, "2028-06-01");
+    expect(
+      como(
+        GERENTE,
+        `select string_agg(concat_ws(' ', to_char(closed_at, 'MM'), conta_venda, coalesce(value_cents::text, '-'), coalesce(recurring_value_cents::text, '-')), ' | '
+                order by closed_at, conta_venda) from public.crm_ganhos where lead_id = '${lead(44)}';`,
+      ),
+    ).toBe("05 f - 500 | 05 t 1000000 - | 06 t 100 -");
+    apagarVendas(44);
+  });
+});
+
+describe("excluir negócio com venda registrada", () => {
+  const excluir = (pessoa: string, n: number) =>
+    como(pessoa, `delete from public.crm_leads where id = '${lead(n)}';`);
+  const existe = (n: number) => noBanco(`select count(*) from public.crm_leads where id = '${lead(n)}';`);
+
+  it("o atendente dono exclui o negócio sem venda, e é barrado no que tem", () => {
+    novoNegocio(50);
+    excluir(AGENTE, 50);
+    expect(existe(50)).toBe("0");
+    novoNegocio(51);
+    registrar(51, 100, "2028-07-01");
+    expect(() => excluir(AGENTE, 51)).toThrow(/só pode ser excluído por um gerente/);
+    expect(existe(51)).toBe("1");
+  });
+
+  it("o gerente exclui, e as vendas vão junto", () => {
+    excluir(GERENTE, 51);
+    expect(existe(51)).toBe("0");
+    expect(noBanco(`select count(*) from public.crm_lead_vendas where lead_id = '${lead(51)}';`)).toBe("0");
+  });
+});
+
 describe("quem lê e quem escreve", () => {
   beforeAll(() => {
     novoNegocio(20);
@@ -371,5 +474,16 @@ describe("LGPD", () => {
            from public.crm_lead_vendas where lead_id = '${lead(30)}';`,
       ),
     ).toBe("6600 2026-12-02 - | 100 2026-12-03 -");
+  });
+
+  it("observação nova também não entra quando o anonimizado é um contato VINCULADO ao negócio", () => {
+    novoNegocio(31);
+    registrar(31, 100, "2026-12-03", "antes do vínculo");
+    sql(`insert into public.crm_lead_links (organization_id, lead_id, target_kind, target_id, link_kind)
+         values ('${COM}', '${lead(31)}', 'contact', '${CONTATO}', 'related');`);
+    registrar(31, 200, "2026-12-04", "texto novo");
+    expect(
+      noBanco(`select string_agg(coalesce(observacao, '-'), '|' order by data) from public.crm_lead_vendas where lead_id = '${lead(31)}';`),
+    ).toBe("antes do vínculo|-");
   });
 });

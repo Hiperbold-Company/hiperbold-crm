@@ -17,7 +17,7 @@ import { useMarcaDoPipeline } from "@/lib/redesign/pipeline";
 import { podeExcluirVenda, somaDasVendas, type VendaDoNegocio } from "@/lib/schemas/lead-vendas";
 import { Plus, Trash } from "@/lib/ui/icons";
 
-import { RegistrarVendaDialog } from "./RegistrarVendaDialog";
+import { RegistrarVendaDialog, type FechamentoDoNegocio } from "./RegistrarVendaDialog";
 
 interface Props {
   leadId: string;
@@ -25,12 +25,14 @@ interface Props {
   moeda: string | null;
   /** `negocios.registrar`. A rota cobra de novo: esconder o controle é cortesia. */
   podeRegistrar: boolean;
+  /** O valor do negócio já Ganho que a primeira venda preserva (`fechamentoDoNegocio`). */
+  fechamento?: FechamentoDoNegocio | null;
   /** A ficha está aberta? Fechada, nada é pedido ao servidor. */
   aberto: boolean;
 }
 
 /** As VENDAS registradas do negócio, dentro da ficha: lista, total e o botão de registrar outra. */
-export function VendasDoNegocio({ leadId, titulo, moeda, podeRegistrar, aberto }: Props) {
+export function VendasDoNegocio({ leadId, titulo, moeda, podeRegistrar, fechamento, aberto }: Props) {
   const t = useT();
   const rd = useMarcaDoPipeline();
   const moedaDoNegocio = moeda ?? MOEDA_PADRAO;
@@ -115,6 +117,8 @@ export function VendasDoNegocio({ leadId, titulo, moeda, podeRegistrar, aberto }
           leadId={leadId}
           titulo={titulo}
           moeda={moeda}
+          // Só na primeira venda: depois dela o valor do fechamento já está na lista.
+          fechamento={(vendas?.length ?? 0) === 0 ? fechamento : null}
         />
       )}
     </div>
@@ -168,6 +172,11 @@ function LinhaDaVenda({
             {dia}
           </time>
         </p>
+        {venda.do_fechamento ? (
+          <p className="mt-0.5 text-xs text-text-muted" data-testid="venda-do-fechamento">
+            {t("Valor do fechamento")}
+          </p>
+        ) : null}
         {venda.observacao ? (
           <p className="mt-0.5 whitespace-pre-wrap break-words text-xs text-text-muted">{venda.observacao}</p>
         ) : null}

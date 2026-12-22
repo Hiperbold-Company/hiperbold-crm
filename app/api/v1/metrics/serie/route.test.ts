@@ -114,6 +114,26 @@ beforeEach(() => {
 });
 
 describe("GET /api/v1/metrics/serie", () => {
+  it("sem janela na query: a venda de hoje (meio-dia) já aparece de manhã, e a de amanhã não", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T11:00:00Z") }); // 8h em São Paulo
+    try {
+      permitido();
+      const { client } = fakeSupabase({
+        organizations: [{ id: ORG_ID, timezone: "America/Sao_Paulo" }],
+        crm_ganhos: [
+          { ...ganho("hoje", "2026-12-22T15:00:00.000Z"), conta_venda: true },
+          { ...ganho("amanha", "2026-12-23T15:00:00.000Z"), conta_venda: true },
+        ],
+      });
+      vi.mocked(createClient).mockResolvedValue(client as never);
+      const corpo = ((await (await chamar("")).json()) as { data: Corpo }).data;
+      expect(corpo.total).toBe(1);
+      expect(corpo.baldes.at(-1)).toEqual({ balde: "2026-12-22", ganhos: 1 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("recusa (403) quem está abaixo do piso, sem tocar no banco", async () => {
     vi.mocked(requireRole).mockResolvedValue({
       ok: false,

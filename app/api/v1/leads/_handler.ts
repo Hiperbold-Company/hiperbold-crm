@@ -1307,7 +1307,11 @@ export async function updateLeadHandler(
   ctx: HandlerCtx,
   leadId: string,
   input: UpdateLeadInput,
-  opcoes: { manterForaDaLista?: boolean } = {},
+  opcoes: {
+    manterForaDaLista?: boolean;
+    /** Automação: o valor de um negócio com vendas é pulado, sem derrubar os outros campos da ação. */
+    pularValorComVendas?: boolean;
+  } = {},
 ): Promise<Record<string, unknown>> {
   // `*` e nao lista explicita DE PROPOSITO: `camposAlterados` compara o patch
   // contra isto, e uma lista fixa faria todo campo NOVO do patch cair contra
@@ -1391,18 +1395,32 @@ export async function updateLeadHandler(
       | undefined,
   );
 
+  // Com vendas registradas o valor é a soma delas (gatilho, migration 1305): outro número é recusado às
+  // claras, em vez de um 200 que não mudou nada. O mesmo número (formulário que reenvia tudo) passa.
+  const comVendas = (existing as { valor_pelas_vendas?: boolean }).valor_pelas_vendas === true;
+  if (
+    comVendas &&
+    !opcoes.pularValorComVendas &&
+    input.value_cents !== undefined &&
+    input.value_cents !== existing.value_cents
+  ) {
+    throw new ApiError(
+      422,
+      "valor_pelas_vendas",
+      undefined,
+      ctx.requestId,
+      traduzir(
+        "O valor deste negócio é a soma das vendas registradas. Para mudá-lo, registre ou exclua uma venda.",
+        ctx.idioma ?? "pt-BR",
+      ),
+    );
+  }
+
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (input.title !== undefined) patch.title = input.title;
   if (input.description !== undefined) patch.description = input.description;
   if (input.contact_id !== undefined) patch.contact_id = input.contact_id;
-  // Com vendas registradas o valor é a soma delas (gatilho, migration 1305): o número digitado é ignorado
-  // aqui para a linha do tempo e a auditoria não dizerem que o valor mudou.
-  if (
-    input.value_cents !== undefined &&
-    !(existing as { valor_pelas_vendas?: boolean }).valor_pelas_vendas
-  ) {
-    patch.value_cents = input.value_cents;
-  }
+  if (input.value_cents !== undefined && !comVendas) patch.value_cents = input.value_cents;
   // O RECORRENTE SÓ É TOCADO quando a requisição o menciona (fatia 1 da #3602):
   // um PATCH de título que carimbasse `null` nas três apagaria a mensalidade do
   // negócio em silêncio. E, tocado, vai o TRIO coerente — mandar só

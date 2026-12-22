@@ -314,7 +314,12 @@ export function PipelinePageClient({
   const resumoDoQuadro = useMemo(() => {
     if (!ligado || !data) return null;
     const abertos = filteredLeads.filter((l) => l.status === "open");
-    const totais = somaPorMoeda(abertos, (l) => l.value_cents, (l) => l.currency ?? MOEDA_PADRAO);
+    // O já vendido (venda registrada) é receita, não carteira: a mesma régua do Desempenho.
+    const totais = somaPorMoeda(
+      abertos,
+      (l) => (l.valor_pelas_vendas ? null : l.value_cents),
+      (l) => l.currency ?? MOEDA_PADRAO,
+    );
     const temValor = [...totais.values()].some((c) => c > 0);
     return {
       quantos: abertos.length,

@@ -33,7 +33,8 @@ import { usePermission } from "@/hooks/auth/AuthProvider";
 import { LoseLeadDialog } from "./LoseLeadDialog";
 import { MoveToOtherPipelineDialog } from "./MoveToOtherPipelineDialog";
 import { EditLeadDialog } from "./EditLeadDialog";
-import { RegistrarVendaDialog } from "./RegistrarVendaDialog";
+import { GanharComVendasDialog, ganhoDiverge } from "./GanharComVendasDialog";
+import { fechamentoDoNegocio, RegistrarVendaDialog } from "./RegistrarVendaDialog";
 import type { Lead } from "@/lib/types/leads";
 import type { Stage } from "@/lib/kanban/types";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
@@ -54,6 +55,7 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [vendaOpen, setVendaOpen] = useState(false);
+  const [ganhoOpen, setGanhoOpen] = useState(false);
   const podeRegistrarVenda = usePermission("lead.items.edit");
   const winMutation = useWinLead(pipelineId);
   const editMutation = useEditLead(pipelineId);
@@ -197,7 +199,8 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
               <DropdownMenuItem
                 disabled={winMutation.isPending}
                 onSelect={() => {
-                  winMutation.mutate({ leadId: lead.id });
+                  if (ganhoDiverge(lead)) setGanhoOpen(true);
+                  else winMutation.mutate({ leadId: lead.id });
                 }}
               >
                 {t("Marcar como ganho")}
@@ -315,6 +318,14 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
           leadId={lead.id}
           titulo={lead.title}
           moeda={lead.currency}
+          fechamento={fechamentoDoNegocio(lead)}
+        />
+      )}
+      {ganhoOpen && (
+        <GanharComVendasDialog
+          lead={lead}
+          onOpenChange={setGanhoOpen}
+          onConfirm={() => winMutation.mutate({ leadId: lead.id })}
         />
       )}
       <LoseLeadDialog

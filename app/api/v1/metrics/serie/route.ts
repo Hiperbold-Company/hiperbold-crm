@@ -33,6 +33,7 @@ import { z } from "zod";
 import { fail, falhaInterna, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { fimDeHoje } from "@/lib/metrics/fim-de-hoje";
 import {
   agregarGanhos,
   totalDeGanhos,
@@ -84,10 +85,11 @@ export async function GET(req: NextRequest): Promise<Response> {
     });
   }
 
-  const to = parsed.data.to ? new Date(parsed.data.to) : new Date();
+  const agora = new Date();
+  const to = parsed.data.to ? new Date(parsed.data.to) : fimDeHoje(agora, activeOrg.timezone);
   const from = parsed.data.from
     ? new Date(parsed.data.from)
-    : new Date(to.getTime() - THIRTY_DAYS_MS);
+    : new Date((parsed.data.to ? to : agora).getTime() - THIRTY_DAYS_MS);
   if (from.getTime() >= to.getTime()) {
     return fail("validation_failed", t("Janela inválida: 'from' deve ser anterior a 'to'."), 422, {
       requestId,

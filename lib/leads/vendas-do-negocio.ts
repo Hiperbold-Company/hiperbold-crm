@@ -19,6 +19,27 @@ export async function valorDoNegocioDepoisDaVenda(
 }
 
 /**
+ * O valor do fechamento que o banco gravou JUNTO com a venda (gatilho da 1305), ou `null`. As duas linhas
+ * nascem na mesma transação, por isso o mesmo `created_at`: é o que separa "gravou agora" de "já havia".
+ */
+export async function fechamentoGravadoJunto(
+  db: SupabaseClient,
+  organizationId: string,
+  leadId: string,
+  criadaEm: string,
+): Promise<{ valor_cents: number; data: string } | null> {
+  const { data } = await db
+    .from("crm_lead_vendas")
+    .select("valor_cents, data")
+    .eq("organization_id", organizationId)
+    .eq("lead_id", leadId)
+    .eq("do_fechamento", true)
+    .eq("created_at", criadaEm)
+    .maybeSingle();
+  return (data as { valor_cents: number; data: string } | null) ?? null;
+}
+
+/**
  * "Venda registrada/excluída" na linha do tempo do negócio. Nunca leva o valor nem a observação: a linha
  * vai junto em captura e exportação, e o valor mora no `api_audit_log` (mesma régua dos produtos).
  */

@@ -9,7 +9,10 @@
  * que a pessoa enxerga: ele é lido pela SESSÃO (RLS) antes de o admin gravar, porque a tabela não dá
  * INSERT a `authenticated`. A organização sai da sessão, nunca do corpo.
  *
- * Aceita `Idempotency-Key`: reenviar a mesma tentativa devolve a venda já gravada. O recibo não guarda a
+ * Primeira venda em negócio já Ganho e com valor: o banco grava junto o valor do fechamento, na data dele, e
+ * a auditoria guarda esse valor (`valor_original_cents`).
+ *
+ * EXIGE `Idempotency-Key` (400 sem ela): venda em dobro é receita em dobro. Reenviar a mesma tentativa devolve a venda já gravada. O recibo não guarda a
  * observação (texto livre fica só na venda, onde a LGPD o alcança).
  */
 import { randomUUID } from "node:crypto";
@@ -22,7 +25,11 @@ import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
-import { registrarAtividadeDeVenda, valorDoNegocioDepoisDaVenda } from "@/lib/leads/vendas-do-negocio";
+import {
+  fechamentoGravadoJunto,
+  registrarAtividadeDeVenda,
+  valorDoNegocioDepoisDaVenda,
+} from "@/lib/leads/vendas-do-negocio";
 import { exigirPermissao } from "@/lib/permissoes/servidor";
 import { ehUuid } from "@/lib/query/cursor-seguro";
 import {
@@ -81,6 +88,14 @@ export async function POST(req: NextRequest, ctx: Contexto): Promise<Response> {
   const t = (texto: string) => traduzir(texto, user.idioma ?? "pt-BR");
   if (!ehUuid(leadId)) return fail("not_found", t("Negócio não encontrado."), 404, { requestId });
 
+  const chave = chaveDaRequisicao(req);
+  if (chave === null) {
+    return fail("missing_idempotency_key", t("Header Idempotency-Key é obrigatório."), 400, { requestId });
+  }
+  if (!ehUuid(chave)) {
+    return fail("validation_failed", t("Idempotency-Key deve ser UUID"), 422, { requestId });
+  }
+
   const hoje = diaLocalISO(new Date(), fusoUtilizavel(org.timezone));
   const parsed = vendaDoNegocioCreateSchema(hoje).safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
@@ -90,11 +105,6 @@ export async function POST(req: NextRequest, ctx: Contexto): Promise<Response> {
     });
   }
   const venda = parsed.data;
-  const chave = chaveDaRequisicao(req);
-  if (chave !== null && !ehUuid(chave)) {
-    return fail("validation_failed", t("Idempotency-Key deve ser UUID"), 422, { requestId });
-  }
-
   const supabase = await createClient();
   const { data: lead, error: leadErr } = await supabase
     .from("crm_leads")
@@ -117,11 +127,12 @@ export async function POST(req: NextRequest, ctx: Contexto): Promise<Response> {
         observacao: venda.observacao,
         created_by: user.id,
       })
-      .select("id")
+      .select("id, created_at")
       .single();
     if (error && (error.code === "PT422" || error.code === "23514")) throw new VendaRecusada(error.code);
     if (error || !criada) throw error ?? new Error("insert sem retorno");
-    const vendaId = (criada as { id: string }).id;
+    const { id: vendaId, created_at: criadaEm } = criada as { id: string; created_at: string };
+    const fechamento = await fechamentoGravadoJunto(supabase, org.orgId, leadId, criadaEm);
 
     await registrarAtividadeDeVenda(supabase, {
       tipo: "lead_sale_registered",
@@ -140,7 +151,18 @@ export async function POST(req: NextRequest, ctx: Contexto): Promise<Response> {
       resourceType: "crm_lead",
       resourceId: leadId,
       requestId,
-      metadata: { venda_id: vendaId, valor_cents: venda.valor_cents, data: venda.data },
+      metadata: {
+        venda_id: vendaId,
+        valor_cents: venda.valor_cents,
+        data: venda.data,
+        ...(fechamento
+          ? {
+              negocio_ja_ganho: true,
+              valor_original_cents: fechamento.valor_cents,
+              data_do_fechamento: fechamento.data,
+            }
+          : {}),
+      },
     });
     return {
       status: 201,
@@ -154,8 +176,6 @@ export async function POST(req: NextRequest, ctx: Contexto): Promise<Response> {
   }
 
   try {
-    if (chave === null) return ok((await gravar()).resposta, { requestId, status: 201 });
-
     const desfecho = await comIdempotencia<VendaGravada>({
       // O recibo é só do servidor (0969): `idempotency_keys` não dá acesso à sessão.
       db: createAdminClient(),

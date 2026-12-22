@@ -45,6 +45,7 @@ const json = (corpo: unknown, status = 200) =>
   new Response(JSON.stringify(corpo), { status, headers: { "content-type": "application/json" } });
 
 beforeEach(() => {
+  window.sessionStorage.clear();
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T02:00:00Z") }); // 21/12 em São Paulo
   sessao.papel = "agent";
   vendas = [];
@@ -162,6 +163,47 @@ describe("bloco de vendas da ficha", () => {
     await waitFor(() => expect(pedidos).toHaveLength(3));
     expect(pedidos[1]!.chave).toBe(pedidos[0]!.chave);
     expect(pedidos[2]!.chave).not.toBe(pedidos[0]!.chave);
+  });
+
+  it("a chave da tentativa sem resposta sobrevive a recarregar a página, sem guardar a observação", async () => {
+    falhas = 1;
+    comQuery(bloco());
+    await preencher("77");
+    await userEvent.type(screen.getByLabelText("Observação (opcional)"), "segredo");
+    await userEvent.click(screen.getByTestId("registrar-venda-salvar"));
+    await waitFor(() => expect(pedidos).toHaveLength(1));
+    expect(JSON.stringify({ ...window.sessionStorage })).not.toContain("segredo");
+    // Recarregar: módulo novo, a mesma aba.
+    vi.resetModules();
+    const { useMutacoesDasVendas } = await import("@/hooks/leads/useVendasDoNegocio");
+    const { QueryClient: QC, QueryClientProvider: Prov } = await import("@tanstack/react-query");
+    const { renderHook } = await import("@testing-library/react");
+    const { createElement } = await import("react");
+    const { result } = renderHook(() => useMutacoesDasVendas("n1"), {
+      wrapper: ({ children }) => createElement(Prov, { client: new QC() }, children),
+    });
+    await result.current.registrar.mutateAsync({ valor_cents: 7700, data: "2026-12-21", observacao: "segredo" });
+    expect(pedidos[1]!.chave).toBe(pedidos[0]!.chave);
+  });
+
+  it("negócio já ganho e com valor: a janela avisa que ele continua contando; na segunda venda, não", async () => {
+    const ganho = (
+      <VendasDoNegocio
+        leadId="n1" titulo="Plano" moeda="BRL" podeRegistrar aberto
+        fechamento={{ valor_cents: 1_000_000, closed_at: "2026-10-01T02:30:00Z" }}
+      />
+    );
+    const { unmount } = comQuery(ganho);
+    await userEvent.click(await screen.findByTestId("abrir-registrar-venda"));
+    expect(screen.getByTestId("venda-aviso-fechamento").textContent).toMatch(/10\.000,00 \(30\/09\/2026\)/);
+    unmount();
+    vendas = [venda("nova"), venda("f", { do_fechamento: true, valor_cents: 1_000_000 })];
+    comQuery(ganho);
+    expect(await screen.findByTestId("venda-do-fechamento")).toBeTruthy();
+    // A do fechamento sai sozinha: só a registrada tem lixeira.
+    expect(screen.getAllByTestId("venda-excluir")).toHaveLength(1);
+    await userEvent.click(screen.getByTestId("abrir-registrar-venda"));
+    expect(screen.queryByTestId("venda-aviso-fechamento")).toBeNull();
   });
 
   it("atendente só exclui a própria venda, e só depois de confirmar", async () => {

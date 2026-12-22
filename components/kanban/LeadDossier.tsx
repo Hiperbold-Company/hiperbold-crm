@@ -27,6 +27,7 @@ import { PropostasDoNegocio } from "./PropostasDoNegocio";
 import { TarefasDoNegocio } from "./TarefasDoNegocio";
 import { OwnerBadge } from "./OwnerBadge";
 import { EtapaNoDossie } from "./EtapaNoDossie";
+import { fechamentoDoNegocio } from "./RegistrarVendaDialog";
 import { VendasDoNegocio } from "./VendasDoNegocio";
 import { SecaoDoDossie, useSecoesRecolhidas } from "./SecaoDoDossie";
 import { resolveLeadOwner } from "@/lib/kanban/owner";
@@ -435,6 +436,7 @@ export function LeadDossier({
             titulo={lead.title}
             moeda={lead.currency}
             podeRegistrar={podeRegistrarVenda}
+            fechamento={fechamentoDoNegocio(lead)}
             aberto={open}
           />
         </SecaoDoDossie>

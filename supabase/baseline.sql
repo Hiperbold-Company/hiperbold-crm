@@ -125589,6 +125589,10 @@ grant execute on function public.fn_meet_delivery_settle(uuid,uuid,text,timestam
 --  2. A venda conta na meta no mês da venda, mesmo sem o negócio estar Ganho, e o mesmo negócio nunca
 --     conta duas vezes (a leitura única é a view crm_ganhos, migration 1306).
 --  3. O mesmo negócio aceita várias vendas (recompra).
+--  4. A primeira venda num negócio já Ganho e com valor não apaga a receita que ele já contava: o banco
+--     grava junto o VALOR DO FECHAMENTO, como venda, no instante do fechamento (`do_fechamento`). Quando
+--     só ela sobra, sai também, e o negócio volta ao que era.
+--  5. Negócio com venda registrada só o gerente para cima exclui (gatilho, além da rota).
 --
 -- Por que a soma mora em gatilho: o valor do negócio tem muitos escritores (ficha, importação,
 -- automação, MCP, lote, proposta). A regra num lugar só vale para todos, como na 0972.
@@ -125604,27 +125608,40 @@ grant execute on function public.fn_meet_delivery_settle(uuid,uuid,text,timestam
 -- Escrita só pelo servidor (a rota confere permissão e visibilidade): `authenticated` tem SELECT.
 -- Nenhum gatilho faz HTTP. Idempotente.
 
-create table if not exists public.crm_lead_vendas (
-  id uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references public.organizations(id) on delete cascade,
-  lead_id uuid not null references public.crm_leads(id) on delete cascade,
-  valor_cents bigint not null,
-  data date not null,
-  -- O instante que os relatórios comparam: meio-dia do dia da venda no fuso da empresa. O gatilho preenche.
-  vendida_em timestamptz not null,
-  observacao text,
-  created_by uuid references auth.users(id) on delete set null,
-  created_at timestamptz not null default now(),
-  -- Teto igual ao da tela (R$ 100 milhões): com 200 vendas a soma cabe no inteiro seguro do JavaScript.
-  constraint crm_lead_vendas_valor_valido check (valor_cents > 0 and valor_cents <= 10000000000),
-  constraint crm_lead_vendas_data_valida check (data >= date '2000-01-01'),
-  constraint crm_lead_vendas_observacao_curta check (observacao is null or length(observacao) <= 500)
-);
+-- Tabelas quentes: se o lock não vier em 3 s, desiste em vez de enfileirar o atendimento atrás dele.
+do $hb_1305$
+begin
+  perform set_config('lock_timeout', '3s', true);
+  create table if not exists public.crm_lead_vendas (
+    id uuid primary key default gen_random_uuid(),
+    organization_id uuid not null references public.organizations(id) on delete cascade,
+    lead_id uuid not null references public.crm_leads(id) on delete cascade,
+    valor_cents bigint not null,
+    data date not null,
+    -- O instante que os relatórios comparam: meio-dia do dia da venda no fuso da empresa. O gatilho preenche.
+    vendida_em timestamptz not null,
+    observacao text,
+    -- O valor que o negócio já tinha quando recebeu a primeira venda depois de Ganho. Só o gatilho grava.
+    do_fechamento boolean not null default false,
+    created_by uuid references auth.users(id) on delete set null,
+    created_at timestamptz not null default now(),
+    -- Teto igual ao da tela (R$ 100 milhões): com 200 vendas a soma cabe no inteiro seguro do JavaScript.
+    constraint crm_lead_vendas_valor_valido check (valor_cents > 0 and (do_fechamento or valor_cents <= 10000000000)),
+    constraint crm_lead_vendas_data_valida check (do_fechamento or data >= date '2000-01-01'),
+    constraint crm_lead_vendas_observacao_curta check (observacao is null or length(observacao) <= 500)
+  );
+  alter table public.crm_leads
+    add column if not exists valor_pelas_vendas boolean not null default false,
+    add column if not exists valor_digitado_cents bigint;
+end
+$hb_1305$;
 
 create index if not exists crm_lead_vendas_org_vendida_em_idx
   on public.crm_lead_vendas (organization_id, vendida_em);
 create index if not exists crm_lead_vendas_lead_idx
   on public.crm_lead_vendas (lead_id, data);
+create unique index if not exists crm_lead_vendas_um_fechamento_uidx
+  on public.crm_lead_vendas (lead_id) where do_fechamento;
 -- Para o `set null` da exclusão de um usuário não varrer a tabela.
 create index if not exists crm_lead_vendas_created_by_idx
   on public.crm_lead_vendas (created_by) where created_by is not null;
@@ -125669,12 +125686,10 @@ comment on table public.crm_lead_vendas is
   'Vendas registradas em UM negócio, em qualquer etapa (recompra permitida). Enquanto houver venda, crm_leads.value_cents é a soma delas (gatilho, 1305). Contato, moeda e dono são os do negócio.';
 comment on column public.crm_lead_vendas.vendida_em is
   'Meio-dia de `data` no fuso da empresa, preenchido pelo gatilho: é o que os relatórios comparam com a janela.';
+comment on column public.crm_lead_vendas.do_fechamento is
+  'O valor que o negócio já Ganho tinha antes da primeira venda, no instante do fechamento. Gravada e removida pelo gatilho (1305).';
 comment on column public.crm_lead_vendas.observacao is
   'Texto livre da equipe. Apagado quando o contato do negócio é anonimizado; valor e data ficam.';
-
-alter table public.crm_leads
-  add column if not exists valor_pelas_vendas boolean not null default false,
-  add column if not exists valor_digitado_cents bigint;
 
 comment on column public.crm_leads.valor_pelas_vendas is
   'Verdadeiro enquanto o negócio tem venda registrada: value_cents é a soma das vendas. Só o gatilho escreve (1305).';
@@ -125692,17 +125707,17 @@ declare
   v_org uuid;
   v_contato uuid;
   v_fuso text;
+  v_status text;
+  v_valor bigint;
+  v_fechado timestamptz;
+  v_vendas bigint;
 begin
   -- O lock do negócio faz duas vendas simultâneas passarem uma de cada vez pela contagem e pela soma.
-  select l.organization_id, l.contact_id into v_org, v_contato
+  select l.organization_id, l.contact_id, l.status, l.value_cents, l.closed_at
+    into v_org, v_contato, v_status, v_valor, v_fechado
     from public.crm_leads l where l.id = new.lead_id for no key update;
   if v_org is null or v_org is distinct from new.organization_id then
     raise exception 'Registro vinculado não encontrado.' using errcode = '23503';
-  end if;
-
-  if tg_op = 'INSERT'
-     and (select count(*) from public.crm_lead_vendas v where v.lead_id = new.lead_id) >= 200 then
-    raise exception 'Esse negócio já tem o máximo de vendas.' using errcode = 'PT422';
   end if;
 
   select coalesce(
@@ -125710,12 +125725,40 @@ begin
       where o.id = new.organization_id
         and exists (select 1 from pg_timezone_names z where z.name = o.timezone)),
     'America/Sao_Paulo') into v_fuso;
-  new.vendida_em := (new.data + time '12:00') at time zone v_fuso;
 
-  -- Contato já anonimizado não volta a ganhar texto livre.
+  -- Só este gatilho declara a venda do fechamento: de fora, é venda comum.
+  if tg_op = 'INSERT' and pg_trigger_depth() = 1 then
+    new.do_fechamento := false;
+  end if;
+
+  if tg_op = 'INSERT' and not new.do_fechamento then
+    select count(*) into v_vendas from public.crm_lead_vendas v where v.lead_id = new.lead_id;
+    if v_vendas >= 200 then
+      raise exception 'Esse negócio já tem o máximo de vendas.' using errcode = 'PT422';
+    end if;
+    -- Já Ganho e com valor: aquele dinheiro é receita do dia do fechamento e continua lá. Entra antes
+    -- desta venda, na mesma transação.
+    if v_vendas = 0 and v_status = 'won' and v_valor > 0 and v_fechado is not null then
+      insert into public.crm_lead_vendas
+        (organization_id, lead_id, valor_cents, data, vendida_em, do_fechamento, created_by)
+      values
+        (new.organization_id, new.lead_id, v_valor, (v_fechado at time zone v_fuso)::date, v_fechado, true, new.created_by);
+    end if;
+  end if;
+
+  -- A do fechamento guarda o instante exato do fechamento: nenhuma janela de relatório a move de dia.
+  if not new.do_fechamento then
+    new.vendida_em := (new.data + time '12:00') at time zone v_fuso;
+  end if;
+
+  -- Contato já anonimizado, o do negócio ou um vinculado, não volta a ganhar texto livre.
   if new.observacao is not null and exists (
     select 1 from public.contacts c
-     where c.id = v_contato and c.organization_id = new.organization_id and c.is_anonymized
+     where c.organization_id = new.organization_id and c.is_anonymized
+       and (c.id = v_contato or c.id in (
+             select k.target_id from public.crm_lead_links k
+              where k.organization_id = new.organization_id
+                and k.lead_id = new.lead_id and k.target_kind = 'contact'))
   ) then
     new.observacao := null;
   end if;
@@ -125759,6 +125802,15 @@ begin
     perform 1 from public.crm_leads l where l.id = v_lead for no key update;
     select count(*), coalesce(sum(v.valor_cents), 0)::bigint into v_vendas, v_soma
       from public.crm_lead_vendas v where v.lead_id = v_lead;
+
+    -- Sobrou só o valor do fechamento: ele sai, e o negócio volta ao que era. A exclusão dispara este
+    -- mesmo gatilho, que refaz o valor.
+    if tg_op = 'DELETE' and v_vendas = 1 then
+      delete from public.crm_lead_vendas v where v.lead_id = v_lead and v.do_fechamento;
+      if found then
+        continue;
+      end if;
+    end if;
 
     update public.crm_leads l
        set valor_pelas_vendas = (v_vendas > 0),
@@ -125829,21 +125881,27 @@ $$;
 
 revoke execute on function public.fn_crm_leads_valor_pelos_itens() from public, anon, authenticated;
 
-drop trigger if exists trg_crm_leads_valor_pelos_itens on public.crm_leads;
-create trigger trg_crm_leads_valor_pelos_itens
-  before update of value_cents, valor_pelas_vendas, valor_digitado_cents on public.crm_leads
-  for each row
-  when (new.value_cents is distinct from old.value_cents
-        or new.valor_pelas_vendas is distinct from old.valor_pelas_vendas
-        or new.valor_digitado_cents is distinct from old.valor_digitado_cents)
-  execute function public.fn_crm_leads_valor_pelos_itens();
+-- ---- excluir negócio que tem venda: gerente para cima ----
+-- A rota já recusa; aqui fica a garantia para quem apaga pela REST com a própria sessão. O servidor
+-- (sem usuário na sessão) passa: a permissão dele é conferida na rota.
+create or replace function public.fn_crm_leads_excluir_com_venda()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if auth.uid() is not null
+     and exists (select 1 from public.crm_lead_vendas v where v.lead_id = old.id)
+     and not public.fn_is_platform_admin()
+     and not coalesce(public.fn_role_at_least(old.organization_id, 'manager'), false) then
+    raise exception 'Negócio com venda registrada só pode ser excluído por um gerente.' using errcode = '42501';
+  end if;
+  return old;
+end;
+$$;
 
-drop trigger if exists trg_crm_leads_valor_ao_nascer on public.crm_leads;
-create trigger trg_crm_leads_valor_ao_nascer
-  before insert on public.crm_leads
-  for each row
-  when (new.valor_pelas_vendas or new.valor_digitado_cents is not null)
-  execute function public.fn_crm_leads_valor_pelos_itens();
+revoke execute on function public.fn_crm_leads_excluir_com_venda() from public, anon, authenticated;
 
 -- ---- LGPD: o contato anonimizado leva embora o texto livre da venda ----
 -- Valor e data ficam: são da receita da empresa e não identificam ninguém. Cobre toda porta de
@@ -125873,12 +125931,32 @@ $$;
 
 revoke execute on function public.fn_crm_lead_vendas_contato_anonimizado() from public, anon, authenticated;
 
-drop trigger if exists trg_crm_lead_vendas_contato_anonimizado on public.contacts;
-create trigger trg_crm_lead_vendas_contato_anonimizado
-  after update of is_anonymized on public.contacts
-  for each row
-  when (new.is_anonymized and old.is_anonymized is distinct from true)
-  execute function public.fn_crm_lead_vendas_contato_anonimizado();
+-- Os gatilhos das tabelas quentes, num bloco só, com o mesmo limite de espera.
+do $hb_1305_gatilhos$
+begin
+  perform set_config('lock_timeout', '3s', true);
+  create or replace trigger trg_crm_leads_valor_pelos_itens
+    before update of value_cents, valor_pelas_vendas, valor_digitado_cents on public.crm_leads
+    for each row
+    when (new.value_cents is distinct from old.value_cents
+          or new.valor_pelas_vendas is distinct from old.valor_pelas_vendas
+          or new.valor_digitado_cents is distinct from old.valor_digitado_cents)
+    execute function public.fn_crm_leads_valor_pelos_itens();
+  create or replace trigger trg_crm_leads_valor_ao_nascer
+    before insert on public.crm_leads
+    for each row
+    when (new.valor_pelas_vendas or new.valor_digitado_cents is not null)
+    execute function public.fn_crm_leads_valor_pelos_itens();
+  create or replace trigger trg_crm_leads_excluir_com_venda
+    before delete on public.crm_leads
+    for each row execute function public.fn_crm_leads_excluir_com_venda();
+  create or replace trigger trg_crm_lead_vendas_contato_anonimizado
+    after update of is_anonymized on public.contacts
+    for each row
+    when (new.is_anonymized and old.is_anonymized is distinct from true)
+    execute function public.fn_crm_lead_vendas_contato_anonimizado();
+end
+$hb_1305_gatilhos$;
 
 notify pgrst, 'reload schema';
 

@@ -43,18 +43,21 @@ export interface VendaDoNegocio {
   /** AAAA-MM-DD. */
   data: string;
   observacao: string | null;
+  /** O valor que o negócio já Ganho tinha antes da primeira venda. O banco a grava e a remove sozinho. */
+  do_fechamento?: boolean;
   created_by: string | null;
   created_at: string;
 }
 
-export const COLUNAS_DA_VENDA = "id, lead_id, valor_cents, data, observacao, created_by, created_at";
+export const COLUNAS_DA_VENDA = "id, lead_id, valor_cents, data, observacao, do_fechamento, created_by, created_at";
 
-/** Quem pode excluir: quem registrou, ou gerente para cima. */
+/** Quem pode excluir: quem registrou, ou gerente para cima. A do fechamento ninguém exclui sozinha. */
 export function podeExcluirVenda(
-  venda: Pick<VendaDoNegocio, "created_by">,
+  venda: Pick<VendaDoNegocio, "created_by" | "do_fechamento">,
   usuarioId: string,
   ehGerente: boolean,
 ): boolean {
+  if (venda.do_fechamento) return false;
   return ehGerente || (venda.created_by !== null && venda.created_by === usuarioId);
 }
 

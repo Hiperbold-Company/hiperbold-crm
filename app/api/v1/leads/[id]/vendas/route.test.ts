@@ -30,6 +30,7 @@ const NEGOCIO_DE_FORA = "55555555-5555-4555-8555-555555555555";
 const MINHA = "77777777-7777-4777-8777-777777777771";
 const DO_COLEGA = "77777777-7777-4777-8777-777777777772";
 const DE_FORA = "77777777-7777-4777-8777-777777777773";
+const CHAVE = "99999999-9999-4999-8999-999999999999";
 
 let banco: BancoDeItens;
 
@@ -67,7 +68,7 @@ beforeEach(() => {
 
 const VALIDA = { valor_cents: 18000, data: "2026-12-21", observacao: "  plano anual " };
 
-async function registrar(corpo: unknown, negocio = NEGOCIO, cabecalhos: Record<string, string> = {}) {
+async function registrar(corpo: unknown, negocio = NEGOCIO, cabecalhos: Record<string, string> = { "idempotency-key": CHAVE }) {
   const { POST } = await import("./route");
   return POST(
     new NextRequest("http://localhost/api/v1/leads/x/vendas", {
@@ -134,9 +135,33 @@ describe("POST /api/v1/leads/:id/vendas", () => {
     expect((await registrar(VALIDA, NEGOCIO, { "idempotency-key": "abc" })).status).toBe(422);
   });
 
+  it("sem Idempotency-Key é 400 e nada é gravado", async () => {
+    const res = await registrar(VALIDA, NEGOCIO, {});
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe("missing_idempotency_key");
+    expect(banco.inseridos.crm_lead_vendas).toBeUndefined();
+  });
+
+  it("negócio já ganho: a auditoria guarda o valor original que o banco gravou junto, e só dessa vez", async () => {
+    const semFechamento = await registrar(VALIDA);
+    expect(semFechamento.status).toBe(201);
+    expect(vi.mocked(audit).mock.calls[0]![0]!.metadata).not.toHaveProperty("negocio_ja_ganho");
+
+    // O que o gatilho faz: a do fechamento nasce na mesma transação, com o mesmo `created_at`.
+    banco.tabelas.crm_lead_vendas!.push({
+      id: "f", organization_id: ORG, lead_id: NEGOCIO, valor_cents: 1_000_000, data: "2026-09-30",
+      do_fechamento: true, created_at: "2026-10-20T10:00:00Z",
+    });
+    await registrar(VALIDA, NEGOCIO, { "idempotency-key": CHAVE.replace(/9$/, "8") });
+    expect(vi.mocked(audit).mock.calls[1]![0]!.metadata).toMatchObject({
+      valor_cents: 18000, negocio_ja_ganho: true, valor_original_cents: 1_000_000, data_do_fechamento: "2026-09-30",
+    });
+  });
+
   it("o teto de vendas do banco vira 422, não 500", async () => {
+    const real = clienteDeItens(banco) as { from: (t: string) => unknown };
     vi.mocked(createAdminClient).mockReturnValue({
-      from: () => ({
+      from: (tabela: string) => tabela !== "crm_lead_vendas" ? real.from(tabela) : ({
         insert: () => ({ select: () => ({ single: async () => ({ data: null, error: { code: "PT422", message: "teto" } }) }) }),
       }),
     } as never);
@@ -172,6 +197,15 @@ describe("DELETE /api/v1/leads/:id/vendas/:vendaId", () => {
     entrarComo("manager");
     expect((await excluir(DO_COLEGA)).status).toBe(200);
     expect(restantes()).not.toContain(DO_COLEGA);
+  });
+
+  it("o valor do fechamento não se exclui avulso, nem pelo gerente", async () => {
+    entrarComo("manager");
+    banco.tabelas.crm_lead_vendas!.find((v) => v.id === MINHA)!.do_fechamento = true;
+    const res = await excluir(MINHA);
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe("venda_do_fechamento");
+    expect(restantes()).toContain(MINHA);
   });
 
   it("venda de outra empresa é 404, até para o admin que a registrou", async () => {

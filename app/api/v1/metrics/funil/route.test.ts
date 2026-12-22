@@ -233,9 +233,9 @@ function alegria(): Record<string, Linha[]> {
   };
 }
 
-async function chamar(): Promise<Response> {
+async function chamar(url = URL): Promise<Response> {
   const { GET } = await import("./route");
-  return GET(new NextRequest(URL));
+  return GET(new NextRequest(url));
 }
 
 function permitido(): void {
@@ -251,6 +251,20 @@ beforeEach(() => {
 });
 
 describe("GET /api/v1/metrics/funil", () => {
+  it("sem janela na query: vai até o fim de hoje no fuso da empresa, e o começo segue 30 dias atrás", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T01:00:00Z") }); // 21/12, 22h em São Paulo
+    try {
+      permitido();
+      const { client } = fakeSupabase({}, RPC_OK);
+      vi.mocked(createClient).mockResolvedValue(client as never);
+      const corpo = JSON.stringify(await (await chamar("http://localhost/api/v1/metrics/funil")).json());
+      expect(corpo).toContain('"to":"2026-12-22T03:00:00.000Z"');
+      expect(corpo).toContain('"from":"2026-11-22T01:00:00.000Z"');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("devolve conversão com amostra, mediana de dias e ganho × perda por origem", async () => {
     permitido();
     const { consultas, client } = fakeSupabase(alegria(), RPC_OK);

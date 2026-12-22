@@ -77,9 +77,20 @@ const ctx: HandlerCtx = {
 beforeEach(() => vi.clearAllMocks());
 
 describe("quem escreve o valor", () => {
-  it("editar o negócio com vendas ignora o valor digitado e não o registra na linha do tempo", async () => {
+  it("editar o valor do negócio com vendas é recusado com aviso, e nada é gravado", async () => {
     const { db, linha } = bancoCom({ valor_pelas_vendas: true });
-    await updateLeadHandler(db as never, ctx, LEAD, { title: "Outro nome", value_cents: 5_000 });
+    await expect(
+      updateLeadHandler(db as never, ctx, LEAD, { title: "Outro nome", value_cents: 5_000 }),
+    ).rejects.toMatchObject({ status: 422, code: "valor_pelas_vendas", message: expect.stringContaining("soma das vendas") });
+    expect(linha).toMatchObject({ title: "Negócio", value_cents: 10_000 });
+  });
+
+  it("o formulário que reenvia o MESMO valor passa, e a automação pula só o valor", async () => {
+    const { db, linha } = bancoCom({ valor_pelas_vendas: true });
+    await updateLeadHandler(db as never, ctx, LEAD, { title: "Mesmo valor", value_cents: 10_000 });
+    expect(linha.title).toBe("Mesmo valor");
+    vi.mocked(emitLeadActivity).mockClear();
+    await updateLeadHandler(db as never, ctx, LEAD, { title: "Outro nome", value_cents: 5_000 }, { pularValorComVendas: true });
     expect(linha).toMatchObject({ title: "Outro nome", value_cents: 10_000 });
     expect(emitLeadActivity).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(vi.mocked(emitLeadActivity).mock.calls[0]![1])).not.toContain("value_cents");
@@ -102,8 +113,9 @@ describe("quem escreve o valor", () => {
     expect(linha.value_cents).toBe(valor);
   });
 
-  it("clonar ou retomar herda o valor do contrato, nunca o que já foi vendido", () => {
-    expect(valorParaNegocioNovo({ value_cents: 900, valor_pelas_vendas: true, valor_digitado_cents: 300 })).toBe(300);
+  it("clonar ou retomar leva o que falta vender, nunca negativo", () => {
+    expect(valorParaNegocioNovo({ value_cents: 300, valor_pelas_vendas: true, valor_digitado_cents: 1000 })).toBe(700);
+    expect(valorParaNegocioNovo({ value_cents: 900, valor_pelas_vendas: true, valor_digitado_cents: 300 })).toBe(0);
     expect(valorParaNegocioNovo({ value_cents: 900, valor_pelas_vendas: true, valor_digitado_cents: null })).toBeNull();
     expect(valorParaNegocioNovo({ value_cents: 900, valor_pelas_vendas: false, valor_digitado_cents: null })).toBe(900);
   });
@@ -170,6 +182,7 @@ describe("a régua da venda", () => {
     expect(podeExcluirVenda({ created_by: "outro" }, "eu", false)).toBe(false);
     expect(podeExcluirVenda({ created_by: null }, "eu", false)).toBe(false);
     expect(podeExcluirVenda({ created_by: null }, "eu", true)).toBe(true);
+    expect(podeExcluirVenda({ created_by: "eu", do_fechamento: true }, "eu", true)).toBe(false);
     expect(somaDasVendas([{ valor_cents: 1 }, { valor_cents: 2 }])).toBe(3);
   });
 });

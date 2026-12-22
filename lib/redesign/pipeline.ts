@@ -37,6 +37,7 @@ export type PecaDoPipeline =
   | "secao"
   | "vendas"
   | "venda-linha"
+  | "ganhar-com-vendas"
   | "vendas-total"
   | "venda-registrar"
   | "venda-formulario"

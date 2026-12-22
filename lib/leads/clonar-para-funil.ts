@@ -34,7 +34,7 @@ export interface OrigemParaClonar {
   description?: string | null;
   contact_id?: string | null;
   value_cents?: number | null;
-  /** Com vendas registradas, `value_cents` é a soma delas; o valor do contrato é o digitado antes. */
+  /** Com vendas registradas, `value_cents` é a soma delas; o valor do contrato é o de antes delas. */
   valor_pelas_vendas?: boolean | null;
   valor_digitado_cents?: number | null;
   /** O recorrente viaja com o valor único (fatia 1 da #3602). */
@@ -52,13 +52,15 @@ export interface OrigemParaClonar {
 }
 
 /**
- * O valor que um negócio NOVO herda da origem. As vendas registradas ficam na origem: copiar a soma delas
- * faria o negócio novo nascer valendo o que o cliente já pagou.
+ * O valor que um negócio NOVO herda da origem. As vendas registradas ficam na origem: o novo leva o que
+ * ainda FALTA vender (o valor de antes das vendas menos a soma delas), nunca negativo.
  */
 export function valorParaNegocioNovo(
   origem: Pick<OrigemParaClonar, "value_cents" | "valor_pelas_vendas" | "valor_digitado_cents">,
 ): number | null {
-  return (origem.valor_pelas_vendas ? origem.valor_digitado_cents : origem.value_cents) ?? null;
+  if (!origem.valor_pelas_vendas) return origem.value_cents ?? null;
+  if (origem.valor_digitado_cents == null) return null;
+  return Math.max(0, origem.valor_digitado_cents - (origem.value_cents ?? 0));
 }
 
 /** As colunas de `crm_stages` que a escolha da etapa destino precisa. */

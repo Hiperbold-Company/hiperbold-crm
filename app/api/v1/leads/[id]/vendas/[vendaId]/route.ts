@@ -3,7 +3,8 @@
  *
  * Quem pode: quem a registrou, ou gerente para cima. A venda é lida pela SESSÃO (RLS + organização): de
  * outra empresa, ou de negócio que a pessoa não enxerga, é 404. O valor do negócio se refaz no banco: a
- * soma das que restam ou, na última, a soma dos produtos ou o valor de antes das vendas.
+ * soma das que restam ou, na última, a soma dos produtos ou o valor de antes das vendas. O "valor do
+ * fechamento" não se exclui avulso: sai com a última venda registrada.
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
@@ -42,14 +43,29 @@ export async function DELETE(
   const supabase = await createClient();
   const { data: lida, error } = await supabase
     .from("crm_lead_vendas")
-    .select("id, valor_cents, data, created_by")
+    .select("id, valor_cents, data, created_by, do_fechamento")
     .eq("organization_id", org.orgId)
     .eq("lead_id", leadId)
     .eq("id", vendaId)
     .maybeSingle();
   if (error) return falhaInterna("internal_error", error, { requestId });
   if (!lida) return fail("not_found", t("Venda não encontrada."), 404, { requestId });
-  const venda = lida as { id: string; valor_cents: number; data: string; created_by: string | null };
+  const venda = lida as {
+    id: string;
+    valor_cents: number;
+    data: string;
+    created_by: string | null;
+    do_fechamento?: boolean;
+  };
+
+  if (venda.do_fechamento) {
+    return fail(
+      "venda_do_fechamento",
+      t("O valor do fechamento sai sozinho quando a última venda registrada for excluída."),
+      409,
+      { requestId },
+    );
+  }
 
   if (!podeExcluirVenda(venda, user.id, roleAtLeast(org.role, "manager"))) {
     return fail("forbidden", t("Só quem registrou a venda ou um gerente pode excluí-la."), 403, { requestId });

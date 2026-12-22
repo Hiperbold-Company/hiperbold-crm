@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useFusoDaOrganizacao } from "@/hooks/auth/AuthProvider";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { useMutacoesDasVendas } from "@/hooks/leads/useVendasDoNegocio";
 import { diaNoFuso } from "@/lib/kanban/datas-do-lead";
@@ -25,6 +26,8 @@ import {
   TAMANHO_MAXIMO_DA_OBSERVACAO,
   vendaDoNegocioCreateSchema,
 } from "@/lib/schemas/lead-vendas";
+import { fusoUtilizavel } from "@/lib/tempo/fusos";
+import type { Lead } from "@/lib/types/leads";
 
 interface Props {
   open: boolean;
@@ -33,6 +36,22 @@ interface Props {
   /** O nome do negócio, para a janela dizer de quem é a venda. */
   titulo: string | null;
   moeda: string | null;
+  /** O valor que o negócio já Ganho tem hoje, quando esta é a primeira venda dele. */
+  fechamento?: FechamentoDoNegocio | null;
+}
+
+export interface FechamentoDoNegocio {
+  valor_cents: number;
+  closed_at: string;
+}
+
+/** O valor do fechamento que a primeira venda vai preservar (gatilho da 1305), ou `null`. */
+export function fechamentoDoNegocio(
+  lead: Pick<Lead, "status" | "value_cents" | "valor_pelas_vendas" | "closed_at">,
+): FechamentoDoNegocio | null {
+  return lead.status === "won" && !lead.valor_pelas_vendas && lead.closed_at && (lead.value_cents ?? 0) > 0
+    ? { valor_cents: lead.value_cents!, closed_at: lead.closed_at }
+    : null;
 }
 
 /**
@@ -41,7 +60,7 @@ interface Props {
  * Quem usa MONTA este componente só ao abrir: o formulário nasce limpo, com a data de hoje no fuso da
  * empresa (a mesma régua da rota, que recusa data futura).
  */
-export function RegistrarVendaDialog({ open, onOpenChange, leadId, titulo, moeda }: Props) {
+export function RegistrarVendaDialog({ open, onOpenChange, leadId, titulo, moeda, fechamento }: Props) {
   const t = useT();
   const rd = useMarcaDoPipeline();
   const moedaDoNegocio = moeda ?? MOEDA_PADRAO;
@@ -51,6 +70,13 @@ export function RegistrarVendaDialog({ open, onOpenChange, leadId, titulo, moeda
   const [valor, setValor] = useState("");
   const [data, setData] = useState(hoje);
   const [observacao, setObservacao] = useState("");
+  const tagDeIdioma = useTagDeIdioma();
+  const diaDoFechamento = fechamento
+    ? new Intl.DateTimeFormat(tagDeIdioma, {
+        dateStyle: "short",
+        timeZone: fusoUtilizavel(fuso),
+      }).format(new Date(fechamento.closed_at))
+    : null;
   // `isPending` só muda no próximo desenho: a trava é o que segura dois cliques no mesmo instante.
   const enviando = useRef(false);
 
@@ -101,6 +127,18 @@ export function RegistrarVendaDialog({ open, onOpenChange, leadId, titulo, moeda
               {t("A venda conta na meta e nos relatórios no dia informado, em qualquer etapa do negócio.")}
             </DialogDescription>
           </DialogHeader>
+
+          {fechamento && (
+            <p
+              className="rounded-md border border-warning bg-warning-bg px-3 py-2 text-xs text-warning-fg"
+              data-testid="venda-aviso-fechamento"
+            >
+              {t("Este negócio já está ganho. O valor dele continua contando no dia do fechamento, e esta venda soma:")}{" "}
+              <span className="whitespace-nowrap tabular-nums">
+                {formatValorDoNegocio(fechamento.valor_cents, moedaDoNegocio)} ({diaDoFechamento})
+              </span>
+            </p>
+          )}
 
           <div className="grid gap-1.5">
             <Label htmlFor="venda-valor">{t("Valor da venda")}</Label>

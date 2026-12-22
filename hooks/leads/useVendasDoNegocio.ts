@@ -32,12 +32,42 @@ export interface NovaVenda {
 
 /** Por quanto tempo uma tentativa sem resposta guarda a chave dela. */
 const REAPROVEITA_CHAVE_MS = 10 * 60 * 1000;
+const PENDENTES = "vendas-sem-confirmacao";
+
+type Pendentes = Record<string, { chave: string; em: number }>;
+/** Só para o navegador que recusa o `sessionStorage`. */
+let memoria: Pendentes = {};
+
 /**
- * As vendas enviadas que ainda não confirmaram. Fica no MÓDULO: quem fecha a janela depois de um erro e
- * reenvia os mesmos dados manda a mesma chave, e o servidor devolve a venda que já gravou. Confirmou, a
- * entrada sai: a mesma compra feita de novo é uma recompra.
+ * As vendas enviadas que ainda não confirmaram, por aba (`sessionStorage`): quem fecha a janela ou recarrega
+ * a página depois de um erro e reenvia os mesmos dados manda a mesma chave, e o servidor devolve a venda que
+ * já gravou. Confirmou, a entrada sai: a mesma compra feita de novo é uma recompra. Guarda um resumo dos
+ * dados, nunca a observação em claro.
  */
-const semConfirmacao = new Map<string, { chave: string; em: number }>();
+function lerPendentes(): Pendentes {
+  let lido = memoria;
+  try {
+    const texto = window.sessionStorage.getItem(PENDENTES);
+    if (texto) lido = JSON.parse(texto) as Pendentes;
+  } catch {
+    // Sem armazenamento, ou texto estragado: vale o que está na memória.
+  }
+  return Object.fromEntries(Object.entries(lido).filter(([, p]) => Date.now() - p.em < REAPROVEITA_CHAVE_MS));
+}
+function gravarPendentes(pendentes: Pendentes) {
+  try {
+    window.sessionStorage.setItem(PENDENTES, JSON.stringify(pendentes));
+  } catch {
+    memoria = pendentes;
+  }
+}
+
+/** Resumo curto (FNV-1a) do que identifica a tentativa: quem separa duas vendas é valor, data e texto. */
+function resumo(texto: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < texto.length; i += 1) h = Math.imul(h ^ texto.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
 
 /** Registrar e excluir vendas. Mexe no valor do negócio, no quadro e nos relatórios. */
 export function useMutacoesDasVendas(leadId: string) {
@@ -58,17 +88,17 @@ export function useMutacoesDasVendas(leadId: string) {
 
   const registrar = useMutation({
     mutationFn: async (venda: NovaVenda) => {
-      const identidade = JSON.stringify([leadId, venda]);
-      const anterior = semConfirmacao.get(identidade);
-      const chave =
-        anterior && Date.now() - anterior.em < REAPROVEITA_CHAVE_MS ? anterior.chave : randomId();
-      semConfirmacao.set(identidade, { chave, em: Date.now() });
+      const identidade = [leadId, venda.valor_cents, venda.data, resumo(venda.observacao ?? "")].join("|");
+      const pendentes = lerPendentes();
+      const chave = pendentes[identidade]?.chave ?? randomId();
+      gravarPendentes({ ...pendentes, [identidade]: { chave, em: Date.now() } });
       const res = await apiClient.post<{ data: { id: string; lead_value_cents: number | null } }>(
         `/api/v1/leads/${leadId}/vendas`,
         venda,
         { idempotencyKey: chave },
       );
-      semConfirmacao.delete(identidade);
+      const { [identidade]: _confirmada, ...restantes } = lerPendentes();
+      gravarPendentes(restantes);
       return res.data;
     },
     onError: showApiError,
