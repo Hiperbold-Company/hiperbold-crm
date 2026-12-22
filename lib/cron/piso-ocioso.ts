@@ -263,12 +263,16 @@ select
   ) as agenda_google_push,
   exists (
     select 1 from webhook_events_log
-     where (status = 'error' and error_message like 'transitoria:%')
-        -- A entrega que caiu no meio: a janela é a de IDADE_MAXIMA_DA_RETOMADA_MS.
+     -- Só linha que alguém ainda consome: a janela de 72 h é a de IDADE_MAXIMA_DA_RETOMADA_MS
+     -- (o canal por QR relê a sua sem prazo).
+     where (status = 'error' and error_message like 'transitoria:%'
+            and (provider = '${DEFAULT_CHANNEL_PROVIDER}'
+                 or (provider in (${CANAIS_DA_RETOMADA}) and received_at > now() - interval '72 hours')))
+        -- A entrega que caiu no meio.
         or (status = 'received' and received_at > now() - interval '72 hours'
             and provider in (${CANAIS_DA_RETOMADA}))
   ) or exists (
-    select 1 from efeitos_da_entrada where concluido_em is null
+    select 1 from efeitos_da_entrada where concluido_em is null and tentativas < 20
   ) as webhook_replay,
   exists (
     select 1 from followup_enrollments e

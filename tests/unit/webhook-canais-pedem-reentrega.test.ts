@@ -281,6 +281,25 @@ describe("uazapi: o que não muda e o que sobra", () => {
     expect(arquivadas()[0]).toMatchObject({ status: "processed" });
   });
 
+  it.each([
+    ["corpo ilegível", "{isto não é json", 200],
+    ["evento sem token e de outro número", JSON.stringify({ EventType: "connection", owner: "551100001111", lixo: "SEGREDO-ALHEIO" }), 200],
+    ["evento sem token nem número", JSON.stringify({ EventType: "groups", lixo: "SEGREDO-ALHEIO" }), 200],
+  ])("sem prova de posse (%s): fica o fato, sem o corpo", async (_n, corpo) => {
+    await entregar(CHANNEL_PROVIDER_UAZAPI, corpo);
+    expect(arquivadas()).toHaveLength(1);
+    const linha = JSON.stringify(arquivadas()[0]);
+    expect(linha).not.toContain("SEGREDO-ALHEIO");
+    expect(linha).not.toContain("isto não é json");
+    expect(linha).toContain("sem prova de posse da conexão");
+  });
+
+  it("controle: com o número da conexão ou com o token, o corpo fica", async () => {
+    await entregar(CHANNEL_PROVIDER_UAZAPI, uazapiStatus("Delivered"));
+    await entregar(CHANNEL_PROVIDER_UAZAPI, uazapi("ID-9"));
+    for (const l of arquivadas()) expect(String(l["raw_body"])).toContain("comercial");
+  });
+
   it("id repetido e a leitura da linha que já existe falha: 503, e não `duplicate`", async () => {
     // Número A escreve para o B da mesma organização: o MESMO id nas duas conexões (D-130).
     banco.tabelas["messages"]!.push({ id: "m0", organization_id: ORG, external_id: "ID-1", channel_session_id: "outra" });

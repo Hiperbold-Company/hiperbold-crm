@@ -209,6 +209,29 @@ function uazapiPayloadBelongsToSession(input: InboundWebhookInput): boolean {
 }
 
 /**
+ * O remetente provou que é DONO desta conexão? Quem não provou só deixa o FATO no arquivo, sem o
+ * corpo: a UAZAPI não assina, e quem conhece só a URL escreveria o que quisesse em
+ * `webhook_events_log`. Os outros canais já provaram pela assinatura.
+ *
+ * A prova é o token da instância no corpo ou, no evento que não o repete, o número dono igual ao
+ * da conexão. Conexão sem número (ainda no QR) não tem com o que comparar.
+ */
+export function inboundTemProvaDePosse(input: InboundWebhookInput): boolean {
+  if (input.session.provider !== CHANNEL_PROVIDER_UAZAPI) return true;
+  let corpo: { token?: unknown; owner?: unknown } | null;
+  try {
+    corpo = JSON.parse(input.rawBody) as { token?: unknown; owner?: unknown } | null;
+  } catch {
+    return false;
+  }
+  if (!corpo || typeof corpo !== "object") return false;
+  if (typeof corpo.token === "string" && tokenDoEventoConfere(corpo.token, input.secret)) return true;
+  const final = (v: unknown) => (typeof v === "string" ? v.replace(/\D/g, "").slice(-8) : "");
+  const dono = final(corpo.owner);
+  return dono.length === 8 && dono === final(input.session.phone_number);
+}
+
+/**
  * O EVENTO É DESTA CONEXÃO?
  *
  * ─── O defeito, medido numa instalação real (23/09/2026) ─────────────────────

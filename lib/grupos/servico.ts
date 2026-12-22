@@ -20,6 +20,7 @@ import { capabilitiesOf, getAdapter } from "@/lib/channels";
 import { resolveSessionRef, CHANNEL_SESSION_REF_COLUMNS, type ChannelSessionRef } from "@/lib/channels/session-ref";
 import type { ChannelGroup, ChannelProvider } from "@/lib/channels/types";
 import { criarIngestDeGrupoDb, garantirConversaDoGrupo } from "@/lib/grupos/ingest";
+import { alterarMetadataDaConexao } from "@/lib/channels/metadata-da-conexao";
 import { metadataComLeituraLiberada } from "@/lib/grupos/leitura-de-grupos";
 import { logger } from "@/lib/logger";
 
@@ -541,10 +542,9 @@ export async function definirIaDoGrupo(
 /**
  * #5365 — a liberação mora em `channel_sessions.metadata` (jsonb, JÁ existente:
  * um booleano de tela não paga migration, mesma casa da opção da #999). A
- * escrita é de UMA chave, com as outras relidas e devolvidas como estavam; sem
- * RPC não há escrita atômica de chave em jsonb. `organization_id` no WHERE é a
- * régua de tenancy de todo o serviço: id de conexão de outra empresa escrito no
- * corpo da requisição não alcança linha nenhuma.
+ * escrita condicional de `alterarMetadataDaConexao` não apaga o que outra tela
+ * gravou no meio, e filtra `organization_id` nas duas pontas: id de conexão de
+ * outra empresa escrito no corpo da requisição não alcança linha nenhuma.
  */
 async function trocarLiberacaoDaLeitura(
   admin: SupabaseClient,
@@ -552,22 +552,10 @@ async function trocarLiberacaoDaLeitura(
   sessionId: string,
   liberada: boolean,
 ): Promise<boolean> {
-  const { data, error } = await admin
-    .from("channel_sessions")
-    .select("metadata")
-    .eq("organization_id", org)
-    .eq("id", sessionId)
-    .maybeSingle();
-  if (error || !data) return false;
-  const metadata = metadataComLeituraLiberada((data as { metadata?: unknown }).metadata, liberada);
-  const { error: erroAoGravar } = await admin
-    .from("channel_sessions")
-    .update({ metadata })
-    .eq("organization_id", org)
-    .eq("id", sessionId)
-    .select("id")
-    .maybeSingle();
-  return !erroAoGravar;
+  const r = await alterarMetadataDaConexao(admin, { id: sessionId, organization_id: org }, (atual) =>
+    metadataComLeituraLiberada(atual, liberada),
+  );
+  return r.desfecho !== "falhou";
 }
 
 /** Dependências reais. `admin` é service role: TODA consulta filtra `organization_id`. */

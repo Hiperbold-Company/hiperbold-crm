@@ -159,7 +159,8 @@ describe("R8 · resposta manual pelo celular pausa a IA", () => {
       resolve(__dirname, "../../lib/channels/zernio/ingest.ts"),
       "utf-8",
     );
-    expect(fonte).toContain("pausarIaPorAtendimentoManual");
-    expect(fonte).toMatch(/direction === "outbound"[\s\S]{0,200}pausarIaPorAtendimentoManual/);
+    // A saída passa por `pausarPelaSaida`, que separa ao vivo de retomada.
+    expect(fonte).toMatch(/direction === "outbound"[\s\S]{0,200}pausarPelaSaida\(/);
+    expect(fonte).toMatch(/async function pausarPelaSaida\([\s\S]{0,1200}?else await pausarIaPorAtendimentoManual\(/);
   });
 });

@@ -517,7 +517,7 @@ describe("criarDepsDeGrupos — tenancy da liberação (#5365)", () => {
         eqs[consulta].push([c, v]);
         return builder;
       },
-      maybeSingle: async () => ({ data: { id: SESS, metadata: {} }, error: null }),
+      maybeSingle: async () => ({ data: { id: SESS, metadata: { outra: 1 }, updated_at: "t1" }, error: null }),
     };
     const admin = {
       from: () => {
@@ -536,6 +536,8 @@ describe("criarDepsDeGrupos — tenancy da liberação (#5365)", () => {
       );
     }
     // A chave mora no metadata e as outras chaves são preservadas.
-    expect(updates.at(-1)).toEqual({ metadata: { leitura_de_grupos_liberada: true } });
+    expect(updates).toEqual([{ metadata: { outra: 1, leitura_de_grupos_liberada: true } }]);
+    // Condicional ao que foi lido: a tela que gravou no meio não é apagada.
+    expect(eqs.escrita).toContainEqual(["updated_at", "t1"]);
   });
 });

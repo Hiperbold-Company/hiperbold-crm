@@ -53,6 +53,8 @@ vi.mock("@/lib/channels/meta/ingest", async (importOriginal) => {
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: () => ({
+      // `platform_meta_app` sem linha: vale o `.env` do caso.
+      select: () => ({ eq: () => ({ abortSignal: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }),
       update: () => ({
         eq: () => ({ eq: () => ({ eq: () => ({ eq: async () => ({}) }) }) }),
       }),

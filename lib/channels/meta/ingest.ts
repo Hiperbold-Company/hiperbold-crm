@@ -42,7 +42,14 @@ import { ARCHIVED_AT, queryTolerantToMissingArchived } from "../archived";
 import { extrairAtribuicaoMeta } from "../atribuicao-de-anuncio-oficial";
 import { ehEntradaTardia, METADATA_DA_ENTRADA_TARDIA, type Reprocessamento } from "../entrada-reprocessada";
 import { aplicarEfeitosPosEntrada } from "../pos-entrada";
-import { aplicarEfeitosDaEntradaTardia, conferirEfeitosDaRepetida } from "../refazer-efeitos";
+import {
+  aplicarEfeitosDaEntradaTardia,
+  conferirEfeitosDaRepetida,
+  marcarConversaTardia,
+  pausarPelaSaidaRetomada,
+} from "../refazer-efeitos";
+import { mensagemDeTitularApagado } from "../titular-na-retomada";
+import { MOTIVO_TITULAR_APAGADO } from "./titular-apagado";
 import { encontrarContatoPorTelefone } from "../contato-por-telefone";
 import { marcarConversaComMensagem } from "../marcar-conversa";
 import { gravarReacaoDeMensagem } from "../reacao";
@@ -307,6 +314,10 @@ export async function ingestMetaInbound(
     return { status: "ignored", reason: "numero_interno_de_aviso" };
   }
 
+  if (dono.reprocessamento && (await titularApagadoNaRetomada(admin, orgId, e.from, e.sentAt))) {
+    return { status: "ignored", reason: MOTIVO_TITULAR_APAGADO };
+  }
+
   const existente = await findContactByVariants(admin, orgId, e.from);
   // Celular BR grava COM o nono. A busca acima já reencontra a grafia sem o 9;
   // a RPC promove o cadastro antigo quando ainda está nos 12 dígitos.
@@ -465,6 +476,16 @@ export async function ingestMetaInbound(
   };
 }
 
+/** O telefone da mensagem retomada é de quem pediu para ser apagado? Lança se o banco não respondeu. */
+function titularApagadoNaRetomada(admin: Admin, orgId: string, waId: string, enviadaEm: Date): Promise<boolean> {
+  return mensagemDeTitularApagado(admin as never, {
+    organizationId: orgId,
+    telefone: `+${waId.replace(/\D/g, "")}`,
+    lid: null,
+    enviadaEm: enviadaEm.toISOString(),
+  });
+}
+
 /** Prévia do eco: a MESMA régua da recebida (`previaDaMensagem`), com a legenda no lugar do texto. */
 function previewOfEcho(e: OutboundEchoEvent): string {
   return previaDaMensagem(corpoDaPrevia(e), e.type);
@@ -497,6 +518,8 @@ export async function ingestMetaEcho(
   dono: ChannelTenantScope & {
     /** Ver `ingestMetaInbound`: sessão já resolvida pelo token (canal parceiro). */
     channelSessionId?: string;
+    /** Só o cron de reprocessamento passa isto. Ver `../entrada-reprocessada.ts`. */
+    reprocessamento?: Reprocessamento;
   },
 ): Promise<IngestOutcome> {
   let sessao: { id: string; organization_id: string } | null;
@@ -519,6 +542,11 @@ export async function ingestMetaEcho(
     await registrarMensagemIgnorada(admin, orgId, { direction: "outbound", sessionId: sessao.id });
     return { status: "ignored", reason: "numero_interno_de_aviso" };
   }
+
+  if (dono.reprocessamento && (await titularApagadoNaRetomada(admin, orgId, e.to, e.sentAt))) {
+    return { status: "ignored", reason: MOTIVO_TITULAR_APAGADO };
+  }
+  const tardia = ehEntradaTardia(dono.reprocessamento, e.sentAt.toISOString());
 
   const existente = await findContactByVariants(admin, orgId, e.to);
   const phone = existente?.phone_number
@@ -556,7 +584,7 @@ export async function ingestMetaEcho(
     conversationId: conversationId as string,
     tipo: e.naoSuportado ? "nao_suportado" : e.type,
     enviadaEm: e.sentAt,
-    relerDepoisDeMs: 1_500,
+    ...(dono.reprocessamento ? {} : { relerDepoisDeMs: 1_500 }),
   });
 
   const nomeDoArquivo = nomeDeArquivoLimpo(e.media?.filename);
@@ -577,6 +605,7 @@ export async function ingestMetaEcho(
       media_mime: e.media?.mime ?? null,
       sent_at: e.sentAt.toISOString(),
       metadata: {
+        ...(tardia ? METADATA_DA_ENTRADA_TARDIA : {}),
         from_business_app: true,
         ...(respostaAutomatica ? { [CHAVE_RESPOSTA_AUTOMATICA]: true } : {}),
         ...(e.media ? { meta_media_id: e.media.id, voice: e.media.voice } : {}),
@@ -596,14 +625,16 @@ export async function ingestMetaEcho(
 
   avisarNaoSuportado(e, orgId, "outbound");
 
-  await marcarConversaComMensagem(admin, {
+  const carimbo = {
     organizationId: orgId,
     conversationId: conversationId as string,
     direction: "outbound",
     preview: previewOfEcho(e),
     at: e.sentAt.toISOString(),
     canal: "meta",
-  });
+  } as const;
+  if (dono.reprocessamento) await marcarConversaTardia(admin, carimbo);
+  else await marcarConversaComMensagem(admin, carimbo);
 
   const messageId = (inserida as { id: string } | null)?.id ?? "";
   if (e.media && messageId) {
@@ -623,12 +654,14 @@ export async function ingestMetaEcho(
     }
   }
 
-  await pausarIaPorAtendimentoManual(admin, {
+  const pausa = {
     organizationId: orgId,
     conversationId: conversationId as string,
     canal: "meta",
     ...(respostaAutomatica ? { somenteSeJaSilenciada: true } : {}),
-  });
+  };
+  if (dono.reprocessamento) await pausarPelaSaidaRetomada(admin, { ...pausa, em: carimbo.at });
+  else await pausarIaPorAtendimentoManual(admin, pausa);
 
   await audit({
     action: "message.sent",

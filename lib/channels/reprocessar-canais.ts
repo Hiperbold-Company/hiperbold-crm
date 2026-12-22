@@ -16,6 +16,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { ehBancoFora } from "@/lib/channels/banco-fora";
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "@/lib/channels/archived";
 import {
   CANAIS_RETOMADOS_PELO_REPLAY,
@@ -30,7 +31,7 @@ import { ehFalhaDefinitiva } from "@/lib/channels/falha-da-ingestao";
 import { graphPartnerRefsDaSessao } from "@/lib/channels/graph-parceiro/session";
 import { acceptsInboundWebhook, inboundPayloadBelongsToSession } from "@/lib/channels/inbound";
 import { lerEnvelopeMeta } from "@/lib/channels/meta/envelope";
-import { ingestMetaInbound } from "@/lib/channels/meta/ingest";
+import { ingestMetaEcho, ingestMetaInbound } from "@/lib/channels/meta/ingest";
 import { parseMetaWebhook } from "@/lib/channels/meta/webhook";
 import {
   avisarMensagemPerdida,
@@ -102,9 +103,9 @@ export async function reprocessarEntrega(
   if (sessao.provider === CHANNEL_PROVIDER_WAHA) {
     const contrato = conferirContratoWaha(payload as WahaRoteamento);
     if (!contrato.ok) return { ok: false, motivo: "replay: corpo fora do contrato" };
-    const { event, payload: p } = contrato.envelope;
-    // Saída do aparelho traz comandos (#on/#off) que não podem ser reaplicados fora de hora.
-    if ((event !== "message" && event !== "message.any") || p?.fromMe) return FORA;
+    const { event } = contrato.envelope;
+    if (event !== "message" && event !== "message.any") return FORA;
+    // A saída do aparelho entra e pausa a IA; os comandos (#on/#off) não são reaplicados fora de hora.
     await dispatchWahaEvent(admin as never, sessao as never, contrato.envelope, requestId, reprocessamento);
     return { ok: true, motivo: null };
   }
@@ -140,16 +141,20 @@ export async function reprocessarEntrega(
     const recusadas: string[] = [];
     let mensagens = 0;
     for (const e of parseMetaWebhook(leitura.envelope)) {
-      if (e.kind !== "inbound_message") continue;
+      if (e.kind !== "inbound_message" && e.kind !== "outbound_echo") continue;
       if (refs.wabaId && e.wabaId && e.wabaId !== refs.wabaId) continue;
       if (parceiro && e.phoneNumberId !== refs.phoneNumberId) continue;
       mensagens += 1;
       // No canal oficial o número do evento é quem diz a conexão, dentro da organização do token.
-      const r = await ingestMetaInbound(admin, e, {
+      const donoDoEvento = {
         organizationId: sessao.organization_id,
         ...(parceiro ? { channelSessionId: sessao.id } : {}),
         reprocessamento,
-      });
+      };
+      const r =
+        e.kind === "outbound_echo"
+          ? await ingestMetaEcho(admin, e, donoDoEvento)
+          : await ingestMetaInbound(admin, e, donoDoEvento);
       if (r.status !== "failed") continue;
       // Uma falha passageira refaz o lote inteiro: o que já entrou volta como repetido.
       if (r.transitoria) throw new FalhaTransitoriaDeIngestao("replay", { message: r.reason });
@@ -170,6 +175,8 @@ async function lerLinhas(db: SupabaseClient, now: Date): Promise<LinhaDeCanal[]>
       .lt("received_at", new Date(now.getTime() - ESPERA_MS).toISOString())
       .gt("received_at", new Date(now.getTime() - IDADE_MAXIMA_DA_RETOMADA_MS).toISOString())
       .lt("attempts", MAX_TENTATIVAS)
+      // Quem já falhou mais vai para o fim: linha ruim não segura a das outras empresas.
+      .order("attempts", { ascending: true })
       .order("received_at", { ascending: true })
       .limit(LOTE);
   const [recusadas, paradas] = await Promise.all([
@@ -178,8 +185,8 @@ async function lerLinhas(db: SupabaseClient, now: Date): Promise<LinhaDeCanal[]>
   ]);
   const erro = recusadas.error ?? paradas.error;
   if (erro) throw new Error(`query_failed: ${erro.message}`);
-  return ([...(recusadas.data ?? []), ...(paradas.data ?? [])] as LinhaDeCanal[]).sort((a, b) =>
-    a.received_at < b.received_at ? -1 : 1,
+  return ([...(recusadas.data ?? []), ...(paradas.data ?? [])] as LinhaDeCanal[]).sort(
+    (a, b) => a.attempts - b.attempts || (a.received_at < b.received_at ? -1 : 1),
   );
 }
 
@@ -229,7 +236,7 @@ export async function reprocessarArquivoDosCanais(admin: Admin, now: Date, reque
         () => base().is(ARCHIVED_AT, null).maybeSingle(),
         () => base().maybeSingle(),
       );
-      if (error) throw new Error(`channel_sessions: ${error.message}`);
+      if (error) throw new FalhaTransitoriaDeIngestao("channel_sessions", error);
       const s = sessao as SessaoDoReplay | null;
       if (!s || s.provider !== linha.provider || (s.provider === CHANNEL_PROVIDER_DATAFY && !acceptsInboundWebhook(s.provider))) {
         await marcarMorta(admin, linha, "replay: canal inexistente ou arquivado", tentativas);
@@ -248,10 +255,13 @@ export async function reprocessarArquivoDosCanais(admin: Admin, now: Date, reque
         .eq("id", linha.id)
         .eq("organization_id", linha.organization_id);
       // Não fechou: a próxima rodada relê a linha e a mensagem volta como repetida.
-      if (erroDoFecho) throw new Error(`webhook_events_log: ${erroDoFecho.message}`);
+      if (erroDoFecho) throw new FalhaTransitoriaDeIngestao("webhook_events_log", erroDoFecho);
       seguidas = 0;
       if (d.ok) r.processadas += 1;
-      else r.desistidas += 1;
+      else {
+        await avisarMensagemPerdida(admin, { ...linha, error_message: d.motivo }, tentativas);
+        r.desistidas += 1;
+      }
     } catch (err) {
       const detalhe = err instanceof Error ? err.message : String(err);
       const definitiva = ehFalhaDefinitiva(err);
@@ -262,7 +272,8 @@ export async function reprocessarArquivoDosCanais(admin: Admin, now: Date, reque
         definitiva,
         detail: detalhe.slice(0, 160),
       });
-      if (!definitiva) seguidas += 1;
+      // Só o banco fora do ar para a rodada; a linha que falha sozinha não segura as outras.
+      seguidas = ehBancoFora(err) ? seguidas + 1 : 0;
       if (definitiva || tentativas >= MAX_TENTATIVAS) {
         await marcarMorta(admin, linha, detalhe, tentativas);
         await avisarMensagemPerdida(admin, { ...linha, error_message: detalhe }, tentativas);

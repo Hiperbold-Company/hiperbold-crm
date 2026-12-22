@@ -21,7 +21,13 @@ import { marcarConversaComMensagem } from "@/lib/channels/marcar-conversa";
 import { gravarReacaoDeMensagem } from "@/lib/channels/reacao";
 import { ehEntradaTardia, METADATA_DA_ENTRADA_TARDIA, type Reprocessamento } from "@/lib/channels/entrada-reprocessada";
 import { aplicarEfeitosPosEntrada, conexaoCriaNegocio } from "@/lib/channels/pos-entrada";
-import { aplicarEfeitosDaEntradaTardia, conferirEfeitosDaRepetida } from "@/lib/channels/refazer-efeitos";
+import {
+  aplicarEfeitosDaEntradaTardia,
+  conferirEfeitosDaRepetida,
+  marcarConversaTardia,
+  pausarPelaSaidaRetomada,
+} from "@/lib/channels/refazer-efeitos";
+import { mensagemDeTitularApagado } from "@/lib/channels/titular-na-retomada";
 import { ORIGEM_DO_WHATSAPP_OPERADOR } from "@/lib/channels/origem-do-negocio";
 import { garantirLeadDaConversa } from "@/lib/leads/nascimento-do-lead";
 import {
@@ -164,9 +170,15 @@ async function ehEcoDeEnvioNosso(
   organizationId: string,
   conversationId: string,
   p: WahaPayload,
+  /**
+   * A hora da mensagem que volta pelo reprocessamento: a janela é em volta dela, e o envio que
+   * a explica pode ter ficado `failed` (o banco caiu antes de gravar o id).
+   */
+  retomadaDe: string | null = null,
 ): Promise<boolean> {
-  const desde = new Date(Date.now() - JANELA_DO_ECO_MS).toISOString();
-  const { data, error } = await admin
+  const referencia = retomadaDe ? Date.parse(retomadaDe) : Date.now();
+  const desde = new Date(referencia - JANELA_DO_ECO_MS).toISOString();
+  let consulta = admin
     .from("messages")
     .select("id, body, type, external_id, status")
     .eq("organization_id", organizationId)
@@ -198,13 +210,14 @@ async function ehEcoDeEnvioNosso(
     // grava JUNTO do id (`marcarEnviada`); `queued`/`sending` são o "em voo" de
     // sempre. Qual status vale para qual das duas marcas é o laço abaixo — aqui é
     // só o recorte de linhas que a decisão pode usar.
-    .in("status", STATUS_DE_ENVIO_NOSSO)
+    .in("status", retomadaDe ? [...STATUS_DE_ENVIO_NOSSO, "failed"] : STATUS_DE_ENVIO_NOSSO)
     // `updated_at`, e não `created_at`: o reenvio (`POST /messages/{id}/retry`)
     // põe na fila uma linha criada há muito tempo, e o eco dele tem de casar do
     // mesmo jeito. Para o envio novo dá no mesmo (`updated_at` nasce igual a
     // `created_at` e só cresce), então a janela só fica mais larga, nunca mais estreita.
-    .gte("updated_at", desde)
-    .limit(20);
+    .gte(retomadaDe ? "created_at" : "updated_at", desde);
+  if (retomadaDe) consulta = consulta.lte("created_at", new Date(referencia + JANELA_DO_ECO_MS).toISOString());
+  const { data, error } = await consulta.limit(20);
 
   if (error) {
     // Falha de leitura não pode virar "é eco": na dúvida, silencia — o
@@ -1220,6 +1233,8 @@ async function handleInbound(
     return;
   }
 
+  if (reprocessamento && (await titularApagadoNaRetomada(admin, session, p, parsed, reprocessamento))) return;
+
   const contactId = await upsertContact(
     admin,
     session.organization_id,
@@ -1587,16 +1602,43 @@ async function nascerLeadDaConversaPeloCelular(
   }
 }
 
+/** A mensagem retomada é de quem pediu para ser apagado? Lança se o banco não respondeu. */
+async function titularApagadoNaRetomada(
+  admin: Admin,
+  session: Session,
+  p: WahaPayload,
+  parsed: ReturnType<typeof parseChatId>,
+  reprocessamento: Reprocessamento,
+): Promise<boolean> {
+  const { phone, lid } = identidadeDoRemetente(p, parsed);
+  const apagado = await mensagemDeTitularApagado(admin as unknown as SupabaseClient, {
+    organizationId: session.organization_id,
+    telefone: phone,
+    lid,
+    enviadaEm: dataDoTimestamp(p.timestamp, reprocessamento.recebidaEm),
+  });
+  if (apagado) {
+    logger.info("waha.ingest: mensagem retomada de titular apagado não foi gravada", {
+      organization_id: session.organization_id,
+    });
+  }
+  return apagado;
+}
+
 /**
  * fromMe=true: operador respondeu direto do WhatsApp dele (não pelo composer).
  * Contato = destinatário (`to`). `from` é o próprio número do operador — nunca
  * vira contato. Registrado como outbound p/ o operador ver o histórico completo.
+ *
+ * Retomada (`reprocessamento`): grava e pausa a IA pela hora da mensagem, mas NÃO reaplica
+ * `#on`/`#off`, que valeriam por cima do que alguém decidiu depois.
  */
 async function handleOutboundFromUserPhone(
   admin: Admin,
   session: Session,
   p: WahaPayload,
   requestId: string,
+  reprocessamento?: Reprocessamento,
 ): Promise<void> {
   // Idem `handleInbound`: o eco de uma reação que o OPERADOR tirou pelo celular
   // também chega por `message.any` com `fromMe`, e a linha certa é a do ramo
@@ -1750,6 +1792,8 @@ async function handleOutboundFromUserPhone(
     return;
   }
 
+  if (reprocessamento && (await titularApagadoNaRetomada(admin, session, p, parsed, reprocessamento))) return;
+
   // fromMe: o pushName do payload é o do OPERADOR, não do destinatário —
   // repassá-lo batizaria o contato do cliente com o nome da loja (e o
   // `coalesce` do fn_upsert_wa_contact congelaria o nome errado).
@@ -1786,7 +1830,8 @@ async function handleOutboundFromUserPhone(
   const now = new Date().toISOString();
   // O instante da linha, e o do carimbo da conversa: `fn_mark_conversation_message`
   // reconhece a saudação pela linha com este `sent_at` (D-262).
-  const sentAt = dataDoTimestamp(p.timestamp, now);
+  const sentAt = dataDoTimestamp(p.timestamp, reprocessamento?.recebidaEm ?? now);
+  const tardia = ehEntradaTardia(reprocessamento, sentAt);
   // A saudação que o app WhatsApp Business manda sozinho (D-262), decidida antes
   // do INSERT para a marca nascer com a linha. Só com o instante do PROVEDOR: o
   // `now` de reserva não diz quando a mensagem saiu.
@@ -1817,6 +1862,7 @@ async function handleOutboundFromUserPhone(
       sent_at: sentAt,
       reply_to_message_id: citadaId,
       metadata: {
+        ...(tardia ? METADATA_DA_ENTRADA_TARDIA : {}),
         raw_type: p.type,
         fromMe: true,
         ...(respostaAutomatica ? { [CHAVE_RESPOSTA_AUTOMATICA]: true } : {}),
@@ -1883,7 +1929,18 @@ async function handleOutboundFromUserPhone(
     }
   }
 
-  await markConversation(admin, session.organization_id, conversationId, "outbound", previewFromMessage(p), sentAt);
+  if (reprocessamento) {
+    await marcarConversaTardia(admin as unknown as SupabaseClient, {
+      organizationId: session.organization_id,
+      conversationId,
+      direction: "outbound",
+      preview: previewFromMessage(p),
+      at: sentAt,
+      canal: "waha",
+    });
+  } else {
+    await markConversation(admin, session.organization_id, conversationId, "outbound", previewFromMessage(p), sentAt);
+  }
 
   // ── CONTROLE DO AUTOMÁTICO NESTA CONVERSA ─────────────────────────────────
   //
@@ -1910,15 +1967,21 @@ async function handleOutboundFromUserPhone(
   //   mexer no automa. -> ESTRITO   (na dúvida NÃO age; calar/ligar a IA por
   //                                  engano é pior que não agir)
   // Quem reaproveitar esta condição para pular o INSERT reabre o #108.
-  const ehEco = await ehEcoDeEnvioNosso(admin, session.organization_id, conversationId, p);
+  const ehEco = await ehEcoDeEnvioNosso(
+    admin,
+    session.organization_id,
+    conversationId,
+    p,
+    reprocessamento ? sentAt : null,
+  );
   let comandoAplicado: typeof comando = null;
   if (!ehEco) {
     let revogar = true;
     // C-076: o interruptor é do agente que atende ESTA conversa
     // (`ai_agents.config.aceita_comandos_celular`, ligado na tela). FAIL-CLOSED:
-    // falha de leitura ⇒ desligado ⇒ o comportamento de antes do recurso.
+    // falha de leitura ⇒ desligado ⇒ como antes.
     const aceita = await agenteAceitaComandoDeCelular(admin, session.organization_id, conversationId);
-    comandoAplicado = aceita ? comando : null;
+    comandoAplicado = aceita && !reprocessamento ? comando : null;
     if (comandoAplicado === "off") {
       await pausarIaDuravelmente(admin, {
         organizationId: session.organization_id,
@@ -1947,7 +2010,7 @@ async function handleOutboundFromUserPhone(
           detalhe: devolucao.detalhe,
         });
       }
-    } else {
+    } else if (!reprocessamento) {
       // A saudação automática do app não é gente: não abre pausa nova nem a
       // torna durável; silêncio que já existia segue como sempre (D-262).
       await pausarIaPorAtendimentoManual(admin, {
@@ -1956,6 +2019,15 @@ async function handleOutboundFromUserPhone(
         canal: "waha",
         duravel: aceita && !respostaAutomatica,
         ...(respostaAutomatica ? { somenteSeJaSilenciada: true } : {}),
+      });
+    } else if (!(aceita && comando)) {
+      await pausarPelaSaidaRetomada(admin as unknown as SupabaseClient, {
+        organizationId: session.organization_id,
+        conversationId,
+        canal: "waha",
+        duravel: aceita && !respostaAutomatica,
+        ...(respostaAutomatica ? { somenteSeJaSilenciada: true } : {}),
+        em: sentAt,
       });
     }
     // O comando não é fala de atendimento: esconde do cliente depois de aplicar.
@@ -1968,7 +2040,7 @@ async function handleOutboundFromUserPhone(
   // PRÓPRIO CRM (composer, IA, regra), cuja conversa não nasceu nesta fala do
   // aparelho. Toda a razão — e a idempotência — está em
   // `nascerLeadDaConversaPeloCelular`.
-  if (!ehEco) {
+  if (!ehEco && !tardia) {
     await nascerLeadDaConversaPeloCelular(admin, session, contactId, conversationId);
   }
 
@@ -2666,7 +2738,7 @@ export async function dispatchWahaEvent(
 
   if (eventType === "message" || eventType === "message.any") {
     if (payload.fromMe) {
-      await handleOutboundFromUserPhone(admin, session, payload, requestId);
+      await handleOutboundFromUserPhone(admin, session, payload, requestId, reprocessamento);
     } else {
       await handleInbound(admin, session, payload, requestId, {}, reprocessamento);
     }

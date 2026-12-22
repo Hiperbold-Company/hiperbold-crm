@@ -15,8 +15,11 @@ vi.mock("@/lib/dev/kick-local-pipeline", async (original) => ({
 }));
 
 import { aplicarEfeitosPosEntrada } from "@/lib/channels/pos-entrada";
-import { refazerEfeitosPendentes } from "@/lib/channels/refazer-efeitos";
+import { TITULO_DO_PEDIDO_DE_SAIDA_PENDENTE } from "@/lib/channels/avisos-da-retomada";
+import { conferirEfeitosDaRepetida, refazerEfeitosPendentes } from "@/lib/channels/refazer-efeitos";
 import { reprocessarArquivoDosCanais } from "@/lib/channels/reprocessar-canais";
+import { limparCacheDoNumeroInterno } from "@/lib/escalacao/numero-interno-de-aviso";
+import { MENSAGEM_QUE_NAO_ENTROU } from "@/lib/event-log/aviso-de-evento-morto";
 import { logger } from "@/lib/logger";
 
 type Linha = Record<string, unknown>;
@@ -28,6 +31,10 @@ let banco: Record<string, Linha[]>;
 /** Chave `tabela:operação` ou `rpc:<evento>` → quantas vezes ainda falha. */
 let falhas: Record<string, number>;
 let seq = 0;
+/** Mensagens que o banco recusa sempre, uma a uma, com o banco de pé. */
+let recusadas: Set<string>;
+let rpcs: Array<{ nome: string; args: Linha }>;
+let apagados: Set<string>;
 
 const tabela = (t: string) => (banco[t] ??= []);
 function falhar(chave: string) {
@@ -43,10 +50,14 @@ const UNICOS: Record<string, (a: Linha, b: Linha) => boolean> = {
 
 function consulta(t: string, op: "select" | "insert" | "update", valores?: Linha) {
   const filtros: Array<(l: Linha) => boolean> = [];
+  const ordem: string[] = [];
   let limite = Infinity;
   const rodar = () => {
     const error = falhar(`${t}:${op}`);
     if (error) return { data: null, error };
+    if (op === "insert" && t === "messages" && recusadas.has(String(valores?.external_id))) {
+      return { data: null, error: { code: "40001", message: "conflito só desta linha" } };
+    }
     if (op === "insert") {
       const nova: Linha = { id: `${t}-${++seq}`, created_at: new Date().toISOString(), ...valores };
       if (t === "efeitos_da_entrada") Object.assign(nova, { tentativas: 0, concluido_em: null, iniciado_em: new Date().toISOString() }, valores);
@@ -54,7 +65,13 @@ function consulta(t: string, op: "select" | "insert" | "update", valores?: Linha
       tabela(t).push(nova);
       return { data: [nova], error: null };
     }
-    const achadas = tabela(t).filter((l) => filtros.every((f) => f(l))).slice(0, limite);
+    const achadas = tabela(t)
+      .filter((l) => filtros.every((f) => f(l)))
+      .sort((a, b) => {
+        for (const c of ordem) if (a[c] !== b[c]) return (a[c] as string) < (b[c] as string) ? -1 : 1;
+        return 0;
+      })
+      .slice(0, limite);
     if (op === "update") achadas.forEach((l) => Object.assign(l, valores));
     return { data: achadas.map((l) => ({ ...l })), error: null };
   };
@@ -74,7 +91,8 @@ function consulta(t: string, op: "select" | "insert" | "update", valores?: Linha
   f("gt", (a, v) => (a as string) > (v as string));
   f("gte", (a, v) => (a as string) >= (v as string));
   f("like", (a, v) => typeof a === "string" && a.startsWith(String(v).replace("%", "")));
-  for (const n of ["order", "select", "or", "not", "contains", "overlaps", "ilike"]) q[n] = () => q;
+  q.order = (c: string) => (ordem.push(c), q);
+  for (const n of ["select", "or", "not", "contains", "overlaps", "ilike"]) q[n] = () => q;
   q.limit = (n: number) => ((limite = n), q);
   q.maybeSingle = async () => {
     const r = rodar();
@@ -92,6 +110,7 @@ const admin = {
     update: (v: Linha) => consulta(t, "update", v),
   }),
   rpc: async (nome: string, a: Linha) => {
+    rpcs.push({ nome, args: a });
     const error = falhar(`rpc:${nome === "emit_event" ? a.p_event_type : nome}`);
     if (error) return { data: null, error };
     if (nome === "emit_event") {
@@ -103,6 +122,8 @@ const admin = {
         entity_id: a.p_entity_id,
       });
     }
+    if (nome === "fn_titular_apagado_a_pedido") return { data: apagados.has(String(a.p_telefone)), error: null };
+    if (nome === "fn_responder_caso_por_whatsapp") return { data: "accepted", error: null };
     if (nome === "fn_upsert_wa_contact") return { data: "contato-1", error: null };
     if (nome === "fn_upsert_wa_conversation") return { data: "conversa-1", error: null };
     return { data: null, error: null };
@@ -149,6 +170,10 @@ beforeEach(() => {
   vi.useFakeTimers({ now: AGORA, toFake: ["Date"] });
   seq = 0;
   falhas = {};
+  recusadas = new Set();
+  rpcs = [];
+  apagados = new Set();
+  limparCacheDoNumeroInterno();
   banco = {
     contacts: [{ id: "contato-1", organization_id: ORG, phone_number: "+5531988887777", is_blocked: false }],
     conversations: [{ id: "conversa-1", organization_id: ORG, last_message_at: null }],
@@ -239,6 +264,60 @@ describe("a entrega que caiu no meio", () => {
     expect(avisos()).toBe(0);
   });
 
+  it("a nossa resposta que falhou não conta: a IA ainda deve responder", async () => {
+    mensagem();
+    cair();
+    mensagem({ id: "saida", external_id: null, direction: "outbound", status: "failed", created_at: minAtras(1) });
+    await refazerEfeitosPendentes(admin, AGORA, "r");
+    expect(pedidos()).toBe(1);
+  });
+
+  const jaPediu = () =>
+    tabela("event_log").push({ id: "e", organization_id: ORG, entity_kind: "message", entity_id: "msg-1", event_type: "ai_agent.dispatch_requested" });
+
+  it("PARE com o pedido de resposta já na fila: o bloqueio ainda é gravado", async () => {
+    mensagem({ body: "PARE" });
+    cair();
+    jaPediu();
+    await refazerEfeitosPendentes(admin, AGORA, "r");
+    expect(banco.contacts![0]!.is_blocked).toBe(true);
+    expect(pedidos()).toBe(1);
+  });
+
+  it("PARE sem marca nenhuma: a reentrega abre a marca só do pedido de sair", async () => {
+    mensagem({ body: "PARE" });
+    jaPediu();
+    const alvo = { organizationId: ORG, channelSessionId: "sessao-1", externalId: "WA1" };
+    await conferirEfeitosDaRepetida(admin, alvo);
+    expect(marcas()).toMatchObject([{ pendentes: ["opt_out"] }]);
+    envelhecerMarcas();
+    await refazerEfeitosPendentes(admin, AGORA, "r");
+    expect(banco.contacts![0]!.is_blocked).toBe(true);
+    // Alguém desbloqueou depois: a marca concluída não reabre.
+    banco.contacts![0]!.is_blocked = false;
+    await conferirEfeitosDaRepetida(admin, alvo);
+    expect(marcas()[0]!.concluido_em).not.toBeNull();
+  });
+
+  it("desistiu do PARE: o aviso diz que é um pedido para sair", async () => {
+    mensagem({ body: "PARE" });
+    cair({ pendentes: ["opt_out"], tentativas: 19 });
+    falhas["contacts:update"] = 1;
+    await refazerEfeitosPendentes(admin, AGORA, "r");
+    expect(tabela("agent_inbox_items")).toMatchObject([
+      { title: TITULO_DO_PEDIDO_DE_SAIDA_PENDENTE, ref_id: "conversa-1", severity: "critical" },
+    ]);
+  });
+
+  it("três marcas que só elas falham não param a quarta", async () => {
+    for (const n of ["a", "b", "c", "d"]) {
+      mensagem({ id: `m-${n}`, external_id: `E-${n}` });
+      marcas().push({ message_id: `m-${n}`, organization_id: ORG, iniciado_em: minAtras(5), concluido_em: null, pendentes: ["despacho"], tentativas: 0 });
+    }
+    falhas["rpc:ai_agent.dispatch_requested"] = 3;
+    expect(await refazerEfeitosPendentes(admin, AGORA, "r")).toEqual({ efeitos_refeitos: 1, efeitos_ainda_falhando: 3 });
+  });
+
   it("com mais de 10 minutos: aviso na Central, sem resposta da IA", async () => {
     mensagem({ sent_at: minAtras(11), created_at: minAtras(11) });
     cair();
@@ -281,6 +360,20 @@ describe("o arquivo de webhook dos outros canais é relido", () => {
       payload_parsed: payload,
       ...extra,
     });
+  const doAparelho = (o: { fromMe: boolean; minutos?: number; body?: string }) => ({
+    event: "message.any",
+    session: "s",
+    payload: {
+      id: `${o.fromMe}_5531988887777@c.us_3EB0${o.fromMe ? "SAI" : "ENT"}`,
+      from: "5531988887777@c.us",
+      ...(o.fromMe ? { to: "5531988887777@c.us" } : {}),
+      fromMe: o.fromMe,
+      type: "chat",
+      body: o.body ?? "Te ligo já",
+      hasMedia: false,
+      timestamp: Math.floor((AGORA.getTime() - (o.minutos ?? 3) * 60_000) / 1000),
+    },
+  });
   const novas = () => tabela("messages").filter((m) => m.external_id === "WA9");
 
   it("a mensagem recusada entra e pede resposta uma vez, mesmo com duas linhas do mesmo evento", async () => {
@@ -302,12 +395,157 @@ describe("o arquivo de webhook dos outros canais é relido", () => {
     expect(avisos()).toBe(1);
   });
 
-  it("saída tardia feita no aparelho entra sem pausar a IA", async () => {
+  it("saída tardia feita no aparelho pausa a IA pelo prazo que sobra da hora dela", async () => {
     arquivar(evento(40, { fromMe: true }), { received_at: minAtras(40) });
     await reprocessarArquivoDosCanais(admin, AGORA, "r");
     expect(novas()).toMatchObject([{ direction: "outbound" }]);
-    expect(banco.conversations![0]!.bot_active).toBeUndefined();
+    // 60 minutos contados da mensagem: faltam 20.
+    expect(banco.conversations![0]!.bot_silenced_until).toBe(minAtras(-20));
     expect(avisos()).toBe(0);
+  });
+
+  it("alguém devolveu a conversa à IA depois da saída: a retomada não pausa de novo", async () => {
+    banco.conversations![0]!.retomada_em = minAtras(5);
+    arquivar(evento(40, { fromMe: true }), { received_at: minAtras(40) });
+    await reprocessarArquivoDosCanais(admin, AGORA, "r");
+    expect(novas()).toHaveLength(1);
+    expect(banco.conversations![0]!.bot_silenced_until).toBeUndefined();
+  });
+
+  it("eco do nosso envio que caiu sem gravar o id não é gente respondendo", async () => {
+    mensagem({ id: "nossa", external_id: null, direction: "outbound", sent_via: "ai", status: "failed", body: "oi, tem vaga?", created_at: minAtras(40) });
+    arquivar(evento(40, { fromMe: true, wasSentByApi: true }), { received_at: minAtras(40) });
+    await reprocessarArquivoDosCanais(admin, AGORA, "r");
+    expect(banco.conversations![0]!.bot_silenced_until).toBeUndefined();
+  });
+
+  it("saída retomada recente não zera as não lidas de quem escreveu depois", async () => {
+    banco.conversations![0]!.last_message_at = minAtras(1);
+    arquivar(evento(5, { fromMe: true }), { received_at: minAtras(5) });
+    await reprocessarArquivoDosCanais(admin, AGORA, "r");
+    expect(novas()).toHaveLength(1);
+    expect(rpcs.filter((r) => r.nome === "fn_mark_conversation_message")).toHaveLength(0);
+  });
+
+  it("três linhas que só elas falham não param a da outra empresa, e vão para o fim da fila", async () => {
+    for (const id of ["R1", "R2", "R3"]) {
+      recusadas.add(id);
+      arquivar(evento(3, { messageid: id }), { received_at: minAtras(4) });
+    }
+    arquivar(evento(3), { received_at: minAtras(3) });
+    expect(await reprocessarArquivoDosCanais(admin, AGORA, "r")).toMatchObject({ processadas: 1, ainda_falhando: 3 });
+    // Com o banco caindo na rodada seguinte, só três são tentadas: a nova está entre elas.
+    arquivar(evento(3, { messageid: "BOA" }), { id: "nova", received_at: minAtras(2.5) });
+    falhas["messages:insert"] = 99;
+    await reprocessarArquivoDosCanais(admin, AGORA, "r");
+    expect(tabela("webhook_events_log").find((l) => l.id === "nova")!.attempts).toBe(1);
+  });
+
+  it("controle: com o banco fora, a rodada para na terceira linha", async () => {
+    for (const id of ["A", "B", "C", "D"]) arquivar(evento(3, { messageid: id }));
+    falhas["messages:insert"] = 99;
+    await reprocessarArquivoDosCanais(admin, AGORA, "r");
+    expect(tabela("webhook_events_log").map((l) => l.attempts)).toEqual([1, 1, 1, 0]);
+  });
+
+  it("corpo que nunca vai entrar também avisa a equipe", async () => {
+    arquivar({ EventType: 5, message: "x" });
+    expect(await reprocessarArquivoDosCanais(admin, AGORA, "r")).toMatchObject({ desistidas: 1 });
+    expect(tabela("agent_inbox_items")).toMatchObject([{ title: MENSAGEM_QUE_NAO_ENTROU.titulo }]);
+  });
+
+  describe("titular apagado a pedido (LGPD)", () => {
+    beforeEach(() => apagados.add("+5531988887777"));
+
+    it("a linha antiga não recria o contato, em UAZAPI e na WAHA", async () => {
+      banco.contacts = [];
+      arquivar(evento(40), { received_at: minAtras(40) });
+      tabela("channel_sessions").push({ id: "sessao-w", organization_id: ORG, provider: "waha", waha_session_name: "s", archived_at: null });
+      arquivar(doAparelho({ fromMe: false }), { provider: "waha", channel_session_id: "sessao-w", status: "received" });
+      arquivar(doAparelho({ fromMe: true }), { provider: "waha", channel_session_id: "sessao-w", status: "received" });
+      expect(await reprocessarArquivoDosCanais(admin, AGORA, "r")).toMatchObject({ processadas: 3 });
+      expect(rpcs.some((r) => r.nome === "fn_upsert_wa_contact")).toBe(false);
+      expect(tabela("messages")).toHaveLength(0);
+    });
+
+    it("controle: quem voltou a escrever por conta própria continua entrando", async () => {
+      Object.assign(banco.contacts![0]!, { created_at: minAtras(60), is_anonymized: false });
+      arquivar(evento(3));
+      await reprocessarArquivoDosCanais(admin, AGORA, "r");
+      expect(novas()).toHaveLength(1);
+    });
+  });
+
+  describe("a resposta dada pelo aparelho no canal por QR", () => {
+    const daSessao = { provider: "waha", channel_session_id: "sessao-w", status: "received", received_at: minAtras(40) };
+    beforeEach(() => {
+      tabela("channel_sessions").push({ id: "sessao-w", organization_id: ORG, provider: "waha", waha_session_name: "s", archived_at: null });
+    });
+
+    it("entra na conversa e pausa a IA pela hora dela", async () => {
+      arquivar(doAparelho({ fromMe: true, minutos: 40 }), daSessao);
+      await reprocessarArquivoDosCanais(admin, AGORA, "r");
+      expect(tabela("messages")).toMatchObject([{ direction: "outbound", metadata: { entrada_tardia: true } }]);
+      expect(banco.conversations![0]!.bot_silenced_until).toBe(minAtras(-20));
+    });
+
+    it.each(["#off", "#on"])("%s entra como texto e não é reaplicado", async (comando) => {
+      Object.assign(banco.conversations![0]!, { ai_agent_id: "ag", bot_silenced_until: null });
+      arquivar(doAparelho({ fromMe: true, minutos: 40, body: comando }), daSessao);
+      await reprocessarArquivoDosCanais(admin, AGORA, "r");
+      expect(tabela("messages")).toHaveLength(1);
+      expect(banco.conversations![0]!.bot_silenced_until).not.toBe("infinity");
+    });
+  });
+
+  describe("a resposta dada por fora na Zernio", () => {
+    const saida = (texto: string) => ({
+      id: "evt-s", event: "message.sent", account: { id: "acc" },
+      message: {
+        id: "m-s", platformMessageId: "wamid.S", conversationId: "thread-1", platform: "whatsapp",
+        direction: "outgoing", text: texto, attachments: [], sentAt: minAtras(40), sender: { phoneNumber: "+5531999990000" },
+      },
+      conversation: { id: "thread-1", participantId: "5531988887777" },
+    });
+    beforeEach(() => {
+      tabela("channel_sessions").push({ id: "sessao-z", organization_id: ORG, provider: "zernio", zernio_account_id: "acc", archived_at: null });
+      // O nosso envio que saiu e caiu antes de gravar o id do provedor.
+      mensagem({ id: "nossa", external_id: null, direction: "outbound", sent_via: "ai", status: "failed", body: "resposta da IA", created_at: minAtras(40) });
+    });
+
+    it.each([
+      ["resposta da IA", undefined],
+      ["Oi, aqui é a Ana", minAtras(-20)],
+    ])("%s", async (texto, silencio) => {
+      arquivar(saida(texto), { provider: "zernio", channel_session_id: "sessao-z", received_at: minAtras(40) });
+      await reprocessarArquivoDosCanais(admin, AGORA, "r");
+      expect(tabela("messages").some((m) => m.external_id === "wamid.S")).toBe(true);
+      expect(banco.conversations![0]!.bot_silenced_until).toBe(silencio);
+    });
+  });
+
+  it("número interno responde ao caso pela UAZAPI: consome, sem conversa e sem IA", async () => {
+    banco.config_aviso_de_caso = [
+      { organization_id: ORG, telefone_destino: "+5531988887777", channel_session_id: "sessao-1", resposta_whatsapp_habilitada: true, destino_modo: "fixo" },
+    ];
+    arquivar(evento(3, { text: "RESPONDER 3f0e8a52-6c1d-4b7e-9a30-2d5b8c7f1e64 Pode confirmar" }));
+    await reprocessarArquivoDosCanais(admin, AGORA, "r");
+    expect(rpcs.filter((r) => r.nome === "fn_responder_caso_por_whatsapp")).toMatchObject([
+      { args: { p_session: "sessao-1", p_case: "3f0e8a52-6c1d-4b7e-9a30-2d5b8c7f1e64", p_body: "Pode confirmar" } },
+    ]);
+    expect(rpcs.some((r) => r.nome === "fn_upsert_wa_contact" || r.nome === "fn_upsert_wa_conversation")).toBe(false);
+    expect(novas()).toHaveLength(0);
+    expect(pedidos()).toBe(0);
+  });
+
+  it("controle: o mesmo texto vindo de um cliente é mensagem comum", async () => {
+    banco.config_aviso_de_caso = [
+      { organization_id: ORG, telefone_destino: "+5531900000000", channel_session_id: "sessao-1", resposta_whatsapp_habilitada: true, destino_modo: "fixo" },
+    ];
+    arquivar(evento(3, { text: "RESPONDER 3f0e8a52-6c1d-4b7e-9a30-2d5b8c7f1e64 Pode confirmar" }));
+    await reprocessarArquivoDosCanais(admin, AGORA, "r");
+    expect(rpcs.some((r) => r.nome === "fn_responder_caso_por_whatsapp")).toBe(false);
+    expect(novas()).toHaveLength(1);
   });
 
   it("banco ainda fora: conta a tentativa e deixa para a próxima", async () => {

@@ -32,10 +32,11 @@ describe("o horário do webhook, nos pontos de chamada", () => {
   });
 
   it("os quatro lugares que gravam o horário usam `dataDoTimestamp`", () => {
+    // Na mensagem retomada, a reserva é a hora em que a entrega chegou.
     // Dois `sent_at` (mensagem de entrada e mensagem enviada pelo aparelho), o
     // `markConversation`, que carimba a conversa, e o `sentAt` da mensagem de
     // GRUPO (`ingerirMensagemDeGrupo`, que serve os dois sentidos).
-    const chamadas = INGEST.match(/dataDoTimestamp\(p\.timestamp, now\)/g) ?? [];
+    const chamadas = INGEST.match(/dataDoTimestamp\(p\.timestamp, (?:reprocessamento\?\.recebidaEm \?\? )?now\)/g) ?? [];
     expect(chamadas.length, "faltou um ponto de chamada de dataDoTimestamp").toBe(4);
   });
 

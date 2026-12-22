@@ -11,7 +11,7 @@
  * autenticação e a auditoria.
  *
  * Os outros canais (`lib/channels/reprocessar-canais.ts`) e a mensagem gravada cujos efeitos
- * falharam (`lib/channels/refazer-efeitos.ts`) entram na mesma rodada.
+ * falharam (`lib/channels/refazer-efeitos.ts`) entram na mesma rodada, cada passo por si.
  *
  * Auth: mesmo contrato dos demais crons (Bearer INTERNAL_CRON_SECRET|
  * INTERNAL_SECRET, fail-closed). Agendado no serviço `scheduler`
@@ -41,12 +41,49 @@ export const dynamic = "force-dynamic";
  * passo novo aqui embaixo NÃO roda numa instalação sem linha transitória.
  */
 const PASSOS_DEPOIS_DO_PORTAO = [
-  "let result",
-  "try",
+  "const {result, falhas}",
   "if (result.processadas + result.desistidas + result.efeitos_refeitos > 0)",
+  "if (falhas.length > 0)",
   "return",
 ] as const;
 void PASSOS_DEPOIS_DO_PORTAO;
+
+type Resultado = ResultadoDoReplay & ResultadoDosEfeitos;
+
+/** Cada passo no seu `try`: um que falha não impede os outros da mesma rodada. */
+async function rodarPassos(requestId: string): Promise<{ result: Resultado; falhas: string[] }> {
+  const agora = new Date();
+  const result: Resultado = {
+    lidas: 0,
+    processadas: 0,
+    ainda_falhando: 0,
+    desistidas: 0,
+    efeitos_refeitos: 0,
+    efeitos_ainda_falhando: 0,
+  };
+  const falhas: string[] = [];
+  type Admin = ReturnType<typeof createAdminClient>;
+  // Os efeitos primeiro: a mensagem já está na conversa e o cliente espera a resposta.
+  const passos: Array<[string, (admin: Admin) => Promise<Partial<Resultado>>]> = [
+    ["efeitos", (admin) => refazerEfeitosPendentes(admin, agora, requestId)],
+    ["por_qr", (admin) => reprocessarArquivoDeWebhooks(admin, agora, requestId)],
+    ["canais", (admin) => reprocessarArquivoDosCanais(admin, agora, requestId)],
+  ];
+  for (const [nome, passo] of passos) {
+    try {
+      const parcial = await passo(createAdminClient());
+      for (const [chave, n] of Object.entries(parcial) as Array<[keyof Resultado, number]>) result[chave] += n;
+    } catch (err) {
+      falhas.push(nome);
+      logger.error("[webhook-replay] passo falhou", {
+        passo: nome,
+        error: err instanceof Error ? err.message : String(err),
+        requestId,
+      });
+    }
+  }
+  return { result, falhas };
+}
 
 async function handle(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
@@ -62,26 +99,7 @@ async function handle(req: NextRequest): Promise<Response> {
   // propósito: linha recém-arquivada nunca fica invisível para o replay.
   if (await recursoOcioso("webhook_replay")) return ok({ pulado: "recurso_ocioso" }, { requestId });
 
-  let result: ResultadoDoReplay & ResultadoDosEfeitos;
-  try {
-    const admin = createAdminClient();
-    const agora = new Date();
-    // Os efeitos primeiro: a mensagem já está na conversa e o cliente espera a resposta.
-    const efeitos = await refazerEfeitosPendentes(admin, agora, requestId);
-    const porQr = await reprocessarArquivoDeWebhooks(admin, agora, requestId);
-    const canais = await reprocessarArquivoDosCanais(admin, agora, requestId);
-    result = {
-      lidas: porQr.lidas + canais.lidas,
-      processadas: porQr.processadas + canais.processadas,
-      ainda_falhando: porQr.ainda_falhando + canais.ainda_falhando,
-      desistidas: porQr.desistidas + canais.desistidas,
-      ...efeitos,
-    };
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-    logger.error("[webhook-replay] falhou", { error: detail, requestId });
-    return fail("internal_error", "Failed to replay webhooks.", 500, { requestId });
-  }
+  const { result, falhas } = await rodarPassos(requestId);
 
   // Rodada que não reprocessou nem desistiu de nada não é mutação e não audita.
   if (result.processadas + result.desistidas + result.efeitos_refeitos > 0) {
@@ -94,6 +112,10 @@ async function handle(req: NextRequest): Promise<Response> {
     });
   }
 
+  // O que os outros passos fizeram já foi auditado acima; o 500 é para o agendador ver a falha.
+  if (falhas.length > 0) {
+    return fail("internal_error", "Failed to replay webhooks.", 500, { requestId, details: { passos: falhas } });
+  }
   return ok(result, { requestId });
 }
 

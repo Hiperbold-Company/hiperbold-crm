@@ -51,7 +51,14 @@ import { ehFalhaTransitoria, lancarFalhaDeIngestao } from "@/lib/waha/falha-tran
 
 import { ehEntradaTardia, METADATA_DA_ENTRADA_TARDIA, type Reprocessamento } from "../entrada-reprocessada";
 import { aplicarEfeitosPosEntrada } from "../pos-entrada";
-import { aplicarEfeitosDaEntradaTardia, conferirEfeitosDaRepetida, marcarConversaTardia } from "../refazer-efeitos";
+import { MOTIVO_TITULAR_APAGADO } from "../meta/titular-apagado";
+import {
+  aplicarEfeitosDaEntradaTardia,
+  conferirEfeitosDaRepetida,
+  marcarConversaTardia,
+  pausarPelaSaidaRetomada,
+} from "../refazer-efeitos";
+import { mensagemDeTitularApagado } from "../titular-na-retomada";
 
 import { completarLocalizacao, pedirNovaBuscaDoPino, pinoFicouSemCoordenadas } from "./localizacao";
 import { parseZernioInbound, type ZernioIdentity, type ZernioInboundMessage } from "./webhook";
@@ -191,6 +198,20 @@ export async function ingestZernioInbound(
     return { status: "ignored", reason: "numero_interno_de_aviso" };
   }
 
+  // Antes da thread: a conversa do contato apagado ainda existe, e a mensagem devolveria o texto e o número.
+  if (
+    input.reprocessamento &&
+    !input.socialMessage &&
+    (await mensagemDeTitularApagado(admin, {
+      organizationId: input.organizationId,
+      telefone: msg.identity.phone,
+      lid: msg.identity.bsuid,
+      enviadaEm: msg.sentAt ?? input.reprocessamento.recebidaEm,
+    }))
+  ) {
+    return { status: "ignored", reason: MOTIVO_TITULAR_APAGADO };
+  }
+
   // ─── A THREAD é a prova de identidade, e vem ANTES da âncora ─────────────
   //
   // O provider dá um id próprio à conversa. Se já existe uma com esse id, é a
@@ -289,12 +310,7 @@ export async function ingestZernioInbound(
         inseridaNaExistente,
       );
       if (input.socialMessage && msg.direction === "outbound" && !input.envioProprio) {
-        await pausarIaPorAtendimentoManual(admin, {
-          organizationId: input.organizationId,
-          conversationId: existente.id,
-          canal: "zernio",
-          ...(respostaAutomaticaNaExistente ? { somenteSeJaSilenciada: true } : {}),
-        });
+        await pausarPelaSaida(admin, input, msg, existente.id, respostaAutomaticaNaExistente);
       }
     }
     if (inseridaNaExistente === "duplicate") await conferirRepetida(admin, input, msg);
@@ -371,17 +387,67 @@ export async function ingestZernioInbound(
   // SAÍDA feita por fora do CRM = uma pessoa respondeu o cliente à mão (celular,
   // outra plataforma na mesma conta). A IA para nesta conversa. O eco do nosso
   // próprio envio já saiu como `"duplicate"` acima. NÃO mexe na origem do lead.
-  if (msg.direction === "outbound" && !input.envioProprio && !tardia) {
-    await pausarIaPorAtendimentoManual(admin, {
-      organizationId: input.organizationId,
-      conversationId,
-      canal: "zernio",
-      // A saudação automática do app não é gente: não abre pausa nova (D-262).
-      ...(respostaAutomatica ? { somenteSeJaSilenciada: true } : {}),
-    });
+  if (msg.direction === "outbound" && !input.envioProprio) {
+    await pausarPelaSaida(admin, input, msg, conversationId, respostaAutomatica);
   }
 
   return { status: "ingested", conversationId, messageId: inserted };
+}
+
+/** Quanto a hora do provedor e a da nossa linha podem divergir e ainda ser o mesmo envio. */
+const JANELA_DO_ECO_MS = 60_000;
+
+/**
+ * A saída retomada é o eco de um envio NOSSO que ficou sem o id do provedor (o banco caiu antes de
+ * gravá-lo)? Ao vivo o id repetido já a tira do caminho; aqui ela pareceria uma pessoa respondendo.
+ * Texto compara o corpo; mídia só tem a existência do envio de mídia. Erro de leitura = `false`:
+ * na dúvida a IA pausa.
+ */
+async function ehEcoNossoNaRetomada(
+  admin: SupabaseClient,
+  organizationId: string,
+  conversationId: string,
+  msg: ZernioInboundMessage,
+  em: string,
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from("messages")
+    .select("body, type")
+    .eq("organization_id", organizationId)
+    .eq("conversation_id", conversationId)
+    .eq("direction", "outbound")
+    .neq("sent_via", "external_device")
+    .is("external_id", null)
+    .gte("created_at", new Date(Date.parse(em) - JANELA_DO_ECO_MS).toISOString())
+    .lte("created_at", new Date(Date.parse(em) + JANELA_DO_ECO_MS).toISOString())
+    .limit(20);
+  if (error) return false;
+  const corpo = (msg.text ?? "").trim();
+  return ((data ?? []) as Array<{ body: string | null; type: string | null }>).some((nossa) =>
+    msg.attachments.length > 0 ? (nossa.type ?? "text") !== "text" : corpo !== "" && (nossa.body ?? "").trim() === corpo,
+  );
+}
+
+/** Pausa a IA. Mensagem retomada conta da hora em que foi escrita (`pausarPelaSaidaRetomada`). */
+async function pausarPelaSaida(
+  admin: SupabaseClient,
+  input: { organizationId: string; reprocessamento?: Reprocessamento },
+  msg: ZernioInboundMessage,
+  conversationId: string,
+  respostaAutomatica: boolean,
+): Promise<void> {
+  const pausa = {
+    organizationId: input.organizationId,
+    conversationId,
+    canal: "zernio",
+    // A saudação automática do app não é gente: não abre pausa nova (D-262).
+    ...(respostaAutomatica ? { somenteSeJaSilenciada: true } : {}),
+  };
+  if (input.reprocessamento) {
+    const em = msg.sentAt ?? input.reprocessamento.recebidaEm;
+    if (await ehEcoNossoNaRetomada(admin, input.organizationId, conversationId, msg, em)) return;
+    await pausarPelaSaidaRetomada(admin, { ...pausa, em });
+  } else await pausarIaPorAtendimentoManual(admin, pausa);
 }
 
 /**
@@ -501,9 +567,10 @@ async function marcarConversa(
   tardia: boolean,
 ): Promise<void> {
   const carimbo = carimboDaConversa(input, conversationId, msg);
-  // A entrada tardia é carimbada junto dos efeitos dela, só para a frente.
-  if (!tardia) await marcarConversaComMensagem(admin, carimbo);
-  else if (msg.direction === "outbound") await marcarConversaTardia(admin, carimbo);
+  // A entrada tardia é carimbada junto dos efeitos dela. A saída retomada, mesmo recente, vai só
+  // para a frente: não pode zerar as não lidas de quem escreveu depois.
+  if (input.reprocessamento && msg.direction === "outbound") await marcarConversaTardia(admin, carimbo);
+  else if (!tardia) await marcarConversaComMensagem(admin, carimbo);
 }
 
 function carimboDaConversa(

@@ -61,9 +61,17 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   if (!integracao || integracao.status !== "healthy") return fail("not_found", "Not found.", 404, { requestId });
   const org = integracao.organization_id as string;
 
-  const chave = integracao.webhook_secret_encrypted
-    ? await decryptWebhookSecret(admin, String(integracao.webhook_secret_encrypted))
-    : null;
+  let chave: string | null = null;
+  try {
+    if (integracao.webhook_secret_encrypted) {
+      chave = await decryptWebhookSecret(admin, String(integracao.webhook_secret_encrypted), {
+        lancarSePassageira: true,
+      });
+    }
+  } catch {
+    // O banco oscilou: 5xx pede a reentrega. O 401 diria "assinatura errada" e perderia o aviso.
+    return fail("internal_error", "Internal error.", 500, { requestId });
+  }
   const assinatura = conferirAssinaturaDoCalendly({
     corpo: corpo.texto,
     cabecalho: req.headers.get(CABECALHO_DA_ASSINATURA),
@@ -79,7 +87,12 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     return fail("unauthenticated", "Invalid signature.", 401, { requestId });
   }
 
-  const { data: organizacao } = await admin.from("organizations").select("settings").eq("id", org).maybeSingle();
+  const { data: organizacao, error: erroDaEmpresa } = await admin
+    .from("organizations")
+    .select("settings")
+    .eq("id", org)
+    .maybeSingle();
+  if (erroDaEmpresa) return fail("internal_error", "Internal error.", 500, { requestId });
   if (!calendlyLigadoNaEmpresa((organizacao as { settings?: unknown } | null)?.settings)) {
     return ok({ accepted: false, reason: "recurso_desligado" }, { requestId });
   }

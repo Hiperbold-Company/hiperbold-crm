@@ -11,11 +11,16 @@
  *     `message.received` do banco já o faz);
  *   - o UPDATE de `tentativas` é condicional: duas rodadas não pegam a mesma marca.
  *
+ * O pedido para sair vem ANTES do primeiro desses atalhos: ele não envia nada, e a marca pode
+ * ter ficado aberta com a resposta já pedida e o "PARE" sem gravar.
+ *
  * Mensagem com mais de 10 minutos não ganha resposta da IA: vira aviso na Central
  * (`./entrada-reprocessada.ts`).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { avisarPedidoDeSaidaPendente } from "@/lib/channels/avisos-da-retomada";
+import { ehBancoFora } from "@/lib/channels/banco-fora";
 import { idsDosCanaisDesativados } from "@/lib/channels/desativado";
 import { anotarPendentes, encerrarEfeitos, reivindicarEfeitos, type EfeitoPendente } from "@/lib/channels/efeitos-da-entrada";
 import { velhaDemaisParaAIa } from "@/lib/channels/entrada-reprocessada";
@@ -33,9 +38,11 @@ import {
   type EntradaDaRecuperacao,
   type EntradaDeMensagem,
 } from "@/lib/channels/pos-entrada";
+import { pausarIaPorAtendimentoManual, type PausaPorAtendimentoManualInput } from "@/lib/escalacao/atendimento-manual";
 import { ehContatoDoNumeroInterno } from "@/lib/escalacao/numero-interno-de-aviso";
 import { origemDaRedeSocial } from "@/lib/leads/nascimento-do-lead";
 import { logger } from "@/lib/logger";
+import { ehPedidoDeOptOut } from "@/lib/opt-out/deteccao";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import { FalhaTransitoriaDeIngestao } from "@/lib/waha/falha-transitoria";
 
@@ -86,11 +93,11 @@ async function jaPediuResposta(db: SupabaseClient, organizationId: string, messa
     .eq("entity_id", messageId)
     .eq("event_type", "ai_agent.dispatch_requested")
     .limit(1);
-  if (error) throw new Error(`event_log: ${error.message}`);
+  if (error) throw new FalhaTransitoriaDeIngestao("event_log", error);
   return (data ?? []).length > 0;
 }
 
-/** `true` se alguém (gente ou IA) já escreveu nesta conversa depois da mensagem. */
+/** `true` se alguém (gente ou IA) já escreveu nesta conversa depois da mensagem. Envio que falhou não chegou. */
 async function jaRespondida(db: SupabaseClient, organizationId: string, m: Mensagem): Promise<boolean> {
   const { data, error } = await db
     .from("messages")
@@ -98,9 +105,10 @@ async function jaRespondida(db: SupabaseClient, organizationId: string, m: Mensa
     .eq("organization_id", organizationId)
     .eq("conversation_id", m.conversation_id)
     .eq("direction", "outbound")
+    .neq("status", "failed")
     .gt("created_at", m.created_at)
     .limit(1);
-  if (error) throw new Error(`messages: ${error.message}`);
+  if (error) throw new FalhaTransitoriaDeIngestao("messages", error);
   return (data ?? []).length > 0;
 }
 
@@ -129,8 +137,6 @@ async function refazerDaMensagem(admin: Admin, marca: Marca, m: Mensagem, reques
   };
 
   const falta = (e: EfeitoPendente) => marca.pendentes === null || marca.pendentes.includes(e);
-  if (marca.pendentes === null && (await jaPediuResposta(db, org, m.id))) return;
-
   if (falta("opt_out")) await aplicarOptOutPendente(admin, entrada);
   if (!falta("despacho")) return;
 
@@ -156,6 +162,19 @@ async function refazerDaMensagem(admin: Admin, marca: Marca, m: Mensagem, reques
   if (!(await pedirDespachoDoAgente(admin, entrada))) throw new Error("pedido de resposta não gravado");
 }
 
+/** O cliente pediu para sair e o contato ainda não está bloqueado? Na dúvida, sim. */
+async function pedidoDeSaidaSegueAberto(db: SupabaseClient, marca: Marca, m: Mensagem): Promise<boolean> {
+  if (marca.pendentes !== null && !marca.pendentes.includes("opt_out")) return false;
+  if (!m.contact_id || !ehPedidoDeOptOut(m.body)) return false;
+  const { data, error } = await db
+    .from("contacts")
+    .select("is_blocked")
+    .eq("organization_id", marca.organization_id)
+    .eq("id", m.contact_id)
+    .maybeSingle();
+  return !!error || (data as { is_blocked?: boolean | null } | null)?.is_blocked !== true;
+}
+
 export async function refazerEfeitosPendentes(admin: Admin, now: Date, requestId: string): Promise<ResultadoDosEfeitos> {
   const db = admin as unknown as SupabaseClient;
   const r: ResultadoDosEfeitos = { efeitos_refeitos: 0, efeitos_ainda_falhando: 0 };
@@ -165,6 +184,8 @@ export async function refazerEfeitosPendentes(admin: Admin, now: Date, requestId
     .is("concluido_em", null)
     .lt("iniciado_em", new Date(now.getTime() - ESPERA_DA_MARCA_MS).toISOString())
     .lt("tentativas", MAX_TENTATIVAS_DA_MARCA)
+    // Quem já falhou mais vai para o fim: linha ruim não segura a das outras empresas.
+    .order("tentativas", { ascending: true })
     .order("iniciado_em", { ascending: true })
     .limit(LOTE);
   if (error?.code === "42P01" || error?.code === "PGRST205") return r;
@@ -196,14 +217,15 @@ export async function refazerEfeitosPendentes(admin: Admin, now: Date, requestId
         .eq("organization_id", marca.organization_id)
         .eq("id", marca.message_id)
         .maybeSingle();
-      if (erroDaLeitura) throw new Error(`messages: ${erroDaLeitura.message}`);
+      if (erroDaLeitura) throw new FalhaTransitoriaDeIngestao("messages", erroDaLeitura);
       mensagem = lida as unknown as Mensagem | null;
       if (mensagem) await refazerDaMensagem(admin, marca, mensagem, requestId, now.getTime());
       if (!(await encerrarEfeitos(db, marca.organization_id, marca.message_id, []))) throw new Error("marca não fechada");
       seguidas = 0;
       r.efeitos_refeitos += 1;
     } catch (err) {
-      seguidas += 1;
+      // Só o banco fora do ar para a rodada; a mensagem que falha sozinha não segura as outras.
+      seguidas = ehBancoFora(err) ? seguidas + 1 : 0;
       r.efeitos_ainda_falhando += 1;
       const ultima = marca.tentativas + 1 >= MAX_TENTATIVAS_DA_MARCA;
       logger[ultima ? "error" : "warn"]("[efeitos] retomada falhou", {
@@ -215,16 +237,21 @@ export async function refazerEfeitosPendentes(admin: Admin, now: Date, requestId
       });
       // Desistir calado recriaria o defeito: alguém precisa ver a conversa.
       if (ultima && mensagem?.contact_id) {
-        await avisarClienteSemResposta(db, {
+        const alvo = {
           organizationId: marca.organization_id,
           conversationId: mensagem.conversation_id,
           contactId: mensagem.contact_id,
-        });
+        };
+        if (await pedidoDeSaidaSegueAberto(db, marca, mensagem)) await avisarPedidoDeSaidaPendente(db, alvo);
+        else await avisarClienteSemResposta(db, alvo);
       }
     }
   }
   return r;
 }
+
+/** Mensagem mais velha que isso não reabre um "PARE": o contato pode ter sido desbloqueado por alguém. */
+const IDADE_MAXIMA_DO_PEDIDO_DE_SAIDA_MS = 72 * 60 * 60 * 1000;
 
 /** Abaixo disso a entrega original pode ainda estar entre o INSERT e a marca dela. */
 const IDADE_MINIMA_DA_REPETIDA_MS = 20_000;
@@ -241,17 +268,24 @@ export async function conferirEfeitosDaRepetida(
   try {
     const { data, error } = await admin
       .from("messages")
-      .select("id, created_at, direction")
+      .select("id, created_at, direction, body")
       .eq("organization_id", alvo.organizationId)
       .eq("channel_session_id", alvo.channelSessionId)
       .in("external_id", [alvo.externalId, `${alvo.externalId}~${alvo.channelSessionId}`])
       .limit(1)
       .maybeSingle();
-    const m = data as { id: string; created_at: string; direction: string } | null;
+    const m = data as { id: string; created_at: string; direction: string; body: string | null } | null;
     if (error || !m || m.direction !== "inbound") return;
-    if (Date.now() - Date.parse(m.created_at) < IDADE_MINIMA_DA_REPETIDA_MS) return;
-    // Mensagem de antes da marca existir já pediu resposta, e não pode pedir outra.
-    if (await jaPediuResposta(admin, alvo.organizationId, m.id)) return;
+    const idade = Date.now() - Date.parse(m.created_at);
+    if (idade < IDADE_MINIMA_DA_REPETIDA_MS) return;
+    // Mensagem de antes da marca existir já pediu resposta, e não pode pedir outra. O pedido
+    // para sair ainda vale: se a marca já existe, quem decide é ela (o INSERT não a reabre).
+    if (await jaPediuResposta(admin, alvo.organizationId, m.id)) {
+      if (idade < IDADE_MAXIMA_DO_PEDIDO_DE_SAIDA_MS && ehPedidoDeOptOut(m.body)) {
+        await reivindicarEfeitos(admin, alvo.organizationId, m.id, ["opt_out"]);
+      }
+      return;
+    }
     await reivindicarEfeitos(admin, alvo.organizationId, m.id);
   } catch (err) {
     logger.warn("[efeitos] conferência da mensagem repetida falhou", {
@@ -297,8 +331,8 @@ export async function aplicarEfeitosDaEntradaTardia(
 }
 
 /**
- * Leva a conversa à hora de uma SAÍDA tardia, só para a frente: a mensagem mais nova que já
- * chegou ao vivo continua valendo. A IA não é pausada, porque ninguém assumiu a conversa agora.
+ * Leva a conversa à hora de uma SAÍDA retomada, só para a frente: a mensagem mais nova que já
+ * chegou ao vivo continua valendo, e com ela as não lidas (o carimbo de saída as zera).
  */
 export async function marcarConversaTardia(
   admin: SupabaseClient,
@@ -313,4 +347,25 @@ export async function marcarConversaTardia(
   const ultima = (data as { last_message_at?: string | null } | null)?.last_message_at;
   if (ultima && Date.parse(ultima) >= Date.parse(alvo.at)) return;
   await marcarConversaComMensagem(admin, alvo);
+}
+
+/**
+ * A resposta que a equipe deu pelo celular durante a queda pausa a IA pelo prazo que SOBRA,
+ * contado da hora em que ela foi escrita. Se depois disso alguém devolveu a conversa à IA, vale a
+ * devolução.
+ */
+export async function pausarPelaSaidaRetomada(
+  admin: SupabaseClient,
+  alvo: Omit<PausaPorAtendimentoManualInput, "agora"> & { em: string },
+): Promise<void> {
+  const { em, ...pausa } = alvo;
+  const { data } = await admin
+    .from("conversations")
+    .select("retomada_em:metadata->ia_retomada->>em")
+    .eq("organization_id", alvo.organizationId)
+    .eq("id", alvo.conversationId)
+    .maybeSingle();
+  const devolvida = (data as { retomada_em?: string | null } | null)?.retomada_em;
+  if (devolvida && Date.parse(devolvida) >= Date.parse(em)) return;
+  await pausarIaPorAtendimentoManual(admin, { ...pausa, agora: new Date(em) });
 }

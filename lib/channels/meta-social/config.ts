@@ -20,7 +20,8 @@
  */
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { appDaMeta, type AppDaMetaEmVigor } from "@/lib/channels/meta/app";
+import { FalhaTransitoriaDeIngestao } from "@/lib/channels/falha-da-ingestao";
+import { appDaMeta, faltaOSchema, type AppDaMetaEmVigor } from "@/lib/channels/meta/app";
 
 export interface AppOAuth {
   appId: string;
@@ -86,42 +87,58 @@ export function invalidarConfigMetaSocial(): void {
   globalThis.__memoDaConfigMetaSocial = null;
 }
 
+/** `null` quando não há linha (ou o clone não tem a coluna); LANÇA quando não deu para ler. */
 async function linhaDoBanco(): Promise<LinhaDoAppSocial | null> {
-  try {
-    const admin = createAdminClient();
-    // Duas leituras: um clone sem a 0988 devolve 42703 na do `config_id`, e
-    // isso não pode levar junto o `app_id` (0984), que o Messenger usa.
-    const { data, error } = await admin.from("platform_meta_app").select("app_id").eq("id", 1).maybeSingle();
-    // Clone sem a 0984 devolve 42703 aqui: o `.env` assume, como na 0257.
-    if (error || !data) return null;
-    const { data: unificado } = await admin
-      .from("platform_meta_app")
-      .select("unified_config_id")
-      .eq("id", 1)
-      .maybeSingle();
-    return {
-      app_id: (data as { app_id: string | null }).app_id,
-      unified_config_id: (unificado as { unified_config_id: string | null } | null)?.unified_config_id ?? null,
-    };
-  } catch (err) {
-    logger.warn("[meta-social.config] leitura do banco falhou; vale o .env", {
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return null;
+  const admin = createAdminClient();
+  // Duas leituras: um clone sem a 0988 devolve 42703 na do `config_id`, e
+  // isso não pode levar junto o `app_id` (0984), que o Messenger usa.
+  const { data, error } = await admin.from("platform_meta_app").select("app_id").eq("id", 1).maybeSingle();
+  // Clone sem a 0984 devolve 42703 aqui: o `.env` assume, como na 0257.
+  if (error && !faltaOSchema(error)) throw new FalhaTransitoriaDeIngestao("app_da_meta", error);
+  if (error || !data) return null;
+  const { data: unificado, error: erroDoUnificado } = await admin
+    .from("platform_meta_app")
+    .select("unified_config_id")
+    .eq("id", 1)
+    .maybeSingle();
+  if (erroDoUnificado && !faltaOSchema(erroDoUnificado)) {
+    throw new FalhaTransitoriaDeIngestao("app_da_meta", erroDoUnificado);
   }
+  return {
+    app_id: (data as { app_id: string | null }).app_id,
+    unified_config_id: (unificado as { unified_config_id: string | null } | null)?.unified_config_id ?? null,
+  };
 }
 
-/** A configuração em vigor. Nunca lança. */
-export async function configMetaSocial(): Promise<ConfigMetaSocial> {
+/**
+ * A configuração em vigor. Só lança com `lancarSePassageira`, que é do webhook: banco que não
+ * respondeu ali pede a reentrega, em vez de recusar a assinatura. O resultado de uma leitura que
+ * falhou nunca vai ao memo.
+ */
+export async function configMetaSocial(opcoes: { lancarSePassageira?: boolean } = {}): Promise<ConfigMetaSocial> {
   const memo = globalThis.__memoDaConfigMetaSocial;
   if (memo && memo.expiraEm > Date.now()) return memo.valor;
-  let meta: AppDaMetaEmVigor = { appSecret: null, verifyToken: null };
-  try {
-    meta = await appDaMeta();
-  } catch {
-    // appDaMeta não lança; o catch é cinto para a promessa de "nunca lança".
-  }
-  const valor = resolverConfigMetaSocial(await linhaDoBanco(), meta);
+  let falhou = false;
+  /** O que falhou vale o piso só nesta leitura. */
+  const ouPiso = async <T>(ler: () => Promise<T>, piso: () => Promise<T>): Promise<T> => {
+    try {
+      return await ler();
+    } catch (err) {
+      if (opcoes.lancarSePassageira) throw err;
+      falhou = true;
+      logger.warn("[meta-social.config] leitura do banco falhou; vale o .env nesta leitura", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return piso();
+    }
+  };
+  const meta: AppDaMetaEmVigor = await ouPiso(
+    () => appDaMeta({ lancarSePassageira: true }),
+    () => appDaMeta(),
+  );
+  const linha = await ouPiso(linhaDoBanco, async () => null);
+  const valor = resolverConfigMetaSocial(linha, meta);
+  if (falhou) return valor;
   globalThis.__memoDaConfigMetaSocial = { valor, expiraEm: Date.now() + TTL_MS };
   return valor;
 }
