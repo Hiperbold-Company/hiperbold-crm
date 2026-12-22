@@ -14,7 +14,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { listContactsHandler } from "@/app/api/v1/contacts/_handler";
-import { idsDeContatosPessoais } from "@/app/api/v1/conversations/_handler";
+import { idsDeContatosPessoaisCompletos } from "@/app/api/v1/conversations/_handler";
 
 /**
  * ISOLAMENTO ENTRE ORGANIZAÇÕES (spec 21 — anti-pattern 10).
@@ -30,7 +30,7 @@ import { idsDeContatosPessoais } from "@/app/api/v1/conversations/_handler";
  * - Tirar o filtro de org da lista: a B enxerga contato da A — o caso
  *   "a B nada muda" cai.
  * Linha para reverter: `app/api/v1/contacts/_handler.ts`,
- * `app/api/v1/conversations/_handler.ts` (`idsDeContatosPessoais`).
+ * `app/api/v1/conversations/_handler.ts` (`idsDeContatosPessoaisCompletos`).
  */
 
 const ORG_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -100,6 +100,7 @@ function banco() {
           contains: () => unknown;
           order: () => unknown;
           limit: () => unknown;
+          range: () => unknown;
           then: (ok: (v: unknown) => unknown) => unknown;
         } = {
           eq: (coluna, valor) => {
@@ -111,6 +112,7 @@ function banco() {
           contains: () => q,
           order: () => q,
           limit: () => q,
+          range: () => q,
           then: (ok) =>
             Promise.resolve({
               data: LINHAS.filter((r) =>
@@ -150,7 +152,7 @@ describe("org A marca; org B com o mesmo telefone nada muda", () => {
   });
 
   it("ids de pessoais da A não carregam os da B", async () => {
-    const ids = await idsDeContatosPessoais(banco(), ORG_A);
-    expect(ids).toEqual(["a-pessoal"]);
+    const r = await idsDeContatosPessoaisCompletos(banco(), ORG_A);
+    expect(r).toEqual({ ids: new Set(["a-pessoal"]), erro: null });
   });
 });

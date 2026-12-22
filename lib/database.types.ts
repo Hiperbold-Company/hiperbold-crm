@@ -619,6 +619,7 @@ export type Database = {
           id: string;
           kind: string;
           legacy_recovery_code: string | null;
+          negocios: Json;
           organization_id: string | null;
           para_user_id: string | null;
           ref_id: string | null;
@@ -637,6 +638,7 @@ export type Database = {
           id?: string;
           kind: string;
           legacy_recovery_code?: string | null;
+          negocios?: Json;
           organization_id?: string | null;
           para_user_id?: string | null;
           ref_id?: string | null;
@@ -654,6 +656,7 @@ export type Database = {
           id?: string;
           kind?: string;
           legacy_recovery_code?: string | null;
+          negocios?: Json;
           organization_id?: string | null;
           para_user_id?: string | null;
           ref_id?: string | null;
@@ -8590,8 +8593,9 @@ export type Database = {
           usable_for_rag_marked_by: string | null;
           comando_da_conversa: string | null;
           tags_do_contato: string[] | null;
+          contato_pessoal: boolean | null;
         };
-        ComputedFields: "comando_da_conversa" | "tags_do_contato";
+        ComputedFields: "comando_da_conversa" | "contato_pessoal" | "tags_do_contato";
         Insert: {
           active_agent_set_at?: string | null;
           active_ai_agent_id?: string | null;
@@ -9178,8 +9182,9 @@ export type Database = {
           webhook_source_id: string | null;
           won_reason: string | null;
           tags_efetivas: string[] | null;
+          contato_pessoal: boolean | null;
         };
-        ComputedFields: "tags_efetivas";
+        ComputedFields: "contato_pessoal" | "tags_efetivas";
         Insert: {
           assigned_at?: string | null;
           closed_at?: string | null;
@@ -16567,8 +16572,9 @@ export type Database = {
           transcript: Json | null;
           updated_at: string;
           wacalls_call_id: string | null;
+          contato_pessoal: boolean | null;
         };
-        ComputedFields: never;
+        ComputedFields: "contato_pessoal";
         Insert: {
           ai_agent_id?: string | null;
           answered_at?: string | null;
@@ -17737,6 +17743,9 @@ export type Database = {
       fn_agenda_ocupacao_google_do_dono: {
         Args: { p_ate: string; p_de: string; p_org: string; p_owner: string };
         Returns: {
+          connection_id: string;
+          connection_last_sync_at: string;
+          connection_provider: string;
           connection_status: string;
           ends_at: string;
           starts_at: string;

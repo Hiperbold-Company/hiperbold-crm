@@ -21,7 +21,6 @@ import { aplicarMarcadores, modoDeEtiqueta } from "@/lib/inbox/marcador-da-conve
 import { PREDICADOS_AGUARDANDO_RESPOSTA } from "@/lib/inbox/aguardando-resposta";
 import { createClient } from "@/lib/supabase/server";
 import { logger } from "@/lib/logger";
-import { idsDeContatosPessoais } from "../_handler";
 
 export const dynamic = "force-dynamic";
 
@@ -109,8 +108,9 @@ export async function GET(req: NextRequest): Promise<Response> {
   //
   // Pessoal não soma em nenhuma aba (spec 21, etapa 7 — critério 3): ao marcar,
   // a contagem cai exatamente nas não-lidas daquele contato. A MESMA exclusão
-  // da lista, pela mesma primitiva — sem ela o badge diria o que a aba esconde.
-  const pessoais = await idsDeContatosPessoais(supabase, org);
+  // da lista, pelo mesmo campo calculado (`contato_pessoal`, migration 1290) —
+  // sem ela o badge diria o que a aba esconde. Na passada única quem exclui é a
+  // própria `fn_inbox_contagens`.
   // Canal desativado nunca entra na inbox: o mesmo corte da lista, para badge
   // e aba nunca divergirem.
   const idsDesativados = await idsDosCanaisDesativados(supabase, org);
@@ -123,7 +123,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     for (const [coluna, valor] of filtrosDaAba) q = q.eq(coluna, valor);
     // O marcador entra pela régua da LISTA — a mesma função, não uma segunda.
     q = aplicarMarcadores(q, marcadores, modo);
-    if (pessoais.length > 0) q = q.not("contact_id", "in", `(${pessoais.join(",")})`);
+    q = q.eq("contato_pessoal", false);
     if (soNaoLidas) q = q.gt("unread_count_for_assignee", 0);
     return q;
   };
@@ -187,7 +187,6 @@ export async function GET(req: NextRequest): Promise<Response> {
       participadas: idsParticipadas,
       comandos: comandosDaFila(automaticoDaOrg),
       desativados: idsDesativados,
-      pessoais,
     });
     if (!("erro" in leitura)) return responderPlacar(leitura.placar, requestId);
     // A função pode faltar (banco que ainda não recebeu a 1234) ou o cache do

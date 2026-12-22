@@ -126,36 +126,9 @@ const SELECT_COLS = `
 `;
 
 /**
- * Os ids dos contatos marcados como pessoais na organização (spec 21, etapa 7).
- *
- * A conversa de pessoal some da lista, da busca e das contagens — e `conversations`
- * não tem a coluna, então quem filtra precisa dos ids antes da query principal
- * (a mesma primitiva da busca por contato). Cortados pelo orçamento da URL, como
- * os da busca: pessoal se marca um a um, à mão, então a lista é curta por
- * construção — mas o teto impede o `414` se um dia não for.
- *
- * Exportado porque a rota de contagens (`counts/route.ts`) aplica a MESMA
- * exclusão: badge que conta o que a aba não mostra manda o atendente procurar
- * trabalho que não existe.
- */
-export async function idsDeContatosPessoais(
-  supabase: SB,
-  organizationId: string,
-): Promise<string[]> {
-  const { data } = await supabase
-    .from("contacts")
-    // Service role bypassa RLS: o filtro de organização é manual e obrigatório.
-    .select("id")
-    .eq("organization_id", organizationId)
-    .eq("is_personal", true)
-    .limit(500);
-  return idsQueCabemNaURL((data ?? []).map((c) => (c as { id: string }).id));
-}
-
-/**
  * A lista INTEIRA de contatos pessoais, para quem filtra em memória (o quadro do
- * funil). A de cima corta no orçamento da URL e engole o erro: num quadro, o que
- * passasse do corte apareceria para a equipe.
+ * funil). As consultas que filtram no banco usam o campo calculado
+ * `contato_pessoal` (migration 1290), sem lista de ids.
  */
 export async function idsDeContatosPessoaisCompletos(
   supabase: SB,
@@ -265,10 +238,9 @@ export async function listConversationsHandler(
   // Contato pessoal some da lista (spec 21, etapa 7 — critério 1): conversa cujo
   // contato é pessoal não aparece em nenhuma visão. ANTES de todo filtro
   // opcional, para que cursor e `has_more` descrevam o conjunto já escondido.
-  const pessoais = await idsDeContatosPessoais(supabase, ctx.organization_id);
-  if (pessoais.length > 0) {
-    query = query.not("contact_id", "in", `(${pessoais.join(",")})`);
-  }
+  // Quem decide é o banco (`contato_pessoal`, migration 1290): a lista de ids na
+  // URL era cortada, e o pessoal além do corte aparecia para a equipe.
+  query = query.eq("contato_pessoal", false);
 
   // `.in` e não `.eq`: o filtro agora chega como LISTA (um valor vira lista de um,
   // e o SQL resultante é equivalente). É o que deixa a aba Fila pedir os dois
@@ -1009,10 +981,7 @@ export async function countConversationsHandler(
   ctx: HandlerCtx,
   q: CountConversationsQuery,
 ): Promise<CountConversationsResult> {
-  const [pessoais, desativados] = await Promise.all([
-    idsDeContatosPessoais(supabase, ctx.organization_id),
-    idsDosCanaisDesativados(supabase, ctx.organization_id),
-  ]);
+  const desativados = await idsDosCanaisDesativados(supabase, ctx.organization_id);
 
   const montar = (contagem: { count: ModoDaContagem; head: true } | null, status?: StatusDeConversa) => {
     let query = (
@@ -1020,9 +989,9 @@ export async function countConversationsHandler(
     ).eq("organization_id", ctx.organization_id);
     if (status) query = query.eq("status", status);
     if (q.contact_id) query = query.eq("contact_id", q.contact_id);
-    if (pessoais.length > 0) {
-      query = query.not("contact_id", "in", `(${pessoais.join(",")})`);
-    }
+    // Fora da estimativa: o planejador não conhece a função e descontaria um
+    // terço das conversas por conta própria.
+    if (contagem?.count !== "planned") query = query.eq("contato_pessoal", false);
     if (desativados.length > 0) {
       query = query.not("channel_session_id", "in", `(${desativados.join(",")})`);
     }
