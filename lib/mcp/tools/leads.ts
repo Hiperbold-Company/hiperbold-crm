@@ -382,9 +382,9 @@ export const crmGetLead: McpToolDefinition<typeof getInputShape> = {
  * pessoal já saiu e, em turno de atendimento, o negócio já provou ser do
  * contato da conversa. Nos caminhos de recusa a função nem é chamada.
  *
- * O AGENTE DE IA SEM CONTATO DO TURNO NÃO RECEBE A LISTA: dado de terceiro só
- * vai à IA amarrado à conversa que ela atende. Token de pessoa (MCP externo)
- * segue com as guardas da ferramenta (org, papel, "só os meus" do servidor).
+ * SEM CONTATO DO TURNO, SÓ PESSOA E CHAVE DE API RECEBEM A LISTA: dado de
+ * terceiro só vai à IA amarrado à conversa que ela atende. Token de pessoa
+ * (MCP externo) segue com as guardas da ferramenta (org, papel, "só os meus").
  *
  * A regra de leitura é a da rota da tela (`lib/leads/contatos-relacionados`),
  * recortada: só nome e papel, sem anonimizado nem pessoal. Falhar NÃO derruba o
@@ -395,9 +395,14 @@ async function pessoasDoNegocio(
   leadId: string,
   lead: Record<string, unknown>,
 ): Promise<PessoaDoNegocioParaIa[]> {
-  if (ctx.actor.type === "ai_agent") {
-    const doTurno = ctx.contatoDoTurno;
-    if (!doTurno || lead.contact_id !== doTurno) return [];
+  // LISTA DE PERMISSÃO, não de recusa: um tipo de ator novo nasce sem a lista.
+  // Com contato do turno, o negócio tem de ser dele (qualquer ator); sem turno,
+  // só pessoa (`user`) e chave de API (`api_token`) recebem.
+  const doTurno = ctx.contatoDoTurno;
+  if (doTurno) {
+    if (lead.contact_id !== doTurno) return [];
+  } else if (ctx.actor.type !== "user" && ctx.actor.type !== "api_token") {
+    return [];
   }
   let erro: string;
   try {

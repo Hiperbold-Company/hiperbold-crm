@@ -98,6 +98,7 @@ interface LinhaDeContato {
   is_merged_into: string | null;
   is_anonymized: boolean;
   is_personal?: boolean | null;
+  kind?: string | null;
   phone_number?: string | null;
 }
 
@@ -108,7 +109,7 @@ interface PessoaLida {
 }
 
 const COLUNAS_DO_CONTATO =
-  "id, organization_id, name, display_name, is_merged_into, is_anonymized, is_personal, phone_number";
+  "id, organization_id, name, display_name, is_merged_into, is_anonymized, is_personal, kind, phone_number";
 
 /**
  * `metadata.papel` é texto livre, com teto de 40 (o mesmo da escrita); aqui só
@@ -270,11 +271,14 @@ export async function lerContatosRelacionados(
 /**
  * O RECORTE DO AGENTE — só `nome` e `papel` (ver `PessoaDoNegocioParaIa`).
  *
+ * Nome com no máximo 80 caracteres e papel com 40, numa linha só.
+ *
  * Saem da lista, conferidos no contato FINAL (o vencedor da fusão):
  *  - o ANONIMIZADO: a LGPD já apagou a pessoa; a IA não tem por que saber que
  *    ela existiu;
  *  - o contato PESSOAL (`is_personal`): está fora da operação em todo o
- *    produto, e a IA não lê contato pessoal por nenhuma outra porta.
+ *    produto, e a IA não lê contato pessoal por nenhuma outra porta;
+ *  - o GRUPO de WhatsApp (`kind = 'whatsapp_group'`): não é pessoa.
  *
  * Quem chama garante ANTES que o negócio é alcançável por este ator (org do
  * token, contato do turno); esta função não decide acesso ao negócio.
@@ -288,7 +292,34 @@ export async function pessoasDoNegocioParaIa(
   return {
     ok: true,
     data: lidas.data
-      .filter(({ contato }) => contato.is_anonymized !== true && contato.is_personal !== true)
-      .map(({ contato, papel }) => ({ nome: nomeDoContato(contato), papel })),
+      .filter(
+        ({ contato }) =>
+          contato.is_anonymized !== true &&
+          contato.is_personal !== true &&
+          // Grupo de WhatsApp não é pessoa: nunca entra em funil nem em IA.
+          contato.kind !== CONTATO_DE_GRUPO,
+      )
+      .map(({ contato, papel }) => ({
+        nome: textoCurtoParaIa(nomeDoContato(contato), TETO_DO_NOME_PARA_IA),
+        papel: textoCurtoParaIa(papel, TETO_DO_PAPEL_PARA_IA),
+      })),
   };
+}
+
+const CONTATO_DE_GRUPO = "whatsapp_group";
+
+/**
+ * Tetos do recorte da IA. Nome e papel são texto livre (o nome pode ser o
+ * pushName do WhatsApp, escolhido pela própria pessoa), e vão para o contexto
+ * do modelo: cortados e numa linha só, para não carregarem instrução longa nem
+ * quebrarem a estrutura do que a ferramenta devolve. A tela não passa por aqui.
+ */
+const TETO_DO_NOME_PARA_IA = 80;
+const TETO_DO_PAPEL_PARA_IA = 40;
+
+function textoCurtoParaIa(valor: string | null, teto: number): string | null {
+  if (valor == null) return null;
+  const umaLinha = valor.replace(/[\r\n\u2028\u2029\u0085\v\f]+/g, " ").replace(/\s{2,}/g, " ").trim();
+  if (umaLinha === "") return null;
+  return Array.from(umaLinha).slice(0, teto).join("").trim();
 }
