@@ -8779,5 +8779,7 @@
   "A IA não pode escrever: o saldo ou o limite de gasto com IA da empresa acabou. Escreva você ao cliente ou aprove de novo depois.": "AI 无法发消息：公司的 AI 余额或支出上限已用完。请由您联系客户，或稍后重新批准。",
   "A conversa está com {nome} e a IA não escreve nela. Combine com {nome} quem escreve ao cliente.": "该会话由 {nome} 负责，AI 不会在其中发消息。请与 {nome} 商定由谁联系客户。",
   "Não foi possível agendar a mensagem. A sugestão continua no negócio para você tentar de novo.": "无法安排消息。建议仍保留在该商机中，您可以重试。",
-  "A moeda deste negócio mudou depois de um envio à Meta. Para não contar em dobro, o valor na moeda nova não é enviado sozinho. Se a moeda estiver errada, corrija no negócio e use o botão de reprocessamento.": "此商机的币种在向 Meta 发送后已更改。为避免重复计算，新币种的金额不会自动发送。如果币种有误，请在商机中更正，然后使用重新处理按钮。"
+  "A moeda deste negócio mudou depois de um envio à Meta. Para não contar em dobro, o valor na moeda nova não é enviado sozinho. Se a moeda estiver errada, corrija no negócio e use o botão de reprocessamento.": "此商机的币种在向 Meta 发送后已更改。为避免重复计算，新币种的金额不会自动发送。如果币种有误，请在商机中更正，然后使用重新处理按钮。",
+  "Este contato reúne outras fichas da mesma pessoa e não pode ser excluído. Para apagar os dados dela, use Anonimizar contato.": "此联系人合并了同一人的其他资料，无法删除。如需清除其数据，请使用“匿名化联系人”。",
+  "não foram excluídos: têm negócio em aberto, compromisso na agenda ou outras fichas unidas.": "未被删除：存在未结商机、日程预约或其他已合并的资料。"
 }

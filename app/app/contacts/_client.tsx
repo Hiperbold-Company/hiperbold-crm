@@ -337,7 +337,7 @@ export function ContactsListClient() {
       }
       if (r.bloqueados > 0) {
         toast.warning(
-          `${r.bloqueados.toLocaleString(tagDoIdioma)} ${t("não foram excluídos: têm negócio em aberto ou compromisso na agenda.")}`,
+          `${r.bloqueados.toLocaleString(tagDoIdioma)} ${t("não foram excluídos: têm negócio em aberto, compromisso na agenda ou outras fichas unidas.")}`,
         );
       }
       limparSelecao();

@@ -199,7 +199,7 @@ describe("a leitura do prazo não muda com o fuso do processo", () => {
     expect(diaSeguinte.balde).toBe("overdue");
     expect(diaSeguinte.selo).toBe("expired");
     expect(diaSeguinte.colunaAdmin).toBe("12h em atraso");
-    expect(diaSeguinte.colunaOrg).toEqual({ label: "atrasado hoje", urgent: true });
+    expect(diaSeguinte.colunaOrg).toEqual({ label: "1d atrasado", urgent: true });
   });
 });
 

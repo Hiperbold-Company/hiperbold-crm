@@ -746,6 +746,16 @@ describe("a falha depois da aprovação aparece na Central", () => {
     ]);
   });
 
+  it("o contato foi anonimizado entre a aprovação e o turno: nada sai, e ninguém é chamado a escrever a ele", async () => {
+    const c = await novoCaso();
+    expect((await decidir(c)).envio_agendado).toBe(true);
+    await disparar();
+    await pool.query(`select fn_lgpd_cascade_redact_contact($1, $2, null)`, [ORG, c.contato]);
+    await rodarFila(c.contato);
+    expect(enviados).toEqual([]);
+    expect(await avisos(c.contato)).toEqual([]);
+  });
+
   it("o saldo acaba entre a aprovação e o turno: nada é escrito ao cliente nem passado a uma pessoa", async () => {
     const c = await novoCaso();
     expect((await decidir(c)).envio_agendado).toBe(true);

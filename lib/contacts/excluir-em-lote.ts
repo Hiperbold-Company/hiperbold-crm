@@ -106,7 +106,7 @@ export async function excluirContatosEmLote(
 
     // Vínculos que barram o DELETE da ficha: conferidos ANTES de qualquer exclusão, para
     // CLASSIFICAR o que volta como bloqueado. A função do banco confere os dois de novo por dentro
-    // (agenda e negócio em aberto, migrations 0971 e 1019) e pula, sem abortar, o contato barrado;
+    // (agenda, negócio em aberto e fichas unidas, migrations 0971, 1019 e 1310) e pula, sem abortar, o contato barrado;
     // o gatilho `trg_contato_com_negocio_aberto_nao_sai` (1019) recusa a ficha em qualquer outro
     // caminho. Falha da checagem não autoriza seguir.
     //
@@ -117,13 +117,14 @@ export async function excluirContatosEmLote(
     // conta, então um `max_rows` menor não esconde bloqueio.
     const barrados = new Set<string>();
     for (const vinculo of VINCULOS_RESTRICT_NAO_APAGADOS) {
+      const coluna = vinculo.coluna ?? "contact_id";
       let restantes = vivos.filter((id) => !barrados.has(id));
       while (restantes.length > 0) {
         let consulta = supabase
           .from(vinculo.tabela)
-          .select("contact_id")
+          .select(coluna)
           .eq("organization_id", organizationId)
-          .in("contact_id", restantes);
+          .in(coluna, restantes);
         if (vinculo.filtro) consulta = consulta.eq(vinculo.filtro.coluna, vinculo.filtro.valor);
         const { data, error } = await consulta;
         if (error) {
@@ -132,8 +133,8 @@ export async function excluirContatosEmLote(
           return resultado;
         }
         const achados = new Set(
-          ((data ?? []) as Array<{ contact_id: string }>)
-            .map((linha) => linha.contact_id)
+          ((data ?? []) as unknown as Array<Record<string, string>>)
+            .map((linha) => linha[coluna] ?? "")
             .filter((id) => restantes.includes(id)),
         );
         if (achados.size === 0) break;

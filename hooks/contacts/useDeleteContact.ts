@@ -21,6 +21,7 @@ export function mensagemDeBloqueioPorVinculo(
   const porTabela = details?.por_tabela as Record<string, unknown> | undefined;
   const n = porTabela?.calendar_appointments;
   const negocios = porTabela?.crm_leads;
+  const unidas = porTabela?.contacts;
   const partes: string[] = [];
   if (typeof negocios === "number" && negocios >= 1) {
     partes.push(
@@ -42,6 +43,11 @@ export function mensagemDeBloqueioPorVinculo(
           ),
     );
   }
+  if (typeof unidas === "number" && unidas >= 1) {
+    partes.push(
+      t("Este contato reúne outras fichas da mesma pessoa e não pode ser excluído. Para apagar os dados dela, use Anonimizar contato."),
+    );
+  }
   return partes.length > 0 ? partes.join(" ") : null;
 }
 
@@ -51,6 +57,11 @@ function toastDeBloqueioPorVinculo(err: ApiError): boolean {
   if (!mensagem) return false;
   const porTabela = err.details?.por_tabela as Record<string, unknown> | undefined;
   const temNegocio = typeof porTabela?.crm_leads === "number" && porTabela.crm_leads >= 1;
+  const temAgenda = typeof porTabela?.calendar_appointments === "number" && porTabela.calendar_appointments >= 1;
+  if (!temNegocio && !temAgenda) {
+    toast.error(mensagem);
+    return true;
+  }
   toast.error(mensagem, {
     action: temNegocio
       ? {

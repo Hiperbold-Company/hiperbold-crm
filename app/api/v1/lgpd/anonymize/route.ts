@@ -130,9 +130,11 @@ export async function POST(req: NextRequest): Promise<Response> {
     if (c1Err.code === "40001") return fail("state_conflict", "O contato está em atualização. Tente novamente.", 409, { requestId });
     return falhaInterna("internal_error", c1Err, { requestId });
   }
-  const step = z.object({ already_anonymized: z.boolean(), anonymized_at: z.string().nullable() }).safeParse(stepData);
+  const step = z.object({ already_anonymized: z.boolean(), anonymized_at: z.string().nullable(), fichas_unidas: z.number().int().default(0) }).safeParse(stepData);
   if (!step.success) return fail("internal_error", "Não foi possível confirmar a anonimização.", 500, { requestId });
   const retomada = step.data.already_anonymized;
+  // As fichas que uma fusão uniu a esta e que foram anonimizadas agora.
+  const fichasUnidas = step.data.fichas_unidas;
 
   // ── Passos 2 e 3 — a MESMA função que o cron de retenção usa ──────────
   //
@@ -200,9 +202,10 @@ export async function POST(req: NextRequest): Promise<Response> {
       // ter redigido as três mesmo tendo redigido nenhuma: sucesso declarado
       // sobre trabalho não feito, a mesma classe que esta cascata já pagou uma
       // vez, quando deixava o arquivo no bucket e auditava que o redigira.
-      redacted_tables: [...(retomada ? [] : ["contacts"]), ...redacao.tabelas],
+      redacted_tables: [...(retomada && fichasUnidas === 0 ? [] : ["contacts"]), ...redacao.tabelas],
       redacted_lead_ids: redacao.leadsRedigidas,
       redacted_activities: redacao.atividadesRedigidas,
+      merged_contacts_anonymized: fichasUnidas,
       ...(redacao.falhas.length > 0 ? { failures: redacao.falhas } : {}),
       storage_media_deletion: "deferred_epic_08",
     },
@@ -214,7 +217,8 @@ export async function POST(req: NextRequest): Promise<Response> {
   // `already_anonymized` — e o diálogo mostrava "Contato já estava
   // anonimizado.", exatamente a frase que descreve o DEFEITO que esta rota
   // conserta. Quem chama não tinha como saber que houve trabalho.
-  const desfecho = !retomada ? "anonymized" : houveRedacao(redacao) || anexosAgendados > 0 ? "resumed" : "already_anonymized";
+  const trabalhou = fichasUnidas > 0 || houveRedacao(redacao) || anexosAgendados > 0;
+  const desfecho = !retomada ? "anonymized" : trabalhou ? "resumed" : "already_anonymized";
 
   return ok(
     {
@@ -223,6 +227,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       action: desfecho,
       redacted_lead_ids: redacao.leadsRedigidas,
       redacted_activities: redacao.atividadesRedigidas,
+      fichas_unidas: fichasUnidas,
     },
     { requestId },
   );
