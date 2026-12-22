@@ -31,6 +31,17 @@ import { audit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cabecalhosSemSegredo, hashDaAssinatura } from "@/lib/webhooks/arquivo-sem-segredo";
 import { createLgpdRequest } from "@/lib/lgpd/repository";
+import {
+  lojaEmMaisDeUmaEmpresa,
+  lojaTrocouDeEmpresaRecentemente,
+  recusarLojaEmMaisDeUmaEmpresa,
+} from "@/lib/nuvemshop/loja-em-varias-empresas";
+import {
+  abrirCicloLgpd,
+  fecharPonteiroLgpd,
+  gravarPonteiroLgpd,
+  type LinhaDoPonteiro,
+} from "../ponteiro-lgpd";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -44,6 +55,8 @@ interface NuvemshopStoreRedactPayload {
   store_name?: string | null;
   /** Optional event id for deduplication. */
   event_id?: string;
+  /** Launch timestamp of the event, when the platform sends it. */
+  event_launch_ts?: number | string;
   /** App version or identifier. */
   app_version?: string | null;
   [k: string]: unknown;
@@ -106,6 +119,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     .eq("store_metadata->>store_id", storeId)
     .maybeSingle();
 
+  if (lojaEmMaisDeUmaEmpresa(lookupErr)) {
+    return recusarLojaEmMaisDeUmaEmpresa(
+      rawBody,
+      req.headers.get("x-linkedstore-hmac-sha256"),
+      storeId,
+      "store/redact",
+    );
+  }
   if (lookupErr || !integration) {
     console.warn(`[lgpd-store-redact] tenant not found for store_id=${storeId}`);
     return fail("not_found", "integration_not_found", 404);
@@ -146,42 +167,42 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   // 5. Idempotency — webhook_events_log unique (org, provider, event_type, external_id)
   const externalEventId =
     body.event_id ??
-    (() => {
+    (body.event_launch_ts != null
+      ? `store/redact:${storeId}:${String(body.event_launch_ts)}`
+      : (() => {
       const raw = `store/redact:${storeId}`;
       return createHmac("sha256", clientSecret).update(raw).digest("hex").slice(0, 32);
-    })();
+    })());
 
   // Sem credencial e com a assinatura em hash: o arquivo não serve de reenvio (D-249 item 5).
   const safeHeaders = cabecalhosSemSegredo(req.headers);
 
-  const { error: logInsertErr, data: logInserted } = await admin
-    .from("webhook_events_log")
-    .insert({
-      organization_id: orgId,
-      provider: "nuvemshop",
-      http_method: "POST",
-      headers: safeHeaders,
-      raw_body: rawBody,
-      payload_parsed: body as unknown as Record<string, unknown>,
-      signature_header: hashDaAssinatura(sigHeader),
-      valid_signature: true,
-      event_type: "store/redact",
-      external_id: externalEventId,
-      status: "received",
-      attempts: 0,
-    })
-    .select("id")
-    .single();
+  const linha: LinhaDoPonteiro = {
+    organization_id: orgId,
+    provider: "nuvemshop",
+    http_method: "POST",
+    headers: safeHeaders,
+    raw_body: rawBody,
+    payload_parsed: body as unknown as Record<string, unknown>,
+    signature_header: hashDaAssinatura(sigHeader),
+    valid_signature: true,
+    event_type: "store/redact",
+    external_id: externalEventId,
+    status: "received",
+    attempts: 0,
+  };
 
-  if (logInsertErr) {
-    if ((logInsertErr as { code?: string }).code === "23505") {
-      return ok({ received: true, idempotent: true });
-    }
-    console.error(`[lgpd-store-redact] webhook_events_log insert error: ${logInsertErr.message}`);
-    // Continue — don't block LGPD receipt on log failure
+  // A reentrega não vira pedido novo: o contrato (janela, graça, erro) está em ../ponteiro-lgpd.ts.
+  const ciclo = await abrirCicloLgpd(admin, linha, await gravarPonteiroLgpd(admin, linha));
+  if (ciclo.tipo === "idempotente") {
+    return ok({ received: true, idempotent: true });
+  }
+  if (ciclo.tipo === "em_andamento") {
+    // Outra entrega desta chave ainda pode falhar: 503 pede nova tentativa.
+    return fail("unavailable", "lgpd_delivery_in_progress", 503);
   }
 
-  const webhookLogId: string | null = logInserted?.id ?? null;
+  const webhookLogId: string | null = ciclo.id;
 
   // 6. Count active (non-anonymized) contacts da loja (source='nuvemshop'): stored
   //    for audit and forwarded to the worker so it can validate cascade completeness.
@@ -227,28 +248,57 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     dueAt = result.due_at;
   } catch (err) {
     console.error(`[lgpd-store-redact] createLgpdRequest failed: ${(err as Error).message}`);
+    if (webhookLogId) {
+      // Linha `error`: a próxima reentrega refaz em vez de receber um 200 falso.
+      await fecharPonteiroLgpd(admin, orgId, webhookLogId, {
+        ok: false,
+        motivo: "lgpd_request_create_failed",
+      });
+    }
     return fail("internal_error", "lgpd_request_create_failed", 500);
   }
 
-  // 8. Emit lgpd.redact_received for async worker (S-08.05)
-  const { error: emitErr } = await admin.rpc("emit_event", {
-    p_event_type: "lgpd.redact_received",
-    p_entity_kind: "lgpd_request",
-    p_entity_id: requestId,
-    p_payload: {
-      request_id: requestId,
-      organization_id: orgId,
-      scope: "tenant",
-      emergency: true,
-      expected_contacts_count: expectedContactsCount,
-    } as unknown as Record<string, unknown>,
-    p_metadata: { store_id: storeId, due_at: dueAt },
-    p_organization_id: orgId,
-  });
+  // TRAVA DA TROCA DE ORGANIZAÇÃO: o aviso só traz o número da loja, e a
+  // reentrega da instalação anterior cairia em quem a tem agora. Nesse caso o
+  // pedido fica em revisão, sem sinal para o worker: nada é apagado sozinho.
+  let emRevisao = false;
+  try {
+    emRevisao = await lojaTrocouDeEmpresaRecentemente(admin, storeId);
+  } catch (err) {
+    console.error(`[lgpd-store-redact] ${(err as Error).message}`);
+    emRevisao = true;
+  }
 
-  if (emitErr) {
-    console.error(`[lgpd-store-redact] emit_event failed: ${emitErr.message}`);
-    // Non-blocking — worker can be re-triggered via cron recovery
+  if (emRevisao) {
+    const { error: revisaoErr } = await admin
+      .from("lgpd_requests")
+      .update({ status: "pending_review", error_message: "store_redact_reinstalacao_recente" })
+      .eq("organization_id", orgId)
+      .eq("id", requestId);
+    if (revisaoErr) {
+      console.error(`[lgpd-store-redact] pending_review failed: ${revisaoErr.message}`);
+    }
+  } else {
+    // 8. Emit lgpd.redact_received for async worker (S-08.05)
+    const { error: emitErr } = await admin.rpc("emit_event", {
+      p_event_type: "lgpd.redact_received",
+      p_entity_kind: "lgpd_request",
+      p_entity_id: requestId,
+      p_payload: {
+        request_id: requestId,
+        organization_id: orgId,
+        scope: "tenant",
+        emergency: true,
+        expected_contacts_count: expectedContactsCount,
+      } as unknown as Record<string, unknown>,
+      p_metadata: { store_id: storeId, due_at: dueAt },
+      p_organization_id: orgId,
+    });
+
+    if (emitErr) {
+      console.error(`[lgpd-store-redact] emit_event failed: ${emitErr.message}`);
+      // Non-blocking — worker can be re-triggered via cron recovery
+    }
   }
 
   // 9. Audit log — no PII; store_id + counts only
@@ -265,6 +315,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       webhook_log_id: webhookLogId,
     },
   });
+
+  if (webhookLogId) {
+    await fecharPonteiroLgpd(admin, orgId, webhookLogId, { ok: true });
+  }
 
   // 10. Return 200 (Nuvemshop requires 200 within 5s or retries)
   return ok({ received: true, request_id: requestId });

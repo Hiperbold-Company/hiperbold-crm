@@ -1975,6 +1975,10 @@ export const AUDIT_ACTIONS = [
   "calendly.appointment_cancelled",
   "calendly.booking_skipped",
   "calendly.import_finished",
+  // A mesma loja da Nuvemshop em duas organizações: o webhook foi recusado com 409.
+  "nuvemshop.webhook_store_in_multiple_orgs",
+  // A loja foi conectada em OUTRA organização e esta a perdeu (credenciais apagadas).
+  "nuvemshop.store_released_to_other_org",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

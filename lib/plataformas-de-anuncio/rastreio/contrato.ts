@@ -39,3 +39,11 @@ export function utmsDoLink(
 export const SUFIXO_GOOGLE =
   "utm_source=google&utm_medium=cpc&utm_campaign={campaignid}&utm_content={creative}&utm_term={keyword}";
 export const MODELO_GOOGLE = `{lpurl}?${SUFIXO_GOOGLE}`;
+
+/**
+ * O campo "Parâmetros de URL" do anúncio da Meta que leva a uma página.
+ * `{{site_source_name}}` guarda a rede do clique (`fb`, `ig`...); `utm_adset`,
+ * `utm_ad` e `utm_placement` são os nomes que a ficha do contato lê.
+ */
+export const SUFIXO_META =
+  "utm_source={{site_source_name}}&utm_medium=paid_social&utm_campaign={{campaign.name}}&utm_adset={{adset.name}}&utm_ad={{ad.name}}&utm_placement={{placement}}";

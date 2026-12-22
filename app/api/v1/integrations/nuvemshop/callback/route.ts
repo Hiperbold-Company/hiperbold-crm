@@ -18,6 +18,8 @@ import { getConfig, SUBSCRIBED_EVENTS, eventToSlug } from "@/lib/nuvemshop/confi
 import { exchangeCodeForToken } from "@/lib/nuvemshop/oauth";
 import { NuvemshopApiClient } from "@/lib/nuvemshop/api-client";
 import { verifyState } from "@/lib/nuvemshop/state";
+import { liberarLojaDeOutrasEmpresas } from "@/lib/nuvemshop/loja-em-varias-empresas";
+import { logger } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -156,6 +158,18 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     return redirectTo(`/app/integrations/nuvemshop?error=db_upsert_failed`);
   }
 
+  // Mesma loja em outra organização faria todo webhook casar com duas linhas. Só
+  // depois do upsert: se a conexão falhar, a linha antiga continua sendo a da loja.
+  let lojasLiberadas: number | null = null;
+  try {
+    lojasLiberadas = await liberarLojaDeOutrasEmpresas(admin, state.orgId, storeId);
+  } catch (err) {
+    logger.error("[nuvemshop.callback] loja não liberada de outra organização", {
+      organization_id: state.orgId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+
   // Register the 8 webhooks. Best-effort: log failures but don't roll back.
   const subscriptions: Record<string, { id: number | null; error?: string }> = {};
   const baseUrl = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
@@ -206,6 +220,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     metadata: {
       store_id: storeId,
       scopes,
+      // Linhas de OUTRAS organizações que perderam a loja; `null` se a liberação falhou.
+      lojas_liberadas: lojasLiberadas,
       webhooks_registered: Object.entries(subscriptions)
         .filter(([, v]) => v.id !== null)
         .map(([k]) => k),

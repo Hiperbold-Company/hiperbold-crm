@@ -130850,6 +130850,44 @@ alter table public.meta_social_fila_de_envio
 alter table public.meta_social_fila_de_envio
   add column if not exists metadados jsonb not null default '{}'::jsonb;
 
+-- ---- nuvemshop: reentrega não duplica pedido (migration 1296) ----
+with duplicatas as (
+  select id,
+         row_number() over (
+           partition by organization_id, provider, event_type, external_id
+           order by received_at asc, id asc
+         ) as entrega
+  from public.webhook_events_log
+  where provider = 'nuvemshop'
+    and organization_id is not null
+    and event_type is not null
+    and external_id is not null
+)
+delete from public.webhook_events_log
+where id in (select id from duplicatas where entrega > 1);
+
+create unique index if not exists uniq_webhook_events_log_nuvemshop
+  on public.webhook_events_log (organization_id, provider, event_type, external_id)
+  where provider = 'nuvemshop';
+
+-- ---- LGPD: pedido de exclusão guarda só o id (migration 1297) ----
+update public.lgpd_requests
+   set request_payload = jsonb_set(
+         request_payload,
+         '{customer}',
+         case when request_payload->'customer' ? 'id'
+              then jsonb_build_object('id', request_payload->'customer'->'id')
+              else 'null'::jsonb end)
+ where request_type = 'redact'
+   -- CASE, não AND: o SQL não garante a ordem, e `- 'id'` num `customer` nulo é erro.
+   and case when jsonb_typeof(request_payload->'customer') = 'object'
+            then (request_payload->'customer') - 'id' <> '{}'::jsonb
+            else false end;
+
+-- ---- busca pela prévia da conversa tem índice (migration 1298) ----
+create index if not exists idx_conversations_preview_trgm
+  on public.conversations using gin (last_message_preview public.gin_trgm_ops);
+
 -- ---- índices das chaves que a exclusão de um negócio percorre (migration 1265) ----
 -- Apagar um negócio procura, em cada tabela que aponta para ele (e em messages, para cada atividade
 -- apagada em cascata), as linhas da chave. Sem índice que comece pela coluna, cada procura varria a

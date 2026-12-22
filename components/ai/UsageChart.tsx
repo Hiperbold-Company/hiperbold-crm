@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import type { UsagePayload } from "@/lib/ai/usage/aggregate";
 import { useT } from "@/hooks/i18n/useT";
+import { formatarPercentual } from "@/lib/metrics/formatar-percentual";
 
 interface Props {
   payload: UsagePayload;
@@ -168,7 +169,10 @@ export function UsageChart({ payload }: Props) {
                 width={45}
               />
               <Tooltip
-                formatter={(value) => [`${Number(value).toFixed(2)}%`, t("Handoff")]}
+                formatter={(value) => [
+                  formatarPercentual(Number(value), tagDoIdioma, { casas: 2, casasFixas: true }),
+                  t("Handoff"),
+                ]}
                 labelFormatter={(label) => formatDateTick(String(label), tagDoIdioma)}
                 contentStyle={tooltipStyle}
               />
