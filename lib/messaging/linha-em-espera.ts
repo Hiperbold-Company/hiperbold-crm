@@ -21,6 +21,8 @@ export const MARCA_DE_ESPERA = "queued_reason";
 export const MARCA_DE_ADIAMENTO = "adiado_sem_envio";
 export const MARCA_DE_VETO = "vetado_sem_envio";
 export const MARCA_DE_JANELA = "aguarda_janela_ate";
+/** A Central já tem o aviso desta linha: o de espera esquecida não a conta de novo. */
+export const MARCA_DE_AVISO = "avisada_na_central";
 
 /** Até quando (ms) a janela do canal segura a linha; 0 quando nada a segura. */
 export function seguradaPelaJanelaAte(metadata: unknown): number {
@@ -41,13 +43,14 @@ export function marcaQueOReplayLeva(metadata: unknown): string | null {
 export function semMarcaDeEspera(metadata: unknown): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries((metadata ?? {}) as Record<string, unknown>).filter(
-      ([k]) => k !== MARCA_DE_ESPERA && k !== MARCA_DE_ADIAMENTO && k !== MARCA_DE_VETO && k !== MARCA_DE_JANELA,
+      ([k]) =>
+        k !== MARCA_DE_ESPERA && k !== MARCA_DE_ADIAMENTO && k !== MARCA_DE_VETO && k !== MARCA_DE_JANELA && k !== MARCA_DE_AVISO,
     ),
   );
 }
 
-/** Parada de propósito e sem nada a avisar: volta pelo job dela, ou não era para sair. */
+/** Parada e sem nada a avisar: volta pelo job dela, não era para sair, ou o aviso já foi aberto. */
 export function esperaTemDono(metadata: unknown): boolean {
   const m = (metadata ?? {}) as Record<string, unknown>;
-  return m[MARCA_DE_ESPERA] == null && (m[MARCA_DE_ADIAMENTO] != null || m[MARCA_DE_VETO] != null);
+  return m[MARCA_DE_ESPERA] == null && (m[MARCA_DE_ADIAMENTO] != null || m[MARCA_DE_VETO] != null || m[MARCA_DE_AVISO] != null);
 }

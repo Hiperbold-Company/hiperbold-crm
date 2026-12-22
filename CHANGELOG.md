@@ -30,6 +30,8 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ### Corrigido
 
+- **Resposta da IA que esperava a conexão não sai mais por cima de uma pessoa** Se a conversa foi passada para alguém da equipe nesse meio-tempo, a mensagem é encerrada. A que ficou sem confirmação, sem texto ou sem destino gera aviso na Central, um por conversa.
+
 - **Mudar a etapa pela Agenda volta a disparar as automações** Ao marcar ou mudar um compromisso na tela da Agenda, o negócio ia para a etapa certa, mas as automações e os follow-ups de "mudança de etapa" não ficavam sabendo. Agora eles disparam, como já acontecia pelo Calendly e pelo agente de IA.
 
 - **Anexo de tipo que o navegador não deve abrir agora é baixado** Anexo de nota, de negócio e o link de mídia entregue às integrações só abrem na aba quando são imagem, áudio, vídeo ou PDF. O resto é baixado.

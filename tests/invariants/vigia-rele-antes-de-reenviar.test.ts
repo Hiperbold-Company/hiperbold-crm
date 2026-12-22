@@ -10,6 +10,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { redriveQueued } from "@/lib/agent-engine/edge/crm/session-reconciler";
 import { createLogger } from "@/lib/agent-engine/obs/logger";
+import { ATOR_DO_AVISO } from "@/lib/ai/handoff/ator-do-aviso";
+import { esperaTemDono } from "@/lib/messaging/linha-em-espera";
 import { GOV_AGENT_A, GOV_AGENT_B, GOV_ORG, seedGov } from "./gov-helpers";
 
 const pool = new pg.Pool({
@@ -33,6 +35,7 @@ beforeAll(async () => {
       const { text } = JSON.parse(corpo) as { text: string };
       pedidos.push(text);
       const status = responder(text);
+      if (status === 0) return void req.socket.destroy();
       res.writeHead(status, { "content-type": "application/json" });
       res.end(status < 300 ? JSON.stringify({ id: { id: `3EB0${randomUUID()}` } }) : "{}");
     });
@@ -99,16 +102,16 @@ async function presa(
 }
 
 /** Quem enfileirou: o turno (`kind`) que pediu este envio, pela linha do ledger. */
-async function doTurno(m: Presa, kind: string): Promise<string> {
+async function doTurno(m: Presa, kind: string, seq = 1, status = "done"): Promise<string> {
   const job = randomUUID();
   await pool.query(
-    "insert into job_queue (id, organization_id, contact_id, kind, status) values ($1, $2, $3, $4, 'done')",
-    [job, GOV_ORG, m.contato, kind],
+    "insert into job_queue (id, organization_id, contact_id, kind, status) values ($1, $2, $3, $4, $5)",
+    [job, GOV_ORG, m.contato, kind, status],
   );
   await pool.query(
     `insert into send_ledger (id, organization_id, contact_id, job_id, seq, body_hash, status, crm_message_id)
-     values ($1, $2, $3, $4, 1, 'x', 'queued', $1)`,
-    [m.id, GOV_ORG, m.contato, job],
+     values ($1, $2, $3, $4, $5, 'x', 'queued', $1)`,
+    [m.id, GOV_ORG, m.contato, job, seq],
   );
   return job;
 }
@@ -168,6 +171,72 @@ describe("o que mudou enquanto a mensagem esperava", () => {
     await atribuir(m, "claim", 5);
     await rodada(MADRUGADA);
     expect(pedidos).toEqual(["de pessoa"]);
+  });
+});
+
+describe("a IA foi calada enquanto a mensagem esperava", () => {
+  /** O que `performHumanHandoff` grava, `minutos` atrás. */
+  async function passagem(m: Presa, minutos: number): Promise<void> {
+    await pool.query("update contacts set force_human = true where id = $1", [m.contato]);
+    await pool.query(
+      `update conversations set bot_silenced_until = 'infinity', last_handoff_at = now() - make_interval(mins => $2) where id = $1`,
+      [m.conversa, minutos],
+    );
+  }
+
+  it("passagem para humano depois dela, sem dono: não sai, e termina em falha com motivo", async () => {
+    const m = await presa("resposta da IA");
+    await doTurno(m, "inbound_turn");
+    await passagem(m, 5);
+    await rodada();
+    expect(pedidos).toEqual([]);
+    expect(await linha(m)).toMatchObject({ status: "failed", error_code: "pessoa_assumiu_a_conversa" });
+  });
+
+  it("contato marcado como sempre atendimento humano: não sai", async () => {
+    const m = await presa("resposta da IA");
+    await pool.query("update contacts set ai_opt_out = true where id = $1", [m.contato]);
+    await rodada();
+    expect(pedidos).toEqual([]);
+    expect((await linha(m)).status).toBe("failed");
+  });
+
+  it("silêncio sem passagem: a fala da pessoa depois dela é o instante", async () => {
+    const m = await presa("resposta da IA");
+    await pool.query("update conversations set bot_silenced_until = 'infinity' where id = $1", [m.conversa]);
+    await pool.query(
+      `insert into messages (organization_id, conversation_id, channel_session_id, contact_id, type, direction, status, body, sent_via, sent_by_user_id, sent_at)
+       values ($1, $2, $3, $4, 'text', 'outbound', 'sent', 'oi, sou eu', 'user', $5, now())`,
+      [GOV_ORG, m.conversa, m.sessao, m.contato, GOV_AGENT_A],
+    );
+    await rodada();
+    expect(pedidos).toEqual([]);
+    expect((await linha(m)).status).toBe("failed");
+  });
+
+  it("CONTROLE: a despedida da própria passagem sai, pelo turno e pelo CRM", async () => {
+    const turno = await presa("despedida do turno");
+    await doTurno(turno, "inbound_turn", 0);
+    await passagem(turno, 5);
+    const crm = await presa("despedida do CRM");
+    await pool.query(`update messages set metadata = metadata || jsonb_build_object('ai_actor_id', $2::text) where id = $1`, [crm.id, ATOR_DO_AVISO]);
+    await passagem(crm, 5);
+    await rodada();
+    expect(pedidos.sort()).toEqual(["despedida do CRM", "despedida do turno"]);
+  });
+
+  it("CONTROLE: passagem anterior a ela, texto de pessoa, resposta aprovada e automação saem", async () => {
+    const anterior = await presa("passagem antes");
+    await passagem(anterior, 30);
+    const pessoa = await presa("de pessoa", { emNomeDe: GOV_AGENT_B });
+    await passagem(pessoa, 5);
+    const aprovada = await presa("aprovada");
+    await doTurno(aprovada, "approved_reply");
+    await passagem(aprovada, 5);
+    const automacao = await presa("automação", { via: "automation" });
+    await passagem(automacao, 5);
+    await rodada();
+    expect(pedidos.sort()).toEqual(["aprovada", "automação", "de pessoa", "passagem antes"]);
   });
 });
 
@@ -251,5 +320,70 @@ describe("recusa do provedor", () => {
     await presa("nova", { sessao, minutos: 1 });
     await rodada(MEIO_DIA, 1);
     expect(pedidos).toEqual(["ruim", "nova"]);
+  });
+
+  it("duas conversas recusadas na mesma rodada: um aviso para cada", async () => {
+    responder = () => 400;
+    const [a, b] = [await presa("uma"), await presa("outra")];
+    await rodada();
+    expect((await avisos()).map((x) => x.ref_id).sort()).toEqual([a.conversa, b.conversa].sort());
+  });
+
+  it.each([
+    ["502", () => 502],
+    ["504", () => 504],
+    ["conexão cortada", () => 0],
+  ])("sem resposta (%s), mesmo com mais de 24 h: avisa uma vez, não reenvia, e o aviso de espera não a repete", async (_nome, status) => {
+    responder = status;
+    const m = await presa("pode ter saído", { minutos: 60 * 30 });
+    for (let i = 0; i < 3; i++) await rodada();
+    expect(pedidos).toHaveLength(1);
+    expect(await avisos()).toEqual([{ title: "Uma resposta ficou presa e não chegou ao cliente", ref_id: m.conversa }]);
+    const fim = await linha(m);
+    expect(fim.status).toBe("queued");
+    expect(esperaTemDono(fim.metadata)).toBe(true);
+  });
+});
+
+describe("a que o vigia não tem como mandar", () => {
+  const avisos = async () =>
+    (await pool.query("select ref_id from agent_inbox_items where organization_id = $1 and kind = 'message_send_stuck'", [GOV_ORG])).rows.map((r) => r.ref_id);
+
+  it("sem corpo ou sem destino: não segura as outras, termina em falha e avisa", async () => {
+    const sessao = await canal();
+    const semCorpo = await presa("x", { sessao, minutos: 90 });
+    await pool.query("update messages set body = null, type = 'image' where id = $1", [semCorpo.id]);
+    const semDestino = await presa("sem destino", { sessao, minutos: 60 });
+    await pool.query("update contacts set phone_number = null where id = $1", [semDestino.contato]);
+    await presa("nova", { sessao, minutos: 1 });
+    await rodada(MEIO_DIA, 1);
+    expect(pedidos).toEqual(["nova"]);
+    await rodada(MEIO_DIA, 1);
+    expect(await linha(semCorpo)).toMatchObject({ status: "failed", error_code: "storage_sign_failed" });
+    expect(await linha(semDestino)).toMatchObject({ status: "failed", error_code: "missing_phone_number" });
+    expect((await avisos()).sort()).toEqual([semCorpo.conversa, semDestino.conversa].sort());
+  });
+
+  it("CONTROLE: contato sem telefone, com outro endereço do WhatsApp, e grupo saem", async () => {
+    // `wa_lid` e `wa_identity` são colunas geradas a partir do `waha_lid` da origem.
+    const lid = await presa("só lid");
+    await pool.query(
+      "update contacts set phone_number = null, source_metadata = jsonb_build_object('waha_lid', $2::text) where id = $1",
+      [lid.contato, String(Date.now())],
+    );
+    const grupo = await presa("grupo");
+    await pool.query("update contacts set phone_number = null where id = $1", [grupo.contato]);
+    await pool.query("update conversations set is_group = true, group_chat_id = $2 where id = $1", [grupo.conversa, `${Date.now()}@g.us`]);
+    await rodada();
+    expect(pedidos.sort()).toEqual(["grupo", "só lid"]);
+  });
+
+  it("CONTROLE: arquivo cujo job ainda vai repetir o envio fica para ele", async () => {
+    const m = await presa("x");
+    await pool.query("update messages set body = null, type = 'image' where id = $1", [m.id]);
+    await doTurno(m, "inbound_turn", 1, "pending");
+    await rodada();
+    expect((await linha(m)).status).toBe("queued");
+    expect(await avisos()).toEqual([]);
   });
 });

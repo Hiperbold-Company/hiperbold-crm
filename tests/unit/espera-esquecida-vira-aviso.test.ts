@@ -18,6 +18,7 @@
  * há teto de idade e memória do aviso anterior. O portão desta regra é medido
  * contra o Postgres em `tests/invariants/piso-ocioso-retrato.test.ts`.
  */
+import { semMarcaDeEspera } from "@/lib/messaging/linha-em-espera";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -188,10 +189,11 @@ describe("a espera esquecida vira aviso", () => {
     expect(avisos(comMotivo.chamadas)[0]?.valores?.body).not.toContain("confira no aplicativo do canal");
   });
 
-  it("adiada pela agenda ou vetada antes do canal: tem dono, não vira aviso", async () => {
+  it("adiada pela agenda, vetada antes do canal ou já avisada pelo vigia: não vira aviso", async () => {
     const { client, chamadas } = clientDuble([
       esperando({ id: "a1", metadata: { adiado_sem_envio: true } }),
       esperando({ id: "a2", metadata: { vetado_sem_envio: true } }),
+      esperando({ id: "a3", metadata: { avisada_na_central: true } }),
     ]);
     expect((await recoverStuckMessages(client as never, AGORA, "req-5b")).esperando).toBe(0);
     expect(avisos(chamadas)).toEqual([]);
@@ -284,4 +286,8 @@ describe("a rodada que abriu aviso deixa rastro", () => {
 
     expect(auditMock).not.toHaveBeenCalled();
   });
+});
+
+it("o reenvio não herda a marca de já avisada: se parar de novo, avisa de novo", () => {
+  expect(semMarcaDeEspera({ avisada_na_central: true, queued_reason: "x", nome: "y" })).toEqual({ nome: "y" });
 });

@@ -89,6 +89,11 @@ export function createApprovedReplyHandler(
         await settle("sent");
         return;
       }
+      // Antes de qualquer envio: a mensagem que pode ter saído não sai de novo.
+      if (await encerrarSemConfirmacao(pool, job, deps.log)) {
+        await settle("failed", "send_timeout");
+        return;
+      }
       await withServiceJob(pool, job, async () => {
         const policy = await assertApprovedReplyPg(pool, context);
         const { rows } = await pool.query<
@@ -175,8 +180,7 @@ export function createApprovedReplyHandler(
             await settle("sent");
             break;
           case "queued":
-            if (await encerrarSemConfirmacao(pool, job, deps.log)) await settle("failed", "send_timeout");
-            else await settle("queued", "channel_unavailable");
+            await settle("queued", "channel_unavailable");
             break;
           case "blocked":
             await settle("failed", "blocked");

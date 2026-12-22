@@ -19,6 +19,10 @@ export interface MensagemSemConfirmacao {
  * a manda, e o job voltava para a fila de minuto em minuto, para sempre. Parada há mais que
  * o limite, ela vira falha, e quem decide reescrever é a equipe: o aviso na Central é de quem
  * chama. `updated_at`, e não a criação: tirar a marca (o claim do vigia) o renova.
+ *
+ * A que JÁ virou `send_timeout` volta igual: o processo pode ter caído (ou o fecho do job,
+ * falhado) depois desta escrita, e o replay do job giraria a chave do ledger e mandaria de
+ * novo o que talvez tenha chegado. Por isso quem chama pergunta aqui ANTES de qualquer envio.
  * Devolve `null` quando não há o que encerrar.
  */
 export async function falharMensagemSemConfirmacao(
@@ -37,5 +41,15 @@ export async function falharMensagemSemConfirmacao(
       returning m.id, m.organization_id, m.conversation_id, o.locale`,
     [job.organization_id, job.id, motivo, LIMITE_SEM_CONFIRMACAO_MIN],
   );
-  return rows[0] ? { ...rows[0], motivo } : null;
+  if (rows[0]) return { ...rows[0], motivo };
+  const { rows: encerradas } = await pool.query<Omit<MensagemSemConfirmacao, "motivo">>(
+    `select m.id, m.organization_id, m.conversation_id, o.locale
+       from send_ledger l
+       join messages m on m.organization_id=l.organization_id and m.id=l.id
+       join organizations o on o.id=l.organization_id
+      where l.organization_id=$1 and l.job_id=$2 and l.seq=1
+        and m.status='failed' and m.error_code='send_timeout'`,
+    [job.organization_id, job.id],
+  );
+  return encerradas[0] ? { ...encerradas[0], motivo } : null;
 }

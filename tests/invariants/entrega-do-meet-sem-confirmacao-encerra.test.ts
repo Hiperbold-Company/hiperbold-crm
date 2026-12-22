@@ -122,6 +122,31 @@ describe("entrega do compromisso parada sem confirmação", () => {
     expect(c.send).toHaveBeenCalledTimes(1);
   });
 
+  it("a mensagem já tinha virado falha e o fecho do job se perdeu: a volta do job encerra, sem reenviar", async () => {
+    const c = await cenario({ minutosParada: 11, metadata: {} });
+    await q("update messages set status='failed',error_code='send_timeout' where id=(select id from send_ledger where job_id=$1)", [c.jobId]);
+    await c.rodar(await c.reclamar(c.jobId));
+    expect(c.send).not.toHaveBeenCalled();
+    expect(await c.estado()).toMatchObject({ job: "failed", entrega: "failed", avisos: [{ ref_kind: "appointment" }] });
+    const novo = await c.autorizar();
+    await c.rodar(await c.reclamar(novo));
+    expect(c.send).toHaveBeenCalledTimes(1);
+  });
+
+  it("job morto com a entrega ainda na fila: o clique o reabre e ele encerra sem reenviar; o clique seguinte envia", async () => {
+    const c = await cenario({ minutosParada: 11, metadata: {} });
+    await q("update messages set status='failed',error_code='send_timeout' where id=(select id from send_ledger where job_id=$1)", [c.jobId]);
+    await q("update job_queue set status='dead' where id=$1", [c.jobId]);
+    expect(await c.autorizar()).toBe(c.jobId);
+    await c.rodar(await c.reclamar(c.jobId));
+    expect(c.send).not.toHaveBeenCalled();
+    expect(await c.estado()).toMatchObject({ entrega: "failed", avisos: [{ ref_kind: "appointment" }] });
+    const novo = await c.autorizar();
+    expect(novo).not.toBe(c.jobId);
+    await c.rodar(await c.reclamar(novo));
+    expect(c.send).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ["recém-enfileirada", { minutosParada: 1, metadata: {} }],
     ["com marca de espera (canal parado ou fora da janela)", { minutosParada: 60, metadata: { queued_reason: "channel_session_not_working" } }],

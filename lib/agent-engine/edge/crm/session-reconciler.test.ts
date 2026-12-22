@@ -38,14 +38,15 @@ describe("redrive pré-go-live", () => {
         wa_identity: null, wa_lid: null, is_group: false, group_chat_id: null,
       }] })
       .mockResolvedValueOnce({ rows: [{ n: "0" }] })
-      .mockRejectedValueOnce(new Error("banco indisponível"));
+      .mockRejectedValueOnce(new Error("banco indisponível"))
+      .mockResolvedValue({ rows: [] });
 
     expect(await redriveQueued({ query } as unknown as pg.Pool, {
       wahaBaseUrl: "http://127.0.0.1:9999", wahaApiKey: "test-key",
       intervalMs: 1, redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0, agora: MEIO_DIA,
     }, createLogger())).toBe(0);
     expect(send).not.toHaveBeenCalled();
-    expect(query).toHaveBeenLastCalledWith(expect.stringContaining("m.organization_id = $2"), ["message-test", "org-test"]);
+    expect(query).toHaveBeenNthCalledWith(3, expect.stringContaining("m.organization_id = $2"), ["message-test", "org-test"]);
   });
 });
 
@@ -224,6 +225,35 @@ describe("redrive × canal pausado (#2318)", () => {
  * escreveu quando a ficha tem telefone extra. Mesma regra do envio normal, em SQL.
  */
 describe("redrive × ficha com telefone extra (Spec 31 B1)", () => {
+  it.each([
+    ["nenhuma mensagem recebida: encerra", false, true],
+    ["erro ao ler: fica para a próxima rodada", true, false],
+  ])("sem telefone principal, %s", async (_nome, falhaALeitura, encerra) => {
+    const send = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response());
+    const query = vi.fn(async (sql: string) => {
+      if (/^select\s+m\.id/i.test(sql)) {
+        return { rows: [{
+          id: "m-1", organization_id: "org-1", conversation_id: "conv-1", contact_id: "ficha-1",
+          body: "Olá", waha_session_name: "default", wa_identity: null, wa_lid: null,
+          phone_number: null, is_group: false, group_chat_id: null,
+        }] };
+      }
+      if (/^select 1 from contact_phones/i.test(sql)) {
+        if (falhaALeitura) throw new Error("banco indisponível");
+        return { rows: [{ "?column?": 1 }] };
+      }
+      if (/count\(\*\)/i.test(sql)) return { rows: [{ n: "0" }] };
+      return { rows: [] };
+    });
+    expect(await redriveQueued({ query } as unknown as pg.Pool, {
+      wahaBaseUrl: "http://127.0.0.1:9999", wahaApiKey: "test-key",
+      intervalMs: 1, redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0, agora: MEIO_DIA,
+    }, createLogger())).toBe(0);
+    expect(send).not.toHaveBeenCalled();
+    const fim = query.mock.calls.some((c) => (c as unknown[])[1] && JSON.stringify((c as unknown[])[1]).includes('"m-1","org-1","missing_phone_number"'));
+    expect(fim).toBe(encerra);
+  });
+
   it("ficha com extra: o reenvio vai para o chat da última mensagem recebida", async () => {
     const send = vi
       .spyOn(globalThis, "fetch")

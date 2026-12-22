@@ -89,7 +89,7 @@ async function cenario(mensagem: { minutosParada: number; metadata: Record<strin
     rascunho: (await q("select status from ai_reply_drafts where id=$1", [rascunho.id]))[0].status,
     avisos: Number((await q("select count(*) n from agent_inbox_items where organization_id=$1 and kind='message_send_stuck'", [org]))[0].n),
   });
-  return { rodar, estado, send };
+  return { rodar, estado, send, mensagemId };
 }
 
 describe("resposta aprovada parada sem confirmação", () => {
@@ -100,6 +100,14 @@ describe("resposta aprovada parada sem confirmação", () => {
     expect(fim).toMatchObject({ mensagem: { status: "failed", error_code: "send_timeout" }, avisos: 1 });
     expect(["pending", "running"]).not.toContain(fim.job);
     expect(fim.rascunho).toBe("failed");
+  });
+
+  it("a mensagem já tinha virado falha e o fecho do job se perdeu: a volta do job encerra, sem reenviar", async () => {
+    const c = await cenario({ minutosParada: 11, metadata: {} });
+    await pool.query("update messages set status='failed',error_code='send_timeout' where id=$1", [c.mensagemId]);
+    await c.rodar();
+    expect(c.send).not.toHaveBeenCalled();
+    expect(await c.estado()).toMatchObject({ job: "failed", rascunho: "failed", avisos: 1 });
   });
 
   it.each([
