@@ -8414,5 +8414,6 @@
   "A venda foi registrada, mas o envio automático não entrou na fila. Use o botão de reprocessamento.": "销售已登记，但自动发送未进入队列。请使用重新处理按钮。",
   "O contato não tem mais a origem do anúncio. Nada foi enviado.": "该联系人已没有广告来源信息，未发送任何内容。",
   "O valor desta venda já tinha sido enviado à Meta neste negócio.": "此销售的金额已在该商机中发送给 Meta。",
-  "O valor deste negócio já foi enviado à Meta pelas vendas registradas nele.": "此商机的金额已通过其中登记的销售发送给 Meta。"
+  "O valor deste negócio já foi enviado à Meta pelas vendas registradas nele.": "此商机的金额已通过其中登记的销售发送给 Meta。",
+  "A Meta não confirmou se recebeu este envio, e o prazo para repetir sem contar em dobro acabou. O valor fica contado como enviado. O que ainda faltar do negócio vai em outro envio.": "Meta 未确认是否收到此次发送，且可安全重发而不重复计算的期限已过。该金额按已发送计算，商机剩余金额将通过另一次发送提交。"
 }

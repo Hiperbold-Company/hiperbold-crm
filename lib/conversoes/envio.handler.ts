@@ -150,7 +150,14 @@ export async function processarConversao(
   // das mudanças de etapa não é fechamento, e sai por aqui sem tocar no banco de
   // novo nem sujar o livro-razão.
   const registro = await lerRegistro(admin, row.organization_id, lead.id, chave);
-  if (!qualificacao && !vendaId && lead.status !== "won" && !registro?.remote_request_id)
+  // Com envio à Meta no livro-razão, o reaberto ainda pode ter resposta pendente: quem decide é a reserva.
+  if (
+    !qualificacao &&
+    !vendaId &&
+    lead.status !== "won" &&
+    !registro?.remote_request_id &&
+    registro?.platform !== "meta_ads"
+  )
     return ok("skipped", "nao_e_ganho");
   // O Ganho já enviado à Meta ainda pode ter diferença a enviar: quem decide é a reserva, abaixo.
   if (registro?.status === "sent" && (chave !== "Purchase" || registro.platform !== "meta_ads")) {

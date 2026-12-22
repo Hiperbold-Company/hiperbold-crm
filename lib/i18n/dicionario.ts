@@ -32424,6 +32424,7 @@ export const DICIONARIO: Traducoes = {
   "O contato não tem mais a origem do anúncio. Nada foi enviado.": { es: "El contacto ya no tiene el origen del anuncio. No se envió nada.", en: "The contact no longer has its ad source. Nothing was sent." },
   "O valor desta venda já tinha sido enviado à Meta neste negócio.": { es: "El valor de esta venta ya se había enviado a Meta en este negocio.", en: "This sale's value had already been sent to Meta for this deal." },
   "O valor deste negócio já foi enviado à Meta pelas vendas registradas nele.": { es: "El valor de este negocio ya se envió a Meta con las ventas registradas en él.", en: "This deal's value was already sent to Meta through the sales recorded in it." },
+  "A Meta não confirmou se recebeu este envio, e o prazo para repetir sem contar em dobro acabou. O valor fica contado como enviado. O que ainda faltar do negócio vai em outro envio.": { es: "Meta no confirmó si recibió este envío, y se acabó el plazo para repetirlo sin contarlo dos veces. El valor queda contado como enviado. Lo que falte del negocio va en otro envío.", en: "Meta did not confirm whether it received this event, and the window to repeat it without double counting has ended. The value counts as sent. Whatever is still missing for the deal goes in another event." },
 };
 
 /**

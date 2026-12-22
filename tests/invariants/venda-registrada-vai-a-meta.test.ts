@@ -36,7 +36,7 @@ const conferir = (venda: string | null = null, resto = "") => `${lido}${chamar(v
 const reservar = (venda: string | null = null, resto = "") => `${lido}${chamar(venda, true, resto)};`;
 const concluir = (venda: string | null, status: string, motivo: string | null, soltar: boolean) =>
   `select public.fn_concluir_compra_meta('${GOV_ORG}', '${GOV_LEAD}', r->>'evento', '${status}',
-     ${motivo ? `'${motivo}'` : "null"}, null, ${soltar}, (r->>'repetir')::boolean)
+     ${motivo ? `'${motivo}'` : "null"}, null, ${soltar}, (r->>'repetir')::boolean, (r->>'token')::uuid)
      from ${chamar(venda, true)} where r->>'acao' = 'enviar';`;
 const enviar = (venda: string | null = null) => concluir(venda, "sent", null, false);
 const recusar = (venda: string | null = null) => concluir(venda, "error", "recusado_pela_plataforma", true);
@@ -237,6 +237,41 @@ describe("a reserva", () => {
     expect(caso(...base, enviar(), conferir())).toBe("enviar|Purchase:2|500");
   });
 
+  it("o Ganho sem resposta se resolve mesmo com o negócio reaberto, e também pelo botão", () => {
+    const base = [negocio("won", 1000), semResposta(), mudar("open")];
+    expect(caso(...base, conferir())).toBe("enviar|Purchase|1000");
+    expect(caso(...base, `select public.fn_solicitar_reenvio_conversao('${GOV_ORG}', '${GOV_LEAD}', 'Purchase');`)).toBe("t");
+    expect(caso(...base, enviar(), conferir()), "resolvido, volta a não ser Ganho").toBe("nao_e_ganho");
+  });
+
+  it("passado o prazo de repetir, a parte encerra contada, sem botão, e a seguinte leva só o que falta", () => {
+    const envelhecer = (tempo: string) =>
+      `update public.ad_conversion_dispatches set envio_iniciado_em = now() - interval '${tempo}' where envio_iniciado_em is not null;`;
+    const base = [negocio("won", 1000), semResposta(), negocio("won", 1500)];
+    expect(caso(...base, envelhecer("46 hours"), conferir())).toBe("enviar|Purchase|1000");
+    expect(caso(...base, envelhecer("48 hours"), conferir())).toBe("enviar|Purchase:2|500");
+    expect(caso(...base, envelhecer("48 hours"), conferir(), linhas)).toBe("Purchase skipped:envio_sem_confirmacao:1000");
+    expect(
+      caso(...base, envelhecer("48 hours"), `select public.fn_solicitar_reenvio_conversao('${GOV_ORG}', '${GOV_LEAD}', 'Purchase');`),
+    ).toBe("f");
+    expect(caso(negocio("won", 1000), semResposta(), envelhecer("48 hours"), conferir()), "nada falta").toBe("ja_enviada");
+    expect(caso(negocio("open", null), vender(V1, 500), semResposta(V1), envelhecer("48 hours"), conferir(V1))).toBe(
+      "envio_sem_confirmacao",
+    );
+  });
+
+  it("sem reserva, a data gravada é a do Ganho de agora; com reserva, a primeira", () => {
+    const dia = `select (event_occurred_at::date - current_date)::text from public.ad_conversion_dispatches where event_name = 'Purchase';`;
+    expect(caso(negocio("won", 1000, 5), recusar(), negocio("open", 1000), negocio("won", 1000), reservar(), dia)).toBe("0");
+    expect(caso(negocio("won", 1000, 5), semResposta(), negocio("open", 1000), negocio("won", 1000), reservar(), dia)).toBe("-5");
+  });
+
+  it("venda recusada em negócio ganho chama o Ganho; a recusa do Ganho não chama a si mesma", () => {
+    const base = [negocio("won", 1000), enviar(), vender(V1, 300), esvaziar, recusar(V1)];
+    expect(caso(...base, fila)).toBe("Purchase");
+    expect(caso(...base, esvaziar, recusar(), fila)).toBe("-");
+  });
+
   it("excluída com o envio sem resposta: não repete, e o valor segue contado", () => {
     const base = [negocio("open", null), vender(V1, 500), semResposta(V1), excluir(V1), vender(V2, 500, 2)];
     expect(caso(...base, conferir(V1))).toBe("venda_excluida");
@@ -257,7 +292,7 @@ describe("a reserva", () => {
         ...semGatilho,
         reservar(V1),
         excluir(V1),
-        `select public.fn_concluir_compra_meta('${GOV_ORG}', '${GOV_LEAD}', 'Venda:${V1}', 'sent', null, null, false, false);`,
+        `select public.fn_concluir_compra_meta('${GOV_ORG}', '${GOV_LEAD}', 'Venda:${V1}', 'sent', null, null, false, false, null);`,
         linhas,
       ),
     ).toBe(`Venda:${V1} sent:venda_excluida_apos_envio:500`);
@@ -268,7 +303,7 @@ describe("a reserva", () => {
       caso(
         negocio("won", 1000),
         enviar(),
-        `select public.fn_concluir_compra_meta('${GOV_ORG}', '${GOV_LEAD}', 'Purchase', 'error', 'x', null, true, false);`,
+        `select public.fn_concluir_compra_meta('${GOV_ORG}', '${GOV_LEAD}', 'Purchase', 'error', 'x', null, true, false, null);`,
         linhas,
       ),
     ).toBe("Purchase sent:-:1000");
@@ -282,6 +317,24 @@ describe("a reserva", () => {
            update public.contacts set source_metadata = '{}' where id = '${GOV_CONTACT_1}';
            update public.crm_leads set contact_id = null, status = 'open', closed_at = null, value_cents = null where id = '${GOV_LEAD}';`);
     afterAll(limpar);
+
+    it("a recusa atrasada de um worker não solta a reserva da tentativa que o outro tem no ar", async () => {
+      limpar();
+      sql(`${daMeta} ${negocio("won", 1000)}`);
+      const carimbo = `select envio_iniciado_em is not null from public.ad_conversion_dispatches where event_name = 'Purchase' and lead_id = '${GOV_LEAD}';`;
+      const primeiro = sessao(
+        `select r->>'token' as token from ${chamar(null, true)} \\gset
+         select pg_sleep(2);
+         select public.fn_concluir_compra_meta('${GOV_ORG}', '${GOV_LEAD}', 'Purchase', 'error', 'recusado_pela_plataforma', null, true, false, :'token');`,
+      );
+      await new Promise((r) => setTimeout(r, 1000));
+      expect(await sessao(reservar())).toContain("enviar|Purchase|1000");
+      await primeiro;
+      expect(lastLine(sql(carimbo))).toBe("t");
+      // Controle: a recusa da última tentativa, com o token dela, solta.
+      sql(recusarReservado());
+      expect(lastLine(sql(carimbo))).toBe("f");
+    }, 30_000);
 
     it("Ganho sem valor, com o valor dito na conversa, e venda nova: a soma nunca passa do maior dos dois", async () => {
       limpar();
@@ -314,7 +367,7 @@ describe("portas", () => {
     for (const papel of ["anon", "authenticated"])
       for (const f of [
         "fn_reservar_compra_meta(uuid,uuid,uuid,boolean,bigint,text)",
-        "fn_concluir_compra_meta(uuid,uuid,text,text,text,text,boolean,boolean)",
+        "fn_concluir_compra_meta(uuid,uuid,text,text,text,text,boolean,boolean,uuid)",
         "fn_enfileirar_compra_meta(uuid,uuid,text)",
         "fn_crm_lead_vendas_conversao()",
       ])
@@ -339,7 +392,8 @@ describe("portas", () => {
 
 /** Conclui como recusa certa a reserva que já está no ar, como faz o worker que a criou. */
 function recusarReservado() {
-  return `select public.fn_concluir_compra_meta('${GOV_ORG}', '${GOV_LEAD}', 'Purchase', 'error', 'recusado_pela_plataforma', null, true, false);`;
+  return `select public.fn_concluir_compra_meta('${GOV_ORG}', '${GOV_LEAD}', 'Purchase', 'error', 'recusado_pela_plataforma', null, true, false,
+    (select envio_token from public.ad_conversion_dispatches where lead_id = '${GOV_LEAD}' and event_name = 'Purchase'));`;
 }
 
 /** Uma sessão psql em paralelo: o `sql()` do gov-helpers é síncrono. */

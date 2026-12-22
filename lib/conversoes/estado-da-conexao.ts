@@ -78,6 +78,7 @@ export const SEM_NADA_A_ENVIAR = [
   "ja_contada_no_ganho",
   "ja_enviado_nas_vendas",
   "sem_atribuicao",
+  "envio_sem_confirmacao",
 ] as const;
 
 /**
@@ -183,6 +184,8 @@ export const MOTIVO_LEGIVEL: Record<string, string> = {
   venda_excluida: "A venda foi excluída antes do envio. Nada foi enviado.",
   venda_excluida_envio_incerto:
     "A venda foi excluída durante o envio e a Meta não confirmou se recebeu. O valor continua contado como enviado, para não ir em dobro.",
+  envio_sem_confirmacao:
+    "A Meta não confirmou se recebeu este envio, e o prazo para repetir sem contar em dobro acabou. O valor fica contado como enviado. O que ainda faltar do negócio vai em outro envio.",
   na_fila: "Aguardando o envio automático. Se a empresa estava parada, use o botão de reprocessamento.",
   fila_indisponivel:
     "A venda foi registrada, mas o envio automático não entrou na fila. Use o botão de reprocessamento.",

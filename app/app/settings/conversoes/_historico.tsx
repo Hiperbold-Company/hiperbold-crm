@@ -54,8 +54,9 @@ const ROTULO_CURTO: Record<Exclude<Situacao, "todas">, string> = {
   nao_enviado: "Não enviado",
 };
 
-/** Venda que não existe mais. O valor coberto por outro envio pode ser conferido de novo pelo botão. */
-const vendaExcluida = (motivo: string | null) => (motivo ?? "").startsWith("venda_excluida");
+/** Venda que não existe mais, ou envio que não pode se repetir. O valor coberto por outro envio pode ser conferido de novo. */
+const semReenvio = (motivo: string | null) =>
+  motivo === "envio_sem_confirmacao" || (motivo ?? "").startsWith("venda_excluida");
 
 export function HistoricoDeEnvios({
   linhas,
@@ -245,7 +246,7 @@ export function HistoricoDeEnvios({
                       <LinkDoNegocio className="underline underline-offset-2" leadId={l.leadId}>
                         {t("Abrir negócio")}
                       </LinkDoNegocio>
-                      {situacao !== "entregue" && !vendaExcluida(l.motivo) && (
+                      {situacao !== "entregue" && !semReenvio(l.motivo) && (
                         <ReprocessarConversao leadId={l.leadId} idioma={idioma} evento={l.evento} />
                       )}
                     </div>
