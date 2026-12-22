@@ -95,6 +95,16 @@ describe("o envio pelo canal (o adapter)", () => {
     });
   });
 
+  it("200 sem resposta legível é incerto: repete, não recusa", async () => {
+    const f = vi.spyOn(globalThis, "fetch");
+    for (const corpo of ["<html>ok</html>", "", "{}"]) {
+      f.mockResolvedValueOnce(new Response(corpo, { status: 200 }));
+      const r = await zernioReportConversion(VENDA);
+      expect(r).toMatchObject({ outcome: "retry" });
+      expect(r).not.toHaveProperty("notReceived");
+    }
+  });
+
   it("429 e 5xx esperam; o Retry-After manda", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(resposta({}, 429, { "retry-after": "30" }));
     expect(await zernioReportConversion(VENDA)).toMatchObject({ outcome: "retry", retryInMs: 30_000 });
@@ -300,6 +310,18 @@ describe("o handler escolhe UM caminho", () => {
       phoneE164: "5511988880000",
     });
     expect(gravados.at(-1)).toMatchObject({ status: "sent", platform: "meta_ads", event_name: "Purchase" });
+  });
+
+  it("a reserva guarda por qual conexão saiu: por outra, a repetição não seria reconhecida", async () => {
+    const admin = fakeAdmin({ sessao: CANAL_COM_PONTE, vendaPeloCanal: true });
+    const rpc = vi.spyOn(admin, "rpc");
+    vi.mocked(createAdminClient).mockReturnValue(admin as never);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(resposta({ eventsReceived: 1, eventsFailed: 0 }));
+
+    await conversaoDeVendaHandler.handle(evento);
+
+    const reserva = rpc.mock.calls.find(([nome, args]) => nome === "fn_reservar_compra_meta" && args?.p_reservar);
+    expect(reserva?.[1]).toMatchObject({ p_destino: "canal:S1" });
   });
 
   it("com a conexão direta ligada, a venda segue por ela — UMA vez, e o canal não é chamado", async () => {

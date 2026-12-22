@@ -36,7 +36,7 @@ const conferir = (venda: string | null = null, resto = "") => `${lido}${chamar(v
 const reservar = (venda: string | null = null, resto = "") => `${lido}${chamar(venda, true, resto)};`;
 const concluir = (venda: string | null, status: string, motivo: string | null, soltar: boolean) =>
   `select public.fn_concluir_compra_meta('${GOV_ORG}', '${GOV_LEAD}', r->>'evento', '${status}',
-     ${motivo ? `'${motivo}'` : "null"}, null, ${soltar}, (r->>'repetir')::boolean)
+     ${motivo ? `'${motivo}'` : "null"}, null, ${soltar}, (r->>'repetir')::boolean, (r->>'token')::uuid)
      from ${chamar(venda, true)} where r->>'acao' = 'enviar';`;
 const enviar = (venda: string | null = null) => concluir(venda, "sent", null, false);
 const recusar = (venda: string | null = null) => concluir(venda, "error", "recusado_pela_plataforma", true);
@@ -44,6 +44,12 @@ const semResposta = (venda: string | null = null) => concluir(venda, "skipped", 
 
 const linhas = `select string_agg(event_name || ' ' || status || ':' || coalesce(reason, '-') || ':' || value_cents, ',' order by event_name)
   from public.ad_conversion_dispatches where lead_id = '${GOV_LEAD}';`;
+const envelhecer = (tempo: string) =>
+  `update public.ad_conversion_dispatches set envio_iniciado_em = now() - interval '${tempo}' where envio_iniciado_em is not null;`;
+const pedir = (evento: string) => `select public.fn_solicitar_reenvio_conversao('${GOV_ORG}', '${GOV_LEAD}', '${evento}');`;
+const varrer = "select public.fn_varrer_compras_meta_sem_resposta();";
+/** A repetição foi recusada: não prova nada sobre a primeira tentativa, e a reserva fica. */
+const recusarRepeticao = (venda: string | null = null) => concluir(venda, "error", "recusado_pela_plataforma", false);
 const esvaziar = "update public.event_log set status = 'done' where event_type = 'ad_conversion.retry_requested';";
 const fila = `select coalesce(string_agg(payload->>'event_name', ',' order by payload->>'event_name'), '-') from public.event_log
   where event_type = 'ad_conversion.retry_requested' and status = 'pending' and payload->>'lead_id' = '${GOV_LEAD}';`;
@@ -173,15 +179,33 @@ describe("a conta do que falta enviar", () => {
     ).toBe("enviar|Purchase|700");
   });
 
-  it("só desconta envio na mesma moeda", () => {
-    const emDolar = [
-      negocio("won", 1000),
-      enviar(),
-      `update public.crm_leads set currency = 'USD' where id = '${GOV_LEAD}';`,
-      vender(V1, 300),
-    ];
-    expect(caso(...emDolar, conferir(V1))).toBe(`enviar|Venda:${V1}|300`);
-    expect(caso(...emDolar, enviar(V1), conferir())).toBe("enviar|Purchase:2|1000");
+  it("moeda trocada depois de um envio: o total não vai de novo, vira pendência; voltando a moeda, ela se resolve", () => {
+    const moeda = (m: string) => `update public.crm_leads set currency = '${m}' where id = '${GOV_LEAD}';`;
+    const emDolar = [negocio("won", 1000), enviar(), moeda("USD")];
+    expect(caso(...emDolar, conferir())).toBe("moeda_trocada|Purchase:2|1000");
+    expect(caso(...emDolar, conferir(), linhas)).toBe("Purchase sent:-:1000,Purchase:2 skipped:moeda_trocada:1000");
+    expect(caso(...emDolar, conferir(), pedir("Purchase:2"))).toBe("t");
+    expect(caso(...emDolar, conferir(), moeda("BRL"), conferir())).toBe("ja_enviado_nas_vendas|Purchase:2|1000");
+    // A venda registrada depois do envio é dinheiro novo; a que já existia pode estar dentro dele.
+    expect(caso(...emDolar, vender(V1, 300, 60), conferir(V1))).toBe(`enviar|Venda:${V1}|300`);
+    expect(caso(...emDolar, vender(V1, 300, -60), conferir(V1))).toBe(`moeda_trocada|Venda:${V1}|300`);
+  });
+
+  const dolar = `update public.crm_leads set currency = 'USD' where id = '${GOV_LEAD}';`;
+  const barrada = `moeda_trocada|Venda:${V2}|`;
+
+  it("moeda corrigida: a venda já enviada, excluída e registrada de novo não vai outra vez", () => {
+    // A moeda só muda sem venda registrada: exclui, corrige e registra de novo.
+    const refeita = [vender(V1, 3000), enviar(V1), excluir(V1), dolar, vender(V2, 3000, 60), conferir(V2)];
+    expect(caso(negocio("open", null), ...refeita)).toBe(`${barrada}3000`);
+    expect(caso(negocio("won", 1000), ...refeita), "também com o negócio ganho").toBe(`${barrada}3000`);
+  });
+
+  it("moeda corrigida: o Ganho já enviado, reaberto e registrado como venda não vai outra vez", () => {
+    const reaberto = [negocio("won", 1000), enviar(), mudar("open"), dolar, vender(V2, 1000, 60)];
+    expect(caso(...reaberto, conferir(V2))).toBe(`${barrada}1000`);
+    const ganhoDepois = `update public.crm_leads set status = 'won', closed_at = now() + interval '90 seconds' where id = '${GOV_LEAD}';`;
+    expect(caso(...reaberto, conferir(V2), ganhoDepois, conferir(V2)), "ganho de novo depois da venda").toBe(`${barrada}1000`);
   });
 
   it("outra empresa não lê nem reserva", () => {
@@ -237,6 +261,100 @@ describe("a reserva", () => {
     expect(caso(...base, enviar(), conferir())).toBe("enviar|Purchase:2|500");
   });
 
+  it("o Ganho sem resposta se resolve mesmo com o negócio reaberto, e também pelo botão", () => {
+    const base = [negocio("won", 1000), semResposta(), mudar("open")];
+    expect(caso(...base, conferir())).toBe("enviar|Purchase|1000");
+    expect(caso(...base, `select public.fn_solicitar_reenvio_conversao('${GOV_ORG}', '${GOV_LEAD}', 'Purchase');`)).toBe("t");
+    expect(caso(...base, enviar(), conferir()), "resolvido, volta a não ser Ganho").toBe("nao_e_ganho");
+  });
+
+  it("passado o prazo de repetir, a parte encerra contada, sem botão, e a seguinte leva só o que falta", () => {
+    const base = [negocio("won", 1000), semResposta(), negocio("won", 1500)];
+    expect(caso(...base, envelhecer("46 hours"), conferir())).toBe("enviar|Purchase|1000");
+    expect(caso(...base, envelhecer("48 hours"), conferir())).toBe("enviar|Purchase:2|500");
+    expect(caso(...base, envelhecer("48 hours"), conferir(), linhas)).toBe("Purchase skipped:envio_sem_confirmacao:1000");
+    expect(caso(negocio("won", 1000), semResposta(), envelhecer("48 hours"), conferir()), "nada falta").toBe("ja_enviada");
+    expect(caso(negocio("open", null), vender(V1, 500), semResposta(V1), envelhecer("48 hours"), conferir(V1))).toBe(
+      "envio_sem_confirmacao",
+    );
+  });
+
+  describe("a repetição foi recusada e o prazo passou: ninguém voltaria a pedir", () => {
+    // Ganho de 1000 sem resposta, reaberto e ganho por 5000; a repetição dos 1000 foi recusada.
+    const base = [negocio("won", 1000), semResposta(), negocio("won", 5000), recusarRepeticao(), esvaziar];
+
+    it("o botão encerra a parte e chama o Ganho, que leva a diferença", () => {
+      expect(caso(...base, envelhecer("46 hours"), conferir()), "no prazo, ainda repete").toBe("enviar|Purchase|1000");
+      expect(caso(...base, envelhecer("48 hours"), pedir("Purchase"))).toBe("t");
+      const depois = [...base, envelhecer("48 hours"), pedir("Purchase")];
+      expect(caso(...depois, linhas)).toBe("Purchase skipped:envio_sem_confirmacao:1000");
+      expect(caso(...depois, fila)).toBe("Purchase");
+      expect(caso(...depois, conferir())).toBe("enviar|Purchase:2|4000");
+      expect(caso(...depois, esvaziar, pedir("Purchase")), "encerrada não volta").toBe("f");
+    });
+
+    it("a varredura faz o mesmo sem botão, uma vez só, também na parada sem conexão", () => {
+      expect(caso(...base, envelhecer("46 hours"), varrer)).toBe("0");
+      expect(caso(...base, envelhecer("48 hours"), varrer)).toBe("1");
+      expect(caso(...base, envelhecer("48 hours"), varrer, varrer), "a rodada seguinte não acha nada").toBe("0");
+      expect(caso(...base, envelhecer("48 hours"), varrer, fila)).toBe("Purchase");
+      const semConexao = "update public.ad_conversion_dispatches set reason = 'sem_conexao';";
+      expect(caso(...base, semConexao, envelhecer("48 hours"), varrer, fila)).toBe("Purchase");
+      expect(caso(...base, envelhecer("48 hours"), varrer, conferir())).toBe("enviar|Purchase:2|4000");
+    });
+
+    it("negócio aberto: encerra sem chamar o Ganho, e a venda registrada já leva o que passa do contado", () => {
+      const aberto = [negocio("won", 1000), semResposta(), mudar("open"), recusarRepeticao(), vender(V1, 5000)];
+      expect(caso(...aberto, esvaziar, envelhecer("48 hours"), varrer, fila)).toBe("-");
+      expect(caso(...aberto, envelhecer("48 hours"), varrer, conferir(V1))).toBe(`enviar|Venda:${V1}|4000`);
+    });
+
+    it("venda sem resposta em negócio ganho: o envio de outra venda, ao encerrá-la, chama o Ganho", () => {
+      const comVendas = [negocio("won", 1000), enviar(), vender(V1, 300), semResposta(V1), vender(V2, 200, 2), esvaziar];
+      expect(caso(...comVendas, envelhecer("48 hours"), conferir(V2), fila)).toBe("Purchase");
+    });
+
+    it("linha que passou a ser de outra plataforma não ocupa a varredura nem prende o botão", () => {
+      const google = "update public.ad_conversion_dispatches set platform = 'google_ads';";
+      const semEfeito = "create or replace function public.fn_encerrar_compra_meta(p_org uuid, p_lead uuid, p_destino text default null, p_atual text default null) returns boolean language sql as 'select true';";
+      expect(caso(...base, envelhecer("48 hours"), google, semEfeito, varrer), "nem é escolhida").toBe("0");
+      expect(caso(...base, envelhecer("48 hours"), google, pedir("Purchase"))).toBe("t");
+      expect(caso(...base, envelhecer("48 hours"), google, pedir("Purchase"), linhas)).toBe("Purchase error:reprocessamento_solicitado:1000");
+    });
+
+    it("empresa parada fica para quando voltar", () => {
+      const parar = `update public.organizations set status = 'suspended' where id = '${GOV_ORG}';`;
+      expect(caso(...base, envelhecer("48 hours"), parar, varrer)).toBe("0");
+    });
+  });
+
+  it("o destino mudou: não repete no outro conjunto; encerra e leva só o que falta", () => {
+    const para = (destino: string) => `, null, null, '${destino}'`;
+    const base = [negocio("won", 1000), reservar(null, para("CONJUNTO-A")), negocio("won", 1500)];
+    expect(caso(...base, reservar(null, para("CONJUNTO-A"))), "mesmo destino, repete").toBe("enviar|Purchase|1000");
+    expect(caso(...base, reservar(null, para("CONJUNTO-B")))).toBe("enviar|Purchase:2|500");
+    expect(caso(...base, reservar(null, para("CONJUNTO-B")), linhas)).toBe(
+      "Purchase skipped:envio_sem_confirmacao:1000,Purchase:2 skipped:nova_tentativa_agendada:500",
+    );
+    expect(caso(negocio("won", 1000), reservar(null, para("CONJUNTO-A")), reservar(null, para("CONJUNTO-B")))).toBe("ja_enviada");
+    const venda = [negocio("open", null), vender(V1, 500), reservar(V1, para("CONJUNTO-A")), reservar(V1, para("CONJUNTO-B"))];
+    expect(caso(...venda)).toBe("envio_sem_confirmacao");
+    expect(caso(...venda, conferir(V1)), "nem voltando a conferir sem destino").toBe("envio_sem_confirmacao");
+    expect(caso(...venda, pedir(`Venda:${V1}`))).toBe("f");
+  });
+
+  it("sem reserva, a data gravada é a do Ganho de agora; com reserva, a primeira", () => {
+    const dia = `select (event_occurred_at::date - current_date)::text from public.ad_conversion_dispatches where event_name = 'Purchase';`;
+    expect(caso(negocio("won", 1000, 5), recusar(), negocio("open", 1000), negocio("won", 1000), reservar(), dia)).toBe("0");
+    expect(caso(negocio("won", 1000, 5), semResposta(), negocio("open", 1000), negocio("won", 1000), reservar(), dia)).toBe("-5");
+  });
+
+  it("venda recusada em negócio ganho chama o Ganho; a recusa do Ganho não chama a si mesma", () => {
+    const base = [negocio("won", 1000), enviar(), vender(V1, 300), esvaziar, recusar(V1)];
+    expect(caso(...base, fila)).toBe("Purchase");
+    expect(caso(...base, esvaziar, recusar(), fila)).toBe("-");
+  });
+
   it("excluída com o envio sem resposta: não repete, e o valor segue contado", () => {
     const base = [negocio("open", null), vender(V1, 500), semResposta(V1), excluir(V1), vender(V2, 500, 2)];
     expect(caso(...base, conferir(V1))).toBe("venda_excluida");
@@ -257,7 +375,7 @@ describe("a reserva", () => {
         ...semGatilho,
         reservar(V1),
         excluir(V1),
-        `select public.fn_concluir_compra_meta('${GOV_ORG}', '${GOV_LEAD}', 'Venda:${V1}', 'sent', null, null, false, false);`,
+        `select public.fn_concluir_compra_meta('${GOV_ORG}', '${GOV_LEAD}', 'Venda:${V1}', 'sent', null, null, false, false, null);`,
         linhas,
       ),
     ).toBe(`Venda:${V1} sent:venda_excluida_apos_envio:500`);
@@ -268,7 +386,7 @@ describe("a reserva", () => {
       caso(
         negocio("won", 1000),
         enviar(),
-        `select public.fn_concluir_compra_meta('${GOV_ORG}', '${GOV_LEAD}', 'Purchase', 'error', 'x', null, true, false);`,
+        `select public.fn_concluir_compra_meta('${GOV_ORG}', '${GOV_LEAD}', 'Purchase', 'error', 'x', null, true, false, null);`,
         linhas,
       ),
     ).toBe("Purchase sent:-:1000");
@@ -282,6 +400,24 @@ describe("a reserva", () => {
            update public.contacts set source_metadata = '{}' where id = '${GOV_CONTACT_1}';
            update public.crm_leads set contact_id = null, status = 'open', closed_at = null, value_cents = null where id = '${GOV_LEAD}';`);
     afterAll(limpar);
+
+    it("a recusa atrasada de um worker não solta a reserva da tentativa que o outro tem no ar", async () => {
+      limpar();
+      sql(`${daMeta} ${negocio("won", 1000)}`);
+      const carimbo = `select envio_iniciado_em is not null from public.ad_conversion_dispatches where event_name = 'Purchase' and lead_id = '${GOV_LEAD}';`;
+      const primeiro = sessao(
+        `select r->>'token' as token from ${chamar(null, true)} \\gset
+         select pg_sleep(2);
+         select public.fn_concluir_compra_meta('${GOV_ORG}', '${GOV_LEAD}', 'Purchase', 'error', 'recusado_pela_plataforma', null, true, false, :'token');`,
+      );
+      await new Promise((r) => setTimeout(r, 1000));
+      expect(await sessao(reservar())).toContain("enviar|Purchase|1000");
+      await primeiro;
+      expect(lastLine(sql(carimbo))).toBe("t");
+      // Controle: a recusa da última tentativa, com o token dela, solta.
+      sql(recusarReservado());
+      expect(lastLine(sql(carimbo))).toBe("f");
+    }, 30_000);
 
     it("Ganho sem valor, com o valor dito na conversa, e venda nova: a soma nunca passa do maior dos dois", async () => {
       limpar();
@@ -313,16 +449,17 @@ describe("portas", () => {
   it("só o servidor calcula, conclui e enfileira", () => {
     for (const papel of ["anon", "authenticated"])
       for (const f of [
-        "fn_reservar_compra_meta(uuid,uuid,uuid,boolean,bigint,text)",
-        "fn_concluir_compra_meta(uuid,uuid,text,text,text,text,boolean,boolean)",
+        "fn_reservar_compra_meta(uuid,uuid,uuid,boolean,bigint,text,text)",
+        "fn_concluir_compra_meta(uuid,uuid,text,text,text,text,boolean,boolean,uuid)",
         "fn_enfileirar_compra_meta(uuid,uuid,text)",
+        "fn_encerrar_compra_meta(uuid,uuid,text,text)",
+        "fn_varrer_compras_meta_sem_resposta(integer)",
         "fn_crm_lead_vendas_conversao()",
       ])
         expect(caso(`select has_function_privilege('${papel}', 'public.${f}', 'execute');`), `${papel} ${f}`).toBe("f");
   });
 
   it("o reenvio vale para a venda que existe e não foi enviada, e para as outras partes e o Ganho coberto", () => {
-    const pedir = (evento: string) => `select public.fn_solicitar_reenvio_conversao('${GOV_ORG}', '${GOV_LEAD}', '${evento}');`;
     const venda = pedir(`Venda:${V1}`);
     const base = [negocio("open", null), vender(V1, 500)];
     expect(caso(...base, venda), "já há pedido na fila").toBe("f");
@@ -339,7 +476,8 @@ describe("portas", () => {
 
 /** Conclui como recusa certa a reserva que já está no ar, como faz o worker que a criou. */
 function recusarReservado() {
-  return `select public.fn_concluir_compra_meta('${GOV_ORG}', '${GOV_LEAD}', 'Purchase', 'error', 'recusado_pela_plataforma', null, true, false);`;
+  return `select public.fn_concluir_compra_meta('${GOV_ORG}', '${GOV_LEAD}', 'Purchase', 'error', 'recusado_pela_plataforma', null, true, false,
+    (select envio_token from public.ad_conversion_dispatches where lead_id = '${GOV_LEAD}' and event_name = 'Purchase'));`;
 }
 
 /** Uma sessão psql em paralelo: o `sql()` do gov-helpers é síncrono. */

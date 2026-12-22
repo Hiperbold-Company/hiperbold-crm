@@ -376,7 +376,7 @@ describe("a conversa só é lida quando a venda tem para onde ir", () => {
       }) as never,
     );
     const reportar = vi.fn().mockResolvedValue({ outcome: "ok", detail: "via canal" });
-    vi.mocked(canalQueReportaConversao).mockResolvedValue({ reportar });
+    vi.mocked(canalQueReportaConversao).mockResolvedValue({ reportar, destino: "canal:S1" });
     vi.mocked(lerValorDaConversa).mockResolvedValue({
       ok: true,
       valorCentavos: 497_00,

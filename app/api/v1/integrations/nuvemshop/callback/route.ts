@@ -11,19 +11,25 @@ import { supportCallbackWriteAllowed } from "@/lib/impersonate/support";
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { NOME_DO_VINCULO, vinculoConfere } from "@/lib/agenda/google/vinculo";
 import { env } from "@/lib/env";
 import { audit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getConfig, SUBSCRIBED_EVENTS, eventToSlug } from "@/lib/nuvemshop/config";
 import { exchangeCodeForToken } from "@/lib/nuvemshop/oauth";
 import { NuvemshopApiClient } from "@/lib/nuvemshop/api-client";
-import { verifyState } from "@/lib/nuvemshop/state";
+import { CAMINHO_DO_CALLBACK, verifyState } from "@/lib/nuvemshop/state";
+import { liberarLojaDeOutrasEmpresas } from "@/lib/nuvemshop/loja-em-varias-empresas";
+import { logger } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
 function redirectTo(path: string): NextResponse {
   const base = env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-  return NextResponse.redirect(new URL(path, base));
+  const resposta = NextResponse.redirect(new URL(path, base));
+  // O vínculo serve a UMA volta: sai em toda resposta.
+  resposta.cookies.set(NOME_DO_VINCULO, "", { path: CAMINHO_DO_CALLBACK, maxAge: 0 });
+  return resposta;
 }
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
@@ -45,6 +51,19 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       metadata: { reason: "invalid_state" },
     });
     return redirectTo(`/app/integrations/nuvemshop?error=invalid_state`);
+  }
+
+  // Quem volta é o navegador de quem saiu, com a mesma sessão que está no `state`. Sem
+  // isto, um link pronto faria outra pessoa ligar a loja DELA na empresa de quem o criou.
+  // Antes da queima do nonce: queimar primeiro deixaria quem tem um `state` vazado
+  // derrubar a volta legítima.
+  if (!vinculoConfere(req.cookies.get(NOME_DO_VINCULO)?.value, state.nonce, env.INTERNAL_SECRET)) {
+    await audit({
+      action: "nuvemshop.oauth_failed",
+      organizationId: state.orgId,
+      metadata: { reason: "vinculo_ausente_ou_nao_confere" },
+    });
+    return redirectTo(`/app/integrations/nuvemshop?error=other_browser`);
   }
 
   if (!code) {
@@ -156,6 +175,18 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     return redirectTo(`/app/integrations/nuvemshop?error=db_upsert_failed`);
   }
 
+  // Mesma loja em outra organização faria todo webhook casar com duas linhas. Só
+  // depois do upsert: se a conexão falhar, a linha antiga continua sendo a da loja.
+  let lojasLiberadas: number | null = null;
+  try {
+    lojasLiberadas = await liberarLojaDeOutrasEmpresas(admin, state.orgId, storeId);
+  } catch (err) {
+    logger.error("[nuvemshop.callback] loja não liberada de outra organização", {
+      organization_id: state.orgId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+
   // Register the 8 webhooks. Best-effort: log failures but don't roll back.
   const subscriptions: Record<string, { id: number | null; error?: string }> = {};
   const baseUrl = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
@@ -206,6 +237,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     metadata: {
       store_id: storeId,
       scopes,
+      // Linhas de OUTRAS organizações que perderam a loja; `null` se a liberação falhou.
+      lojas_liberadas: lojasLiberadas,
       webhooks_registered: Object.entries(subscriptions)
         .filter(([, v]) => v.id !== null)
         .map(([k]) => k),

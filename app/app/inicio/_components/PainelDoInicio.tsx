@@ -20,6 +20,7 @@ import {
   PainelRankingDeAtendimento,
 } from "@/app/app/metrics/_components/paineis-compartilhados";
 import { Button } from "@/components/ui/button";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import {
   useDesempenhoAtendimento,
@@ -218,6 +219,7 @@ function SecaoNegocios({ query, filtros, currentUserId }: { query: string; filtr
 }
 
 function SecaoOrigens({ query, filtros }: { query: string; filtros: FiltrosDaTela }) {
+  const tag = useTagDeIdioma();
   const t = useT();
   const q = useDesempenhoOrigens(query);
   const d = q.data?.data;
@@ -251,7 +253,7 @@ function SecaoOrigens({ query, filtros }: { query: string; filtros: FiltrosDaTel
           <CartaoKpi
             titulo={t("Taxa de ganho de origem rastreada")}
             tom="ganho"
-            valor={formatarTaxa(r.taxaDeGanhoRastreada)}
+            valor={formatarTaxa(r.taxaDeGanhoRastreada, tag)}
             detalhe={
               r.parcial
                 ? t("Parcial: mais de 50 origens no período")

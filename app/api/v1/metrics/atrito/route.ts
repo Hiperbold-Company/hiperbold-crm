@@ -133,11 +133,13 @@ export async function GET(req: NextRequest): Promise<Response> {
   // que faria a régua cair no default em SILÊNCIO, com cara de configuração.
   // A RPC abaixo continua no client de SESSÃO, para herdar a RLS.
   const admin = createAdminClient();
-  const { data: orgRow } = await admin
+  const { data: orgRow, error: erroDaRegua } = await admin
     .from("organizations")
     .select("settings")
     .eq("id", activeOrg.orgId)
     .maybeSingle();
+  // Ignorar o erro faria o índice sair com a régua padrão, sem avisar ninguém.
+  if (erroDaRegua) return falhaInterna("internal_error", erroDaRegua, { requestId });
   const abandonoHoras = lerAbandonoHoras(orgRow?.settings);
 
   const { data, error } = await supabase.rpc("fn_atrito_metrics", {

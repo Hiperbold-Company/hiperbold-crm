@@ -80,6 +80,8 @@ const DONO_NO_SQL: Record<string, string> = {
   RESERVAS_DO_INTERVALO: "fn_podar_reservas_do_intervalo",
   // migration 1090 (D-172) — os lotes do histórico do app. Entra no MESMO commit da migration.
   LOTES_DO_HISTORICO: "fn_podar_lotes_do_historico",
+  // migration 1299 — o conteúdo pessoal dos eventos internos já processados.
+  CONTEUDO_DE_EVENTOS: "fn_esvaziar_conteudo_de_eventos_processados",
 };
 
 /**

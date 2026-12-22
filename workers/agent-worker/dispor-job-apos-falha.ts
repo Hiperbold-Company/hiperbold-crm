@@ -3,6 +3,7 @@ import type { Logger } from "@/lib/agent-engine/obs/logger";
 import { claimOfJob } from "@/lib/agent-engine/queue/claim";
 import { cancelJob, failJob, type JobRow } from "@/lib/agent-engine/queue/queue";
 import { avisarRespostaDeCasoObsoleto } from "@/lib/atendimento/aviso-caso-obsoleto";
+import { avisarRetomadaSemEnvio } from "@/lib/atendimento/aviso-retomada-sem-envio";
 import { descartarFollowupObsoleto } from "@/lib/atendimento/descartar-followup-obsoleto";
 import { StaleServiceBoundaryError } from "@/lib/atendimento/fronteira";
 
@@ -41,4 +42,5 @@ export async function disporJobAposFalha(
       await failJob(pool, job.id, workerId, error, claim.acquired_at);
     }
   }
+  if (terminal) await avisarRetomadaSemEnvio(pool, job, { concluido: false }, log);
 }

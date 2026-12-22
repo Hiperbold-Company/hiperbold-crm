@@ -136,13 +136,17 @@ export async function GET(req: NextRequest): Promise<Response> {
     );
   }
   const csv = lines.join("\n") + "\n";
+  // A tela baixa por navegação: só o nome do arquivo chega a quem pediu.
+  const truncado = !acabou;
+  const dia = new Date().toISOString().slice(0, 10);
   return new Response(csv, {
     status: 200,
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       // Trilha de auditoria de uma organização: nunca em cache de navegador ou de proxy (D-107).
       "Cache-Control": "no-store, private",
-      "Content-Disposition": `attachment; filename="audit-${new Date().toISOString().slice(0, 10)}.csv"`,
+      "Content-Disposition": `attachment; filename="audit-${dia}${truncado ? "-parcial" : ""}.csv"`,
+      ...(truncado ? { "X-Export-Truncado": "true" } : {}),
       "X-Request-Id": requestId,
     },
   });

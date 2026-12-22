@@ -390,6 +390,24 @@ export const RETENCAO_LOTES_DO_HISTORICO_DIAS_PADRAO = 30;
 export const RETENCAO_LOTES_DO_HISTORICO_DIAS_PISO = 30;
 
 /**
+ * 90 dias para o CONTEÚDO dos eventos internos já processados (`event_log`, migration 1299): o
+ * trecho da mensagem, o telefone, o texto e o autor do comentário, o título do negócio. A LINHA
+ * nunca sai: ela é o livro-razão que impede gatilho de tempo repetido. Quem aplica é
+ * `fn_esvaziar_conteudo_de_eventos_processados`, com o piso no CORPO.
+ */
+export const RETENCAO_CONTEUDO_DE_EVENTOS_DIAS_PADRAO = 90;
+/** Piso de 14 dias: a janela em que "Reenviar" uma automação ainda precisa do evento inteiro. */
+export const RETENCAO_CONTEUDO_DE_EVENTOS_DIAS_PISO = 14;
+/** A chave que a função grava em `event_log.metadata` ao esvaziar o evento. */
+export const MARCA_DE_CONTEUDO_ESVAZIADO = "conteudo_esvaziado_em";
+
+/** O conteúdo deste evento já saiu pela retenção? Refazer a partir dele mandaria o evento incompleto. */
+export function conteudoDoEventoEsvaziado(evento: { metadata?: unknown }): boolean {
+  const meta = evento.metadata;
+  return typeof meta === "object" && meta !== null && MARCA_DE_CONTEUDO_ESVAZIADO in meta;
+}
+
+/**
  * Teto de 36500 dias (100 anos) para todo knob que passa por
  * `interpretarRetencao`. Os dois do arquivo de webhooks
  * (`WEBHOOK_LOG_*_RETENTION_DAYS`) NÃO passam por essa função, mas importam

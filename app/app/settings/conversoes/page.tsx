@@ -41,6 +41,7 @@ import {
   lerEstadoDaConexao,
   lerPendencias,
   MOTIVO_LEGIVEL,
+  semReenvio,
 } from "@/lib/conversoes/estado-da-conexao";
 import { listSelectableChannels } from "@/lib/channels/selectable";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -518,11 +519,15 @@ export default async function ConversoesPage({
                           {new Date(p.tentadoEm).toLocaleString(idioma)}
                         </td>
                         <td className="p-3">
-                          <ReprocessarConversao
-                            leadId={p.leadId}
-                            idioma={idioma}
-                            evento={p.evento}
-                          />
+                          {semReenvio(p.motivo) ? (
+                            "—"
+                          ) : (
+                            <ReprocessarConversao
+                              leadId={p.leadId}
+                              idioma={idioma}
+                              evento={p.evento}
+                            />
+                          )}
                         </td>
                       </tr>
                     ))}

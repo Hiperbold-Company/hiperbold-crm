@@ -136,6 +136,7 @@ beforeEach(() => {
     moeda: "USD",
     ocorrido_em: new Date(Date.now() - 2 * DIA).toISOString(),
     repetir: false,
+    token: "tentativa-1",
   };
   lead = { id: LEAD, status: "open", value_cents: 30_000, currency: "USD", closed_at: null, contact_id: "c" };
   contato = {
@@ -156,7 +157,7 @@ describe("a venda registrada sai como compra", () => {
       event_time: Math.floor(Date.parse(String(reserva.ocorrido_em)) / 1000),
       custom_data: { value: 300, currency: "USD" },
     });
-    expect(conclusoes).toEqual([expect.objectContaining({ p_evento: CHAVE, p_status: "sent", p_soltar: false })]);
+    expect(conclusoes).toEqual([expect.objectContaining({ p_evento: CHAVE, p_status: "sent", p_soltar: false, p_token: "tentativa-1" })]);
   });
 
   it("confere antes, reserva logo antes de sair, e nunca envia sem reserva", async () => {
@@ -171,6 +172,12 @@ describe("a venda registrada sai como compra", () => {
     expect(pedidos.map((p) => p.p_reservar)).toEqual([false]);
     expect(livro[CHAVE]).toMatchObject({ status: "skipped", reason: "conexao_desabilitada", value_cents: 30_000 });
     expect(recebidos).toHaveLength(1);
+  });
+
+  it("a reserva leva o conjunto de dados que vai receber, e nunca o token", async () => {
+    await conversaoDeVendaHandler.handle(daVenda());
+    expect(pedidos.map((p) => p.p_destino)).toEqual([undefined, "123"]);
+    expect(JSON.stringify(pedidos)).not.toContain("token-decifrado");
   });
 
   it("os outros consumidores do mesmo evento não o pegam", async () => {
@@ -212,7 +219,7 @@ describe("a reserva só é solta quando a Meta com certeza não recebeu", () => 
 
 describe("quem não vai, e por quê", () => {
   it("o que o banco já decidiu (antiga, excluída, coberta) sai sem envio", async () => {
-    for (const acao of ["venda_antiga", "venda_excluida", "ja_contada_no_ganho"]) {
+    for (const acao of ["venda_antiga", "venda_excluida", "ja_contada_no_ganho", "moeda_trocada", "envio_sem_confirmacao"]) {
       reserva = { acao };
       expect((await conversaoDeVendaHandler.handle(daVenda())).detail).toBe(acao);
     }
@@ -263,6 +270,15 @@ describe("o Ganho", () => {
     livro.Purchase = { status: "sent", platform: "google_ads" };
     expect((await ganho()).detail).toBe("ja_enviada");
     expect(pedidos).toEqual([]);
+  });
+
+  it("negócio reaberto com envio à Meta no livro: quem decide é o banco, e a resposta pendente se resolve", async () => {
+    livro.Purchase = { status: "skipped", platform: "meta_ads", reason: "nova_tentativa_agendada" };
+    reserva = { ...reserva, evento: "Purchase", evento_id: `${LEAD}:Purchase`, repetir: true };
+    expect((await conversaoDeVendaHandler.handle(evento("ad_conversion.retry_requested", { event_name: "Purchase" }))).status).toBe("ok");
+    expect(recebidos[0]).toMatchObject({ event_id: `${LEAD}:Purchase` });
+    livro.Purchase = { status: "skipped", platform: "google_ads" };
+    expect((await conversaoDeVendaHandler.handle(evento("lead.stage_changed"))).detail).toBe("nao_e_ganho");
   });
 
   it("etapa mudou com o negócio aberto e com venda: não é Ganho, nada sai", async () => {

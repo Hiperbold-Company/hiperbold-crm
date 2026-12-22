@@ -60,7 +60,11 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: clienteQueAcusa }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => clienteQueAcusa() }));
 // connectNuvemshop: sem configuração, devolveria `not_configured` antes do redirect.
 vi.mock("@/lib/nuvemshop/config", () => ({ getConfig: () => ({ appId: "1" }) }));
-vi.mock("@/lib/nuvemshop/state", () => ({ issueState: () => "estado" }));
+vi.mock("@/lib/nuvemshop/state", () => ({ issueState: () => "estado", CAMINHO_DO_CALLBACK: "/cb" }));
+vi.mock("next/headers", async (original) => ({
+  ...(await original<typeof import("next/headers")>()),
+  cookies: async () => ({ set: () => undefined, get: () => undefined }),
+}));
 vi.mock("@/lib/nuvemshop/oauth", () => ({ buildAuthorizeUrl: () => "https://exemplo.test" }));
 
 import { connectNuvemshop } from "@/app/actions/integrations/connectNuvemshop";

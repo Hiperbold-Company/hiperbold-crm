@@ -350,7 +350,8 @@ describe("3. a exclusão", () => {
     }
     expect(restos).toEqual([]);
     expect(um(`select count(*) from public.organizations where id = '${ORG_PAGANTE}';`)).toBe("0");
-  });
+    // Uma consulta por tabela: passa de 25 s sozinho, e de 30 s com a máquina ocupada.
+  }, 90_000);
 
   it("a outra organização fica intacta, com tudo", () => {
     expect(um(`select count(*) from public.contacts where organization_id = '${ORG_OUTRA}';`)).toBe("1");

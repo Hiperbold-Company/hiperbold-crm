@@ -29,6 +29,8 @@ export type VendaParaOCanal = Omit<
 >;
 
 export interface CanalQueReporta {
+  /** Identifica a conexão que leva o evento: por outra, a repetição não seria reconhecida. */
+  destino: string;
   reportar(venda: VendaParaOCanal): Promise<ChannelConversionResult>;
 }
 
@@ -82,6 +84,7 @@ export async function canalQueReportaConversao(
     if (!reportConversion || !sessionRef) continue;
 
     return {
+      destino: `canal:${c.channel_session_id}`,
       reportar: (venda) =>
         reportConversion({
           ...venda,

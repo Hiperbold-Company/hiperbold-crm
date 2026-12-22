@@ -56,6 +56,7 @@ import { lerAtribuicao } from "./leitura-da-atribuicao";
 import { lerValorDaConversa } from "./valor-da-conversa";
 import { lerVendaPeloCanal } from "./venda-pelo-canal";
 import { ehEventoDeEtapa } from "./regras-google";
+import { telefoneCriptografado } from "@/lib/plataformas-de-anuncio/google/telefone";
 import {
   EVENTOS_DE_ETAPA_NO_CANAL,
   ehEventoDeEtapaMeta,
@@ -150,7 +151,14 @@ export async function processarConversao(
   // das mudanças de etapa não é fechamento, e sai por aqui sem tocar no banco de
   // novo nem sujar o livro-razão.
   const registro = await lerRegistro(admin, row.organization_id, lead.id, chave);
-  if (!qualificacao && !vendaId && lead.status !== "won" && !registro?.remote_request_id)
+  // Com envio à Meta no livro-razão, o reaberto ainda pode ter resposta pendente: quem decide é a reserva.
+  if (
+    !qualificacao &&
+    !vendaId &&
+    lead.status !== "won" &&
+    !registro?.remote_request_id &&
+    registro?.platform !== "meta_ads"
+  )
     return ok("skipped", "nao_e_ganho");
   // O Ganho já enviado à Meta ainda pode ter diferença a enviar: quem decide é a reserva, abaixo.
   if (registro?.status === "sent" && (chave !== "Purchase" || registro.platform !== "meta_ads")) {
@@ -253,12 +261,12 @@ export async function processarConversao(
   let compra: CompraReservada | null = null;
   /** O negócio não tem valor: se houver, ele vem da conversa, e o banco confere de novo sob a trava. */
   let semValorNoNegocio = false;
-  const conferirCompra = async (reservar: boolean): Promise<HandlerResult | null> => {
+  const conferirCompra = async (reservar: boolean, destino?: string): Promise<HandlerResult | null> => {
     const daConversa =
       semValorNoNegocio && valorDaVenda !== null
         ? { valorCentavos: valorDaVenda, moeda: moedaDaVenda ?? "BRL" }
         : undefined;
-    const c = await reservarCompra(admin, row.organization_id, lead.id, vendaId, reservar, daConversa);
+    const c = await reservarCompra(admin, row.organization_id, lead.id, vendaId, reservar, daConversa, destino);
     if (c.acao !== "enviar" && c.acao !== "sem_valor") return ok("skipped", c.acao);
     chave = c.evento;
     eventoId = c.eventoId;
@@ -394,7 +402,7 @@ export async function processarConversao(
       if (canal && valorPodeVirDaConversa) await lerOValorNaConversa();
       if (canal && (qualificacao !== undefined || valorDaVenda !== null)) {
         if (compraDaMeta) {
-          const saida = await conferirCompra(true);
+          const saida = await conferirCompra(true, canal.destino);
           if (saida) return saida;
         }
         const pelo = await canal.reportar({
@@ -489,8 +497,21 @@ export async function processarConversao(
   }
 
   if (compraDaMeta) {
-    const saida = await conferirCompra(true);
+    const saida = await conferirCompra(true, credencial.credencial.datasetId);
     if (saida) return saida;
+  }
+
+  // Google sem clique: a única identidade é o telefone em hash. Sem o opt-in ou
+  // sem telefone válido o evento sairia anônimo. Protocolo já aberto segue para
+  // a consulta.
+  if (
+    plataforma === "google_ads" &&
+    !cliqueDeOrigem &&
+    !registro?.remote_request_id &&
+    !(credencial.credencial.google?.enviarTelefone && telefoneCriptografado(telefone))
+  ) {
+    await registra("skipped", "google_sem_clique_sem_telefone");
+    return ok("skipped", "google_sem_clique_sem_telefone");
   }
 
   const conversao: ConversaoOffline = {

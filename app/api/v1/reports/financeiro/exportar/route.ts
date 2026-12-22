@@ -30,6 +30,8 @@ import { idsComVinculoComAEmpresa } from "@/lib/financeiro/membro-da-empresa";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fusoDaOrganizacao } from "@/lib/propostas/data-no-fuso";
+import { mesAteHoje } from "@/lib/relatorios/mes-da-empresa";
 import { createClient } from "@/lib/supabase/server";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 
@@ -77,10 +79,14 @@ export async function GET(req: NextRequest): Promise<Response> {
   }
 
   const url = new URL(req.url);
-  const hoje = new Date().toISOString().slice(0, 10);
+  const supabase = await createClient();
+  const padrao =
+    url.searchParams.get("de") && url.searchParams.get("ate")
+      ? null
+      : mesAteHoje(await fusoDaOrganizacao(supabase, orgId));
   const lido = periodoSchema.safeParse({
-    de: url.searchParams.get("de") ?? `${hoje.slice(0, 7)}-01`,
-    ate: url.searchParams.get("ate") ?? hoje,
+    de: url.searchParams.get("de") ?? padrao?.de,
+    ate: url.searchParams.get("ate") ?? padrao?.ate,
   });
   if (!lido.success) {
     return fail("validation_failed", lido.error.issues[0]?.message ?? "período inválido", 422, {
@@ -98,7 +104,6 @@ export async function GET(req: NextRequest): Promise<Response> {
     return fail("validation_failed", "O período não pode passar de 400 dias.", 422, { requestId });
   }
 
-  const supabase = await createClient();
   const { data, error } = await supabase.rpc("fn_relatorio_financeiro", {
     p_org: orgId,
     p_de: de,

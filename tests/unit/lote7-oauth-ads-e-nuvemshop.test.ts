@@ -165,9 +165,18 @@ describe("D-119 vizinho: Nuvemshop recusa state sem ator e queima o nonce", () =
     vi.doMock("@/lib/nuvemshop/api-client", () => ({ NuvemshopApiClient: class {} }));
   });
 
-  const chamar = async (state: string) => {
+  const chamar = async (state: string, cookie?: string) => {
     const { GET } = await import("@/app/api/v1/integrations/nuvemshop/callback/route");
-    return GET(new NextRequest(`${CHAMADA}?code=c&state=${encodeURIComponent(state)}`));
+    return GET(
+      new NextRequest(`${CHAMADA}?code=c&state=${encodeURIComponent(state)}`, {
+        headers: cookie ? { cookie: `crm_oauth_bind=${cookie}` } : {},
+      }),
+    );
+  };
+  const vinculoDe = async (state: string) => {
+    const { verifyState } = await import("@/lib/nuvemshop/state");
+    const { assinarVinculo } = await import("@/lib/agenda/google/vinculo");
+    return assinarVinculo(verifyState(state)!.nonce, SEGREDO);
   };
 
   it("state de 3 segmentos (sem ator) é recusado antes de qualquer coisa", async () => {
@@ -182,10 +191,27 @@ describe("D-119 vizinho: Nuvemshop recusa state sem ator e queima o nonce", () =
   it("state com ator vale uma vez só: o segundo uso é recusado como state inválido", async () => {
     const { issueState } = await import("@/lib/nuvemshop/state");
     const state = issueState(ORG, { userId: USUARIO, authSessionId: "sessao-1" });
-    const primeira = await chamar(state);
+    const vinculo = await vinculoDe(state);
+    const primeira = await chamar(state, vinculo);
     expect(destino(primeira).searchParams.get("error")).toBe("token_exchange_failed");
     expect(h.nonces).toHaveLength(1);
-    const replay = await chamar(state);
+    const replay = await chamar(state, vinculo);
     expect(destino(replay).searchParams.get("error")).toBe("invalid_state");
+  });
+
+  it("outro navegador, ou o cookie de outra tentativa: recusado antes de trocar o código, e a volta legítima ainda vale", async () => {
+    const { issueState } = await import("@/lib/nuvemshop/state");
+    const { exchangeCodeForToken } = await import("@/lib/nuvemshop/oauth");
+    vi.mocked(exchangeCodeForToken).mockClear();
+    const ator = { userId: USUARIO, authSessionId: "sessao-1" };
+    const state = issueState(ORG, ator);
+    for (const cookie of [undefined, await vinculoDe(issueState(ORG, ator))]) {
+      expect(destino(await chamar(state, cookie)).searchParams.get("error")).toBe("other_browser");
+    }
+    expect(exchangeCodeForToken).not.toHaveBeenCalled();
+    expect(h.nonces).toHaveLength(0);
+    const legitima = await chamar(state, await vinculoDe(state));
+    expect(destino(legitima).searchParams.get("error")).toBe("token_exchange_failed");
+    expect(legitima.cookies.get("crm_oauth_bind")?.value).toBe("");
   });
 });

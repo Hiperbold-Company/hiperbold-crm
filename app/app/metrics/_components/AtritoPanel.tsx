@@ -3,6 +3,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useState } from "react";
 
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,19 +29,21 @@ function MedidaLinha({ m }: { m: Medida }) {
   // resto do produto: o texto fixo casa no dicionário, e o que traz número
   // interpolado degrada para português sem quebrar nada.
   const t = useT();
+  const tag = useTagDeIdioma();
   return (
     <div className="flex items-baseline justify-between gap-4 py-1.5">
       <div className="min-w-0">
         <p className="text-sm md:truncate">{t(m.rotulo)}</p>
         {m.nota ? <p className="mt-0.5 text-xs text-muted-foreground">{t(m.nota)}</p> : null}
       </div>
-      <span className="shrink-0 text-sm font-medium tabular-nums">{formatarMedida(m)}</span>
+      <span className="shrink-0 text-sm font-medium tabular-nums">{formatarMedida(m, tag)}</span>
     </div>
   );
 }
 
 function ParCard({ par }: { par: Par }) {
   const t = useT();
+  const tag = useTagDeIdioma();
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -49,7 +52,7 @@ function ParCard({ par }: { par: Par }) {
       <CardContent className="flex flex-col gap-4 sm:flex-row">
         {/* Eficiência — o que o sistema é empurrado a maximizar. */}
         <div className="sm:w-48 sm:shrink-0">
-          <p className="text-2xl font-semibold tabular-nums">{formatarMedida(par.eficiencia)}</p>
+          <p className="text-2xl font-semibold tabular-nums">{formatarMedida(par.eficiencia, tag)}</p>
           <p className="mt-1 text-sm text-muted-foreground">{t(par.eficiencia.rotulo)}</p>
           {par.eficiencia.nota ? (
             <p className="mt-1 text-xs text-muted-foreground">{t(par.eficiencia.nota)}</p>

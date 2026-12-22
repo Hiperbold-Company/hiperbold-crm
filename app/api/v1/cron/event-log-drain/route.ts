@@ -16,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 
 import { ok, fail } from "@/lib/api/wrappers";
+import { audit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { drainEventLog } from "@/lib/event-log/drain";
 import { ensureHandlersRegistered } from "@/lib/event-log/register-handlers";
@@ -24,6 +25,35 @@ import { autorizaCron } from "@/lib/auth/cron-auth";
 import { registrarBatimentoDoScheduler } from "@/lib/system/batimento-app";
 
 export const dynamic = "force-dynamic";
+
+/** De quantos em quantos minutos se procura compra da Meta sem resposta fora do prazo de repetir (1311). */
+const MINUTOS_DA_VARREDURA = 15;
+
+/**
+ * O envio incerto cuja repetição foi recusada, ou parou sem conexão, não tem mais pedido na fila: sem isto,
+ * o que falta do negócio nunca sairia. Vem antes do drain, que já leva o que ela enfileirar.
+ */
+async function encerrarComprasSemResposta(requestId: string): Promise<void> {
+  if (new Date().getMinutes() % MINUTOS_DA_VARREDURA !== 0) return;
+  try {
+    const { data, error } = await createAdminClient().rpc("fn_varrer_compras_meta_sem_resposta");
+    if (error) throw new Error(error.message);
+    if (Number(data) > 0)
+      void audit({
+        action: "ad_conversion.unconfirmed_closed_run",
+        organizationId: null,
+        bypassedRls: true,
+        metadata: { negocios: Number(data) },
+        requestId,
+      });
+  } catch (err) {
+    // A fila inteira não para por causa desta varredura: a próxima rodada tenta de novo.
+    logger.error("[event-log-drain.cron] varredura de compras sem resposta falhou", {
+      error: err instanceof Error ? err.message : String(err),
+      requestId,
+    });
+  }
+}
 
 async function handle(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
@@ -37,6 +67,7 @@ async function handle(req: NextRequest): Promise<Response> {
   registrarBatimentoDoScheduler();
 
   ensureHandlersRegistered();
+  await encerrarComprasSemResposta(requestId);
   try {
     const summary = await drainEventLog(createAdminClient());
     return ok(summary, { requestId });

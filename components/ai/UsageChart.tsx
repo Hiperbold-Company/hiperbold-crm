@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import type { UsagePayload } from "@/lib/ai/usage/aggregate";
 import { useT } from "@/hooks/i18n/useT";
+import { formatarPercentual } from "@/lib/metrics/formatar-percentual";
 
 interface Props {
   payload: UsagePayload;
@@ -70,6 +71,10 @@ export function UsageChart({ payload }: Props) {
   }));
 
   const hasLatency = latencyData.some((p) => p.p50 > 0 || p.p95 > 0);
+  // Com o topo abaixo de 5 s, a régua sem casa decimal repetia "1 1 1 0 0":
+  // ticks de 0,4 s em 0,4 s arredondados ao inteiro. Uma casa basta.
+  const topoDaLatencia = Math.max(0, ...latencyData.map((p) => Math.max(p.p50, p.p95)));
+  const casasDoEixo = topoDaLatencia < 5000 ? 1 : 0;
   const hasHandoff = handoffData.some((p) => p.pct > 0);
 
   return (
@@ -85,10 +90,7 @@ export function UsageChart({ payload }: Props) {
           <EmptyChart />
         ) : (
           <ResponsiveContainer width="100%" height={200}>
-            <LineChart
-              data={latencyData}
-              margin={{ top: 4, right: 8, bottom: 0, left: 0 }}
-            >
+            <LineChart data={latencyData} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" className="stroke-border/50" />
               <XAxis
                 dataKey="day"
@@ -106,7 +108,10 @@ export function UsageChart({ payload }: Props) {
                 // deixaria a régua contradizendo o rótulo — o gráfico diria
                 // "segundos" e mostraria 24.000 na lateral.
                 tickFormatter={(v: number) =>
-                  (v / 1000).toLocaleString(tagDoIdioma, { maximumFractionDigits: 0 })
+                  (v / 1000).toLocaleString(tagDoIdioma, {
+                    minimumFractionDigits: casasDoEixo,
+                    maximumFractionDigits: casasDoEixo,
+                  })
                 }
                 width={40}
               />
@@ -147,10 +152,7 @@ export function UsageChart({ payload }: Props) {
           <EmptyChart />
         ) : (
           <ResponsiveContainer width="100%" height={200}>
-            <LineChart
-              data={handoffData}
-              margin={{ top: 4, right: 8, bottom: 0, left: 0 }}
-            >
+            <LineChart data={handoffData} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" className="stroke-border/50" />
               <XAxis
                 dataKey="day"
@@ -168,7 +170,10 @@ export function UsageChart({ payload }: Props) {
                 width={45}
               />
               <Tooltip
-                formatter={(value) => [`${Number(value).toFixed(2)}%`, t("Handoff")]}
+                formatter={(value) => [
+                  formatarPercentual(Number(value), tagDoIdioma, { casas: 2, casasFixas: true }),
+                  t("Handoff"),
+                ]}
                 labelFormatter={(label) => formatDateTick(String(label), tagDoIdioma)}
                 contentStyle={tooltipStyle}
               />

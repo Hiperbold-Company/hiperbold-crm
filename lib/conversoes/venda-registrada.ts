@@ -23,6 +23,8 @@ export interface CompraReservada {
   ocorridoEm: string | null;
   /** O evento já saiu uma vez sem resposta certa: este é o mesmo, com o mesmo id e o mesmo valor. */
   repetir: boolean;
+  /** Desta tentativa: só a última pode soltar a reserva. */
+  token: string;
   daConversa: boolean;
   /** A venda leva menos que o próprio valor. */
   parcial: boolean;
@@ -36,11 +38,14 @@ export async function reservarCompra(
   vendaId: string | null,
   reservar: boolean,
   daConversa?: { valorCentavos: number; moeda: string },
+  /** Quem recebe: o conjunto de dados ou o canal. Só o identificador. Mudou desde a reserva, não se repete. */
+  destino?: string,
 ): Promise<CompraReservada> {
   const { data, error } = await admin.rpc("fn_reservar_compra_meta", {
     p_org: organizationId,
     p_lead: leadId,
     p_reservar: reservar,
+    ...(destino ? { p_destino: destino } : {}),
     ...(vendaId ? { p_venda: vendaId } : {}),
     ...(daConversa
       ? { p_valor_conversa: daConversa.valorCentavos, p_moeda_conversa: daConversa.moeda }
@@ -57,6 +62,7 @@ export async function reservarCompra(
     moeda: String(r.moeda ?? "BRL"),
     ocorridoEm: typeof r.ocorrido_em === "string" ? r.ocorrido_em : null,
     repetir: r.repetir === true,
+    token: String(r.token),
     daConversa: r.da_conversa === true,
     parcial: r.parcial === true,
   };
@@ -84,6 +90,7 @@ export async function concluirCompra(
     p_detalhe: desfecho.detalhe,
     p_soltar: desfecho.soltar,
     p_repetido: compra.repetir,
+    p_token: compra.token,
   });
   if (error) throw new Error("Não foi possível persistir o resultado da conversão.");
 }

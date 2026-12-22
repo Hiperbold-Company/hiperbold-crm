@@ -12268,22 +12268,30 @@
 [data-redesign="ligado"] [data-rd-agente="modo"] {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
 }
-[data-redesign="ligado"] [data-rd-agente="seg"] {
+[data-redesign="ligado"] [data-rd-agente="seg"],
+[data-redesign="ligado"] [data-rd-agente="teste-modo"] {
   display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--color-surface-elevated);
 }
-[data-redesign="ligado"] [data-rd-agente="seg"] > button {
+[data-redesign="ligado"] [data-rd-agente="seg"] > button,
+[data-redesign="ligado"] [data-rd-agente="teste-modo"] > button {
   min-height: 30px; padding: 0 14px; border: 0; border-radius: 7px;
   background: transparent; color: var(--color-text-muted);
   font-size: 13px; font-weight: 500; cursor: pointer;
 }
-[data-redesign="ligado"] [data-rd-agente="seg"] > button[aria-pressed="true"] {
+[data-redesign="ligado"] [data-rd-agente="seg"] > button[aria-pressed="true"],
+[data-redesign="ligado"] [data-rd-agente="teste-modo"] > button[aria-pressed="true"] {
   background: var(--color-surface); color: var(--color-text); font-weight: 600;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
 }
-[data-redesign="ligado"] [data-rd-agente="seg"] > button:focus-visible {
+[data-redesign="ligado"] [data-rd-agente="seg"] > button:focus-visible,
+[data-redesign="ligado"] [data-rd-agente="teste-modo"] > button:focus-visible {
   outline: none; box-shadow: 0 0 0 3px var(--redesign-foco);
 }
 [data-redesign="ligado"] [data-rd-agente="modo-ajuda"] { font-size: 13px; color: var(--color-text-muted); }
+/* Aba Teste: o seletor "Contato de exemplo | Contato cadastrado" reusa o `seg` e fica
+   sem fundo de seção; botão travado durante o teste esmaece como no visual atual. */
+[data-redesign="ligado"] [data-rd-agente="teste-modo"] { align-self: flex-start; }
+[data-redesign="ligado"] [data-rd-agente="teste-modo"] > button:disabled { opacity: 0.5; cursor: default; }
 /* Uma coluna, na ordem do DOM: Quem é, Instruções, De onde tira as respostas, Passar para uma pessoa. */
 [data-redesign="ligado"] [data-rd-agente="simples"] {
   grid-template-columns: minmax(0, 1fr); max-width: 780px; gap: 16px;
@@ -12331,6 +12339,9 @@
 @media (max-width: 767px) {
   [data-redesign="ligado"] [data-rd-agente="seg"] { flex: 1; }
   [data-redesign="ligado"] [data-rd-agente="seg"] > button { flex: 1; min-height: 40px; }
+  /* Teste do agente: o seletor de contato ocupa a linha toda no celular. */
+  [data-redesign="ligado"] [data-rd-agente="teste-modo"] { display: flex; width: 100%; }
+  [data-redesign="ligado"] [data-rd-agente="teste-modo"] > button { flex: 1; min-height: 40px; }
   [data-redesign="ligado"] [data-rd-agente="modo-ajuda"] { flex-basis: 100%; }
   [data-redesign="ligado"] [data-rd-agente="cartao"] { padding: 16px; }
 }

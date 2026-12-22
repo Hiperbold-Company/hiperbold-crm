@@ -80,6 +80,11 @@ export const SEM_NADA_A_ENVIAR = [
   "sem_atribuicao",
 ] as const;
 
+/** Venda que não existe mais, ou envio que não pode se repetir: aparece, mas sem botão. */
+export function semReenvio(motivo: string | null): boolean {
+  return motivo === "envio_sem_confirmacao" || (motivo ?? "").startsWith("venda_excluida");
+}
+
 /**
  * As vendas de anúncio que NÃO foram reportadas, mais recentes primeiro.
  *
@@ -158,6 +163,8 @@ const EVENTOS_QUE_O_CANAL_REPASSA = EVENTOS_DE_ETAPA_NO_CANAL.map(
  * manda a pessoa procurar um defeito que não existe.
  */
 export const MOTIVO_LEGIVEL: Record<string, string> = {
+  google_sem_clique_sem_telefone:
+    "A origem é do Google, mas não há identificador de clique nem telefone para enviar. Ative o envio do telefone na conexão do Google, confira o telefone do contato e reprocesse.",
   aguardando_processamento:
     "A plataforma recebeu o envio. A confirmação será consultada automaticamente.",
   processamento_demorado:
@@ -183,6 +190,10 @@ export const MOTIVO_LEGIVEL: Record<string, string> = {
   venda_excluida: "A venda foi excluída antes do envio. Nada foi enviado.",
   venda_excluida_envio_incerto:
     "A venda foi excluída durante o envio e a Meta não confirmou se recebeu. O valor continua contado como enviado, para não ir em dobro.",
+  envio_sem_confirmacao:
+    "A Meta não confirmou se recebeu este envio, e o prazo para repetir sem contar em dobro acabou. O valor fica contado como enviado. O que ainda faltar do negócio vai em outro envio.",
+  moeda_trocada:
+    "A moeda deste negócio mudou depois de um envio à Meta. Para não contar em dobro, o valor na moeda nova não é enviado sozinho. Se a moeda estiver errada, corrija no negócio e use o botão de reprocessamento.",
   na_fila: "Aguardando o envio automático. Se a empresa estava parada, use o botão de reprocessamento.",
   fila_indisponivel:
     "A venda foi registrada, mas o envio automático não entrou na fila. Use o botão de reprocessamento.",
