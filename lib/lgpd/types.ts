@@ -69,13 +69,13 @@ export function podeSerRecusado(pedido: PedidoParaDecidir): boolean {
 /**
  * O pedido da loja chegou logo depois de ela passar de uma empresa para outra: ele é da
  * instalação ANTERIOR, e executá-lo apagaria os contatos da empresa que tem a loja agora.
- * Só pode ser recusado. A marca mora no payload porque `error_message` é sobrescrito e
+ * Só pode ser recusado; se a empresa atual quer mesmo apagar, é pela ficha do contato. A marca mora no payload porque `error_message` é sobrescrito e
  * porque a passagem para a revisão pode falhar; o `error_message` cobre os já gravados.
  */
 export const LOJA_TROCOU_DE_EMPRESA = "store_redact_reinstalacao_recente";
 
 export const AVISO_LOJA_TROCOU_DE_EMPRESA =
-  "Esta solicitação não pode ser aprovada. A loja mudou de empresa neste sistema há poucos dias, e o pedido de exclusão é da empresa anterior. Aprovar apagaria os contatos da empresa errada. Recuse a solicitação.";
+  "Esta solicitação não pode ser aprovada. A loja mudou de empresa neste sistema há poucos dias, e o pedido de exclusão pode ser da empresa anterior. Aprovar poderia apagar os contatos da empresa errada. Recuse a solicitação. Se foi a sua empresa que desinstalou a loja e quer apagar os dados, abra a ficha de cada contato e use Anonimizar contato.";
 
 export function lojaTrocouDeEmpresa(pedido: Pick<PedidoParaDecidir, "request_payload" | "error_message">): boolean {
   const payload = pedido.request_payload as { motivo_da_revisao?: unknown } | null;

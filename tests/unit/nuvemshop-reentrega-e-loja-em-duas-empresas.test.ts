@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   criar: vi.fn(),
   rpc: vi.fn(),
   audit: vi.fn(),
-  estado: {} as { ponteiro: Record<string, unknown> | null; erroDaLoja: unknown; liberacoes: unknown[]; updates: Array<Record<string, unknown>> },
+  estado: {} as { ponteiro: Record<string, unknown> | null; erroDaLoja: unknown; erroDaTroca: unknown; liberacoes: unknown[]; updates: Array<Record<string, unknown>> },
 }));
 
 vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
@@ -38,6 +38,7 @@ vi.mock("@/lib/supabase/admin", () => ({
           if (tabela === "webhook_events_log") Object.assign(mocks.estado.ponteiro ?? {}, escrita);
           return { error: null, count: 1 };
         }
+        if (tabela === "api_audit_log" && mocks.estado.erroDaTroca) return { data: null, error: mocks.estado.erroDaTroca };
         if (tabela === "api_audit_log") return { data: mocks.estado.liberacoes, error: null };
         return { data: [], error: null, count: 0 };
       };
@@ -75,7 +76,7 @@ const redact = { store_id: 1, customer: { id: 7, email: "x@example.test", phone:
 
 beforeEach(() => {
   vi.clearAllMocks();
-  Object.assign(mocks.estado, { ponteiro: null, erroDaLoja: null, liberacoes: [], updates: [] });
+  Object.assign(mocks.estado, { ponteiro: null, erroDaLoja: null, erroDaTroca: null, liberacoes: [], updates: [] });
   mocks.rpc.mockImplementation(async (fn: string) => ({ data: fn === "fn_decrypt_oauth" ? SEGREDO : null, error: null }));
   mocks.criar.mockResolvedValue({ id: "r1", due_at: "2027-01-01T00:00:00Z" });
 });
@@ -120,6 +121,18 @@ describe("store/redact depois de a loja mudar de organização", () => {
     );
     // Nasce marcado: se a passagem para a revisão falhar, a aprovação continua barrada.
     expect(lojaTrocouDeEmpresa({ request_payload: mocks.criar.mock.calls[0]![0].payload })).toBe(true);
+  });
+
+  it("erro passageiro ao conferir a troca: 500, nenhum pedido marcado, e a reentrega refaz", async () => {
+    const { POST } = await import("@/app/api/v1/webhooks/nuvemshop/store-redact/route");
+    mocks.estado.erroDaTroca = { message: "timeout" };
+    expect((await POST(pedido("store-redact", { store_id: 1 }))).status).toBe(500);
+    expect(mocks.criar).not.toHaveBeenCalled();
+    expect(mocks.estado.ponteiro).toMatchObject({ status: "error" });
+    mocks.estado.erroDaTroca = null;
+    expect((await POST(pedido("store-redact", { store_id: 1 }))).status).toBe(200);
+    expect(sinais()).toHaveLength(1);
+    expect(lojaTrocouDeEmpresa({ request_payload: mocks.criar.mock.calls[0]![0].payload })).toBe(false);
   });
 
   it("sem troca recente, segue como antes", async () => {

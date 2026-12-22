@@ -124705,8 +124705,8 @@ notify pgrst, 'reload schema';
 -- NA DÚVIDA, FICA O DADO DE QUEM NÃO PEDIU EXCLUSÃO. Em texto livre só sai o nome com
 -- sobrenome, o e-mail e o telefone completo: "Ana" sozinha é também a atendente, a
 -- "Dra. Ana Souza"; "Vitória" é também a cidade. Não sai o nome igual ao de alguém da
--- equipe ou de outra pessoa do mesmo negócio, nem o e-mail e o telefone que também são
--- dela. Também não é alcançado o que está dentro de mídia (imagem, áudio, PDF).
+-- equipe, da empresa ou de outra pessoa do mesmo negócio, nem o e-mail e o telefone que
+-- também são dela. Também não é alcançado o que está dentro de mídia (imagem, áudio, PDF).
 
 create or replace function public.fn_lgpd_negocios_do_titular(p_org uuid, p_contato uuid)
 returns setof uuid
@@ -124994,10 +124994,12 @@ declare
   v_ids uuid[];
   v_cartoes uuid[] := '{}';
   v_cartao record;
-  v_padrao_tel text := public.fn_lgpd_padrao_de_telefones(p_telefones);
+  v_padrao_tel text;
   v_corpo text;
-  v_equipe text[];
-  v_empresa text[];
+  v_emails text[];
+  v_telefones text[];
+  v_vizinhos uuid[];
+  v_da_casa text[];
   v_de_opcao text[];
   v_de_pessoa text[];
   v_textos int := 0;
@@ -125011,14 +125013,52 @@ begin
      and k.target_id = p_contato
      and k.lead_id not in (select public.fn_lgpd_negocios_do_titular(p_org, p_contato));
 
+  -- As outras pessoas desses negócios: o contato principal e os demais vinculados. A ficha
+  -- que uma fusão absorveu no titular é ele mesmo.
+  select coalesce(array_agg(c.id), '{}') into v_vizinhos
+    from public.contacts c
+   where c.organization_id = p_org
+     and c.id <> p_contato
+     and c.is_merged_into is distinct from p_contato
+     and c.id in (
+       select l.contact_id from public.crm_leads l
+        where l.organization_id = p_org and l.id = any(v_negocios)
+       union
+       select k.target_id from public.crm_lead_links k
+        where k.organization_id = p_org and k.lead_id = any(v_negocios) and k.target_kind = 'contact');
+
+  -- E-mail e telefone que também são de uma delas, e o número da própria empresa, ficam:
+  -- no texto e nos cartões.
+  v_emails := array(
+    select e from unnest(p_emails) e
+     where not exists (select 1 from public.contacts c
+                        where c.organization_id = p_org and c.id = any(v_vizinhos)
+                          and lower(btrim(c.email)) = lower(btrim(e))));
+  v_telefones := array(
+    select t from unnest(p_telefones) t
+    except
+    select v from (
+      select cs.phone_number as n from public.channel_sessions cs where cs.organization_id = p_org
+      union all
+      select c.phone_number from public.contacts c where c.organization_id = p_org and c.id = any(v_vizinhos)
+      union all
+      select cp.phone_number from public.contact_phones cp
+       where cp.organization_id = p_org and cp.contact_id = any(v_vizinhos)) x,
+      unnest(public.fn_telefone_variantes(x.n)) v
+     where x.n is not null);
+  v_padrao_tel := public.fn_lgpd_padrao_de_telefones(v_telefones);
+
   if cardinality(v_negocios) > 0 then
-    select array_agg(u.raw_user_meta_data->>'full_name') into v_equipe
-      from public.user_organizations m
-      join auth.users u on u.id = m.user_id
-     where m.organization_id = p_org;
-    select array_agg(v) into v_empresa
-      from public.channel_sessions cs, unnest(public.fn_telefone_variantes(cs.phone_number)) v
-     where cs.organization_id = p_org;
+    -- Nomes da equipe, da empresa e das conexões.
+    select array_agg(n) into v_da_casa from (
+      select u.raw_user_meta_data->>'full_name' as n
+        from public.user_organizations m
+        join auth.users u on u.id = m.user_id
+       where m.organization_id = p_org
+      union all
+      select unnest(array[o.legal_name, o.display_name]) from public.organizations o where o.id = p_org
+      union all
+      select cs.display_name from public.channel_sessions cs where cs.organization_id = p_org) x;
     with campos as (
       select lower(d.key) as chave, d.type as tipo, coalesce(d.label, '') as rotulo
         from public.custom_field_definitions d where d.organization_id = p_org
@@ -125045,7 +125085,7 @@ begin
   for v_cartao in
     select m.id, m.conversation_id, m.body, m.created_at,
            (m.metadata->'shared_contact'->>'contact_id' = p_contato::text
-            or regexp_replace(coalesce(m.metadata->'shared_contact'->>'phone_number', ''), '\D', '', 'g') = any (p_telefones)
+            or regexp_replace(coalesce(m.metadata->'shared_contact'->>'phone_number', ''), '\D', '', 'g') = any (v_telefones)
            ) is true as no_metadado
       from public.messages m
       left join public.conversations c on c.id = m.conversation_id and c.organization_id = m.organization_id
@@ -125053,11 +125093,11 @@ begin
        and m.type = 'contact'
        and c.contact_id is distinct from p_contato
        and (m.metadata->'shared_contact'->>'contact_id' = p_contato::text
-            or regexp_replace(coalesce(m.metadata->'shared_contact'->>'phone_number', ''), '\D', '', 'g') = any (p_telefones)
+            or regexp_replace(coalesce(m.metadata->'shared_contact'->>'phone_number', ''), '\D', '', 'g') = any (v_telefones)
             or (m.body like '%BEGIN:VCARD%' and m.body ~ v_padrao_tel))
   loop
     v_corpo := case when v_cartao.body like '%BEGIN:VCARD%'
-                    then public.fn_lgpd_cartoes_sem_titular(v_cartao.body, p_telefones, '[contato anonimizado]')
+                    then public.fn_lgpd_cartoes_sem_titular(v_cartao.body, v_telefones, '[contato anonimizado]')
                     else '[contato anonimizado]' end;
     continue when v_corpo is not distinct from v_cartao.body and not v_cartao.no_metadado;
     update public.messages m set
@@ -125083,11 +125123,11 @@ begin
   v_mensagens := v_mensagens || v_cartoes;
 
   for v_outro in
-    select l.contact_id as id, c.name, c.display_name, c.address_book_name, c.email, c.phone_number
+    select l.contact_id as id, c.name, c.display_name, c.address_book_name
       from public.crm_leads l
       left join public.contacts c on c.id = l.contact_id and c.organization_id = l.organization_id
      where l.organization_id = p_org and l.id = any(v_negocios)
-     group by l.contact_id, c.name, c.display_name, c.address_book_name, c.email, c.phone_number
+     group by l.contact_id, c.name, c.display_name, c.address_book_name
   loop
     -- O negócio e o que está preso a ele.
     select coalesce(array_agg(l.id), '{}') into v_ids
@@ -125098,32 +125138,24 @@ begin
     -- O que também é do contato principal, de outra pessoa vinculada, da equipe ou da
     -- própria empresa não é trocado.
     v_padroes := public.fn_lgpd_padroes_do_titular(p_nomes,
-      array(select e from unnest(p_emails) e
-             where lower(btrim(e)) is distinct from lower(btrim(v_outro.email))),
-      array(select t from unnest(p_telefones) t
-             where t <> all (public.fn_telefone_variantes(coalesce(v_outro.phone_number, '')))
-               and t <> all (coalesce(v_empresa, '{}'))
-               and not exists (
-                 select 1 from public.contact_phones cp
-                  where cp.organization_id = p_org and cp.contact_id = v_outro.id
-                    and t = any (public.fn_telefone_variantes(cp.phone_number)))),
+      v_emails, v_telefones,
       array[v_outro.name, v_outro.display_name, v_outro.address_book_name]
-        || coalesce(v_equipe, '{}')
+        || coalesce(v_da_casa, '{}')
         || array(select n from public.crm_lead_links k
                    join public.contacts c on c.id = k.target_id and c.organization_id = k.organization_id,
                         unnest(array[c.name, c.display_name, c.address_book_name]) n
                   where k.organization_id = p_org and k.lead_id = any(v_ids)
-                    and k.target_kind = 'contact' and k.target_id <> p_contato));
+                    and k.target_kind = 'contact' and k.target_id = any(v_vizinhos)));
     continue when v_padroes[1] is null and v_padroes[2] is null;
 
     update public.crm_leads l set
-      title = case when l.title ~* v_padroes[2] then '[contato anonimizado]' else public.fn_lgpd_texto_sem_titular(l.title, v_padroes) end,
+      title = public.fn_lgpd_texto_sem_titular(l.title, v_padroes),
       description = public.fn_lgpd_texto_sem_titular(l.description, v_padroes),
       custom_fields = public.fn_lgpd_campos_sem_titular(l.custom_fields, v_padroes, v_de_opcao, v_de_pessoa),
       source_metadata = public.fn_lgpd_json_sem_titular(l.source_metadata, v_padroes),
       updated_at = now()
     where l.organization_id = p_org and l.id = any(v_ids)
-      and (case when l.title ~* v_padroes[2] then '[contato anonimizado]' else public.fn_lgpd_texto_sem_titular(l.title, v_padroes) end is distinct from l.title
+      and (public.fn_lgpd_texto_sem_titular(l.title, v_padroes) is distinct from l.title
            or public.fn_lgpd_texto_sem_titular(l.description, v_padroes) is distinct from l.description
            or public.fn_lgpd_campos_sem_titular(l.custom_fields, v_padroes, v_de_opcao, v_de_pessoa) is distinct from l.custom_fields
            or public.fn_lgpd_json_sem_titular(l.source_metadata, v_padroes) is distinct from l.source_metadata);

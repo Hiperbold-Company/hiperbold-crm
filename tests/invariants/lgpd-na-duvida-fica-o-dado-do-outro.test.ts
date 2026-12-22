@@ -33,6 +33,10 @@ const COM_CARTAO = contato(7);
 /** Ficha que ficou da fusão em UNIDA. */
 const UNIDA = contato(8);
 const ABSORVIDA = contato(9);
+/** O nome completo é também o de uma conexão da empresa. */
+const DA_CONEXAO = contato(10);
+/** O nome completo está dentro da razão social da empresa. */
+const DA_RAZAO_SOCIAL = contato(11);
 
 const cartao = (nome: string, tel: string) =>
   `BEGIN:VCARD\nVERSION:3.0\nFN:${nome}\nTEL;type=CELL;waid=${tel}:+${tel}\nEND:VCARD`;
@@ -57,11 +61,11 @@ beforeAll(() => {
     insert into public.crm_lead_links (organization_id, lead_id, target_kind, target_id, link_kind)
     values ('${ORG}', '${negocio(n)}', 'contact', '${quem}', 'related');`;
   sql(`
-    insert into public.organizations (id, slug, legal_name, display_name) values ('${ORG}', 'lgpd-1294-duvida', 'Org', 'Org');
+    insert into public.organizations (id, slug, legal_name, display_name) values ('${ORG}', 'lgpd-1294-duvida', 'Clínica Helena Castro Ltda', 'Org');
     insert into auth.users (id, email, raw_user_meta_data) values ('${ATENDENTE}', 'atendente-1294@invariant.test', '{"full_name":"Ana Paula Lima"}');
     insert into public.user_organizations (user_id, organization_id, role, accepted_at) values ('${ATENDENTE}', '${ORG}', 'agent', now());
-    insert into public.channel_sessions (id, organization_id, waha_session_name, webhook_secret_encrypted)
-      values ('${SESSAO}', '${ORG}', 'lgpd-1294-duvida', '\\x00'::bytea);
+    insert into public.channel_sessions (id, organization_id, waha_session_name, webhook_secret_encrypted, display_name)
+      values ('${SESSAO}', '${ORG}', 'lgpd-1294-duvida', '\\x00'::bytea, 'Paulo Nunes');
     insert into public.crm_pipelines (id, organization_id, name, slug) values ('${FUNIL}', '${ORG}', 'Funil', 'funil-duvida');
     insert into public.crm_stages (id, organization_id, pipeline_id, name, slug, position)
       values ('${ETAPA}', '${ORG}', '${FUNIL}', 'Entrada', 'entrada-duvida', 1000);
@@ -78,7 +82,9 @@ beforeAll(() => {
       ('${VINCULADO}', '${ORG}', 'José Santos', 'José Santos', null, '+5511955550006'),
       ('${COM_CARTAO}', '${ORG}', 'Sete Lagoas', 'Sete Lagoas', null, '+5511955550007'),
       ('${UNIDA}', '${ORG}', 'Rita Moura Dias', 'Rita Moura Dias', null, '+5511955550008'),
-      ('${ABSORVIDA}', '${ORG}', 'Ritinha Moura', 'Ritinha Moura', 'ritinha@exemplo.test', '+5511955550009');
+      ('${ABSORVIDA}', '${ORG}', 'Ritinha Moura', 'Ritinha Moura', 'ritinha@exemplo.test', '+5511955550009'),
+      ('${DA_CONEXAO}', '${ORG}', 'Paulo Nunes', 'Paulo Nunes', null, '+5511955550021'),
+      ('${DA_RAZAO_SOCIAL}', '${ORG}', 'Helena Castro', 'Helena Castro', null, '+5511955550022');
     update public.contacts set is_merged_into = '${UNIDA}' where id = '${ABSORVIDA}';
     insert into public.contact_phones (organization_id, contact_id, phone_number, tipo) values ('${ORG}', '${A}', '+5511922220001', 'celular');
     insert into public.conversations (id, organization_id, contact_id, channel_session_id, status) values
@@ -90,13 +96,15 @@ beforeAll(() => {
     ${negocioDe(5, "Terreno", OUTRO_DDD)}
     ${negocioDe(6, "Loja", "indicada por Ritinha Moura, ritinha@exemplo.test, e Rita Moura Dias")}
     ${negocioDe(7, "Vitória", "")}
+    ${negocioDe(8, "Contrato", "Paulo Nunes atendeu, 11 95555-0021; Helena Castro assina, 11 95555-0022")}
+    ${vinculo(8, DA_CONEXAO)} ${vinculo(8, DA_RAZAO_SOCIAL)}
     ${vinculo(1, ANA)} ${vinculo(2, VITORIA)} ${vinculo(7, VITORIA)} ${vinculo(3, HOMONIMA_DA_EQUIPE)}
     ${vinculo(4, HOMONIMO)} ${vinculo(4, VINCULADO)} ${vinculo(5, COM_CARTAO)} ${vinculo(6, UNIDA)}
     ${mensagem(1, A, "text", "A Dra. Ana Souza confirmou com a Ana")}
     ${mensagem(1, A, "contact", DOIS_CARTOES)}
     ${mensagem(1, A, "text", OUTRO_DDD)}
     select public.fn_lgpd_cascade_redact_contact('${ORG}', id::uuid, null)
-      from unnest(array['${ANA}','${VITORIA}','${HOMONIMA_DA_EQUIPE}','${HOMONIMO}','${COM_CARTAO}','${UNIDA}']) id;
+      from unnest(array['${ANA}','${VITORIA}','${HOMONIMA_DA_EQUIPE}','${HOMONIMO}','${COM_CARTAO}','${UNIDA}','${DA_CONEXAO}','${DA_RAZAO_SOCIAL}']) id;
   `);
 });
 
@@ -111,7 +119,8 @@ describe("1294: nome de uma palavra só", () => {
 
   it("só sai quando é o valor inteiro de um campo de pessoa", () => {
     expect(lead(2).custom_fields.conjuge).toBe(MARCA);
-    expect(lead(7).title).toBe(MARCA);
+    // Título é texto livre: "Vitória" sozinha pode ser a cidade.
+    expect(lead(7).title).toBe("Vitória");
     // Há uma Ana na equipe: na dúvida, fica até no campo de pessoa.
     expect(lead(1).custom_fields).toEqual({ conjuge: "Ana", observacao: "Ana" });
   });
@@ -139,6 +148,12 @@ describe("1294: homônimo", () => {
   });
 });
 
+describe("1294: o nome da própria empresa", () => {
+  it("o da razão social e o de uma conexão ficam; os telefones de quem saiu, não", () => {
+    expect(lead(8).description).toBe(`Paulo Nunes atendeu, ${MARCA}; Helena Castro assina, ${MARCA}`);
+  });
+});
+
 describe("1294: e-mail e telefone que também são do contato principal", () => {
   it("ficam, inclusive o segundo telefone dele e o número da própria empresa", () => {
     const out = sql(`begin;
@@ -153,6 +168,50 @@ describe("1294: e-mail e telefone que também são do contato principal", () => 
       select 'R:' || description from public.crm_leads where id = '${negocio(5)}';
       rollback;`);
     expect(out).toContain(`R:casa@exemplo.test, 11 98888-0001, (11) 92222-0001, 11 90000-0000, ${MARCA}, ${MARCA}`);
+  });
+});
+
+describe("1294: o que também é de outra pessoa vinculada, e o cartão com número compartilhado", () => {
+  const compartilhado = (preparo: string, telefones: string[], emails: string[] = []) =>
+    sql(`begin;
+      ${preparo}
+      insert into public.crm_lead_links (organization_id, lead_id, target_kind, target_id, link_kind)
+        values ('${ORG}', '${negocio(5)}', 'contact', '${ANA}', 'related'), ('${ORG}', '${negocio(5)}', 'contact', '${VINCULADO}', 'related');
+      select public.fn_lgpd_tirar_titular_do_que_e_de_outro('${ORG}', '${ANA}', array['Zeca Lobo Neto'],
+        array[${emails.map((e) => `'${e}'`).join(",")}]::text[], array[${telefones.map((t) => `'${t}'`).join(",")}]);
+      select 'R:' || description from public.crm_leads where id = '${negocio(5)}';
+      select 'C:' || replace(body, E'\\n', ' ') from public.messages where external_id = 'compartilhado';
+      rollback;`);
+  const cartaoDe = (tel: string) => `insert into public.messages (organization_id, conversation_id, channel_session_id, contact_id, type, direction, status, sent_via, body, metadata, external_id)
+    values ('${ORG}', '${conversa(1)}', '${SESSAO}', '${A}', 'contact', 'inbound', 'received', 'crm', '${cartao("Portaria", tel)}', '{"shared_contact":{"name":"Portaria","phone_number":"+${tel}"}}', 'compartilhado');`;
+
+  it("e-mail e telefone de outra pessoa vinculada ficam, também os extras; o só dele sai", () => {
+    const out = compartilhado(
+      `update public.contacts set email = 'jose@exemplo.test' where id = '${VINCULADO}';
+       insert into public.contact_phones (organization_id, contact_id, phone_number, tipo) values ('${ORG}', '${VINCULADO}', '+5511922220006', 'celular');
+       update public.crm_leads set description = 'jose@exemplo.test, 11 95555-0006, 11 92222-0006, 11 95555-0030' where id = '${negocio(5)}';`,
+      ["5511955550006", "5511922220006", "5511955550030"],
+      ["jose@exemplo.test"],
+    );
+    expect(out).toContain(`R:jose@exemplo.test, 11 95555-0006, 11 92222-0006, ${MARCA}`);
+  });
+
+  it.each([
+    ["da empresa", "5511900000000"],
+    ["do contato principal", "5511988880001"],
+    ["do segundo telefone do principal", "5511922220001"],
+    ["de outra pessoa vinculada", "5511955550006"],
+  ])("o cartão com o número %s fica inteiro", (_de, tel) => {
+    const out = compartilhado(
+      `update public.channel_sessions set phone_number = '+5511900000000' where id = '${SESSAO}'; ${cartaoDe(tel)}`,
+      [tel],
+    );
+    expect(out).toContain("C:BEGIN:VCARD VERSION:3.0 FN:Portaria");
+    expect(out).toContain(`waid=${tel}`);
+  });
+
+  it("CONTROLE: o cartão com o número só dele sai", () => {
+    expect(compartilhado(cartaoDe("5511955550030"), ["5511955550030"])).toContain(`C:${MARCA}`);
   });
 });
 

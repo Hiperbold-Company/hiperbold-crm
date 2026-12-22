@@ -317,15 +317,18 @@ describe("a guarda do país governa o atestado e a leitura do contato — os DOI
     expect(result.art12_notice).toBe("sent");
   });
 
-  it("Brasil (não avisa): NENHUMA leitura de contato, NENHUM upload e nenhum `atestado` no resultado", async () => {
+  it("Brasil (não avisa): NENHUMA leitura de dado do contato, NENHUM upload e nenhum `atestado` no resultado", async () => {
     h.estado.pais = "BR";
 
     const resultado = await processLgpdRedact(evento());
 
     expect(resultado.status).toBe("ok");
-    // Nenhuma leitura da tabela de contatos: o único consumidor que restou era o
-    // endereço do aviso, e no Brasil ele não existe.
-    expect(h.estado.eventos.filter((e) => e.startsWith("select:contacts"))).toEqual([]);
+    // Nenhuma leitura de dado do contato: o único consumidor que restou era o
+    // endereço do aviso, e no Brasil ele não existe. A única consulta à tabela é a
+    // que segue a fusão (`fichaPrincipal`), e ela lê só ids.
+    expect(h.estado.eventos.filter((e) => e.startsWith("select:contacts"))).toEqual([
+      "select:contacts:id, is_merged_into",
+    ]);
     expect(h.estado.uploads).toEqual([]);
     // Ausência de CHAVE, não de valor: é o que mantém o Brasil igual à main.
     const result = resultadoGravado();

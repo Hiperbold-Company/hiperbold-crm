@@ -7,6 +7,7 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { perfilDaOrganizacao } from "@/lib/legal/perfil-do-pais";
+import { fichaPrincipal } from "./ficha-principal";
 import { computeDueAt } from "./sla";
 import type { LgpdRequest, LgpdRequestType, LgpdScope } from "./types";
 
@@ -97,6 +98,25 @@ export async function findLgpdRequest(
 // findContactByExternalId
 // ---------------------------------------------------------------------------
 
+const TETO_DE_FICHAS = 20;
+
+/** A pessoa por trás das fichas achadas. Mais de uma pessoa: nenhuma, não se escolhe. */
+async function principalUnica(
+  admin: ReturnType<typeof createAdminClient>,
+  organizationId: string,
+  fichas: Array<{ id: string }> | null,
+): Promise<string | null> {
+  const principais = new Set<string>();
+  for (const ficha of fichas ?? []) {
+    principais.add(await fichaPrincipal(admin, organizationId, ficha.id));
+  }
+  if (principais.size > 1) {
+    console.warn("[lgpd-customer-redact] findContactByExternalId: more than one contact matches");
+    return null;
+  }
+  return [...principais][0] ?? null;
+}
+
 /**
  * Find an internal contact by Nuvemshop customer ID stored in source_metadata.
  *
@@ -104,6 +124,8 @@ export async function findLgpdRequest(
  * is stored in `source_metadata->>'nuvemshop_customer_id'`. If that lookup
  * yields nothing (contact never imported), we fall back to email match via
  * the payload (caller provides email if available).
+ *
+ * A ficha achada pode ter sido absorvida numa fusão: devolve a principal dela.
  *
  * L-03: returning null is valid — request is still logged.
  */
@@ -121,7 +143,7 @@ export async function findContactByExternalId(
     .eq("organization_id", organizationId) // programmatic tenant filter
     .eq("source", "nuvemshop")
     .eq("source_metadata->>nuvemshop_customer_id", externalCustomerId)
-    .maybeSingle();
+    .limit(TETO_DE_FICHAS);
 
   if (err1) {
     console.warn(
@@ -129,7 +151,8 @@ export async function findContactByExternalId(
     );
   }
 
-  if (bySourceMeta) return { id: bySourceMeta.id };
+  const peloId = await principalUnica(admin, organizationId, bySourceMeta);
+  if (peloId) return { id: peloId };
 
   // Fallback: match by normalized email if provided
   if (fallbackEmail) {
@@ -139,7 +162,7 @@ export async function findContactByExternalId(
       .select("id")
       .eq("organization_id", organizationId) // programmatic tenant filter
       .eq("email_normalized", normalizedEmail)
-      .maybeSingle();
+      .limit(TETO_DE_FICHAS);
 
     if (err2) {
       console.warn(
@@ -147,7 +170,8 @@ export async function findContactByExternalId(
       );
     }
 
-    if (byEmail) return { id: byEmail.id };
+    const peloEmail = await principalUnica(admin, organizationId, byEmail);
+    if (peloEmail) return { id: peloEmail };
   }
 
   return null;

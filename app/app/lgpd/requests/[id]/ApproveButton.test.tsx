@@ -21,7 +21,7 @@ describe("ApproveButton: onde o operador aprova ou reprocessa", () => {
   it("a loja trocou de empresa: explica no lugar do botão", () => {
     const { container } = render(<ApproveButton requestId="p1" requestType="store_redact" status="pending_review" bloqueada />);
     expect(container.querySelector("button")).toBeNull();
-    expect(screen.getByRole("status").textContent).toMatch(/não pode ser aprovada.*empresa errada/);
+    expect(screen.getByRole("status").textContent).toMatch(/não pode ser aprovada.*empresa errada.*Anonimizar contato/);
   });
 
   it.each([

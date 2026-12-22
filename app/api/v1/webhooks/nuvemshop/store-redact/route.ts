@@ -228,8 +228,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     emRevisao = await lojaTrocouDeEmpresaRecentemente(admin, storeId);
   } catch (err) {
+    // Falha passageira não é troca de empresa: marcar barraria a aprovação para sempre.
     console.error(`[lgpd-store-redact] ${(err as Error).message}`);
-    emRevisao = true;
+    if (webhookLogId) {
+      await fecharPonteiroLgpd(admin, orgId, webhookLogId, {
+        ok: false,
+        motivo: "store_release_lookup_failed",
+      });
+    }
+    return fail("internal_error", "store_release_lookup_failed", 500);
   }
 
   // 7. Insert lgpd_requests (emergency=true, scope='tenant', SLA=15 BR biz days)

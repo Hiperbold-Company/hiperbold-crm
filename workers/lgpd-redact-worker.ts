@@ -34,6 +34,7 @@ import { findContactByExternalId, findLgpdRequest } from "@/lib/lgpd/repository"
 import { evidenciaDoPedido, exclusaoForaDoBrasil, type DadosDoAtestado } from "@/lib/lgpd/atestado-de-anonimizacao";
 import { avisarTitularAposApagamento } from "@/lib/lgpd/aviso-apos-apagar";
 import { emitirAtestadoDeAnonimizacao, type AtestadoEmitido } from "@/lib/lgpd/emitir-atestado";
+import { fichaPrincipal } from "@/lib/lgpd/ficha-principal";
 import { cascadeRedactContact } from "@/lib/lgpd/redact-cascade";
 import { lojaTrocouDeEmpresa } from "@/lib/lgpd/types";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -256,6 +257,9 @@ export async function processLgpdRedact(event: EventRow): Promise<HandlerResult>
       if (!contactId && req.external_customer_id) {
         const found = await findContactByExternalId(orgId, req.external_customer_id, null);
         contactId = found?.id ?? null;
+      } else if (contactId) {
+        // Pedido gravado com uma ficha absorvida numa fusão: a pessoa é a principal.
+        contactId = await fichaPrincipal(admin, orgId, contactId);
       }
 
       if (!contactId) {
