@@ -132,12 +132,15 @@ function resposta(tabela: string, colunas = ""): { data: unknown; error: unknown
     if (h.fase === "conversao") return { data: h.contato, error: null };
     // Na captação: o contato que JÁ existia é `null` (ninguém antes); depois do
     // INSERT, o id que o banco devolveu.
-    return inseriu("contacts") ? { data: { id: CONTATO }, error: null } : { data: null, error: null };
+    return inseriu("contacts")
+      ? { data: { id: CONTATO }, error: null }
+      : { data: null, error: null };
   }
   // A leitura do RECADASTRO (Hiperbold, `lib/webhooks/recadastro.ts`) é uma LISTA
   // dos leads abertos do contato no funil: o contato desta captação acabou de
   // nascer, então não tem nenhum.
-  if (tabela === "crm_leads" && colunas.includes("last_activity_at")) return { data: [], error: null };
+  if (tabela === "crm_leads" && colunas.includes("last_activity_at"))
+    return { data: [], error: null };
   if (tabela === "crm_leads") return { data: LEAD_GANHO, error: null };
   if (tabela === "ad_platform_connections") return { data: CONEXAO_ATIVA, error: null };
   return { data: null, error: null };
@@ -177,29 +180,40 @@ function cadeia(tabela: string): unknown {
   return proxy;
 }
 
-vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({
-    from: (tabela: string) => cadeia(tabela),
-    rpc: async (fn: string, args: Record<string, unknown>) => {
-      h.rpc.push({ fn, args });
-      if (fn === "fn_estampar_atribuicao_de_anuncio") {
-        // O banco faz o merge do `p_metadata` em `contacts.source_metadata`
-        // (primeiro toque). O dublê guarda O QUE A RPC RECEBEU: é o salto que
-        // este arquivo mede, sem reinterpretar o payload por fora.
-        h.contato = {
-          phone_number: "+5511988887777",
-          source_metadata: args.p_metadata as Record<string, unknown>,
-        };
-        return { data: null, error: null };
-      }
-      // Decifra do token da conexão de anúncios.
-      return { data: "token-decifrado", error: null };
-    },
-  }),
+vi.mock("@/lib/supabase/admin", async () => {
+  const { compraDaMetaFalsa } = await import("@/tests/helpers/compra-da-meta-falsa");
+  const compra = compraDaMetaFalsa(
+    () => LEAD_GANHO,
+    (valores) => h.upserts.push({ tabela: "ad_conversion_dispatches", valores }),
+  );
+  return {
+    createAdminClient: () => ({
+      from: (tabela: string) => cadeia(tabela),
+      rpc: async (fn: string, args: Record<string, unknown>) => {
+        h.rpc.push({ fn, args });
+        if (fn === "fn_estampar_atribuicao_de_anuncio") {
+          // O banco faz o merge do `p_metadata` em `contacts.source_metadata`
+          // (primeiro toque). O dublê guarda O QUE A RPC RECEBEU: é o salto que
+          // este arquivo mede, sem reinterpretar o payload por fora.
+          h.contato = {
+            phone_number: "+5511988887777",
+            source_metadata: args.p_metadata as Record<string, unknown>,
+          };
+          return { data: null, error: null };
+        }
+        // A reserva e o desfecho da compra (1311); o resto é o token decifrado da conexão de anúncios.
+        return compra(fn, args) ?? { data: "token-decifrado", error: null };
+      },
+    }),
+  };
+});
+vi.mock("@/lib/ai/dispatcher/rate-limit", () => ({
+  checkRateLimit: async () => ({ allowed: true }),
 }));
-vi.mock("@/lib/ai/dispatcher/rate-limit", () => ({ checkRateLimit: async () => ({ allowed: true }) }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
-vi.mock("@/lib/leads/activity-emitter", () => ({ emitLeadActivity: vi.fn(async () => ({ ok: true })) }));
+vi.mock("@/lib/leads/activity-emitter", () => ({
+  emitLeadActivity: vi.fn(async () => ({ ok: true })),
+}));
 vi.mock("@/lib/dev/kick-local-pipeline", () => ({ kickLocalPipeline: async () => undefined }));
 vi.mock("@/lib/channels/contato-por-telefone", () => ({
   encontrarContatoPorTelefoneComNome: async () => null,
@@ -214,7 +228,9 @@ vi.mock("@/app/api/v1/leads/_handler", () => ({
   moveLeadHandler: vi.fn(async () => ({ id: "lead-1" })),
 }));
 vi.mock("@/lib/conversoes/valor-da-conversa", () => ({ lerValorDaConversa: vi.fn() }));
-vi.mock("@/lib/channels/conversao-pelo-canal", () => ({ canalQueReportaConversao: vi.fn(async () => null) }));
+vi.mock("@/lib/channels/conversao-pelo-canal", () => ({
+  canalQueReportaConversao: vi.fn(async () => null),
+}));
 
 import { POST } from "@/app/api/v1/webhooks/in/[token]/route";
 import { processarConversao } from "@/lib/conversoes/envio.handler";
@@ -261,8 +277,7 @@ function eventoEnviado(spy: ReturnType<typeof vi.spyOn>) {
   ).data[0]!;
 }
 
-const chamadasDeEstampa = () =>
-  h.rpc.filter((c) => c.fn === "fn_estampar_atribuicao_de_anuncio");
+const chamadasDeEstampa = () => h.rpc.filter((c) => c.fn === "fn_estampar_atribuicao_de_anuncio");
 
 beforeEach(() => {
   h.rpc.length = 0;
@@ -293,9 +308,11 @@ describe("o clique do anúncio do formulário chega à venda — pela rota e pel
     expect(meta.fbc).toBe(FBC_DO_FORMULARIO);
     expect(meta.fbp).toBe(FBP_DO_FORMULARIO);
     // O clique do anúncio NÃO virou campo do card.
-    expect(h.inseridos.find((i) => i.tabela === "contacts")!.valores.source_metadata).toMatchObject({
-      fbclid: "IwAR-e2e-1",
-    });
+    expect(h.inseridos.find((i) => i.tabela === "contacts")!.valores.source_metadata).toMatchObject(
+      {
+        fbclid: "IwAR-e2e-1",
+      },
+    );
   });
 
   it("SALTO 2: a venda daquele contato sai para a Meta com o `fbc`/`fbp` que a rota carimbou", async () => {
@@ -332,17 +349,18 @@ describe("o clique do anúncio do formulário chega à venda — pela rota e pel
 
     expect(r.status).toBe(200);
     expect(chamadasDeEstampa()).toHaveLength(0);
-    const contato = h.inseridos.find((i) => i.tabela === "contacts")!.valores.source_metadata as Record<
-      string,
-      unknown
-    >;
+    const contato = h.inseridos.find((i) => i.tabela === "contacts")!.valores
+      .source_metadata as Record<string, unknown>;
     expect(contato.fbclid).toBeUndefined();
   });
 
   it("CONTROLE: sem telefone, sem clique e sem `fbc`/`fbp`, a venda é recusada com a frase de sempre", async () => {
     h.fase = "conversao";
     // Contato de PÁGINA sem nenhuma identidade: só a marca de que veio do site.
-    h.contato = { phone_number: null, source_metadata: { ad_platform: "site", ad_click_source: "site" } };
+    h.contato = {
+      phone_number: null,
+      source_metadata: { ad_platform: "site", ad_click_source: "site" },
+    };
     const spy = vi.spyOn(globalThis, "fetch");
 
     const r = await processarConversao(eventoDeVenda());

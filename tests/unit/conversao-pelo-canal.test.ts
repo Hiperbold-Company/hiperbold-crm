@@ -28,6 +28,7 @@ import { zernioReportConversion } from "@/lib/channels/zernio/conversoes";
 import { resolveZernioCreds } from "@/lib/channels/zernio/credentials";
 import type { EventRow } from "@/lib/event-log/dispatcher";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { compraDaMetaFalsa } from "@/tests/helpers/compra-da-meta-falsa";
 
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/channels/zernio/credentials", async (orig) => ({
@@ -161,6 +162,14 @@ function fakeAdmin(t: {
   // O livro-razão é relido depois de gravado (o retrato da etapa): o que foi
   // escrito precisa voltar na leitura seguinte.
   const estado: Record<string, unknown> = { ...t.extras };
+  const compra = compraDaMetaFalsa(
+    () => (estado.crm_leads as Record<string, unknown> | undefined) ?? {
+        value_cents: 150_000,
+        currency: "BRL",
+        closed_at: new Date(Date.now() - 60_000).toISOString(),
+      },
+    (v) => gravados.push(v),
+  );
   return {
     from(tabela: string) {
       tabelasLidas.push(tabela);
@@ -222,11 +231,8 @@ function fakeAdmin(t: {
       };
       return q;
     },
-    rpc: async (nome: string) =>
-      // A conta do que falta enviar (1311): sem venda registrada, é o valor do negócio.
-      nome === "fn_valor_a_enviar_da_compra"
-        ? { data: { valor_cents: (estado.crm_leads as { value_cents: number | null } | undefined ?? { value_cents: 150_000 }).value_cents, aguardar: false }, error: null }
-        : { data: "token", error: null },
+    rpc: async (nome: string, args?: Record<string, unknown>) =>
+      compra(nome, args) ?? { data: "token", error: null },
   };
 }
 

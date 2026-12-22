@@ -16,4 +16,4 @@ A venda é de quem era o responsável pelo negócio quando ela foi registrada: p
 
 Atendente ou acima registra. Exclui a venda quem a registrou, ou um gerente. Negócio com venda registrada só um gerente exclui, e nem o valor nem a moeda dele se editam à mão.
 
-Quem já envia compras à Meta passa a enviar cada venda registrada, mesmo com o negócio aberto, com o valor, a moeda e o dia dela. Vale para contatos que vieram de anúncio da Meta. Ao ganhar o negócio, só vai o que ainda não foi enviado. Venda com mais de 7 dias não é aceita pela Meta e aparece no histórico com esse motivo. Venda excluída depois do envio continua contada na Meta.
+Quem já envia compras à Meta passa a enviar cada venda registrada, mesmo com o negócio aberto, com o valor, a moeda e o dia dela. Vale para contatos que vieram de anúncio da Meta. A Meta nunca recebe mais que o valor do negócio: ao ganhar, ou quando o valor muda depois, só vai o que ainda não foi enviado. Venda com mais de 7 dias não é aceita pela Meta e aparece no histórico com esse motivo. Venda excluída depois do envio continua contada na Meta.

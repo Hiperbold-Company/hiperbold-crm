@@ -300,7 +300,8 @@ export interface ChannelConversionInput extends ChannelTenantScope {
 /** O desfecho já classificado pelo canal, que é quem lê a resposta crua. */
 export type ChannelConversionResult =
   | { outcome: "ok"; detail?: string }
-  | { outcome: "retry"; detail: string; retryInMs?: number }
+  /** `notReceived`: o provedor com certeza não ficou com o evento. */
+  | { outcome: "retry"; detail: string; retryInMs?: number; notReceived?: boolean }
   | { outcome: "rejected"; detail: string };
 
 /**

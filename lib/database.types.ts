@@ -50,6 +50,7 @@ export type Database = {
           created_at: string;
           currency: string | null;
           detail: string | null;
+          envio_iniciado_em: string | null;
           event_id: string | null;
           event_name: string;
           event_occurred_at: string | null;
@@ -74,6 +75,7 @@ export type Database = {
           created_at?: string;
           currency?: string | null;
           detail?: string | null;
+          envio_iniciado_em?: string | null;
           event_id?: string | null;
           event_name: string;
           event_occurred_at?: string | null;
@@ -97,6 +99,7 @@ export type Database = {
           created_at?: string;
           currency?: string | null;
           detail?: string | null;
+          envio_iniciado_em?: string | null;
           event_id?: string | null;
           event_name?: string;
           event_occurred_at?: string | null;
@@ -20160,8 +20163,32 @@ export type Database = {
       fn_solicitar_reenvio_conversao:
         | { Args: { p_lead: string; p_org: string }; Returns: boolean }
         | { Args: { p_event: string; p_lead: string; p_org: string }; Returns: boolean };
-      fn_valor_a_enviar_da_compra: {
-        Args: { p_lead: string; p_org: string; p_venda?: string };
+      fn_concluir_compra_meta: {
+        Args: {
+          p_detalhe: string;
+          p_evento: string;
+          p_lead: string;
+          p_motivo: string;
+          p_org: string;
+          p_repetido: boolean;
+          p_soltar: boolean;
+          p_status: string;
+        };
+        Returns: undefined;
+      };
+      fn_enfileirar_compra_meta: {
+        Args: { p_evento: string; p_lead: string; p_org: string };
+        Returns: undefined;
+      };
+      fn_reservar_compra_meta: {
+        Args: {
+          p_lead: string;
+          p_moeda_conversa?: string;
+          p_org: string;
+          p_reservar?: boolean;
+          p_valor_conversa?: number;
+          p_venda?: string;
+        };
         Returns: Json;
       };
       fn_solicitar_reenvio_meta_ctwa_click: {

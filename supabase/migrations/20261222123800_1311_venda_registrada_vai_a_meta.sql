@@ -1,4 +1,4 @@
--- manifest: A venda registrada entra na fila de conversões da Meta como compra, uma linha por venda no livro-razão; o Ganho envia só o que as vendas não cobrem, e a venda excluída antes do envio é cancelada.
+-- manifest: A venda registrada entra na fila de conversões da Meta como compra, uma linha por venda no livro-razão; todo envio leva só o que a Meta ainda não recebeu do negócio, reservado antes de sair (envio_iniciado_em), e a venda excluída antes do envio é cancelada.
 --
 -- A venda registrada vai à Meta como compra (decisão do dono do produto, 22/12/2026), mesmo com o negócio
 -- aberto. Tudo passa pelo caminho que já existe: o evento reservado `ad_conversion.retry_requested`, o
@@ -9,26 +9,103 @@
 -- O evento é da conversão, não do negócio: não acorda automação, aviso, comanda nem webhook de "ganho".
 -- Idempotente.
 
+-- ---- a reserva: quando este envio começou a sair ----
+-- Preenchida logo antes de o evento sair; apagada quando se sabe que ele não chegou (recusa, teste, limite de
+-- chamadas). Enquanto estiver aqui, ou com `status = 'sent'`, o valor conta como recebido pela Meta. Resposta
+-- incerta (rede, tempo esgotado, 5xx) mantém a reserva: a repetição leva o mesmo id, valor, moeda e data.
+alter table public.ad_conversion_dispatches add column if not exists envio_iniciado_em timestamptz;
+comment on column public.ad_conversion_dispatches.envio_iniciado_em is
+  'Compra da Meta que saiu e ainda não tem resposta certa: conta como recebida (1311). Nulo = nada saiu, ou não chegou.';
+
+drop function if exists public.fn_valor_a_enviar_da_compra(uuid, uuid, uuid);
+
+-- ---- o pedido na fila ----
+-- O pedido da venda aponta para a VENDA, não para o negócio: o worker de uma versão anterior a esta procura
+-- um negócio com aquele id, não acha e sai sem enviar. Pedido igual ainda não lido não se repete.
+create or replace function public.fn_enfileirar_compra_meta(p_org uuid, p_lead uuid, p_evento text)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_venda uuid := case when p_evento like 'Venda:%' then substr(p_evento, 7)::uuid end;
+begin
+  if exists (select 1 from public.event_log e
+              where e.organization_id = p_org and e.entity_id = coalesce(v_venda, p_lead)
+                and e.event_type = 'ad_conversion.retry_requested' and e.status = 'pending'
+                and coalesce(e.payload->>'event_name', 'Purchase') = p_evento) then
+    return;
+  end if;
+  perform public.emit_event('ad_conversion.retry_requested',
+    case when v_venda is null then 'crm_lead' else 'crm_lead_venda' end, coalesce(v_venda, p_lead),
+    jsonb_build_object('event_name', p_evento, 'lead_id', p_lead), '{}'::jsonb, p_org);
+end;
+$$;
+
+revoke execute on function public.fn_enfileirar_compra_meta(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.fn_enfileirar_compra_meta(uuid, uuid, text) to service_role;
+
 -- ---- a venda entra na fila da conversão; excluída, sai dela ----
+-- Nada aqui derruba o registro nem a exclusão da venda: a falha vira aviso no log do banco.
 create or replace function public.fn_crm_lead_vendas_conversao()
 returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
+declare
+  v_na_fila boolean := true;
 begin
   if tg_op = 'INSERT' then
-    perform public.emit_event('ad_conversion.retry_requested', 'crm_lead', new.lead_id,
-      jsonb_build_object('event_name', 'Venda:' || new.id), '{}'::jsonb, new.organization_id);
+    begin
+      perform public.fn_enfileirar_compra_meta(new.organization_id, new.lead_id, 'Venda:' || new.id);
+    exception when others then
+      v_na_fila := false;
+      raise warning 'a venda % não entrou na fila da Meta: %', new.id, sqlerrm;
+    end;
+    -- A linha nasce com a venda: fila fora do ar ou empresa parada deixam a pendência à vista, com reenvio.
+    -- Só para quem veio de anúncio da Meta, pela mesma regra de `lib/conversoes/leitura-da-atribuicao.ts`.
+    begin
+      insert into public.ad_conversion_dispatches
+        (organization_id, lead_id, platform, event_name, status, reason, event_id, value_cents, currency, event_occurred_at)
+      select new.organization_id, new.lead_id, 'meta_ads', 'Venda:' || new.id, 'skipped',
+             case when v_na_fila then 'na_fila' else 'fila_indisponivel' end, new.id || ':Purchase',
+             new.valor_cents, coalesce(l.currency, 'BRL'), least(new.vendida_em, new.created_at)
+        from public.crm_leads l
+        join public.contacts c on c.id = l.contact_id and c.organization_id = l.organization_id
+       where l.id = new.lead_id and l.organization_id = new.organization_id
+         and case
+               when c.source_metadata->>'ad_click_source' = 'site' then true
+               when btrim(coalesce(c.source_metadata->>'ad_source_id', '')) = '' then
+                 c.source_metadata->>'ad_platform' = 'site'
+                 and lower(btrim(c.source_metadata->>'utm_source')) in ('meta', 'facebook', 'fb', 'instagram', 'ig')
+               else c.source_metadata->>'ad_platform' = 'meta_ads'
+             end
+      on conflict (organization_id, lead_id, event_name) do nothing;
+    exception when others then
+      raise warning 'a pendência da venda % não foi gravada: %', new.id, sqlerrm;
+    end;
     return null;
   end if;
-  -- Ainda não enviada: cancelada. Já enviada: a Meta não aceita estorno por aqui; fica dito no histórico.
-  update public.ad_conversion_dispatches d
-     set status = case when d.status = 'sent' then d.status else 'skipped' end,
-         reason = case when d.status = 'sent' then 'venda_excluida_apos_envio' else 'venda_excluida' end
-   where d.organization_id = old.organization_id
-     and d.lead_id = old.lead_id
-     and d.event_name = 'Venda:' || old.id;
+
+  begin
+    -- Não saiu: cancelada. Saiu, ou pode ter saído: a Meta não aceita estorno por aqui, e o valor segue contado.
+    update public.ad_conversion_dispatches d
+       set status = case when d.status = 'sent' then d.status else 'skipped' end,
+           reason = case when d.status = 'sent' then 'venda_excluida_apos_envio'
+                         when d.envio_iniciado_em is not null then 'venda_excluida_envio_incerto'
+                         else 'venda_excluida' end
+     where d.organization_id = old.organization_id
+       and d.lead_id = old.lead_id
+       and d.event_name = 'Venda:' || old.id;
+    -- Negócio ganho: o Ganho confere de novo o que falta.
+    if found and exists (select 1 from public.crm_leads l where l.id = old.lead_id and l.status = 'won') then
+      perform public.fn_enfileirar_compra_meta(old.organization_id, old.lead_id, 'Purchase');
+    end if;
+  exception when others then
+    raise warning 'a exclusão da venda % não chegou à fila da Meta: %', old.id, sqlerrm;
+  end;
   return null;
 end;
 $$;
@@ -47,16 +124,21 @@ create trigger trg_crm_lead_vendas_conversao_excluida
   for each row when (not old.do_fechamento)
   execute function public.fn_crm_lead_vendas_conversao();
 
--- ---- quanto desta compra a Meta ainda não recebeu ----
--- Com `p_venda` nulo, é o Ganho: o valor do negócio menos as vendas registradas (cada uma tem o próprio
--- envio) e menos as já enviadas que foram excluídas. Zero sem `coberto_por_vendas` = negócio sem valor.
--- A venda que passou de 7 dias sem sair não sai mais sozinha (a Meta recusa): o Ganho leva o valor dela.
--- Com `p_venda`, é a venda: o valor dela, menos o que um Ganho JÁ ENVIADO cobriu e o negócio não guarda
--- como valor do fechamento (negócio ganho, enviado, reaberto e vendido de novo).
+-- ---- quanto desta compra a Meta ainda não recebeu, e a reserva dele ----
+-- A regra, a mesma para o Ganho (`p_venda` nulo), a venda e o reenvio, sob a trava do negócio:
+--   valor = maior entre zero e (valor atual do negócio − o que a Meta já recebeu ou pode ter recebido),
+--   só na mesma moeda, e a venda nunca leva mais que o próprio valor.
+-- O recebido não olha se a venda ainda existe: a excluída depois do envio continua contada na Meta.
 --
--- O lock do negócio é o mesmo do registro da venda: os dois envios nunca calculam sobre o mesmo retrato.
--- O Ganho deixa a reserva no livro-razão antes de sair; a venda que a encontra fresca espera (`aguardar`).
-create or replace function public.fn_valor_a_enviar_da_compra(p_org uuid, p_lead uuid, p_venda uuid default null)
+-- O Ganho pode sair em mais de uma parte (o valor cresceu, ou uma venda deixou de ir): `Purchase`,
+-- `Purchase:2`... cada uma com o próprio id de evento, senão a Meta a descartaria como repetida. Só há uma
+-- parte aberta por vez.
+--
+-- `p_reservar` falso só confere (e grava o desfecho de quem não vai). Verdadeiro reserva: chamar logo antes de
+-- enviar. `p_valor_conversa` é o valor dito na conversa, e só vale se o negócio continuar sem valor aqui.
+create or replace function public.fn_reservar_compra_meta(
+  p_org uuid, p_lead uuid, p_venda uuid default null, p_reservar boolean default false,
+  p_valor_conversa bigint default null, p_moeda_conversa text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -64,92 +146,202 @@ set search_path = public, pg_temp
 as $$
 declare
   v_lead public.crm_leads%rowtype;
-  v_ganho public.ad_conversion_dispatches%rowtype;
-  v_vendas bigint;
-  -- Vendas que não têm mais envio próprio.
-  v_velhas uuid[];
-  v_excluidas bigint;
-  v_antes bigint;
+  v_venda public.crm_lead_vendas%rowtype;
+  v_linha public.ad_conversion_dispatches%rowtype;
+  v_partes bigint := 0;
+  v_evento text;
+  v_evento_id text;
+  v_quando timestamptz;
+  v_total bigint;
+  v_moeda text;
+  v_conversa boolean := false;
+  v_recebido bigint;
   v_valor bigint;
-  v_criada timestamptz;
-  v_coberto bigint := 0;
+  v_acao text := 'enviar';
 begin
   select * into v_lead from public.crm_leads
    where id = p_lead and organization_id = p_org for no key update;
   if not found then
-    return jsonb_build_object('valor_cents', null, 'aguardar', false);
+    return jsonb_build_object('acao', 'lead_inexistente');
   end if;
-  select * into v_ganho from public.ad_conversion_dispatches
-   where organization_id = p_org and lead_id = p_lead and event_name = 'Purchase' and platform = 'meta_ads';
+  v_total := nullif(greatest(v_lead.value_cents, 0), 0);
+  v_moeda := upper(coalesce(v_lead.currency, 'BRL'));
 
-  select coalesce(array_agg(v.id), '{}'::uuid[]) into v_velhas
-    from public.crm_lead_vendas v
-   where v.lead_id = p_lead and not v.do_fechamento
-     and least(v.vendida_em, v.created_at) < now() - interval '7 days'
-     and not exists (select 1 from public.ad_conversion_dispatches d
-                      where d.organization_id = p_org and d.lead_id = p_lead
-                        and d.event_name = 'Venda:' || v.id and d.status = 'sent');
-
-  if p_venda is null then
-    select coalesce(sum(v.valor_cents), 0) into v_vendas
-      from public.crm_lead_vendas v
-     where v.lead_id = p_lead and not v.do_fechamento and v.id <> all (v_velhas);
-    select coalesce(sum(d.value_cents), 0) into v_excluidas
-      from public.ad_conversion_dispatches d
-     where d.organization_id = p_org and d.lead_id = p_lead and d.status = 'sent'
-       and d.event_name like 'Venda:%' and d.reason = 'venda_excluida_apos_envio';
-    v_valor := greatest(v_lead.value_cents - v_vendas - v_excluidas, 0);
-    -- Reserva: só o que vai sair, e nunca por cima do que já saiu.
-    if v_lead.status = 'won' and v_valor > 0 then
-      insert into public.ad_conversion_dispatches
-        (organization_id, lead_id, platform, event_name, status, reason, event_id, value_cents, currency, attempted_at)
-      values (p_org, p_lead, 'meta_ads', 'Purchase', 'skipped', 'nova_tentativa_agendada',
-              p_lead::text || ':Purchase', v_valor, v_lead.currency, clock_timestamp())
-      on conflict (organization_id, lead_id, event_name) do update
-        set status = 'skipped', reason = 'nova_tentativa_agendada', platform = 'meta_ads',
-            value_cents = excluded.value_cents, currency = excluded.currency, attempted_at = excluded.attempted_at
-        where ad_conversion_dispatches.status <> 'sent';
+  if p_venda is not null then
+    v_evento := 'Venda:' || p_venda;
+    v_evento_id := p_venda || ':Purchase';
+    select * into v_linha from public.ad_conversion_dispatches
+     where organization_id = p_org and lead_id = p_lead and event_name = v_evento;
+    if v_linha.status = 'sent' then
+      return jsonb_build_object('acao', 'ja_enviada');
     end if;
-    return jsonb_build_object('valor_cents', v_valor, 'aguardar', false,
-      'coberto_por_vendas', coalesce(v_lead.value_cents, 0) > 0 and v_valor = 0);
-  end if;
-
-  select v.valor_cents, v.created_at into v_valor, v_criada
-    from public.crm_lead_vendas v
-   where v.id = p_venda and v.lead_id = p_lead and v.organization_id = p_org;
-  if v_valor is null then
-    return jsonb_build_object('valor_cents', null, 'aguardar', false);
-  end if;
-  if v_ganho.id is not null
-     and not exists (select 1 from public.crm_lead_vendas v where v.lead_id = p_lead and v.do_fechamento) then
-    if v_ganho.status = 'sent' then
-      -- O que o Ganho enviou paga primeiro as que ele levou no lugar delas.
-      select greatest(coalesce(v_ganho.value_cents, 0) - coalesce(sum(v.valor_cents), 0), 0) into v_coberto
-        from public.crm_lead_vendas v where v.id = any (v_velhas);
-    elsif v_ganho.reason = 'nova_tentativa_agendada' and v_ganho.attempted_at > clock_timestamp() - interval '2 minutes' then
-      return jsonb_build_object('valor_cents', v_valor, 'aguardar', true);
+    select * into v_venda from public.crm_lead_vendas
+     where id = p_venda and lead_id = p_lead and organization_id = p_org;
+    if v_venda.id is null then
+      update public.ad_conversion_dispatches
+         set status = 'skipped',
+             reason = case when envio_iniciado_em is null then 'venda_excluida' else 'venda_excluida_envio_incerto' end
+       where id = v_linha.id;
+      return jsonb_build_object('acao', 'venda_excluida');
+    end if;
+    -- `vendida_em` é o meio-dia do dia da venda: a de hoje, registrada de manhã, cairia no futuro.
+    v_quando := least(v_venda.vendida_em, v_venda.created_at);
+  else
+    select * into v_linha from public.ad_conversion_dispatches
+     where organization_id = p_org and lead_id = p_lead and status <> 'sent'
+       and (event_name = 'Purchase' or event_name ~ '^Purchase:[0-9]+$')
+     order by envio_iniciado_em is null, length(event_name), event_name limit 1;
+    if v_linha.id is null then
+      select count(*) into v_partes from public.ad_conversion_dispatches
+       where organization_id = p_org and lead_id = p_lead
+         and (event_name = 'Purchase' or event_name ~ '^Purchase:[0-9]+$');
+    end if;
+    v_evento := coalesce(v_linha.event_name, case when v_partes = 0 then 'Purchase' else 'Purchase:' || (v_partes + 1) end);
+    v_evento_id := p_lead || ':' || v_evento;
+    v_quando := v_lead.closed_at;
+    if v_lead.status <> 'won' then
+      return jsonb_build_object('acao', 'nao_e_ganho');
+    end if;
+    if v_total is null and p_valor_conversa > 0 then
+      v_total := p_valor_conversa;
+      v_moeda := upper(coalesce(p_moeda_conversa, v_moeda));
+      v_conversa := true;
     end if;
   end if;
-  -- As vendas gastam o que o Ganho cobriu na ordem em que foram registradas.
-  select coalesce(sum(v.valor_cents), 0) into v_antes
-    from public.crm_lead_vendas v
-   where v.lead_id = p_lead and not v.do_fechamento and v.id <> all (v_velhas)
-     and (v.created_at, v.id) < (v_criada, p_venda);
-  return jsonb_build_object('aguardar', false,
-    'valor_cents', greatest(v_antes + v_valor - v_coberto, 0) - greatest(v_antes - v_coberto, 0));
+
+  -- Saiu e não se sabe se chegou: repete o MESMO evento. Com outro valor, a conta deixaria de fechar.
+  if v_linha.envio_iniciado_em is not null then
+    if p_reservar then
+      update public.ad_conversion_dispatches
+         set status = 'skipped', reason = 'nova_tentativa_agendada', attempted_at = clock_timestamp()
+       where id = v_linha.id;
+    end if;
+    return jsonb_build_object('acao', 'enviar', 'repetir', true, 'evento', v_evento, 'evento_id', v_linha.event_id,
+      'valor_cents', v_linha.value_cents, 'moeda', v_linha.currency, 'ocorrido_em', v_linha.event_occurred_at);
+  end if;
+
+  if v_total is null then
+    return jsonb_build_object('acao', case when v_partes > 0 then 'ja_enviada' else 'sem_valor' end,
+      'evento', v_evento, 'evento_id', v_evento_id, 'moeda', v_moeda, 'ocorrido_em', v_quando);
+  end if;
+
+  select coalesce(sum(d.value_cents), 0) into v_recebido
+    from public.ad_conversion_dispatches d
+   where d.organization_id = p_org and d.lead_id = p_lead and d.platform = 'meta_ads'
+     and (d.event_name like 'Venda:%' or d.event_name = 'Purchase' or d.event_name ~ '^Purchase:[0-9]+$')
+     and (d.status = 'sent' or d.envio_iniciado_em is not null)
+     and upper(coalesce(d.currency, 'BRL')) = v_moeda;
+  v_valor := greatest(v_total - v_recebido, 0);
+
+  if p_venda is not null then
+    if v_quando < now() - interval '7 days' then
+      -- A Meta recusa. Se o negócio é ganho, o Ganho leva o valor dela.
+      v_acao := 'venda_antiga';
+      if v_lead.status = 'won' then
+        perform public.fn_enfileirar_compra_meta(p_org, p_lead, 'Purchase');
+      end if;
+    elsif v_valor = 0 then
+      v_acao := 'ja_contada_no_ganho';
+    end if;
+    v_valor := case when v_acao = 'enviar' then least(v_venda.valor_cents, v_valor) else v_venda.valor_cents end;
+  elsif v_valor = 0 then
+    if v_partes > 0 then
+      return jsonb_build_object('acao', 'ja_enviada');
+    end if;
+    v_acao := 'ja_enviado_nas_vendas';
+    v_valor := v_total;
+  end if;
+
+  if p_reservar or v_acao <> 'enviar' then
+    insert into public.ad_conversion_dispatches as d
+      (organization_id, lead_id, platform, event_name, status, reason, event_id, value_cents, currency,
+       event_occurred_at, attempted_at, envio_iniciado_em)
+    values (p_org, p_lead, 'meta_ads', v_evento, 'skipped',
+            case when v_acao = 'enviar' then 'nova_tentativa_agendada' else v_acao end,
+            v_evento_id, v_valor, v_moeda, v_quando, clock_timestamp(),
+            case when v_acao = 'enviar' then clock_timestamp() end)
+    on conflict (organization_id, lead_id, event_name) do update
+      set platform = excluded.platform, status = excluded.status, reason = excluded.reason, detail = null,
+          event_id = excluded.event_id, value_cents = excluded.value_cents, currency = excluded.currency,
+          event_occurred_at = excluded.event_occurred_at, attempted_at = excluded.attempted_at,
+          envio_iniciado_em = excluded.envio_iniciado_em
+      where d.status <> 'sent';
+  end if;
+  return jsonb_build_object('acao', v_acao, 'repetir', false, 'evento', v_evento, 'evento_id', v_evento_id,
+    'valor_cents', v_valor, 'moeda', v_moeda, 'ocorrido_em', v_quando, 'da_conversa', v_conversa,
+    'parcial', v_acao = 'enviar' and p_venda is not null and v_valor < v_venda.valor_cents);
 end;
 $$;
 
-revoke execute on function public.fn_valor_a_enviar_da_compra(uuid, uuid, uuid) from public, anon, authenticated;
-grant execute on function public.fn_valor_a_enviar_da_compra(uuid, uuid, uuid) to service_role;
+revoke execute on function public.fn_reservar_compra_meta(uuid, uuid, uuid, boolean, bigint, text) from public, anon, authenticated;
+grant execute on function public.fn_reservar_compra_meta(uuid, uuid, uuid, boolean, bigint, text) to service_role;
 
--- ---- o reenvio pela tela alcança a venda (última definição: 0803) ----
+-- ---- o desfecho do envio reservado ----
+-- `p_soltar`: a Meta com certeza não recebeu. O valor volta a faltar, e quem tinha ficado de fora por causa
+-- dele volta à fila. `p_repetido`: a repetição foi aceita com o valor antigo; se o negócio mudou no
+-- intervalo, o Ganho confere a diferença.
+create or replace function public.fn_concluir_compra_meta(
+  p_org uuid, p_lead uuid, p_evento text, p_status text, p_motivo text, p_detalhe text,
+  p_soltar boolean, p_repetido boolean)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_ganho boolean;
+  v_excluida boolean;
+  v_evento text;
+begin
+  select l.status = 'won' into v_ganho from public.crm_leads l
+   where l.id = p_lead and l.organization_id = p_org for no key update;
+  v_excluida := p_evento like 'Venda:%' and not exists (
+    select 1 from public.crm_lead_vendas v
+     where v.organization_id = p_org and v.lead_id = p_lead and v.id = substr(p_evento, 7)::uuid);
+  update public.ad_conversion_dispatches d
+     set status = case when v_excluida and p_status <> 'sent' then 'skipped' else p_status end,
+         reason = case when not v_excluida then p_motivo
+                       when p_status = 'sent' then 'venda_excluida_apos_envio'
+                       when p_soltar then 'venda_excluida'
+                       else 'venda_excluida_envio_incerto' end,
+         detail = p_detalhe,
+         envio_iniciado_em = case when p_soltar then null else d.envio_iniciado_em end,
+         attempted_at = clock_timestamp()
+   where d.organization_id = p_org and d.lead_id = p_lead and d.event_name = p_evento and d.status <> 'sent';
+  if not found then
+    return;
+  end if;
+
+  if p_soltar then
+    for v_evento in
+      select case when d.event_name like 'Venda:%' then d.event_name else 'Purchase' end
+        from public.ad_conversion_dispatches d
+       where d.organization_id = p_org and d.lead_id = p_lead and d.status <> 'sent' and d.event_name <> p_evento
+         and (d.reason = 'ja_contada_no_ganho' or (d.reason = 'ja_enviado_nas_vendas' and v_ganho))
+    loop
+      perform public.fn_enfileirar_compra_meta(p_org, p_lead, v_evento);
+    end loop;
+  elsif p_repetido and p_status = 'sent' and v_ganho and exists (
+    select 1 from public.ad_conversion_dispatches d
+     where d.organization_id = p_org and d.lead_id = p_lead and d.platform = 'meta_ads'
+       and (d.event_name = 'Purchase' or d.event_name ~ '^Purchase:[0-9]+$')
+       and (d.status = 'sent' or d.reason = 'ja_enviado_nas_vendas')) then
+    perform public.fn_enfileirar_compra_meta(p_org, p_lead, 'Purchase');
+  end if;
+end;
+$$;
+
+revoke execute on function public.fn_concluir_compra_meta(uuid, uuid, text, text, text, text, boolean, boolean) from public, anon, authenticated;
+grant execute on function public.fn_concluir_compra_meta(uuid, uuid, text, text, text, text, boolean, boolean) to service_role;
+
+-- ---- o reenvio pela tela alcança a venda e as outras partes do Ganho (última definição: 0803) ----
 create or replace function public.fn_solicitar_reenvio_conversao(p_org uuid, p_lead uuid, p_event text)
 returns boolean language plpgsql set search_path = public as $$
 declare v_linha public.ad_conversion_dispatches%rowtype;
 begin
   if p_event is null or not (
     p_event in ('Purchase', 'QualifiedLead', 'LeadSubmitted')
+    or p_event ~ '^Purchase:[0-9]{1,4}$'
     or p_event ~ '^Etapa:[0-9a-f-]{36}$'
     or p_event ~ '^MetaEtapa:[0-9a-f-]{36}$'
     or p_event ~ '^Venda:[0-9a-f-]{36}$'
@@ -172,17 +364,22 @@ begin
     if not exists (select 1 from public.crm_lead_vendas v
                     where v.organization_id = p_org and v.lead_id = p_lead
                       and v.id = substr(p_event, 7)::uuid) then return false; end if;
-  elsif p_event <> 'Purchase' and (v_linha.event_occurred_at is null or v_linha.google_action_id is null) then
+  elsif p_event !~ '^Purchase' and (v_linha.event_occurred_at is null or v_linha.google_action_id is null) then
     return false;
   end if;
-  if p_event = 'Purchase' and v_linha.remote_request_id is null and not exists (
+  if p_event ~ '^Purchase' and v_linha.remote_request_id is null and not exists (
     select 1 from public.crm_leads where id = p_lead and organization_id = p_org and status = 'won'
   ) then return false; end if;
-  if exists (select 1 from public.event_log where organization_id = p_org and entity_id = p_lead
+  if exists (select 1 from public.event_log where organization_id = p_org
+    and entity_id = case when p_event ~ '^Venda:' then substr(p_event, 7)::uuid else p_lead end
     and event_type = 'ad_conversion.retry_requested' and status in ('pending', 'processing')
     and coalesce(payload->>'event_name', 'Purchase') = p_event) then return false; end if;
-  perform public.emit_event('ad_conversion.retry_requested', 'crm_lead', p_lead,
-    jsonb_build_object('event_name', p_event), '{}'::jsonb, p_org);
+  if p_event ~ '^Venda:' then
+    perform public.fn_enfileirar_compra_meta(p_org, p_lead, p_event);
+  else
+    perform public.emit_event('ad_conversion.retry_requested', 'crm_lead', p_lead,
+      jsonb_build_object('event_name', p_event), '{}'::jsonb, p_org);
+  end if;
   update public.ad_conversion_dispatches set reason = 'reprocessamento_solicitado', attempted_at = now()
     where id = v_linha.id and organization_id = p_org;
   return true;

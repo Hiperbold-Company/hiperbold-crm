@@ -74,8 +74,10 @@ export async function lerEstadoDaConexao(
 /** Desfechos em que nada falta enviar: ficam no histórico, não na lista de pendências (1311). */
 export const SEM_NADA_A_ENVIAR = [
   "venda_excluida",
+  "venda_excluida_envio_incerto",
   "ja_contada_no_ganho",
   "ja_enviado_nas_vendas",
+  "sem_atribuicao",
 ] as const;
 
 /**
@@ -179,9 +181,15 @@ export const MOTIVO_LEGIVEL: Record<string, string> = {
   venda_antiga:
     "A Meta só aceita compras dos últimos 7 dias. Esta venda tem data mais antiga e não foi enviada. Se o negócio ainda for ganho, o valor dela vai junto.",
   venda_excluida: "A venda foi excluída antes do envio. Nada foi enviado.",
+  venda_excluida_envio_incerto:
+    "A venda foi excluída durante o envio e a Meta não confirmou se recebeu. O valor continua contado como enviado, para não ir em dobro.",
+  na_fila: "Aguardando o envio automático. Se a empresa estava parada, use o botão de reprocessamento.",
+  fila_indisponivel:
+    "A venda foi registrada, mas o envio automático não entrou na fila. Use o botão de reprocessamento.",
+  sem_atribuicao: "O contato não tem mais a origem do anúncio. Nada foi enviado.",
   venda_excluida_apos_envio:
     "A venda foi excluída depois do envio. A Meta não desfaz a compra: ela continua contada lá.",
-  ja_contada_no_ganho: "O valor desta venda já tinha sido enviado quando o negócio foi ganho.",
-  ja_enviado_nas_vendas: "O valor deste negócio já é enviado pelas vendas registradas nele.",
+  ja_contada_no_ganho: "O valor desta venda já tinha sido enviado à Meta neste negócio.",
+  ja_enviado_nas_vendas: "O valor deste negócio já foi enviado à Meta pelas vendas registradas nele.",
   recusado_pela_plataforma: "A plataforma recusou o envio. O detalhe ao lado é a resposta dela.",
 };
