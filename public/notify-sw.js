@@ -260,6 +260,16 @@ const TEXTOS_OFFLINE = {
     texto: "This page couldn't open right now. Check your internet and tap Try again.",
     botao: "Try again",
   },
+  tr: {
+    titulo: "Bağlantı yok",
+    texto: "Sayfa şu anda açılamadı. İnternet bağlantınızı kontrol edin ve Tekrar dene'ye dokunun.",
+    botao: "Tekrar dene",
+  },
+  zh: {
+    titulo: "无网络连接",
+    texto: "页面暂时无法打开。请检查网络后点按“重试”。",
+    botao: "重试",
+  },
 };
 
 function paginaOffline() {
@@ -267,7 +277,7 @@ function paginaOffline() {
   const lingua = TEXTOS_OFFLINE[pedida] ? pedida : "pt";
   const t = TEXTOS_OFFLINE[lingua];
   const html = `<!doctype html>
-<html lang="${lingua}">
+<html lang="${lingua === "zh" ? "zh-CN" : lingua}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

@@ -3219,6 +3219,8 @@
   "Entrou por": "Giriş yolu",
   "Então": "O zaman",
   "Envia uma mensagem de WhatsApp para o cliente. Ele recebe de verdade, no celular dele, e não dá para desfazer.": "Müşteriye bir WhatsApp mesajı gönderir. Müşteri bunu gerçekten kendi telefonunda alır ve geri alınamaz.",
+  "Guardar um arquivo na conversa": "Konuşmaya dosya kaydet",
+  "Guarda um arquivo (PDF, foto) na conversa para poder ser enviado ao cliente em seguida. Nada sai para o cliente por conta desta ação: o arquivo fica pronto no sistema e o envio é outro passo.": "Bir dosyayı (PDF, fotoğraf) müşteriye sonra gönderilebilmesi için konuşmaya kaydeder. Bu işlemle müşteriye hiçbir şey gitmez: dosya sistemde hazır bekler, gönderim ayrı bir adımdır.",
   "Enviada": "Gönderildi",
   "Enviadas": "Gönderilenler",
   "Enviado": "Gönderildi",
@@ -13230,5 +13232,8 @@
   "A conexão do aviso ao atendente só envia modelo aprovado. Escolha um modelo em vez de escrever o texto.": "Temsilci bildiriminin bağlantısı yalnızca onaylı şablon gönderir. Metin yazmak yerine bir şablon seçin.",
   "Escreva o texto do aviso ao atendente.": "Temsilci bildiriminin metnini yazın.",
   "O modelo do aviso ao atendente não existe nesta conexão, não está aprovado ou tem variável que não é texto. Escolha outro modelo.": "Temsilci bildiriminin şablonu bu bağlantıda yok, onaylı değil veya metin olmayan bir değişken içeriyor. Başka bir şablon seçin.",
-  "Preencha todas as variáveis do modelo do aviso ao atendente.": "Temsilci bildirimi şablonunun tüm değişkenlerini doldurun."
+  "Preencha todas as variáveis do modelo do aviso ao atendente.": "Temsilci bildirimi şablonunun tüm değişkenlerini doldurun.",
+  "contato@suaempresa.com": "iletisim@sirketiniz.com",
+  "interno\nequipe\nfamilia": "dahili\nekip\naile",
+  "socio\nequipe": "ortak\nekip"
 }

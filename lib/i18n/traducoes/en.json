@@ -4073,6 +4073,8 @@
   "Entrou por": "Came in through",
   "Então": "Then",
   "Envia uma mensagem de WhatsApp para o cliente. Ele recebe de verdade, no celular dele, e não dá para desfazer.": "Sends a WhatsApp message to the client. They really receive it, on their phone, and it can't be undone.",
+  "Guardar um arquivo na conversa": "Save a file in the conversation",
+  "Guarda um arquivo (PDF, foto) na conversa para poder ser enviado ao cliente em seguida. Nada sai para o cliente por conta desta ação: o arquivo fica pronto no sistema e o envio é outro passo.": "Saves a file (PDF, photo) in the conversation so it can be sent to the client next. Nothing goes out to the client from this action: the file is ready in the system and sending is a separate step.",
   "Enviada": "Sent",
   "Enviadas": "Sent",
   "Enviado": "Sent",
@@ -12414,7 +12416,7 @@
   "Use um código de cor como #7a5cd6.": "Use a color code like #7a5cd6.",
   "Use um código de recuperação para reconfigurar sua autenticação em duas etapas.": "Use a recovery code to reset your two-step authentication.",
   "Use um dos 10 códigos que você salvou ao configurar a verificação em duas etapas.": "Use one of the 10 codes you saved when setting up two-factor verification.",
-  "Use um endereço de e-mail como contato@suaempresa.com": "Use an email address like contato@suaempresa.com",
+  "Use um endereço de e-mail como contato@suaempresa.com": "Use an email address like contact@yourcompany.com",
   "Use um filtro mais específico e exporte em partes.": "Use a more specific filter and export in parts.",
   "Use um filtro mais específico e repita.": "Use a more specific filter and try again.",
   "Use um link público que comece com https://": "Use a public link that starts with https://",
@@ -16875,5 +16877,8 @@
   "Aceitou o risco de conectar por QR Code": "Accepted the risk of connecting by QR code",
   "Registrou uma venda num negócio": "Recorded a sale on a deal",
   "Excluiu uma venda de um negócio": "Deleted a sale from a deal",
-  "Excluiu um negócio com vendas registradas": "Deleted a deal with recorded sales"
+  "Excluiu um negócio com vendas registradas": "Deleted a deal with recorded sales",
+  "contato@suaempresa.com": "contact@yourcompany.com",
+  "interno\nequipe\nfamilia": "internal\nteam\nfamily",
+  "socio\nequipe": "partner\nteam"
 }

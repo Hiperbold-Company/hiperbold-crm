@@ -10785,6 +10785,9 @@ export const DICIONARIO: Traducoes = {
     es: "Es lo que el cliente lee como remitente. Déjalo en blanco para usar el del sistema.",
   },
   "Responder para": { es: "Responder a" },
+  "contato@suaempresa.com": { es: "contacto@tuempresa.com" },
+  "interno\nequipe\nfamilia": { es: "interno\nequipo\nfamilia" },
+  "socio\nequipe": { es: "socio\nequipo" },
   "Use um endereço de e-mail como contato@suaempresa.com": {
     es: "Usa una dirección de correo como contacto@tuempresa.com",
   },
@@ -17940,6 +17943,9 @@ export const DICIONARIO: Traducoes = {
     {
       es: "Envía un mensaje de WhatsApp al cliente. Lo recibe de verdad, en su celular, y no se puede deshacer.",
     },
+  "Guardar um arquivo na conversa": { es: "Guardar un archivo en la conversación" },
+  "Guarda um arquivo (PDF, foto) na conversa para poder ser enviado ao cliente em seguida. Nada sai para o cliente por conta desta ação: o arquivo fica pronto no sistema e o envio é outro passo.":
+    { es: "Guarda un archivo (PDF, foto) en la conversación para poder enviarlo al cliente después. Nada sale hacia el cliente por esta acción: el archivo queda listo en el sistema y el envío es otro paso." },
   "Equipe de atendimento": { es: "Equipo de atención" },
   "Faz uma origem voltar a receber contatos, ou parar. Desligada, o formulário do seu site continua no ar e ninguém do outro lado é avisado.":
     {
@@ -32746,7 +32752,7 @@ export const DICIONARIO: Traducoes = {
   "Este contato já foi anonimizado em {data}.": { es: "Este contacto ya fue anonimizado el {data}.", en: "This contact was anonymized on {data}." },
   "Discando...": { es: "Marcando...", en: "Dialing..." },
   "Custo AI / dia (US$)": { es: "Costo IA / día (US$)", en: "AI cost / day (US$)" },
-  "A Meta não confirmou se recebeu este envio, e o prazo para repetir sem contar em dobro acabou. O valor fica contado como enviado. O que ainda faltar do negócio vai em outro envio.": { es: "Meta no confirmó si recibió este envío, y se acabó el plazo para repetirlo sin contarlo dos veces. El valor queda contado como enviado. Lo que falte del negocio va en otro envío.", en: "Meta did not confirm whether it received this event, and the window to repeat it without double counting has ended. The value counts as sent. Whatever is still missing for the deal goes in another event." },
+  "A Meta não confirmou se recebeu este envio, e o prazo para repetir sem contar em dobro acabou. O valor fica contado como enviado. O que ainda faltar do negócio vai em outro envio.": { es: "Meta no confirmó si recibió este envío, y se acabó el plazo para repetirlo sin contarlo dos veces. El valor queda contado como enviado. Lo que falte del negocio va en otro envío.", en: "Meta did not confirm whether it received this event, and the time to repeat it without double counting has run out. The value counts as sent. Whatever is still missing for the deal goes in another event." },
   "Esta solicitação já foi executada ou está em andamento e não pode ser recusada.": { es: "Esta solicitud ya se ejecutó o está en curso y no se puede rechazar.", en: "This request has already been carried out or is in progress and cannot be refused." },
   "Falha ao recusar a solicitação. Tente novamente.": { es: "No se pudo rechazar la solicitud. Inténtalo de nuevo.", en: "Could not refuse the request. Try again." },
   "O conteúdo do evento original já foi apagado pelo prazo de guarda. Reenviar agora mandaria o evento incompleto.": { es: "El contenido del evento original ya se borró por el plazo de conservación. Reenviar ahora mandaría el evento incompleto.", en: "The content of the original event has already been removed under the retention period. Resending now would send an incomplete event." },

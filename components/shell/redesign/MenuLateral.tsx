@@ -14,6 +14,8 @@ import { SinoDeTarefas } from "@/components/shell/SinoDeTarefas";
 import { VersionFooter } from "@/components/shell/VersionFooter";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useT } from "@/hooks/i18n/useT";
+import { useIdioma } from "@/lib/i18n/IdiomaProvider";
+import type { Idioma } from "@/lib/i18n/idiomas";
 import { usePrefetchPorIntencao } from "@/hooks/navigation/prefetchPorIntencao";
 import { useAbaixoDeMd } from "@/hooks/useAbaixoDeMd";
 import { urlDaAjuda } from "@/lib/ajuda/artigos";
@@ -57,6 +59,16 @@ const RECOLHIDO_ROTULO =
   "-mx-1.5 max-w-[calc(100%+0.75rem)] text-center leading-tight [overflow-wrap:anywhere]";
 
 /**
+ * Rótulo curto só no trilho recolhido, por idioma. Em inglês "Conversations"
+ * pede ~83px e o rótulo tem 71: partia em "Conversatio/ns" (hifenização não
+ * funciona no Chromium). No trilho vira "Inbox"; o menu aberto e o título da
+ * tela seguem "Conversations". Os outros idiomas ficam com o rótulo da área.
+ */
+const ROTULO_CURTO_NO_TRILHO: Partial<Record<Idioma, Partial<Record<IdDeArea, string>>>> = {
+  en: { conversas: "Caixa de entrada" },
+};
+
+/**
  * Os ícones do trilho, como no v49 (balão em Conversas, brilho na IA, raio em
  * Automações). Só desenho: a porta, o rótulo e a permissão continuam vindo do
  * catálogo — área sem ícone aqui usa o do catálogo.
@@ -95,6 +107,7 @@ function Contador({ item, compacto }: { item: NavDestination; compacto: boolean 
  */
 export function MenuLateral({ collapsed }: { collapsed: boolean }) {
   const t = useT();
+  const idioma = useIdioma();
   const aberto = !collapsed;
   const nav = useNavegacaoDaMoldura();
   const intencao = usePrefetchPorIntencao();
@@ -152,7 +165,7 @@ export function MenuLateral({ collapsed }: { collapsed: boolean }) {
                       <Contador item={item} compacto={false} />
                     </span>
                   </span>
-                  <span className={cn(aberto ? "max-w-full truncate" : RECOLHIDO_ROTULO, aberto && "flex-1")}>{t(area.rotulo)}</span>
+                  <span className={cn(aberto ? "max-w-full truncate" : RECOLHIDO_ROTULO, aberto && "flex-1")}>{t((!aberto && ROTULO_CURTO_NO_TRILHO[idioma]?.[area.id]) || area.rotulo)}</span>
                 </Link>
               </li>
             );
