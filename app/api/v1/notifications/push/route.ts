@@ -65,6 +65,18 @@ export async function PUT(req: NextRequest): Promise<Response> {
   }
   const parsed = subSchema.safeParse(raw);
   if (!parsed.success) {
+    // Recusa própria: a frase do `refine` morria em `details`, e a tela só
+    // mostrava "Campos inválidos.".
+    if (parsed.error.issues.some((i) => i.path[0] === "endpoint" && i.code === "custom")) {
+      return fail(
+        "push_service_unsupported",
+        t(
+          "O serviço de push deste navegador não está entre os que esta instalação entrega — atualize o navegador e refaça a inscrição.",
+        ),
+        422,
+        { requestId, details: parsed.error.flatten() },
+      );
+    }
     return fail("validation_failed", t("Campos inválidos."), 422, {
       requestId,
       details: parsed.error.flatten(),

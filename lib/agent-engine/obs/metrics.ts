@@ -180,7 +180,12 @@ export async function evaluateCacheHitAlert(
         'volátil antes do último breakpoint — ver CLAUDE.md regra 15 e o smoke de caching.',
       CACHE_ALERT_REF_KIND,
     ],
-  );
+  ).catch((err: unknown) => {
+    // Índice único parcial (migration 1282): outro job da mesma organização
+    // abriu o aviso na mesma janela. É o desfecho esperado.
+    if ((err as { code?: unknown } | null)?.code === '23505') return { rowCount: 0 };
+    throw err;
+  });
   return { runs, avgRatio, alerted: (res.rowCount ?? 0) > 0 };
 }
 
