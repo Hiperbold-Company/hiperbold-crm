@@ -50,7 +50,7 @@ import { diasDeRecorte, recortaEncerradosAntigos } from "@/lib/kanban/recorte-de
 import { ocultaLevadosParaOutroFunil } from "@/lib/kanban/levados-para-outro-funil";
 import { anexarTarefasAosNegocios, type LinhaDaTarefaNoQuadro } from "@/lib/kanban/tarefas-no-quadro";
 import {
-  idsDasEtapasDeFechamento,
+  idsDasEtapasEscondidas,
   PARAMETRO_INCLUIR_FECHADOS,
   pedeFechados,
 } from "@/lib/kanban/ganhos-e-perdidos";
@@ -615,15 +615,15 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   const authUser = authz.user;
   const t = (texto: string) => traduzir(texto, authUser?.idioma ?? "pt-BR");
 
-  // ─── GANHOS E PERDIDOS FORA, POR PADRÃO (21/12/2026) ─────────────────────
-  // As colunas de fechamento só vêm com `?incluir_fechados=1` — o botão
-  // "Exibir ganhos e perdidos" da barra de filtros. Sem elas, a leitura (e tudo
+  // ─── PERDIDOS FORA, POR PADRÃO (21 e 22/12/2026) ─────────────────────
+  // As colunas de perda só vêm com `?incluir_fechados=1` — o botão
+  // "Exibir perdidos" da barra de filtros. A de Ganho vem sempre. Sem elas, a leitura (e tudo
   // o que cada negócio puxa depois: contato, conversas, tarefas, score) cai na
   // proporção do histórico do funil. Ver `lib/kanban/ganhos-e-perdidos.ts`.
   //
   // Por isso as etapas vêm ANTES dos negócios, e não em paralelo: o filtro é
-  // pelos ids das etapas de fechamento, que só a leitura das etapas conhece.
-  // Trazem-se TODAS as etapas mesmo escondendo as colunas: "Mover para…", o
+  // pelos ids das etapas de perda, que só a leitura das etapas conhece.
+  // Trazem-se TODAS as etapas mesmo escondendo a coluna: "Mover para…", o
   // dossiê e a ação em lote seguem oferecendo Ganho e Perdido.
   const incluirFechados = pedeFechados(req.nextUrl.searchParams.get(PARAMETRO_INCLUIR_FECHADOS));
   const [{ data: pipeline, error: pipelineErr }, { data: stages, error: stagesErr }] =
@@ -636,9 +636,9 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
         .eq("is_archived", false)
         .order("position"),
     ]);
-  const etapasDeFechamento = incluirFechados
+  const etapasEscondidas = incluirFechados
     ? []
-    : idsDasEtapasDeFechamento((stages ?? []) as Stage[]);
+    : idsDasEtapasEscondidas((stages ?? []) as Stage[]);
 
   // Lidos por PÁGINAS: o PostgREST corta toda resposta em 1.000 linhas sem erro,
   // e o negócio que passasse disso sumia do quadro calado. A consulta é montada
@@ -653,9 +653,9 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       .eq("organization_id", authz.org.orgId)
       .eq("pipeline_id", pipelineId)
       .neq("status", "archived");
-    if (etapasDeFechamento.length > 0) {
+    if (etapasEscondidas.length > 0) {
       // `stage_id` é NOT NULL: o `not in` não perde negócio sem etapa.
-      consulta = consulta.not("stage_id", "in", `(${etapasDeFechamento.join(",")})`);
+      consulta = consulta.not("stage_id", "in", `(${etapasEscondidas.join(",")})`);
     }
     return consulta;
   });
@@ -667,7 +667,7 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   const leadPedido = req.nextUrl.searchParams.get("lead");
   if (
     !leadsErr &&
-    etapasDeFechamento.length > 0 &&
+    etapasEscondidas.length > 0 &&
     ehUuid(leadPedido) &&
     !leadsLidos.some((l) => l.id === leadPedido)
   ) {

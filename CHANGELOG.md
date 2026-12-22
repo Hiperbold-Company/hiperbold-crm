@@ -16,6 +16,8 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ### Alterado
 
+- **A coluna de Ganho volta a aparecer no funil** O quadro do funil volta a mostrar a coluna de Ganho. Só a de Perdido, que costuma guardar a maior parte do histórico, continua escondida ao abrir, e o botão passa a se chamar "Exibir perdidos" e "Esconder perdidos". Quem já tinha escolhido exibir as duas continua vendo as duas.
+
 - **Conexão que não sobe tem saída, e pausar um canal pede confirmação** Se o QR não aparece em 30 segundos, a janela avisa e oferece gerar outro, com confirmação. Quem não é administrador vê o aviso, sem o botão.
 
   Pausar um canal agora mostra o que vai parar e pede confirmação. Retomar continua direto.

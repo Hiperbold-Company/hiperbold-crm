@@ -162,7 +162,7 @@ export function PipelinePageClient({
    * rota `…/leads` mais as duas consultas leves do server component.
    */
   /**
-   * As colunas de Ganho e Perdido ficam FORA do quadro por padrão (21/12/2026):
+   * A coluna de Perdido fica FORA do quadro por padrão (a de Ganho fica à vista):
    * é o que tira o histórico do funil da leitura (`lib/kanban/ganhos-e-perdidos.ts`).
    * A escolha é de quem olha, por funil, guardada no navegador; o quadro espera
    * lê-la (`pronto`) para não buscar duas vezes ao abrir.

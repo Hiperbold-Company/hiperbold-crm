@@ -7,7 +7,7 @@ import { showApiError } from "@/components/feedback/ApiErrorToast";
 import type { Lead } from "@/lib/types/leads";
 import type { BoardData } from "@/lib/kanban/types";
 import { mesclaNoQuadro } from "@/hooks/kanban/useUpdateLead";
-import { idsDasEtapasDeFechamento } from "@/lib/kanban/ganhos-e-perdidos";
+import { idsDasEtapasEscondidas } from "@/lib/kanban/ganhos-e-perdidos";
 
 export interface MoveArgs {
   leadId: string;
@@ -115,9 +115,9 @@ export function useMoveCard(pipelineId: string, opcoes: OpcoesDeMove = {}) {
       // arrasto do mesmo cartão sairia velho → 409 (issue #916).
       qc.setQueryData<BoardData>(queryKey, (atual) => {
         if (!atual) return atual;
-        // Colunas de Ganho/Perdido escondidas: o cartão que entrou numa delas
+        // Coluna de Perdido escondida: o cartão que entrou nela
         // deixa o quadro (a rota não o traria numa leitura nova).
-        const destinoFecha = idsDasEtapasDeFechamento(atual.stages).includes(args.stageId);
+        const destinoFecha = idsDasEtapasEscondidas(atual.stages).includes(args.stageId);
         if (atual.ganhos_e_perdidos_ocultos && destinoFecha) {
           return { ...atual, leads: atual.leads.filter((l) => l.id !== args.leadId) };
         }
