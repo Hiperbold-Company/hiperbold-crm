@@ -67,7 +67,7 @@ import {
 // #4880 (ponto 2) — o desfecho da citação pedida pelo modelo.
 import { decidirCitacaoDoEnvio, resolverCitacaoDoEnvio, semRefDeCitacao } from './citacao-do-envio';
 import { esperarMidiaDerivavel } from './espera-da-midia';
-import { passarAudioParaEquipe, temAudioSemResposta } from './pausa-por-audio';
+import { passarSeHouverAudioSemResposta } from './pausa-por-audio';
 import { derivacaoPendenteDoGatilho, marcarRespostaSemTexto } from '@/lib/escalacao/handoff-tecnico';
 import { TETO_DA_ESPERA_DA_DERIVACAO_MS } from '@/lib/messaging/media/derivable';
 import { citationsFromHits, searchKnowledge } from './search-knowledge';
@@ -3039,6 +3039,23 @@ async function executarTurnoDoAgente(
     ) {
       return;
     }
+    // ÁUDIO PASSA PARA A EQUIPE também no assistido: depois das detecções
+    // determinísticas (o pedido de parar vem antes de tudo) e ANTES do rascunho —
+    // senão a opção ligada virava sugestão de resposta a um áudio que a
+    // organização pediu para a equipe ouvir. Só no turno de resposta, e nunca
+    // com o agente pausado (o automático também não chega ao portão pausado).
+    if (
+      agentConfig.pausarEmAudio === true &&
+      !agentConfig.pausedAt &&
+      job.kind === 'inbound_turn' &&
+      (await passarSeHouverAudioSemResposta(
+        pool,
+        { tenantId, leadId, conversationId: input.conversationId, inboundMessageId: input.inboundMessageId },
+        { log: runLog },
+      ))
+    ) {
+      return;
+    }
     const { generateReplyDraft } = await import('./reply-drafts');
     await generateReplyDraft(pool, deps, {
       organizationId: tenantId,
@@ -3934,14 +3951,12 @@ async function executarTurnoDoAgente(
     !preview &&
     agentConfig?.pausarEmAudio === true &&
     liveJob().kind === 'inbound_turn' &&
-    (await temAudioSemResposta(pool, tenantId, input.conversationId))
-  ) {
-    await passarAudioParaEquipe(
+    (await passarSeHouverAudioSemResposta(
       pool,
-      { tenantId, leadId, conversationId: input.conversationId },
+      { tenantId, leadId, conversationId: input.conversationId, inboundMessageId: input.inboundMessageId },
       { log: runLog },
-    );
-    runLog.info('áudio do cliente — conversa passada para a equipe sem resposta da IA');
+    ))
+  ) {
     return;
   }
 

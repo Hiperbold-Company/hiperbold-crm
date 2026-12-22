@@ -14,6 +14,8 @@ vi.mock("@/lib/agent-engine/agent/destino-da-intencao", () => ({
   aplicaDestinoDaIntencao: vi.fn().mockResolvedValue({ status: "movido" }),
   funisDeProdutoDoRoteador: vi.fn().mockResolvedValue([]),
 }));
+const rascunho = vi.hoisted(() => ({ generateReplyDraft: vi.fn(async () => undefined) }));
+vi.mock("@/lib/agent-engine/agent/reply-drafts", () => rascunho);
 vi.mock("@/lib/atendimento/fronteira-server", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   guardServiceEffect: vi.fn(),
@@ -138,6 +140,7 @@ function bancoFingido(estado: Estado) {
               saida_em: null,
               passagem_em: estado.passagemEm ? estado.passagemEm.toISOString() : null,
               metadata: estado.metadata ?? {},
+              turno_em: CHEGOU.toISOString(),
             },
           ],
         };
@@ -164,7 +167,11 @@ function bancoFingido(estado: Estado) {
   return { pool, consultas };
 }
 
-async function turno(banco: ReturnType<typeof bancoFingido>, pausarEmAudio: boolean | undefined): Promise<Error | null> {
+async function turno(
+  banco: ReturnType<typeof bancoFingido>,
+  pausarEmAudio: boolean | undefined,
+  extra: Partial<typeof AGENTE> | { operationMode: string } = {},
+): Promise<Error | null> {
   try {
     await runAgentTurn(
       {
@@ -180,7 +187,7 @@ async function turno(banco: ReturnType<typeof bancoFingido>, pausarEmAudio: bool
       { workerId: "w" },
       {
         resolvedAgent: {
-          config: { ...AGENTE, ...(pausarEmAudio === undefined ? {} : { pausarEmAudio }) },
+          config: { ...AGENTE, ...extra, ...(pausarEmAudio === undefined ? {} : { pausarEmAudio }) },
           routerId: null,
           intentName: null,
           confidence: null,
@@ -222,9 +229,10 @@ describe("áudio + opção ligada: a IA não responde e a conversa vai para a eq
     expect(aviso?.params[1]).toBe("Cliente mandou áudio — ouvir e responder");
     expect(String(aviso?.params[2])).toContain("O cliente NÃO foi avisado");
 
-    // O detector filtra organização E conversa (pool de serviço, sem RLS).
+    // O detector filtra organização E conversa (pool de serviço, sem RLS) e
+    // ancora o turno na mensagem que o disparou.
     const detector = banco.consultas.find((c) => ehDetectorDeAudio(c.sql));
-    expect(detector?.params).toEqual([ORG, CONVERSA]);
+    expect(detector?.params).toEqual([ORG, CONVERSA, MENSAGEM]);
 
     // A passagem diz o porquê a quem assume.
     const passagem = banco.consultas.find((c) => ehPassagem(c.sql));
@@ -283,5 +291,40 @@ describe("CONTROLES — o comportamento de hoje", () => {
     expect(String(erro?.message)).toMatch(/config LLM/);
     expect(contar(banco, ehForceHuman)).toBe(0);
     expect(contar(banco, ehAvisoDaCentral)).toBe(0);
+  });
+});
+
+describe("modo assistido: o áudio vai para a equipe antes de virar rascunho", () => {
+  it("áudio + opção ligada: passa a conversa e não escreve rascunho", async () => {
+    const banco = bancoFingido({ mensagem: AUDIO });
+
+    const erro = await turno(banco, true, { operationMode: "assisted" });
+
+    expect(erro).toBeNull();
+    expect(rascunho.generateReplyDraft).not.toHaveBeenCalled();
+    expect(contar(banco, ehEnvio)).toBe(0);
+    expect(contar(banco, ehForceHuman)).toBe(1);
+    expect(contar(banco, ehPassagem)).toBe(1);
+    expect(contar(banco, ehAvisoDaCentral)).toBe(1);
+  });
+
+  it("CONTROLE: assistido com opção desligada segue para o rascunho, sem passagem", async () => {
+    const banco = bancoFingido({ mensagem: AUDIO });
+
+    const erro = await turno(banco, false, { operationMode: "assisted" });
+
+    expect(erro).toBeNull();
+    expect(rascunho.generateReplyDraft).toHaveBeenCalledTimes(1);
+    expect(contar(banco, ehDetectorDeAudio)).toBe(0);
+    expect(contar(banco, ehForceHuman)).toBe(0);
+  });
+
+  it("CONTROLE: assistido pausado não passa a conversa por áudio", async () => {
+    const banco = bancoFingido({ mensagem: AUDIO });
+
+    await turno(banco, true, { operationMode: "assisted", pausedAt: "2026-10-06T00:00:00Z" } as never);
+
+    expect(contar(banco, ehDetectorDeAudio)).toBe(0);
+    expect(contar(banco, ehForceHuman)).toBe(0);
   });
 });
