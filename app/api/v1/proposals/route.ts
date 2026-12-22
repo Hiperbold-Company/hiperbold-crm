@@ -21,8 +21,12 @@ import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { fusoDaOrganizacao, somarDiasNoFuso } from "@/lib/propostas/data-no-fuso";
 import { sePropostasDesligadas } from "@/lib/propostas/porta";
+import { intervalosDaPaginaPrioritaria, lerPaginaDaRota, metaDaPagina } from "@/lib/paginacao/pagina-da-rota";
 
 export const dynamic = "force-dynamic";
+
+const COLUNAS_DA_LISTA =
+  "id, lead_id, titulo, status, total_cents, moeda, numero, ano, versao, valid_until, created_at, drafted_by_agent_id";
 
 export async function GET(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
@@ -31,22 +35,68 @@ export async function GET(req: NextRequest): Promise<Response> {
   const desligada = await sePropostasDesligadas(authz.org.orgId, requestId);
   if (desligada) return desligada;
 
+  const leitura = lerPaginaDaRota(req.nextUrl.searchParams);
+  if (!leitura.ok) return fail("validation_failed", leitura.erro, 422, { requestId });
+
   const supabase = await createClient();
   const status = req.nextUrl.searchParams.get("status");
   const leadId = req.nextUrl.searchParams.get("lead_id");
-  let q = supabase
-    .from("crm_proposals")
-    .select("id, lead_id, titulo, status, total_cents, moeda, numero, ano, versao, valid_until, created_at, drafted_by_agent_id")
-    .eq("organization_id", authz.org.orgId)
+  const orgId = authz.org.orgId;
+  // Os mesmos filtros em toda consulta desta lista — a fatia e as contagens.
+  const consulta = (colunas: string, contar = false) => {
+    let q = supabase
+      .from("crm_proposals")
+      .select(colunas, contar ? { count: "exact", head: true } : undefined)
+      .eq("organization_id", orgId);
+    if (status) q = q.eq("status", status);
+    // D10: a tela de excluir negócio consulta este filtro para avisar quando
+    // há proposta enviada antes de apagar (KanbanCardActions / BulkActionBar).
+    if (leadId) q = q.eq("lead_id", leadId);
+    return q;
+  };
+
+  if (leitura.pagina) {
+    // Lista numerada (164/165). "Aguardando revisão" (rascunho da IA) vem
+    // primeiro em TODA a lista, não só na página: ordenar no cliente uma
+    // página de cada vez esconderia o rascunho da página 3.
+    const pagina = leitura.pagina;
+    const [todas, prioritarias] = await Promise.all([
+      consulta("id", true),
+      consulta("id", true).eq("status", "rascunho").not("drafted_by_agent_id", "is", null),
+    ]);
+    if (todas.error || prioritarias.error) {
+      return fail("internal_error", "Falha ao listar propostas.", 500, { requestId });
+    }
+    const total = todas.count ?? 0;
+    const intervalos = intervalosDaPaginaPrioritaria(pagina, prioritarias.count ?? 0);
+    const [primeiras, demais] = await Promise.all([
+      intervalos.prioritarias
+        ? consulta(COLUNAS_DA_LISTA)
+            .eq("status", "rascunho")
+            .not("drafted_by_agent_id", "is", null)
+            .order("created_at", { ascending: false })
+            .range(intervalos.prioritarias[0], intervalos.prioritarias[1])
+        : null,
+      intervalos.restantes
+        ? consulta(COLUNAS_DA_LISTA)
+            .or("status.neq.rascunho,drafted_by_agent_id.is.null")
+            .order("created_at", { ascending: false })
+            .range(intervalos.restantes[0], intervalos.restantes[1])
+        : null,
+    ]);
+    if (primeiras?.error || demais?.error) {
+      return fail("internal_error", "Falha ao listar propostas.", 500, { requestId });
+    }
+    return ok([...(primeiras?.data ?? []), ...(demais?.data ?? [])], {
+      requestId,
+      meta: metaDaPagina(pagina, total),
+    });
+  }
+
+  const { data, error } = await consulta(COLUNAS_DA_LISTA)
     .order("created_at", { ascending: false })
     // Uma a mais que o teto, só para saber se a lista foi cortada.
     .limit(501);
-  if (status) q = q.eq("status", status);
-  // D10: a tela de excluir negócio consulta este filtro para avisar quando
-  // há proposta enviada antes de apagar (KanbanCardActions / BulkActionBar).
-  if (leadId) q = q.eq("lead_id", leadId);
-
-  const { data, error } = await q;
   if (error) return fail("internal_error", "Falha ao listar propostas.", 500, { requestId });
   const linhas = data ?? [];
   return ok(linhas.slice(0, 500), { requestId, meta: { has_more: linhas.length > 500 } });

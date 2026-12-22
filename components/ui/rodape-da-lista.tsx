@@ -29,3 +29,40 @@ export function RodapeDaLista({
     />
   );
 }
+
+/**
+ * O mesmo rodapé para lista paginada no SERVIDOR (`?page=&limit=` com
+ * `meta.total`). Mesma regra: some quando tudo cabe na menor página.
+ */
+export function RodapeDaListaDoServidor({
+  pagina,
+  tamanho,
+  total,
+  carregando,
+  onPagina,
+  onTamanho,
+  className,
+}: {
+  pagina: number;
+  tamanho: number;
+  total: number;
+  carregando?: boolean;
+  onPagina: (pagina: number) => void;
+  onTamanho: (tamanho: number) => void;
+  className?: string;
+}) {
+  if (total <= TAMANHOS_DA_LISTA[0]) return null;
+  return (
+    <PaginacaoNumerada
+      pagina={pagina}
+      totalDePaginas={Math.max(1, Math.ceil(total / tamanho))}
+      total={total}
+      tamanho={tamanho}
+      tamanhos={TAMANHOS_DA_LISTA}
+      onPagina={onPagina}
+      onTamanho={onTamanho}
+      carregando={carregando}
+      className={className}
+    />
+  );
+}
