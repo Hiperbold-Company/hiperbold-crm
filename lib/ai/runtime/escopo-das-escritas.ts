@@ -72,6 +72,9 @@ export const ESCOPO_DAS_ESCRITAS: Readonly<Record<string, Readonly<Record<string
   // `ctx.contatoDoTurno`), lidos pelo handler, nunca do argumento.
   crm_close_conversation: {},
   crm_update_contact: {},
+  // Cadastro NOVO (oficial #6080): não recebe id de registro nenhum, e nenhum turno a monta
+  // (`soDaIntegracao`); o handler ainda recusa com contato do turno.
+  crm_create_contact: {},
   crm_create_conversation_draft: { conversation_id: "conversa" },
   crm_assign_conversation: { conversation_id: "conversa", to_user_id: "configuracao" },
   crm_manage_tags: { target_id: "alvo_de_tag" },

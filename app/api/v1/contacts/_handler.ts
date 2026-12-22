@@ -54,7 +54,7 @@ import {
   nomeDoIndiceUnico,
 } from "@/lib/contacts/conflito-unico";
 import type { Contact } from "@/lib/types/contacts";
-import { abrirConversaDoContatoNovo } from "@/lib/contacts/conversa-ao-criar";
+import { abrirConversaDoContatoNovo, type PortaDaCriacao } from "@/lib/contacts/conversa-ao-criar";
 import type {
   ContactCreate,
   ContactPatchInterno,
@@ -702,6 +702,12 @@ export async function createContactHandler(
   supabase: SB,
   ctx: HandlerCtx,
   input: ContactCreate,
+  /**
+   * Qual porta está criando (`lib/contacts/conversa-ao-criar.ts`). Ausente vale
+   * `manual`, a da rota e da tela, que abre a conversa. `integracao` é a do
+   * `crm_create_contact`, que cadastra sem abrir conversa.
+   */
+  opcoes?: { porta?: PortaDaCriacao },
 ): Promise<CreateContactResult> {
   // ── O PADRÃO (#2730) — a MESMA régua do formulário, aqui no SERVIDOR ──────
   //
@@ -823,7 +829,7 @@ export async function createContactHandler(
   // falhar calada — o erro sai em `logger.warn` lá dentro, com org, contato e
   // porta.
   await abrirConversaDoContatoNovo(supabase, {
-    porta: "manual",
+    porta: opcoes?.porta ?? "manual",
     organizationId: ctx.organization_id,
     contactId: contact.id,
     phoneNumber: contact.phone_number,

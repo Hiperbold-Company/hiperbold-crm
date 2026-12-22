@@ -37,6 +37,7 @@ import {
   lerFunil,
   corpo as corpoDoFunil,
 } from "@/lib/leads/stage-operations";
+import { anexaFluxos, carregaFluxosPorEtapa } from "@/lib/followup/fluxos-da-etapa";
 import {
   ASSINATURA_DA_ENTRADA,
   criarEntradaAutomatica,
@@ -78,6 +79,9 @@ function deps(ctx: McpContext): DepsDaOperacao {
 
 const listStagesShape = {
   pipeline_id: z.string().uuid(),
+  // Desligado por padrão (oficial #6528): a ferramenta também é do agente que
+  // conversa com o cliente, que não precisa das leituras a mais.
+  incluir_fluxos: z.boolean().default(false),
 };
 
 export const crmListStages: McpToolDefinition<typeof listStagesShape> = {
@@ -86,7 +90,9 @@ export const crmListStages: McpToolDefinition<typeof listStagesShape> = {
     "Lista as etapas ativas de um pipeline, na ordem do quadro, com id, name, slug, position, " +
     "is_won/is_lost, win_probability (probabilidade de ganho 0-100 ou null quando a etapa nao foi " +
     "calibrada), expected_duration_hours (janela de esfriando em HORAS, ou null quando a etapa " +
-    "usa o padrao de 24 h), description (o criterio da etapa: quando um card entra nela, ou null) e a " +
+    "usa o padrao de 24 h), description (o criterio da etapa: quando um card entra nela, ou null), " +
+    "fluxos (só com incluir_fluxos=true: os fluxos de follow-up que entrar na etapa arma, " +
+    "[{id, name, sem_agente}]; ausente se a leitura falhou) e a " +
     "autoria da última mudança de configuração (last_change_actor_kind: user|ai|system). " +
     "Use antes de mover um lead ou de criar etapa nova, para não duplicar coluna existente.",
   inputSchema: listStagesShape,
@@ -98,7 +104,19 @@ export const crmListStages: McpToolDefinition<typeof listStagesShape> = {
     if (!etapas) {
       throw new ApiError(404, "not_found", undefined, ctx.requestId, "Funil não encontrado.");
     }
-    return corpoDoFunil(etapas);
+    const corpo = corpoDoFunil(etapas);
+    if (input.incluir_fluxos !== true) return corpo;
+    // A mesma leitura do REST (`app/api/v1/pipelines/[id]/stages/route.ts`), sempre
+    // pela organização do token. Se falhar, o campo fica AUSENTE em vez de lista
+    // vazia — "nenhum fluxo" e "não carregou" são respostas diferentes — e a
+    // listagem já lida não cai.
+    let fluxos: Awaited<ReturnType<typeof carregaFluxosPorEtapa>> | null = null;
+    try {
+      fluxos = await carregaFluxosPorEtapa(ctx.supabase, ctx.organizationId);
+    } catch {
+      fluxos = null;
+    }
+    return { ...corpo, etapas: anexaFluxos(corpo.etapas, fluxos) };
   },
 };
 

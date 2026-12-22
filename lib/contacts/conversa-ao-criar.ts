@@ -70,7 +70,7 @@ import { logger } from "@/lib/logger";
  * com a sessão escolhida por quem chama. `importacao_csv` é a planilha, que é o
  * único caminho em que "abrir conversa" acontece centenas de vezes de uma vez.
  */
-export type PortaDaCriacao = "manual" | "importacao_csv";
+export type PortaDaCriacao = "manual" | "importacao_csv" | "integracao";
 
 /**
  * A REGRA. Uma linha por porta — mudar o comportamento é mudar aqui, e as duas
@@ -79,6 +79,12 @@ export type PortaDaCriacao = "manual" | "importacao_csv";
 const ABRE_CONVERSA: Readonly<Record<PortaDaCriacao, boolean>> = {
   manual: true,
   importacao_csv: false,
+  // `crm_create_contact` (cadastro por integração com chave de API, oficial #6080):
+  // a rotina copia clientes de outro sistema, muitas vezes em lote, e cada contato
+  // copiado viraria uma conversa aberta sem ninguém do outro lado — o mesmo preço
+  // da planilha. A integração que quer conversar abre a conversa pela ferramenta
+  // própria (`crm_start_conversation_and_send`).
+  integracao: false,
 };
 
 /** A regra crua, para quem a precisa sem efeito (e para o teste medir). */
