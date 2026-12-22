@@ -165,3 +165,17 @@ describe("a página de um funil arquivado (#1298, item 1)", () => {
     expect(visto.podeRenomearEtapa).toBe(true);
   });
 });
+
+describe("o cabeçalho do funil em tela de tablet (768 px, barra lateral aberta)", () => {
+  // O jsdom não calcula largura: o que se prende é a regra de quebra. Um grupo
+  // `shrink-0` nunca quebra por dentro e estourava os 480 px que sobram.
+  it("as ações descem de linha em vez de estourar", async () => {
+    arquivado.valor = false;
+    await montarPagina();
+
+    const acoes = screen.getByRole("button", { name: /Novo negócio/ }).parentElement!;
+    expect(acoes).toHaveClass("flex-wrap", "min-w-0");
+    expect(acoes).not.toHaveClass("shrink-0");
+    expect(acoes.parentElement).toHaveClass("sm:flex-wrap");
+  });
+});

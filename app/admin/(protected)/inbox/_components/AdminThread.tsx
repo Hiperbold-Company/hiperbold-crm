@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { useAdminConversation } from "@/hooks/useAdminConversation";
 import { MessageBubble } from "@/components/inbox/MessageBubble";
 import { separarReacoes } from "@/lib/inbox/reacoes-no-fio";
+import { semBaloesVazios } from "@/lib/inbox/baloes-vazios";
 import { TenantBadge } from "@/components/admin/inbox/TenantBadge";
 import { AdminSidePanel } from "./AdminSidePanel";
 import { CircleNotch, Lock } from "@/lib/ui/icons";
@@ -38,7 +39,7 @@ export function AdminThreadClient({ conversationId }: Props) {
     const msgs = data?.messages ?? [];
     return [...msgs].reverse() as Message[];
   }, [data?.messages]);
-  const fio = useMemo(() => separarReacoes(messages), [messages]);
+  const fio = useMemo(() => separarReacoes(semBaloesVazios(messages)), [messages]);
 
   if (isLoading) {
     return (

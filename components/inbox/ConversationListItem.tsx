@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 
 import type { Locale } from "date-fns";
-import { format, formatDistanceToNowStrict } from "date-fns";
+import { format, formatDistanceStrict } from "date-fns";
 import { useT } from "@/hooks/i18n/useT";
 import { Check, Robot, Sparkle } from "@/lib/ui/icons";
 import { ChannelLogo } from "@/components/inbox/ChannelLogo";
@@ -130,6 +130,8 @@ interface Props {
   onToqueLongo?: (id: string) => void;
   /** Alguma conversa da lista está marcada: o toque curto alterna a marca em vez de abrir. */
   emModoSelecao?: boolean;
+  /** O instante da tela, do layout; ausente = relógio local. */
+  agora?: Date;
 }
 
 /**
@@ -159,14 +161,13 @@ function initials(name: string | null | undefined, fallback: string): string {
   return iniciaisDoNome(name) ?? fallback.slice(0, 2).toUpperCase();
 }
 
-function relativeTime(iso: string | null, locale: Locale): string {
+function relativeTime(iso: string | null, locale: Locale, now: Date): string {
   if (!iso) return "";
   const d = new Date(iso);
-  const now = new Date();
   const sameDay = d.toDateString() === now.toDateString();
   if (sameDay) return format(d, "HH:mm");
   const diff = (now.getTime() - d.getTime()) / (1000 * 60 * 60 * 24);
-  if (diff < 7) return formatDistanceToNowStrict(d, { addSuffix: false, locale: locale });
+  if (diff < 7) return formatDistanceStrict(d, now, { addSuffix: false, locale: locale });
   return format(d, "dd/MM");
 }
 
@@ -182,10 +183,11 @@ function relativeTime(iso: string | null, locale: Locale): string {
 function waitingLabel(
   conversation: ConversationWithContact,
   t: (texto: string) => string = (texto) => texto, locale: Locale,
+  agora: Date = new Date(),
 ): string {
   const since = esperaDaConversa(conversation);
   if (!since) return t("Aguardando");
-  return `${t("Aguardando")} ${formatDistanceToNowStrict(new Date(since), { addSuffix: true, locale: locale })}`;
+  return `${t("Aguardando")} ${formatDistanceStrict(new Date(since), agora, { addSuffix: true, locale: locale })}`;
 }
 
 export function ConversationListItem({
@@ -205,7 +207,9 @@ export function ConversationListItem({
   termoDaBusca = "",
   onToqueLongo,
   emModoSelecao = false,
+  agora: agoraDaTela,
 }: Props) {
+  const agora = agoraDaTela ?? new Date();
   const localeDaData = useLocaleDeData();
   const t = useT();
   const rd = useMarcaDoChat();
@@ -238,7 +242,7 @@ export function ConversationListItem({
    * (`waitingLabel`, por `esperaDaConversa`), ao lado da posição na fila.
    */
   const horaDaOrdem = conversation.last_message_at;
-  const time = relativeTime(horaDaOrdem, localeDaData);
+  const time = relativeTime(horaDaOrdem, localeDaData, agora);
   const unread = conversation.unread_count_for_assignee ?? 0;
 
   /**
@@ -528,7 +532,7 @@ export function ConversationListItem({
               className="text-2xs text-text-muted"
               title={t("Desde quando o cliente espera resposta")}
             >
-              {waitingLabel(conversation, t, localeDaData)}
+              {waitingLabel(conversation, t, localeDaData, agora)}
             </span>
           </div>
         )}

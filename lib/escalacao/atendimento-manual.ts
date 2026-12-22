@@ -204,6 +204,12 @@ export interface PausaPorAtendimentoManualInput {
   agora?: Date;
 }
 
+/** O que a pausa lê da conversa; `retomada_em` é o instante da última devolução à IA. */
+interface ConversaDaPausa {
+  bot_silenced_until: string | null;
+  retomada_em?: string | null;
+}
+
 /**
  * Pausa a IA numa conversa porque uma pessoa respondeu por fora do CRM, pelo
  * prazo da empresa (`lerPrazoDoSilencioManualMinutos`; padrão de 60 min) a
@@ -224,89 +230,106 @@ export async function pausarIaPorAtendimentoManual(
       : agora.getTime() + (await prazoDoSilencioDaEmpresaMs(admin, input.organizationId));
     const gravado = input.duravel ? "infinity" : new Date(propostoMs).toISOString();
 
-    const { data: atual, error: readErr } = await admin
-      .from("conversations")
-      .select("bot_silenced_until")
-      .eq("organization_id", input.organizationId)
-      .eq("id", input.conversationId)
-      .maybeSingle();
+    // A ESCRITA SÓ VALE SOBRE O QUE FOI LIDO. Entre a leitura e o UPDATE alguém pode ter
+    // assumido (`'infinity'`: gravar 60 min por cima devolveria a IA no meio do
+    // atendimento) ou devolvido a conversa (gravar o silêncio calaria de novo a IA que
+    // a pessoa acabou de religar). As duas condições vão no UPDATE; se ele não casa,
+    // a conversa é relida UMA vez para saber qual das duas foi.
+    let lida: ConversaDaPausa | null = null;
+    for (let tentativa = 0; tentativa < 2; tentativa += 1) {
+      const { data, error: readErr } = await admin
+        .from("conversations")
+        .select("bot_silenced_until, retomada_em:metadata->ia_retomada->>em")
+        .eq("organization_id", input.organizationId)
+        .eq("id", input.conversationId)
+        .maybeSingle();
 
-    if (readErr) {
-      logger.warn("[atendimento-manual] leitura da conversa falhou — IA não pausada", {
-        organization_id: input.organizationId,
-        conversation_id: input.conversationId,
-        detail: readErr.message.slice(0, 160),
-      });
-      return false;
-    }
-    if (atual == null) return false;
+      if (readErr) {
+        logger.warn("[atendimento-manual] leitura da conversa falhou — IA não pausada", {
+          organization_id: input.organizationId,
+          conversation_id: input.conversationId,
+          detail: readErr.message.slice(0, 160),
+        });
+        return false;
+      }
+      if (data == null) return false;
+      const atual = data as unknown as ConversaDaPausa;
 
-    // NUNCA encurta um silêncio maior já em vigor. `Infinity` (handoff formal)
-    // vence qualquer prazo finito; uma janela mais longa que a nossa também.
-    // Instante ilegível vira `null` e é tratado como "sem silêncio" — a leitura
-    // conservadora seria não pausar, e ela deixaria a IA falando por cima do
-    // humano, que é o defeito que este módulo existe para não ter.
-    const silenciadaAte = normalizarInstante(
-      (atual as { bot_silenced_until: string | null }).bot_silenced_until,
-    );
-    const atualMs =
-      silenciadaAte === null
-        ? Number.NEGATIVE_INFINITY
-        : silenciadaAte instanceof Date
-          ? silenciadaAte.getTime()
-          : silenciadaAte;
-    if (atualMs >= propostoMs) return false;
+      if (lida !== null && (atual.retomada_em ?? null) !== (lida.retomada_em ?? null)) {
+        logger.info("[atendimento-manual] conversa devolvida à IA no meio da pausa — vale a devolução", {
+          organization_id: input.organizationId,
+          conversation_id: input.conversationId,
+        });
+        return false;
+      }
 
-    // Silêncio gravado mas ilegível não prova que a conversa está livre: pausa.
-    const silencioIlegivel =
-      silenciadaAte === null &&
-      (atual as { bot_silenced_until: string | null }).bot_silenced_until != null;
-    if (input.somenteSeJaSilenciada && !silencioIlegivel && atualMs <= agora.getTime()) {
-      logger.info("[atendimento-manual] resposta automática do app — IA segue ativa", {
-        organization_id: input.organizationId,
-        conversation_id: input.conversationId,
-        canal: input.canal ?? "desconhecido",
-      });
-      return false;
-    }
+      // NUNCA encurta um silêncio maior já em vigor. `Infinity` (handoff formal)
+      // vence qualquer prazo finito; uma janela mais longa que a nossa também.
+      // Instante ilegível vira `null` e é tratado como "sem silêncio" — a leitura
+      // conservadora seria não pausar, e ela deixaria a IA falando por cima do
+      // humano, que é o defeito que este módulo existe para não ter.
+      const silenciadaAte = normalizarInstante(atual.bot_silenced_until);
+      const atualMs =
+        silenciadaAte === null
+          ? Number.NEGATIVE_INFINITY
+          : silenciadaAte instanceof Date
+            ? silenciadaAte.getTime()
+            : silenciadaAte;
+      if (atualMs >= propostoMs) return false;
 
-    // A LINHA VOLTA. Um UPDATE pode devolver `error: null` sem ter tocado em
-    // nada — uma corrida com um DELETE que apaga a linha entre a leitura de
-    // cima e esta escrita (o cliente é admin, então RLS não é a causa). Sem
-    // ler de volta, a função dizia "pausei" com o banco intacto, e a IA
-    // voltava a falar por cima do humano no turno seguinte. Pedir
-    // `select("id")` é o que torna a pausa OBSERVÁVEL: sem linha nenhuma
-    // afetada, não houve pausa — é falha.
-    const { data: afetadas, error: updErr } = await admin
-      .from("conversations")
-      .update({
-        bot_silenced_until: gravado,
-        last_handoff_at: agora.toISOString(),
-        last_handoff_reason: motivo,
-      })
-      .eq("organization_id", input.organizationId)
-      .eq("id", input.conversationId)
-      .select("id");
+      // Silêncio gravado mas ilegível não prova que a conversa está livre: pausa.
+      const silencioIlegivel = silenciadaAte === null && atual.bot_silenced_until != null;
+      if (input.somenteSeJaSilenciada && !silencioIlegivel && atualMs <= agora.getTime()) {
+        logger.info("[atendimento-manual] resposta automática do app — IA segue ativa", {
+          organization_id: input.organizationId,
+          conversation_id: input.conversationId,
+          canal: input.canal ?? "desconhecido",
+        });
+        return false;
+      }
 
-    if (updErr) {
-      logger.warn("[atendimento-manual] pausa da IA não gravada", {
-        organization_id: input.organizationId,
-        conversation_id: input.conversationId,
-        detail: updErr.message.slice(0, 160),
-      });
-      return false;
-    }
+      let escrita = admin
+        .from("conversations")
+        .update({
+          bot_silenced_until: gravado,
+          last_handoff_at: agora.toISOString(),
+          last_handoff_reason: motivo,
+        })
+        .eq("organization_id", input.organizationId)
+        .eq("id", input.conversationId);
+      const em = atual.retomada_em ?? null;
+      escrita =
+        em === null
+          ? escrita.is("metadata->ia_retomada->>em", null)
+          : escrita.eq("metadata->ia_retomada->>em", em);
+      // `'infinity'` já é o maior silêncio que existe: não há o que encurtar.
+      if (!input.duravel) {
+        escrita = escrita.or(`bot_silenced_until.is.null,bot_silenced_until.lt."${gravado}"`);
+      }
+      // A LINHA VOLTA (`select("id")`): um UPDATE pode devolver `error: null` sem ter
+      // tocado em nada, e sem contar as linhas a função dizia "pausei" com o banco intacto.
+      const { data: afetadas, error: updErr } = await escrita.select("id");
 
-    // Zero linhas é o mesmo que erro: o `error` do supabase-js fica `null` e só
-    // a contagem denuncia. Segue o contrato — devolve `false`, nunca lança.
-    const rows = afetadas?.length ?? 0;
-    if (rows === 0) {
-      logger.warn("[atendimento-manual] pausa da IA não gravada — nenhuma linha afetada", {
-        organization_id: input.organizationId,
-        conversation_id: input.conversationId,
-        rows: 0,
-      });
-      return false;
+      if (updErr) {
+        logger.warn("[atendimento-manual] pausa da IA não gravada", {
+          organization_id: input.organizationId,
+          conversation_id: input.conversationId,
+          detail: updErr.message.slice(0, 160),
+        });
+        return false;
+      }
+      if ((afetadas?.length ?? 0) > 0) {
+        break;
+      }
+      if (tentativa === 1) {
+        logger.warn("[atendimento-manual] pausa da IA não gravada — nenhuma linha afetada", {
+          organization_id: input.organizationId,
+          conversation_id: input.conversationId,
+          rows: 0,
+        });
+        return false;
+      }
+      lida = atual;
     }
 
     logger.info("[atendimento-manual] IA pausada — pessoa respondeu pelo canal", {

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseSocialMessage } from "./parser";
 import { ingestZernioInbound } from "../zernio/ingest";
+import { FalhaPermanenteDeIngestao } from "@/lib/waha/falha-transitoria";
 /** Verify the account from the tenant-owned session before any message effects. */
 export async function ingestSocialInbound(
   db: SupabaseClient,
@@ -19,7 +20,7 @@ export async function ingestSocialInbound(
   if (error) throw new Error("social_session_lookup_failed");
   if (!session) return { status: "ignored", reason: "canal_desconhecido" };
   const platform = (session.metadata as Record<string, unknown>)?.social_platform;
-  if (typeof platform !== "string") throw new Error("social_platform_missing");
+  if (typeof platform !== "string") throw new FalhaPermanenteDeIngestao("social_platform_missing", {});
   const message = parseSocialMessage(payload, session.zernio_account_id as string, platform);
   if (!message) return { status: "ignored", reason: "evento_de_outra_conta_ou_sem_interesse" };
   return ingestZernioInbound(db, {

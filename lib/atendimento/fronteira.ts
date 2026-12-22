@@ -83,6 +83,72 @@ export function mesmaFronteira(a: ServiceBoundary | null, b: ServiceBoundary | n
     a.demanda_revision === b.demanda_revision
   );
 }
+/** Por que o retorno de um caso já não pode tocar o atendimento atual. */
+export type MotivoForaDoCaso =
+  | "sem_fronteira"
+  | "atendimento_encerrado"
+  | "demanda_fechada"
+  | "conversa_trocada"
+  | "atendimento_trocado"
+  | "demanda_trocada";
+
+/**
+ * A REFERÊNCIA ESTÁVEL DO RETORNO HUMANO (oficial #5336/#6143).
+ *
+ * Mesma pergunta que `assertCurrentServiceBoundary` faz, com UMA diferença: a
+ * demanda é comparada por ID, nunca por `demandas.revision`. O gatilho
+ * `fn_demanda_revision` sobe a revisão quando alguém edita próximo passo,
+ * prazo, estado ou desfecho — rotina de retaguarda que NÃO troca o atendimento.
+ * Comparar a revisão como snapshot matava o `case_reply_turn` já enfileirado: a
+ * equipe respondia o caso, o próximo passo era ajustado antes do envio e o
+ * cliente ficava sem a resposta.
+ *
+ * O que continua vetando: conversa terminal, demanda fechada, troca de conversa,
+ * atendimento novo (`service_revision`) e troca de demanda.
+ * Devolve o motivo (null = pode enviar).
+ */
+export function motivoDoCasoForaDaFronteira(
+  expected: ServiceBoundary | null,
+  current: CurrentServiceBoundary | null,
+): MotivoForaDoCaso | null {
+  if (!expected || !current) return "sem_fronteira";
+  if (["closed", "resolved", "archived"].includes(current.status)) return "atendimento_encerrado";
+  if (current.demanda_fechada_em) return "demanda_fechada";
+  if (
+    expected.organization_id !== current.organization_id ||
+    expected.contact_id !== current.contact_id ||
+    expected.conversation_id !== current.conversation_id
+  )
+    return "conversa_trocada";
+  if (expected.service_revision !== current.service_revision) return "atendimento_trocado";
+  if (expected.demanda_id !== null && expected.demanda_id !== current.demanda_id)
+    return "demanda_trocada";
+  return null;
+}
+
+/**
+ * A IDENTIDADE da fronteira, sem o ESTADO que viaja junto na leitura.
+ *
+ * `readCurrentServiceBoundary` devolve `status` e `demanda_fechada_em` além dos
+ * seis campos de identidade, e `parseServiceBoundary` devolve o objeto COMO
+ * VEIO (o tipo é o da identidade, mas as chaves extras sobrevivem). A coluna
+ * `ai_reply_drafts.service_boundary`, escrita por `fn_reply_begin` com
+ * `fn_service_boundary(...) - 'status' - 'demanda_fechada_em' - 'service_started_at'`,
+ * guarda só a identidade: comparar o objeto inteiro com ela nunca casa, e o
+ * feedback do "Rejeitar" não chegava à sugestão seguinte (oficial #6095).
+ *
+ * É a forma que se usa para perguntar "é o mesmo atendimento?" a uma coluna.
+ */
+export function identidadeDaFronteira(b: ServiceBoundary): ServiceBoundary {
+  return {
+    organization_id: b.organization_id,
+    contact_id: b.contact_id,
+    conversation_id: b.conversation_id,
+    service_revision: b.service_revision,
+    demanda_id: b.demanda_id,
+    demanda_revision: b.demanda_revision,
+  };
+}
 export function parseServiceBoundary(value: unknown): ServiceBoundary | null {
   if (!value || typeof value !== "object") return null;
   const b = value as Record<string, unknown>;

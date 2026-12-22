@@ -114,6 +114,12 @@ function clienteFalso(estado: Estado) {
         filtros.push((l) => vs.includes(l[c]));
         return q;
       },
+      or: (expr: string) => {
+        // A única `or` deste caminho: `<coluna>.is.null,<coluna>.lte."<iso>"`.
+        const [, col, ate] = /^(\w+)\.is\.null,\1\.lte\."(.+)"$/.exec(expr)!;
+        filtros.push((l) => l[col!] == null || Date.parse(String(l[col!])) <= Date.parse(ate!));
+        return q;
+      },
       order: () => q,
       limit: () => q,
       range: () => q,
@@ -176,6 +182,25 @@ function clienteFalso(estado: Estado) {
         conv.assigned_to_user_id = (params.p_to_user_id as string | null) ?? null;
         conv.assignee_kind = params.p_to_user_id ? "user" : null;
         return { data: [{ ...conv }], error: null };
+      }
+      if (nome === "fn_conversa_marcar_retomada" || nome === "fn_conversa_gravar_chave_do_metadata") {
+        // Migration 1274: a marca antes da trava, e a volta dela quando não devolveu.
+        const conv = (estado.tabelas.conversations ?? []).find(
+          (c) => c.id === params.p_conversation_id && c.organization_id === params.p_organization_id,
+        );
+        if (!conv) return { data: null, error: null };
+        const meta = { ...((conv.metadata as Linha | undefined) ?? {}) };
+        const anterior = meta.ia_retomada ?? null;
+        if (nome === "fn_conversa_marcar_retomada") {
+          const marca = { em: "marca", por: params.p_por };
+          conv.metadata = { ...meta, ia_retomada: marca };
+          return { data: { marca, anterior }, error: null };
+        }
+        if (JSON.stringify(anterior) !== JSON.stringify(params.p_atual ?? null)) return { data: false, error: null };
+        if (params.p_valor === undefined) delete meta.ia_retomada;
+        else meta.ia_retomada = params.p_valor;
+        conv.metadata = meta;
+        return { data: true, error: null };
       }
       if (nome === "fn_conversa_devolvida_ao_agente") {
         // Contrato da função do banco (migration 1267): casa `id`, `organization_id`
@@ -392,7 +417,11 @@ describe("reactivate-bot — falha de leitura e concorrência", () => {
     });
     expect(linhaDe(estado.tabelas.contacts!, CONTATO_A).force_human).toBe(true);
     expect(estado.escritasDeComando).toEqual([]);
-    expect(estado.rpcs.map((r) => r.nome)).toEqual(["fn_conversation_assign"]);
+    expect(estado.rpcs.map((r) => r.nome)).toEqual([
+      "fn_conversa_marcar_retomada",
+      "fn_conversation_assign",
+      "fn_conversa_gravar_chave_do_metadata",
+    ]);
     expect(audit).not.toHaveBeenCalled();
   });
 

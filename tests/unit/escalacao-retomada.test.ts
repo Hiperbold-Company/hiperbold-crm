@@ -37,7 +37,12 @@ interface Captura {
   updates: Escrita[];
   inserts: Escrita[];
   rpc: Array<{ fn: string; args: Record<string, unknown> }>;
+  /** Quem saiu primeiro: a marca da devolução ou a trava do contato. */
+  ordem?: string[];
 }
+
+/** O que `fn_conversa_marcar_retomada` gravou, com o relógio do banco. */
+const MARCA_GRAVADA = { em: "2026-08-04T13:00:00.123456+00:00", por: "pessoa" };
 
 interface CenarioBanco {
   /** null = conversa não encontrada / de outra org. */
@@ -72,11 +77,13 @@ interface CenarioBanco {
   marcaNaEscrita?: boolean;
   /**
    * Sinal humano DEPOIS do corte do cron, como está na hora da escrita (cron
-   * handoff-devolucao). Na conversa sem dono, o dublê só recusa a devolução se
-   * ela trouxer o corte (`p_sem_sinal_humano_desde`); na conversa com dono,
-   * `fn_conversation_release_if_idle` responde `false`.
+   * handoff-devolucao): `fn_conversa_devolver_se_parada` responde `false`.
    */
   respostaDepoisDoCorte?: boolean;
+  /** Falha ao gravar a marca da devolução, que vem antes de a trava sair. */
+  erroAoMarcar?: { message: string } | null;
+  /** A marca de uma devolução anterior, que volta se esta não acontecer. */
+  marcaAnterior?: Record<string, unknown>;
 }
 
 /**
@@ -106,6 +113,7 @@ function fazerSupabase(cenario: CenarioBanco, cap: Captura) {
       update: (valores: Record<string, unknown>) => {
         ehUpdate = true;
         cap.updates.push({ tabela, valores });
+        if (tabela === "contacts" && valores.force_human === false) cap.ordem?.push("trava");
         return chain;
       },
       insert: (valores: Record<string, unknown>) => {
@@ -161,14 +169,21 @@ function fazerSupabase(cenario: CenarioBanco, cap: Captura) {
       if (fn === "emit_event") {
         return Promise.resolve({ data: null, error: cenario.erroDoEmitEvent ?? null });
       }
-      if (fn === "fn_conversation_release_if_idle") {
+      if (fn === "fn_conversa_marcar_retomada") {
+        cap.ordem?.push("marca");
+        return Promise.resolve(
+          cenario.erroAoMarcar
+            ? { data: null, error: cenario.erroAoMarcar }
+            : { data: { marca: MARCA_GRAVADA, anterior: cenario.marcaAnterior ?? null }, error: null },
+        );
+      }
+      if (fn === "fn_conversa_gravar_chave_do_metadata") return Promise.resolve({ data: true, error: null });
+      if (fn === "fn_conversa_devolver_se_parada") {
         return Promise.resolve({ data: cenario.respostaDepoisDoCorte !== true, error: null });
       }
       if (fn === "fn_conversa_devolvida_ao_agente") {
-        // O contrato da função: o id como recibo, ou null quando os guardas
-        // (sem dono; relógio, quando pedido) não casam.
-        const relogio = args.p_sem_sinal_humano_desde !== undefined;
-        const casa = (cenario.updateDaConversaCasa ?? true) && !(relogio && cenario.respostaDepoisDoCorte);
+        // O contrato da função: o id como recibo, ou null quando o guarda (sem dono) não casa.
+        const casa = cenario.updateDaConversaCasa ?? true;
         return Promise.resolve({ data: casa ? CONV : null, error: null });
       }
       return Promise.resolve({ data: [{ id: CONV }], error: null });
@@ -522,7 +537,11 @@ describe("devolver o atendimento ao agente", () => {
     if (!res.ok) expect(res.detalhe).toBe("deadlock detected");
     // É a PRIMEIRA escrita: falhando, a conversa não sai da fila humana.
     expect(cap.updates.filter((u) => u.tabela === "conversations")).toEqual([]);
-    expect(cap.rpc).toEqual([]);
+    // Só a marca, posta e reposta: nem release, nem devolução, nem sinal.
+    expect(cap.rpc.map((r) => r.fn)).toEqual([
+      "fn_conversa_marcar_retomada",
+      "fn_conversa_gravar_chave_do_metadata",
+    ]);
     // Controle positivo do dublê: a escrita SAIU (foi o banco que a recusou).
     // Sem isto, um dublê que simplesmente não chamasse o UPDATE daria o mesmo
     // vermelho por outro motivo.
@@ -536,9 +555,9 @@ describe("devolver o atendimento ao agente", () => {
    * O CRON DECIDE SOBRE UMA LEITURA ANTIGA (cron `handoff-devolucao`).
    *
    * Entre a varredura e a escrita o atendente pode responder sem trocar de dono
-   * — só `last_outbound_at` anda. O corte vai para DENTRO da escrita: com dono,
-   * no release sob o lock (`fn_conversation_release_if_idle`, migration 1051);
-   * sem dono, no próprio UPDATE da devolução, que é a única escrita.
+   * — só `last_outbound_at` anda, e enquanto a resposta ainda está saindo nem ele.
+   * O corte vai para DENTRO da escrita, com ou sem dono: `fn_conversa_devolver_se_parada`
+   * (migration 1274), provada em `tests/invariants/devolucao-confere-resposta-em-voo.test.ts`.
    */
   const CORTE = "2026-08-04T12:00:00.000Z";
   async function retomarPeloCron(cenario: CenarioBanco, cap: Captura) {
@@ -559,13 +578,14 @@ describe("devolver o atendimento ao agente", () => {
     );
   }
 
-  it("cron, conversa com dono: solta pelo release que confere dono E relógio sob o lock", async () => {
+  it("cron, conversa com dono: devolve pela função que confere tudo sob o lock, e por nenhuma outra", async () => {
     const cap = novaCaptura();
     const res = await retomarPeloCron(cenarioComAtendimentoHumano(), cap);
     expect(res.ok).toBe(true);
-    expect(cap.rpc.filter((r) => r.fn.startsWith("fn_conversation_"))).toEqual([
+    expect(devolucaoDe(cap)).toBeUndefined();
+    expect(cap.rpc.filter((r) => r.fn.startsWith("fn_conversation_") || r.fn === "fn_conversa_devolver_se_parada")).toEqual([
       {
-        fn: "fn_conversation_release_if_idle",
+        fn: "fn_conversa_devolver_se_parada",
         args: {
           p_organization_id: ORG,
           p_conversation_id: CONV,
@@ -596,18 +616,60 @@ describe("devolver o atendimento ao agente", () => {
     ]);
   });
 
-  it("cron, conversa sem dono: o relógio vai no UPDATE da devolução, e resposta depois do corte o recusa", async () => {
+  it("cron, conversa sem dono: a mesma função, com o dono nulo na precondição", async () => {
     const semDono = conversaPassadaAHumano({ assigned_to_user_id: null, assignee_kind: null });
     const cap = novaCaptura();
     const res = await retomarPeloCron(cenarioComAtendimentoHumano({ conversa: semDono, respostaDepoisDoCorte: true }), cap);
     expect(res).toMatchObject({ ok: false, erro: "assignment_conflict" });
     if (!res.ok) expect(res.detalhe).toBeUndefined();
-    expect(devolucaoDe(cap)).toMatchObject({ p_sem_sinal_humano_desde: CORTE });
+    expect(devolucaoDe(cap)).toBeUndefined();
+    expect(cap.rpc.find((r) => r.fn === "fn_conversa_devolver_se_parada")?.args).toEqual({
+      p_organization_id: ORG,
+      p_conversation_id: CONV,
+      p_expected_assignee: null,
+      p_sem_sinal_humano_desde: CORTE,
+    });
     expect(cap.rpc.some((r) => r.fn === "emit_event")).toBe(false);
 
     // Controle: sem resposta depois do corte, a mesma conversa é devolvida.
     const cap2 = novaCaptura();
     expect((await retomarPeloCron(cenarioComAtendimentoHumano({ conversa: semDono }), cap2)).ok).toBe(true);
+  });
+
+  /**
+   * O TURNO ANTIGO. Ele é recusado pela marca (`requireCurrentAutonomousTurn`), então a
+   * marca tem de estar no banco antes de o contato ser solto: no intervalo, ele falava.
+   */
+  it("a marca da devolução é gravada ANTES de a trava do contato sair", async () => {
+    const cap: Captura = { ...novaCaptura(), ordem: [] };
+    expect((await retomar(cenarioComAtendimentoHumano(), cap)).ok).toBe(true);
+    expect(cap.ordem).toEqual(["marca", "trava"]);
+  });
+
+  it("sem a marca gravada, a trava não sai e nada é devolvido", async () => {
+    const cap = novaCaptura();
+    const res = await retomar(cenarioComAtendimentoHumano({ erroAoMarcar: { message: "timeout" } }), cap);
+    expect(res).toMatchObject({ ok: false, erro: "assignment_conflict", detalhe: "timeout" });
+    expect(cap.updates).toEqual([]);
+    expect(devolucaoDe(cap)).toBeUndefined();
+  });
+
+  it.each([
+    ["alguém assumiu no meio", { updateDaConversaCasa: false }],
+    ["contato marcado como sempre humano no meio", { marcaNaEscrita: true }],
+    ["falha ao soltar a trava", { erroAoLimparForceHuman: { message: "x" } }],
+  ])("a devolução não aconteceu (%s): a marca anterior volta, só sobre a que esta chamada gravou", async (_n, over) => {
+    const anterior = { em: "2026-08-01T00:00:00+00:00", por: "pessoa" };
+    const cap = novaCaptura();
+    const res = await retomar(cenarioComAtendimentoHumano({ ...over, marcaAnterior: anterior }), cap);
+    expect(res.ok).toBe(false);
+    expect(cap.rpc.find((r) => r.fn === "fn_conversa_gravar_chave_do_metadata")?.args).toEqual({
+      p_organization_id: ORG,
+      p_conversation_id: CONV,
+      p_chave: "ia_retomada",
+      p_atual: MARCA_GRAVADA,
+      p_valor: anterior,
+    });
   });
 
   it("é idempotente: repetir com a conversa já no agente segue devolvendo ok", async () => {
@@ -625,6 +687,38 @@ describe("devolver o atendimento ao agente", () => {
     );
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.jaEstavaComOAgente).toBe(true);
+  });
+
+  /** O turno em andamento é recusado pela marca; sem mudança de mãos, a resposta sumiria. */
+  const MARCAS = ["fn_conversa_marcar_retomada", "fn_conversa_devolvida_ao_agente"];
+  const comAIa = (over: Record<string, unknown> = {}) =>
+    conversaPassadaAHumano({
+      assigned_to_user_id: null, assignee_kind: "ai", bot_silenced_until: null, status: "ai_handling", ...over,
+    });
+
+  it.each([
+    ["sem silêncio", {}],
+    ["silêncio já vencido", { bot_silenced_until: "2026-01-01T00:00:00+00:00" }],
+  ])("conversa que já está com a IA (%s): devolve ok e não grava a marca", async (_n, over) => {
+    const cap = novaCaptura();
+    const res = await retomar(cenarioComAtendimentoHumano({ conversa: comAIa(over) }), cap);
+    expect(res.ok).toBe(true);
+    expect(cap.rpc.map((r) => r.fn).filter((fn) => MARCAS.includes(fn))).toEqual([]);
+    const escrita = cap.updates.find((u) => u.tabela === "conversations")?.valores;
+    expect(escrita).toMatchObject({ assignee_kind: "ai", status: "ai_handling", bot_silenced_until: null });
+    expect(escrita).not.toHaveProperty("metadata");
+  });
+
+  it.each([
+    ["trava do contato ligada", {}, { ai_opt_out: false, force_human: true }],
+    ["silêncio sem prazo", { bot_silenced_until: "infinity" }, null],
+    ["silêncio ainda valendo", { bot_silenced_until: "2999-01-01T00:00:00+00:00" }, null],
+    ["com dono", { assigned_to_user_id: ATENDENTE, assignee_kind: "user" }, null],
+  ])("CONTROLE: %s ainda é devolução de verdade, e as duas marcas são gravadas", async (_n, over, contato) => {
+    const cap = novaCaptura();
+    const res = await retomar(cenarioComAtendimentoHumano({ conversa: comAIa(over), contato }), cap);
+    expect(res.ok).toBe(true);
+    expect(cap.rpc.map((r) => r.fn).filter((fn) => MARCAS.includes(fn))).toEqual(MARCAS);
   });
 
   it("conversa encerrada não é reaberta pela volta", async () => {
@@ -715,7 +809,11 @@ describe("devolver o atendimento ao agente", () => {
     // silêncio, autorização, sinal e linha do tempo ficam intocados.
     expect(cap.updates).toEqual([{ tabela: "contacts", valores: { force_human: false } }]);
     expect(cap.inserts).toEqual([]);
-    expect(cap.rpc).toEqual([]);
+    // A marca da devolução foi posta e tirada; nem release, nem devolução, nem sinal.
+    expect(cap.rpc.map((r) => r.fn)).toEqual([
+      "fn_conversa_marcar_retomada",
+      "fn_conversa_gravar_chave_do_metadata",
+    ]);
   });
 
   it("leitura do contato falhando: fail-closed — recusa sem escrever nada", async () => {

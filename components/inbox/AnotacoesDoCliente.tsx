@@ -120,6 +120,15 @@ export function AnotacoesDoCliente({ contactId, podeEditar, contexto = "chat" }:
 
         {isLoading ? (
           <Skeleton className="mt-2 h-14 w-full" />
+        ) : !data?.data ? (
+          // Sem a ficha não se sabe se há anotação: oferecer um campo vazio
+          // convidaria a escrever por cima do que não carregou.
+          <div className="mt-2 space-y-2">
+            <p role="alert" className="text-xs text-error-fg">{t("Erro ao carregar contato.")}</p>
+            <Button type="button" size="sm" variant="outline" onClick={() => void refetch()}>
+              {t("Tentar novamente")}
+            </Button>
+          </div>
         ) : editando ? (
           <div className="mt-2 space-y-2">
             <Textarea

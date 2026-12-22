@@ -91,6 +91,11 @@ export interface NumeroInternoDeAviso {
   /** `config_aviso_de_caso.channel_session_id` — a conexão que envia os avisos. */
   sessaoId?: string | null;
   /**
+   * `config_aviso_de_caso.ligado`. Só os COMANDOS o leem (o banco recusa comando
+   * com o aviso pausado); o corte do número interno o ignora — ver o cabeçalho.
+   */
+  avisoLigado?: boolean;
+  /**
    * `config_aviso_de_caso.destino_modo` (#3900). Só `responsavel` muda a leitura
    * do destino; ausente/`fixo` é o comportamento de sempre.
    */
@@ -273,7 +278,8 @@ export async function lerNumeroInternoDeAviso(
   const emCache = _cache.get(organizationId);
   if (emCache && agora - emCache.at < TTL_DO_CACHE_MS) return emCache.valor;
 
-  // ⚠️ `ligado` NÃO entra no `select` nem no `where` — ver o cabeçalho.
+  // ⚠️ `ligado` NÃO entra no `where` nem no corte — ver o cabeçalho. Ele é lido
+  // só para `avisoLigado`, que decide se um texto pode ser comando.
   //
   // ⚠️ O `try` cobre a CHAMADA, não só o `error` do PostgREST — e a diferença
   // não é zelo: este código roda dentro do webhook de mensagem, e uma exceção
@@ -284,7 +290,7 @@ export async function lerNumeroInternoDeAviso(
   try {
     const r = await db
       .from("config_aviso_de_caso")
-      .select("telefone_destino, destino_jid, resposta_whatsapp_habilitada, channel_session_id, destino_modo")
+      .select("telefone_destino, destino_jid, resposta_whatsapp_habilitada, channel_session_id, destino_modo, ligado")
       .eq("organization_id", organizationId)
       .maybeSingle();
     if (r.error) throw new Error(r.error.message);
@@ -306,6 +312,7 @@ export async function lerNumeroInternoDeAviso(
     resposta_whatsapp_habilitada?: boolean | null;
     channel_session_id?: string | null;
     destino_modo?: string | null;
+    ligado?: boolean | null;
   } | null;
   const modo = linha?.destino_modo ?? null;
   const valor: NumeroInternoDeAviso = {
@@ -313,6 +320,7 @@ export async function lerNumeroInternoDeAviso(
     jid: linha?.destino_jid ?? null,
     respostaWhatsappHabilitada: linha?.resposta_whatsapp_habilitada === true,
     sessaoId: linha?.channel_session_id ?? null,
+    avisoLigado: linha?.ligado === true,
     destinoModo: modo,
     // Só o modo `responsavel` precisa saber quem são os membros: em `fixo` o
     // destino é o número da empresa e não há exceção a aplicar (#3900).

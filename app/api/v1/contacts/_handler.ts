@@ -54,7 +54,7 @@ import {
   nomeDoIndiceUnico,
 } from "@/lib/contacts/conflito-unico";
 import type { Contact } from "@/lib/types/contacts";
-import { abrirConversaDoContatoNovo } from "@/lib/contacts/conversa-ao-criar";
+import { abrirConversaDoContatoNovo, type PortaDaCriacao } from "@/lib/contacts/conversa-ao-criar";
 import type {
   ContactCreate,
   ContactPatchInterno,
@@ -702,6 +702,12 @@ export async function createContactHandler(
   supabase: SB,
   ctx: HandlerCtx,
   input: ContactCreate,
+  /**
+   * Qual porta está criando (`lib/contacts/conversa-ao-criar.ts`). Ausente vale
+   * `manual`, a da rota e da tela, que abre a conversa. `integracao` é a do
+   * `crm_create_contact`, que cadastra sem abrir conversa.
+   */
+  opcoes?: { porta?: PortaDaCriacao },
 ): Promise<CreateContactResult> {
   // ── O PADRÃO (#2730) — a MESMA régua do formulário, aqui no SERVIDOR ──────
   //
@@ -823,7 +829,7 @@ export async function createContactHandler(
   // falhar calada — o erro sai em `logger.warn` lá dentro, com org, contato e
   // porta.
   await abrirConversaDoContatoNovo(supabase, {
-    porta: "manual",
+    porta: opcoes?.porta ?? "manual",
     organizationId: ctx.organization_id,
     contactId: contact.id,
     phoneNumber: contact.phone_number,
@@ -1082,6 +1088,29 @@ export async function patchContactHandler(
       ctx.requestId,
       traduzir("Nenhum campo para atualizar.", ctx.idioma ?? "pt-BR"),
     );
+  }
+
+  // Apagar o principal com telefone extra deixaria os extras sem número de
+  // resposta. Recusa ANTES do UPDATE: nada é gravado.
+  if (input.phone_number === null && (existing as { phone_number?: string | null }).phone_number) {
+    const { data: extras, error: errExtras } = await supabase
+      .from("contact_phones")
+      .select("id")
+      .eq("organization_id", ctx.organization_id)
+      .eq("contact_id", contactId)
+      .limit(1);
+    if (errExtras) {
+      throw new ApiError(500, "internal_error", undefined, ctx.requestId, errExtras.message);
+    }
+    if (extras && extras.length > 0) {
+      throw new ApiError(
+        409,
+        "primary_phone_has_extras",
+        undefined,
+        ctx.requestId,
+        traduzir("Este contato tem telefones extras, então o número principal não pode ser removido.", ctx.idioma ?? "pt-BR"),
+      );
+    }
   }
 
   const tagServiceOrigin = input.tags !== undefined

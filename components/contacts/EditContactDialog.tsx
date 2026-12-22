@@ -30,7 +30,6 @@ import { camposQueMudaram, mensagemDaRecusa, recusasDePadrao } from "@/lib/leads
 import {
   contactPatchSchemaDoPais,
   CONTACT_TIPOS,
-  type ContactPatch,
   type ContactType,
 } from "@/lib/schemas/contacts";
 import { useUpdateContact } from "@/hooks/contacts/useUpdateContact";
@@ -211,6 +210,9 @@ export function EditContactDialog({
     onOpenChange(v);
   }
 
+  // Lido na renderização: o `formState` do react-hook-form só acompanha o que foi lido nela.
+  const telefoneEditado = form.formState.dirtyFields.phone_number;
+
   async function onSubmit(values: FormShape) {
     setServerError(null);
 
@@ -253,7 +255,11 @@ export function EditContactDialog({
     const payload: Record<string, unknown> = {};
     if (values.name?.trim()) payload.name = values.name.trim();
     if (values.email?.trim()) payload.email = values.email.trim();
-    if (values.phone_number?.trim()) payload.phone_number = values.phone_number.trim();
+    // Só apagar um número salvo pede a remoção. Trocar de contato reseta o
+    // formulário e, com ele, o que conta como mexido.
+    const telefone = values.phone_number?.trim();
+    if (telefone) payload.phone_number = telefone;
+    else if (telefone === "" && telefoneEditado && contact.phone_number) payload.phone_number = null;
     // Igual aos campos de cima: só manda quando há data. O `type="date"` devolve
     // `AAAA-MM-DD` (a forma que `contactPatchSchema` e a coluna `birthdate` já
     // exigem), então o diálogo não normaliza nada — o que se digita é o que se
@@ -290,7 +296,7 @@ export function EditContactDialog({
       return;
     }
     try {
-      await update.mutateAsync(parsed.data as ContactPatch);
+      await update.mutateAsync(parsed.data);
       toast.success(t("Contato atualizado"));
       mudarAbertura(false);
     } catch {

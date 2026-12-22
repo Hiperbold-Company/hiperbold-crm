@@ -619,6 +619,7 @@ export type Database = {
           id: string;
           kind: string;
           legacy_recovery_code: string | null;
+          negocios: Json;
           organization_id: string | null;
           para_user_id: string | null;
           ref_id: string | null;
@@ -637,6 +638,7 @@ export type Database = {
           id?: string;
           kind: string;
           legacy_recovery_code?: string | null;
+          negocios?: Json;
           organization_id?: string | null;
           para_user_id?: string | null;
           ref_id?: string | null;
@@ -654,6 +656,7 @@ export type Database = {
           id?: string;
           kind?: string;
           legacy_recovery_code?: string | null;
+          negocios?: Json;
           organization_id?: string | null;
           para_user_id?: string | null;
           ref_id?: string | null;
@@ -6991,6 +6994,10 @@ export type Database = {
       channel_session_health: {
         Row: {
           channel_session_id: string;
+          episode_drops: number;
+          episode_ended_at: string | null;
+          episode_item_id: string | null;
+          episode_started_at: string | null;
           escalated_status: string | null;
           health_held_at: string | null;
           health_hold_active: boolean;
@@ -7005,6 +7012,10 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           channel_session_id: string;
+          episode_drops?: number;
+          episode_ended_at?: string | null;
+          episode_item_id?: string | null;
+          episode_started_at?: string | null;
           escalated_status?: string | null;
           health_held_at?: string | null;
           health_hold_active?: boolean;
@@ -7018,6 +7029,10 @@ export type Database = {
         };
         Update: {
           channel_session_id?: string;
+          episode_drops?: number;
+          episode_ended_at?: string | null;
+          episode_item_id?: string | null;
+          episode_started_at?: string | null;
           escalated_status?: string | null;
           health_held_at?: string | null;
           health_hold_active?: boolean;
@@ -8590,8 +8605,9 @@ export type Database = {
           usable_for_rag_marked_by: string | null;
           comando_da_conversa: string | null;
           tags_do_contato: string[] | null;
+          contato_pessoal: boolean | null;
         };
-        ComputedFields: "comando_da_conversa" | "tags_do_contato";
+        ComputedFields: "comando_da_conversa" | "contato_pessoal" | "tags_do_contato";
         Insert: {
           active_agent_set_at?: string | null;
           active_ai_agent_id?: string | null;
@@ -9178,8 +9194,9 @@ export type Database = {
           webhook_source_id: string | null;
           won_reason: string | null;
           tags_efetivas: string[] | null;
+          contato_pessoal: boolean | null;
         };
-        ComputedFields: "tags_efetivas";
+        ComputedFields: "contato_pessoal" | "tags_efetivas";
         Insert: {
           assigned_at?: string | null;
           closed_at?: string | null;
@@ -10164,6 +10181,49 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "disclosure_template_versions_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      efeitos_da_entrada: {
+        Row: {
+          concluido_em: string | null;
+          iniciado_em: string;
+          message_id: string;
+          organization_id: string;
+          pendentes: string[] | null;
+          tentativas: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          concluido_em?: string | null;
+          iniciado_em?: string;
+          message_id: string;
+          organization_id: string;
+          pendentes?: string[] | null;
+          tentativas?: number;
+        };
+        Update: {
+          concluido_em?: string | null;
+          iniciado_em?: string;
+          message_id?: string;
+          organization_id?: string;
+          pendentes?: string[] | null;
+          tentativas?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "efeitos_da_entrada_message_id_fkey";
+            columns: ["message_id"];
+            isOneToOne: true;
+            referencedRelation: "messages";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "efeitos_da_entrada_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
             referencedRelation: "organizations";
@@ -16567,8 +16627,9 @@ export type Database = {
           transcript: Json | null;
           updated_at: string;
           wacalls_call_id: string | null;
+          contato_pessoal: boolean | null;
         };
-        ComputedFields: never;
+        ComputedFields: "contato_pessoal";
         Insert: {
           ai_agent_id?: string | null;
           answered_at?: string | null;
@@ -17737,6 +17798,9 @@ export type Database = {
       fn_agenda_ocupacao_google_do_dono: {
         Args: { p_ate: string; p_de: string; p_org: string; p_owner: string };
         Returns: {
+          connection_id: string;
+          connection_last_sync_at: string;
+          connection_provider: string;
           connection_status: string;
           ends_at: string;
           starts_at: string;
@@ -18766,6 +18830,15 @@ export type Database = {
         Args: { p_contact: string; p_org: string };
         Returns: number;
       };
+      fn_conversa_devolver_se_parada: {
+        Args: {
+          p_conversation_id: string;
+          p_expected_assignee: string;
+          p_organization_id: string;
+          p_sem_sinal_humano_desde: string;
+        };
+        Returns: boolean;
+      };
       fn_conversa_devolvida_ao_agente: {
         Args: {
           p_conversation_id: string;
@@ -18775,6 +18848,20 @@ export type Database = {
           p_status: string;
         };
         Returns: string;
+      };
+      fn_conversa_gravar_chave_do_metadata: {
+        Args: {
+          p_atual?: Json;
+          p_chave: string;
+          p_conversation_id: string;
+          p_organization_id: string;
+          p_valor?: Json;
+        };
+        Returns: boolean;
+      };
+      fn_conversa_marcar_retomada: {
+        Args: { p_conversation_id: string; p_organization_id: string; p_por: string };
+        Returns: Json;
       };
       fn_conversa_que_continua: {
         Args: { p_conversation_id: string; p_organization_id: string; p_user_id: string };
@@ -18863,6 +18950,25 @@ export type Database = {
         };
         Returns: boolean;
       };
+      fn_conversation_release_if_unanswered: {
+        Args: {
+          p_conversation_id: string;
+          p_entregue_em: string;
+          p_expected_assignee: string;
+          p_organization_id: string;
+        };
+        Returns: boolean;
+      };
+      fn_conversation_return_to_routing: {
+        Args: {
+          p_conversation_id: string;
+          p_entregue_em: string;
+          p_expected_assignee: string;
+          p_marca: Json;
+          p_organization_id: string;
+        };
+        Returns: boolean;
+      };
       fn_conversation_scope: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -18948,6 +19054,19 @@ export type Database = {
         Returns: number;
       };
       fn_definir_meta_lead_birth: { Args: { p_enabled: boolean; p_org: string }; Returns: string };
+      fn_definir_pausa_de_canal_condicional: {
+        Args: {
+          p_agenda: string;
+          p_agenda_esperada: string | null;
+          p_canal: string;
+          p_desativado: boolean;
+          p_disabled_esperado: boolean;
+          p_org: string;
+          p_origem: string;
+          p_origem_esperada: string | null;
+        };
+        Returns: number;
+      };
       fn_definir_pausa_de_canal: {
         Args: {
           p_agenda: string;

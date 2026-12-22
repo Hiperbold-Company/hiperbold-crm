@@ -13,6 +13,8 @@ import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { buscaEmLotes } from "@/lib/supabase/em-lotes";
+import { lerPorCursor, TAMANHO_DA_PAGINA } from "@/lib/supabase/pagina";
 import { dataIsoNoFuso } from "@/lib/propostas/data-no-fuso";
 import { FUSO_PADRAO, fusoUtilizavel } from "@/lib/tempo/fusos";
 
@@ -42,22 +44,33 @@ async function rodarVencimento(
   admin: ReturnType<typeof createAdminClient>,
   requestId: string,
 ): Promise<VencimentoResult> {
-  const { data: candidatas, error: selErr } = await admin
-    .from("crm_proposals")
-    .select("id, organization_id, lead_id, contact_id, status, valid_until")
-    .eq("status", "enviada")
-    .not("valid_until", "is", null);
-  if (selErr) throw new Error(`query_failed: ${selErr.message}`);
+  // TODAS, por cursor em `id`: o PostgREST corta a resposta em 1.000 linhas sem
+  // erro, e a vencida além da milésima nunca virava `vencida`.
+  const { linhas: candidatas, erro } = await lerPorCursor<PropostaParaVerificar>((ultima) => {
+    const consulta = admin
+      .from("crm_proposals")
+      .select("id, organization_id, lead_id, contact_id, status, valid_until")
+      .eq("status", "enviada")
+      .not("valid_until", "is", null);
+    return (ultima ? consulta.gt("id", ultima.id) : consulta).order("id").limit(TAMANHO_DA_PAGINA);
+  });
+  if (erro !== null) throw new Error(`query_failed: ${erro}`);
 
-  const orgIds = [...new Set((candidatas ?? []).map((p) => p.organization_id))];
+  const orgIds = [...new Set(candidatas.map((p) => p.organization_id))];
   const fusoPorOrganizacao = new Map<string, string>();
   if (orgIds.length > 0) {
-    const { data: orgs } = await admin.from("organizations").select("id, timezone").in("id", orgIds);
-    for (const o of (orgs ?? []) as Array<{ id: string; timezone: string | null }>) {
+    const { data: orgs, error: erroDoFuso } = await buscaEmLotes<{ id: string; timezone: string | null }>(
+      orgIds,
+      (lote) => admin.from("organizations").select("id, timezone").in("id", lote),
+    );
+    if (erroDoFuso) {
+      logger.warn("[proposal-expiry] fusos não lidos; vale o padrão", { error: erroDoFuso.message, requestId });
+    }
+    for (const o of orgs) {
       fusoPorOrganizacao.set(o.id, fusoUtilizavel(o.timezone));
     }
   }
-  const vencidas = encontrarPropostasVencidas(candidatas ?? [], new Date(), fusoPorOrganizacao);
+  const vencidas = encontrarPropostasVencidas(candidatas, new Date(), fusoPorOrganizacao);
   if (vencidas.length === 0) return { vencidas: 0 };
 
   for (const p of vencidas) {

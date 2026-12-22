@@ -240,9 +240,9 @@ describe("a porta do WhatsApp é decidida ANTES de qualquer consulta", () => {
   it("sem opt-in a rodada nem busca canal da organização", () => {
     // A guarda da issue: quem não escolheu WhatsApp não gera consulta de canal,
     // não gera consulta de contato, não abre conversa. O `if (pref.whatsapp)`
-    // é a porta, e ele vem antes de `sessaoProntaParaEnvio`.
+    // é a porta, e ele vem antes de `escolherSessaoParaEnvio`.
     const optIn = fonte.indexOf("if (pref.whatsapp)");
-    const canal = fonte.indexOf("sessaoProntaParaEnvio(");
+    const canal = fonte.indexOf("escolherSessaoParaEnvio(");
     expect(optIn).toBeGreaterThan(-1);
     expect(canal).toBeGreaterThan(-1);
     expect(optIn).toBeLessThan(canal);
@@ -363,9 +363,8 @@ describe("o lembrete por telefone pede o canal que alcança o aparelho (#3358)",
     // WORKING mais ANTIGA da organização — e numa organização que conectou o
     // Instagram antes do WhatsApp essa é a social, que não alcança telefone
     // nenhum: o lembrete ia para o Instagram e era recusado pela janela de 24h.
-    expect(fonte).toContain(
-      "sessaoProntaParaEnvio(admin, tarefa.organization_id, { preferirTelefone: true })",
-    );
+    const chamada = fonte.slice(fonte.indexOf("escolherSessaoParaEnvio(admin"));
+    expect(chamada.slice(0, 200)).toContain("preferirTelefone: true");
   });
 
   it("a sessão escolhida é a MESMA que vai para `ensureConversation`", () => {

@@ -19,11 +19,10 @@ import type * as ObsLogger from "@/lib/agent-engine/obs/logger";
  * de produção (evento `ai_agent.dispatch_requested` → drain → job `inbound_turn`),
  * não gravando a mensagem direto no banco.
  *
- * E o caso em que ninguém responderia: a mensagem reentregue com atraso chega
- * DEPOIS da leitura do turno, mas com o relógio do aparelho ANTERIOR à última
- * mensagem lida. O anti-backlog do drain ordena por esse relógio e pula o evento
- * dela como superado; se a régua descartasse a resposta por causa dela, o
- * cliente ficaria sem nenhuma.
+ * E a mensagem reentregue com atraso: chega DEPOIS da leitura do turno, mas com o
+ * relógio do aparelho ANTERIOR à última mensagem lida. Ela não segura a resposta em
+ * andamento e, atrasada até 10 minutos, ganha turno próprio no drain, porque aquele
+ * turno nunca a viu.
  */
 
 const container = process.env.TEST_DB_CONTAINER;
@@ -89,7 +88,7 @@ async function inbound(texto: string, em: string, sentAt = em): Promise<string> 
  * `turno-nao-responde-duas-vezes.test.ts`, e é o drain — não o agente — que
  * está sob teste aqui.
  */
-async function despacharPeloDrain(msgId: string): Promise<void> {
+async function despacharPeloDrain(ids: string | string[], debounceMs = 0): Promise<void> {
   const agente = crypto.randomUUID();
   const versao = crypto.randomUUID();
   await pool.query(
@@ -104,7 +103,7 @@ async function despacharPeloDrain(msgId: string): Promise<void> {
     [versao, ORG, agente, SESSION],
   );
   await pool.query(`update ai_agents set published_version_id = $1 where id = $2`, [versao, agente]);
-  await pool.query(
+  for (const msgId of [ids].flat()) await pool.query(
     `insert into event_log (organization_id, event_type, entity_kind, entity_id, payload, status)
      values ($1::uuid, 'ai_agent.dispatch_requested', 'message', $2::uuid,
              jsonb_build_object('organization_id', $1::text, 'conversation_id', $3::text,
@@ -116,7 +115,7 @@ async function despacharPeloDrain(msgId: string): Promise<void> {
   try {
     await m.drainTick(
       pool,
-      { batchSize: 20, intervalMs: 100, idleIntervalMs: 100, debounceMs: 0, reapTimeoutMs: 300_000 },
+      { batchSize: 20, intervalMs: 100, idleIntervalMs: 100, debounceMs, reapTimeoutMs: 300_000 },
       m.createLogger(),
     );
   } finally {
@@ -130,11 +129,28 @@ const USO = {
 };
 
 /**
+ * Uma fala por turno: o anti-banimento barra a frase igual repetida no número, e o
+ * silêncio dele se confundiria com o da régua que está sob teste.
+ */
+const FALAS = [
+  "Tudo bem também! Como posso te ajudar?",
+  "Temos esse pneu em estoque, quer que eu separe um par?",
+  "Olá! Me conta qual é o modelo da sua moto.",
+  "Consigo verificar o preço agora mesmo para você.",
+  "Recebi sua mensagem, já vejo a medida certa.",
+  "Boa tarde! Em qual cidade você está?",
+  "Claro, fazemos a troca aqui na loja também.",
+  "Obrigado pela foto, ajudou bastante.",
+];
+let turnos = 0;
+
+/**
  * Modelo fake: na 1ª chamada pede `send_message`; depois encerra. Com `chegada`,
  * a pergunta do cliente CHEGA nessa 1ª chamada — durante os 10–40 s do modelo,
  * como no caso medido — e é despachada pelo drain.
  */
 function modelo(chegada: { sentAt?: string } | null) {
+  const fala = FALAS[turnos++ % FALAS.length]!;
   let chamadas = 0;
   return async () => {
     chamadas += 1;
@@ -149,7 +165,7 @@ function modelo(chegada: { sentAt?: string } | null) {
             type: "tool-call" as const,
             toolCallId: "c1",
             toolName: "send_message",
-            input: JSON.stringify({ body: "Tudo bem também! Como posso te ajudar?" }),
+            input: JSON.stringify({ body: fala }),
           },
         ],
         finishReason: { unified: "tool-calls" as const, raw: undefined },
@@ -171,10 +187,10 @@ function modelo(chegada: { sentAt?: string } | null) {
   };
 }
 
-/** Reivindica o próximo job da fila (tem de ser `jobId`) e o roda até o fim. */
-async function rodarJob(jobId: string, fake: ReturnType<typeof modelo>): Promise<void> {
+/** Reivindica o próximo job da fila (tem de ser `jobId`, se dado) e o roda até o fim. */
+async function rodarJob(jobId: string | null, fake: ReturnType<typeof modelo>): Promise<void> {
   const [claimed] = await m.queue.claimJobs(pool, { workerId: "descartada", maxConcurrency: 1 });
-  expect(claimed?.id).toBe(jobId);
+  expect(claimed?.id).toEqual(jobId ?? expect.any(String));
   const handler = m.createInboundTurnHandler({
     crmCfg: { supabase: {} as never },
     llmCfg: { openrouterApiKey: "fake" } as never,
@@ -201,7 +217,20 @@ async function rodarJob(jobId: string, fake: ReturnType<typeof modelo>): Promise
         channel: "captura",
         send: async () => {
           enviados += 1;
-          return { kind: "sent" as const, idempotencyKey: `k${enviados}`, messageId: `m${enviados}` };
+          // O que o canal real deixa no banco: é o que `ultimaInboundJaRespondida` lê.
+          const messageId = crypto.randomUUID();
+          await pool.query(
+            `insert into messages (id, organization_id, conversation_id, channel_session_id, contact_id,
+               type, direction, status, body, sent_via, sent_at, created_at)
+             values ($1,$2,$3,$4,$5,'text','outbound','sent','resposta','ai',now(),now())`,
+            [messageId, ORG, CONV, SESSION, CONTACT],
+          );
+          await pool.query(
+            `insert into send_ledger (organization_id, contact_id, job_id, seq, body_hash, status, crm_message_id)
+             values ($1,$2,$3,$4,'h','accepted',$5)`,
+            [ORG, CONTACT, claimed!.id, enviados, messageId],
+          );
+          return { kind: "sent" as const, idempotencyKey: `k${enviados}`, messageId };
         },
         sessionHealth: async () => ({ healthy: true, status: "WORKING" }),
         capabilities: () => ({ freeform: true, media: true, audio: true }),
@@ -338,11 +367,45 @@ describe("a resposta descartada tem quem responda depois", () => {
     ).toBe(false);
   });
 
-  it("a reentregue com atraso, que o drain não vai atender, não segura a resposta", async () => {
+  it("a reentregue com atraso não segura a resposta em andamento e ganha turno próprio", async () => {
     // "Oi" foi há 20 s e "Tudo bem?" há 15 s pelo aparelho; esta é de 17 s atrás.
     await turnoDuranteOQualAPerguntaChega({ sentAt: haSegundos(17) });
 
+    expect(enviados).toBe(1);
+    const jobs = await jobsDaPergunta();
+    expect(jobs).toEqual([{ id: expect.any(String), status: "pending" }]);
+
+    await rodarJob(jobs[0]!.id, modelo(null));
+    expect(enviados).toBe(2);
+  });
+
+  it("reentregue com outra mais nova na conversa: 5 min de atraso ganha turno; 2 h, não", async () => {
+    await inbound("a mais nova", haSegundos(30));
+    const de5min = await inbound(PERGUNTA, haSegundos(5), haSegundos(305));
+    await despacharPeloDrain(de5min);
+    expect(await jobsDaPergunta()).toHaveLength(1);
+
+    await pool.query("delete from job_queue where organization_id = $1", [ORG]);
+    await pool.query("delete from messages where id = $1", [de5min]);
+    await despacharPeloDrain(await inbound(PERGUNTA, haSegundos(5), haSegundos(7_205)));
     expect(await jobsDaPergunta()).toEqual([]);
+  });
+
+  it.each([
+    ["sem espera de rajada: dois jobs, e o segundo se cala", 0, 2],
+    ["com espera de rajada: um job só", 8_000, 1],
+  ])("imagem enviada antes do texto e gravada depois dele, %s", async (_nome, debounceMs, quantosJobs) => {
+    const texto = await inbound("isso é de vocês?", haSegundos(10), haSegundos(12));
+    const imagem = await inbound("foto do pneu", haSegundos(9), haSegundos(15));
+    await pool.query("update messages set type = 'image' where id = $1", [imagem]);
+    await despacharPeloDrain([texto, imagem], debounceMs);
+
+    const { rows: jobs } = await pool.query<{ id: string }>(
+      "update job_queue set run_after = now() where organization_id = $1 returning id", [ORG],
+    );
+    expect(jobs).toHaveLength(quantosJobs);
+    // Um job por vez, na ordem em que a fila entrega.
+    for (let i = 0; i < jobs.length; i++) await rodarJob(null, modelo(null));
     expect(enviados).toBe(1);
   });
 });

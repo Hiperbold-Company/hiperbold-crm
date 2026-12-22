@@ -3,6 +3,13 @@ import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { createClient, prepareRealtimeAuthentication } from "@/lib/supabase/browser";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
+/**
+ * Carência na aba oculta antes de soltar o canal de quem pede `pausarOculta`.
+ * Trocar de aba rápido não pode derrubar e reassinar: o join novo e a janela
+ * sem entrega custariam mais que esses segundos.
+ */
+export const TEMPO_PARA_PAUSAR_OCULTA_MS = 60_000;
+
 export type RealtimeStatus =
   | "connecting"
   | "subscribed"
@@ -21,6 +28,13 @@ export interface UseRealtimeChannelOpts {
   broadcast?: { event: string };
   onChange: (payload: unknown) => void;
   enabled?: boolean;
+  /**
+   * Solta o canal depois de `TEMPO_PARA_PAUSAR_OCULTA_MS` com a aba oculta, e na
+   * volta reassina e entrega `{ tipo: "reassinado" }` ao `onChange`. Padrão
+   * desligado: só ligue em quem RELÊ tudo ao receber esse aviso (o Realtime não
+   * guarda o que passou), e nunca em aviso que precisa tocar com a aba escondida.
+   */
+  pausarOculta?: boolean;
 }
 
 /**
@@ -68,7 +82,7 @@ export function useRealtimeChannel(opts: UseRealtimeChannelOpts): {
    */
   ultimaEntrega: RefObject<number | null>;
 } {
-  const { name, postgresChanges, broadcast, onChange, enabled = true } = opts;
+  const { name, postgresChanges, broadcast, onChange, enabled = true, pausarOculta = false } = opts;
 
   // ref makes onChange identity-stable so changing handler doesn't re-subscribe
   const onChangeRef = useRef(onChange);
@@ -93,6 +107,44 @@ export function useRealtimeChannel(opts: UseRealtimeChannelOpts): {
 
   const [status, setStatus] = useState<RealtimeStatus>(enabled ? "connecting" : "closed");
 
+  // A aba está oculta há mais que a carência, então o canal fica fora.
+  const [pausada, setPausada] = useState(false);
+  const avisarNaVolta = useRef(false);
+
+  useEffect(() => {
+    if (!enabled || !pausarOculta) return;
+    let relogio: ReturnType<typeof setTimeout> | null = null;
+    let fora = false;
+    const limparRelogio = () => {
+      if (relogio) clearTimeout(relogio);
+      relogio = null;
+    };
+    const aoMudarVisibilidade = () => {
+      if (document.visibilityState === "hidden") {
+        relogio ??= setTimeout(() => {
+          fora = true;
+          avisarNaVolta.current = true;
+          setPausada(true);
+        }, TEMPO_PARA_PAUSAR_OCULTA_MS);
+        return;
+      }
+      limparRelogio();
+      if (!fora) return;
+      fora = false;
+      // A saída foi de propósito: o que mudou no intervalo não é entrega perdida,
+      // e sem este carimbo o refetch de segurança contaria uma divergência falsa.
+      ultimaEntrega.current = Date.now();
+      setPausada(false);
+    };
+    aoMudarVisibilidade();
+    document.addEventListener("visibilitychange", aoMudarVisibilidade);
+    return () => {
+      limparRelogio();
+      document.removeEventListener("visibilitychange", aoMudarVisibilidade);
+      setPausada(false);
+    };
+  }, [enabled, pausarOculta]);
+
   // React 19 strict mode mounts effects twice in dev. If two consumers ever
   // share the same logical channel name (or the same component re-mounts),
   // Supabase reuses the existing channel object — calling `.on()` after the
@@ -101,7 +153,7 @@ export function useRealtimeChannel(opts: UseRealtimeChannelOpts): {
   const instanceId = useId();
 
   useEffect(() => {
-    if (!enabled) {
+    if (!enabled || pausada) {
       setStatus("closed");
       return;
     }
@@ -202,8 +254,10 @@ export function useRealtimeChannel(opts: UseRealtimeChannelOpts): {
           // depois. Uma entrega sintética força quem escuta a buscar de novo,
           // e é ela que fecha o buraco de verdade: sem isso o canal volta a
           // funcionar para o PRÓXIMO evento e a tela segue sem o anterior.
-          if (tentativas > 0) {
+          // O mesmo vale para quem saiu de propósito com a aba escondida.
+          if (tentativas > 0 || avisarNaVolta.current) {
             tentativas = 0;
+            avisarNaVolta.current = false;
             handler({ tipo: "reassinado" });
           }
           return;
@@ -234,7 +288,7 @@ export function useRealtimeChannel(opts: UseRealtimeChannelOpts): {
     };
     // intentionally omit onChange (ref); only re-subscribe when channel topology changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, enabled, instanceId, postgresChanges?.event, postgresChanges?.table, postgresChanges?.filter, postgresChanges?.schema, broadcast?.event]);
+  }, [name, enabled, pausada, instanceId, postgresChanges?.event, postgresChanges?.table, postgresChanges?.filter, postgresChanges?.schema, broadcast?.event]);
 
   return { status, ultimaEntrega };
 }

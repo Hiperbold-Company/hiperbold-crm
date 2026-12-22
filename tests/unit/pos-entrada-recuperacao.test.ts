@@ -190,7 +190,7 @@ describe("aplicarEfeitosDaRecuperacao (Spec 32 §3)", () => {
 
   it("um efeito que falha não impede os seguintes, e não lança", async () => {
     sp.reatividade.mockRejectedValueOnce(new Error("reatividade caiu") as never);
-    await expect(aplicarEfeitosDaRecuperacao(admin as never, entrada())).resolves.toBeUndefined();
+    await expect(aplicarEfeitosDaRecuperacao(admin as never, entrada())).resolves.toBe(true);
 
     // O passo de follow-up falhou; a resposta de campanha e a conversa seguem.
     expect(sp.respostaCampanha).toHaveBeenCalledTimes(1);

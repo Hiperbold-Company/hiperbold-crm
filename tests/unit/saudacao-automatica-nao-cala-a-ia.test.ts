@@ -85,6 +85,16 @@ function banco(silenciadaAte: string | null = null) {
       in: (c: string, v: unknown[]) => ((r = r.filter((l) => v.includes(l[c]))), q),
       gte: (c: string, v: string) => ((r = r.filter((l) => String(l[c]) >= v)), q),
       lte: (c: string, v: string) => ((r = r.filter((l) => String(l[c]) <= v)), q),
+      // A pausa manual só grava se o silêncio não aumentou desde a leitura.
+      or: (filtro: string) => {
+        const limite = /^bot_silenced_until\.is\.null,bot_silenced_until\.lt\."([^"]+)"$/.exec(filtro)?.[1];
+        if (!limite) throw new Error(`filtro não modelado: ${filtro}`);
+        r = r.filter((l) => {
+          const atual = l.bot_silenced_until as string | null;
+          return atual === null || (atual !== "infinity" && new Date(atual) < new Date(limite));
+        });
+        return q;
+      },
       order: (c: string) => (r.sort((a, b) => String(a[c]).localeCompare(String(b[c]))), q),
       limit: (n: number) => ((r = r.slice(0, n)), q),
       insert: (l: Linha) => {

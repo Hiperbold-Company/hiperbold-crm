@@ -168,7 +168,7 @@ it('debounceEfetivo: valor NEGATIVO (dado sujo) clampa para 0, não quebra', () 
  */
 function poolComJanela(
   candidato: { id: string; criadoEm?: number; runAfterEm?: number; payload?: unknown },
-  opcoes: { updateFalha?: string } = {},
+  opcoes: { updateFalha?: string; semLinha?: boolean } = {},
 ): { pool: pg.Pool; updates: unknown[][] } {
   const updates: unknown[][] = [];
   const query = vi.fn().mockImplementation((sql: string, params: unknown[] = []) => {
@@ -187,7 +187,7 @@ function poolComJanela(
     if (sql.includes('update job_queue set run_after')) {
       updates.push(params);
       if (opcoes.updateFalha !== undefined) throw new Error(opcoes.updateFalha);
-      return { rows: [] };
+      return { rows: [], rowCount: opcoes.semLinha ? 0 : 1 };
     }
     throw new Error(`consulta inesperada: ${sql}`);
   });
@@ -211,6 +211,17 @@ it('a mensagem de carona EMPURRA a janela: run_after = agora + debounce, preso a
   expect(updates, 'uma escrita, e ela é do job da rajada').toEqual([
     ['job-rajada', new Date(AGORA + 20_100).toISOString(), alvo.organizationId],
   ]);
+});
+
+it('job retido ou claimado entre a busca e a escrita: a janela não andou, e a decisão não afirma que andou', async () => {
+  const { pool } = poolComJanela(
+    { id: 'job-rajada', criadoEm: AGORA, runAfterEm: AGORA + 8_000 },
+    { semLinha: true },
+  );
+  const decisao = await decidirRajada(pool, alvo, 8_000, AGORA + 12_100, undefined, 45_000);
+  expect(decisao).toEqual({ tipo: 'coalescido', jobId: 'job-rajada', janelaEstendidaAte: null });
+  const escrita = vi.mocked(pool.query).mock.calls.map(([q]) => String(q)).find((q) => q.includes('update job_queue'));
+  expect(escrita).toContain("not (payload ? 'held_run_after')");
 });
 
 it('no TETO a janela para de andar — nenhum UPDATE depois de created_at + teto', async () => {

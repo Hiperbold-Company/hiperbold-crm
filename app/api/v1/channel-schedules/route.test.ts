@@ -298,3 +298,11 @@ describe("GET /api/v1/channel-schedules", () => {
     expect(corpo.data.agendas.map((a) => a.id)).toContain(JANELA);
   });
 });
+
+describe("GET /api/v1/channel-schedules: fuso nunca presumido", () => {
+  it.each(["", "Marte/Olympus"])("fuso %j na organização vira erro, não horário de Brasília", async (fuso) => {
+    banco.fuso = fuso;
+    const r = await GET(new NextRequest("http://localhost/api/v1/channel-schedules"));
+    expect(r.status).toBe(500);
+  });
+});

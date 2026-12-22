@@ -43,7 +43,7 @@ import { autorizaCron } from "@/lib/auth/cron-auth";
 
 export const dynamic = "force-dynamic";
 
-/** Teto de orgs por invocação — a próxima passada pega o resto. */
+/** Teto de orgs por invocação; atingi-lo gera aviso no log, porque a passada seguinte recomeça do início. */
 const ORG_LIMIT = 50;
 
 async function handle(req: NextRequest): Promise<Response> {
@@ -55,18 +55,31 @@ async function handle(req: NextRequest): Promise<Response> {
 
   const admin = createAdminClient();
 
-  const { data: rows, error } = await admin
-    .from("crm_leads")
-    .select("organization_id")
-    .eq("status", "open");
-  if (error) {
-    logger.error("[risk-watcher] query failed", { error: error.message, requestId });
-    return fail("internal_error", "Failed to list organizations.", 500, { requestId });
+  // Uma empresa por vez, pulando para a próxima: listar os negócios e tirar os
+  // repetidos parava nas 1.000 linhas do PostgREST, e a empresa que caía fora do
+  // corte nunca era observada.
+  const orgs: string[] = [];
+  while (orgs.length < ORG_LIMIT) {
+    let consulta = admin
+      .from("crm_leads")
+      .select("organization_id")
+      .eq("status", "open")
+      .order("organization_id", { ascending: true })
+      .limit(1);
+    const ultima = orgs.at(-1);
+    if (ultima) consulta = consulta.gt("organization_id", ultima);
+    const { data, error } = await consulta;
+    if (error) {
+      logger.error("[risk-watcher] query failed", { error: error.message, requestId });
+      return fail("internal_error", "Failed to list organizations.", 500, { requestId });
+    }
+    const proxima = (data as Array<{ organization_id: string }> | null)?.[0]?.organization_id;
+    if (!proxima) break;
+    orgs.push(proxima);
   }
-
-  const orgs = [
-    ...new Set(((rows ?? []) as Array<{ organization_id: string }>).map((r) => r.organization_id)),
-  ].slice(0, ORG_LIMIT);
+  if (orgs.length === ORG_LIMIT) {
+    logger.warn("[risk-watcher] teto de empresas por rodada atingido", { teto: ORG_LIMIT, requestId });
+  }
 
   let travessias = 0;
   let esfriaram = 0;
@@ -78,6 +91,7 @@ async function handle(req: NextRequest): Promise<Response> {
   // `organizations_com_erro` e nada ocupa o lugar dela.
   let gravacoesFalhas = 0;
   let propostas = 0;
+  let propostasFalhas = 0;
   let vencidas = 0;
   const comErro: string[] = [];
 
@@ -90,6 +104,7 @@ async function handle(req: NextRequest): Promise<Response> {
       falhas += r.falhasDeAtividade;
       gravacoesFalhas += r.falhasDeGravacao;
       propostas += r.propostas;
+      propostasFalhas += r.falhasDeProposta;
 
       // O VENCIMENTO RODA NO MESMO TICK, depois da travessia. Se morasse num
       // cron separado, a proposta poderia vencer em silêncio até o outro rodar
@@ -124,6 +139,7 @@ async function handle(req: NextRequest): Promise<Response> {
       esfriaram,
       reativaram,
       propostas_criadas: propostas,
+      propostas_falhas: propostasFalhas,
       propostas_vencidas: vencidas,
       atividades_falhas: falhas,
       gravacoes_falhas: gravacoesFalhas,

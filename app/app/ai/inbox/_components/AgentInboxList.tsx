@@ -167,6 +167,7 @@ export function AgentInboxList({ canResolve, lembrete }: { canResolve: boolean; 
                 <span className="font-semibold">{item.title}</span>
                 <span className="text-xs text-[var(--color-text-muted)]">{kindLabel(item.kind, t)}</span>
                 {item.body ? <span className="line-clamp-2 text-xs text-[var(--color-text-muted)]">{item.body}</span> : null}
+                <NegociosDoAviso item={item} />
                 {item.destination.orientacao ? (
                   <span className="text-xs text-[var(--color-text-muted)]">{t(item.destination.orientacao)}</span>
                 ) : null}
@@ -345,6 +346,28 @@ export function AgentInboxList({ canResolve, lembrete }: { canResolve: boolean; 
   );
 }
 
+/**
+ * Os negócios de um aviso agrupado, cada nome com o próprio link e a etapa ao
+ * lado. Com um só não aparece: ele já está no título e no botão "Abrir negócio".
+ * Nome e etapa são dado cadastrado pela empresa: saem como vieram, nunca por t().
+ */
+function NegociosDoAviso({ item }: { item: AgentInboxItem }) {
+  const negocios = item.destination.estado === "disponivel" ? (item.destination.negocios ?? []) : [];
+  if (negocios.length < 2) return null;
+  return (
+    <ul className="mt-1 space-y-0.5" data-testid="aviso-negocios">
+      {negocios.map((negocio) => (
+        <li key={negocio.id} className="text-xs text-muted-foreground">
+          <Link href={negocio.href} className="font-medium text-foreground underline-offset-2 hover:underline">
+            {negocio.nome}
+          </Link>
+          {negocio.etapa ? <span> · {negocio.etapa}</span> : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function InboxRow({
   item,
   canResolve,
@@ -383,6 +406,7 @@ function InboxRow({
           {kindLabel(item.kind, t)} · {when}
         </p>
         {item.body ? <p className="mt-1 text-xs text-muted-foreground">{item.body}</p> : null}
+        <NegociosDoAviso item={item} />
         {item.destination.orientacao ? <p className="mt-2 text-xs text-muted-foreground">{t(item.destination.orientacao)}</p> : null}
         {item.destination.estado === "disponivel" ? (
           <Button asChild size="sm" variant="link" className="mt-1 h-auto whitespace-normal px-0 text-left max-md:min-h-11">

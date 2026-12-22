@@ -41,15 +41,26 @@ export function mostrarErroDeConexao(err: unknown, padrao: string, t: (texto: st
   toast.error(errMsg(err, padrao, t));
 }
 
+/** Quanto a janela espera a sessão sair de STARTING antes de oferecer outro caminho. */
+const PRAZO_DO_START_MS = 30_000;
+
+/** Status em que a janela ainda não tem nada a mostrar além do "Preparando o código…". */
+function aguardandoStart(status: string): boolean {
+  return !["SCAN_QR_CODE", "WORKING", "FAILED", "STOPPED"].includes(status);
+}
+
 export function PareamentoPorSessao({
   sessionId,
   ativo = true,
+  podeForcarNaEspera = true,
   onConnected,
   onForcePair,
 }: {
   sessionId: string;
   /** `false` = o serviço da instalação não está configurado: não pergunta nada. */
   ativo?: boolean;
+  /** `false` = passado o prazo, só avisa: descartar o pareamento fica com o administrador. */
+  podeForcarNaEspera?: boolean;
   onConnected: () => void;
   onForcePair: (sessionId: string) => Promise<void>;
 }) {
@@ -61,6 +72,32 @@ export function PareamentoPorSessao({
   // A dona pareou outro aparelho: o servidor desfez a conexão e manteve o número gravado.
   const [numeroDiferente, setNumeroDiferente] = useState(false);
   const done = useRef(false);
+  // O prazo vale por espera: a chave muda com o status e a cada "Gerar novo QR", e com ela o
+  // "estourou" e a confirmação se desfazem sozinhos.
+  const [tentativa, setTentativa] = useState(0);
+  const [chaveEstourada, setChaveEstourada] = useState<string | null>(null);
+  const [chaveConfirmando, setChaveConfirmando] = useState<string | null>(null);
+  const chaveDaEspera = `${status}:${tentativa}`;
+  const estourou = aguardandoStart(status) && chaveEstourada === chaveDaEspera;
+
+  useEffect(() => {
+    if (!ativo || !aguardandoStart(status)) return;
+    const prazo = setTimeout(() => setChaveEstourada(chaveDaEspera), PRAZO_DO_START_MS);
+    return () => clearTimeout(prazo);
+  }, [ativo, status, chaveDaEspera]);
+
+  const gerarNovo = async () => {
+    setPairing(true);
+    try {
+      await onForcePair(sessionId);
+      setStatus("STARTING");
+      setTentativa((v) => v + 1);
+    } catch (err) {
+      mostrarErroDeConexao(err, t("Não foi possível gerar um novo QR."), t);
+    } finally {
+      setPairing(false);
+    }
+  };
   // Em ref: quem monta recria a função a cada render, e o polling não pode reiniciar por isso.
   const onConnectedRef = useRef(onConnected);
   useEffect(() => {
@@ -153,23 +190,43 @@ export function PareamentoPorSessao({
           <Button
             size="sm"
             disabled={pairing}
-            onClick={async () => {
-              setPairing(true);
-              try {
-                await onForcePair(sessionId);
-                setStatus("STARTING");
-              } catch (err) {
-                mostrarErroDeConexao(err, t("Não foi possível gerar um novo QR."), t);
-              } finally {
-                setPairing(false);
-              }
-            }}
+            onClick={() => void gerarNovo()}
           >
             {pairing ? (
               <CircleNotch size={14} className="animate-spin" aria-hidden />
             ) : (
               <ArrowsClockwise size={14} aria-hidden />
             )}
+            {t("Gerar novo QR")}
+          </Button>
+        </div>
+      ) : estourou && !podeForcarNaEspera ? (
+        <p className="text-center text-sm text-error-fg">
+          {t("A conexão está demorando mais que o normal. Feche, tente de novo em alguns minutos ou fale com o administrador.")}
+        </p>
+      ) : estourou && chaveConfirmando === chaveDaEspera ? (
+        // Descarta o pareamento atual, que talvez voltasse sozinho: por isso a confirmação.
+        <div className="flex flex-col items-center gap-3 text-center">
+          <p className="text-sm">
+            {t("Desconectar este número e gerar um QR novo? Será preciso escanear de novo.")}
+          </p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" disabled={pairing} onClick={() => setChaveConfirmando(null)}>
+              {t("Cancelar")}
+            </Button>
+            <Button size="sm" variant="destructive" disabled={pairing} onClick={() => void gerarNovo()}>
+              {pairing ? <CircleNotch size={14} className="animate-spin" aria-hidden /> : null}
+              {t("Confirmar")}
+            </Button>
+          </div>
+        </div>
+      ) : estourou ? (
+        <div className="flex flex-col items-center gap-3 text-center">
+          <p className="text-sm text-error-fg">
+            {t("A conexão não subiu no tempo esperado. Gere um novo QR para tentar de novo: o número vai precisar ser escaneado outra vez.")}
+          </p>
+          <Button size="sm" onClick={() => setChaveConfirmando(chaveDaEspera)}>
+            <ArrowsClockwise size={14} aria-hidden />
             {t("Gerar novo QR")}
           </Button>
         </div>
@@ -231,10 +288,12 @@ export function QrDialog({
 export function ReconectarPorSessao({
   conexaoId,
   abrirAoMontar = false,
+  podeForcarNaEspera,
   aoConectar,
   aoAbrirSozinho,
 }: {
   conexaoId: string;
+  podeForcarNaEspera?: boolean;
   /** Veio da faixa de conexão caída (`?reconectar=<id>`): já pede a reconexão. */
   abrirAoMontar?: boolean;
   aoConectar: () => void;
@@ -279,6 +338,7 @@ export function ReconectarPorSessao({
         <>
           <PareamentoPorSessao
             sessionId={conexaoId}
+            podeForcarNaEspera={podeForcarNaEspera}
             onConnected={() => {
               toast.success(t("WhatsApp conectado!"));
               setAberto(false);

@@ -16,6 +16,7 @@ import { fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { logger } from "@/lib/logger";
+import { assinarParaONavegador } from "@/lib/messaging/media/assinar-para-o-navegador";
 import { isLeadAttachmentPathOwnedBy } from "@/lib/messaging/media/upload-validation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -55,7 +56,7 @@ export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
   // Busca o anexo na tabela crm_lead_attachments
   const { data: anexo, error: anexoErr } = await supabase
     .from("crm_lead_attachments")
-    .select("id, storage_path")
+    .select("id, storage_path, mime_type")
     .eq("id", attachmentId)
     .eq("lead_id", leadId)
     .eq("organization_id", org.orgId)
@@ -72,9 +73,12 @@ export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
   }
 
   const admin = createAdminClient();
-  const { data: signed, error: signErr } = await admin.storage
-    .from(BUCKET)
-    .createSignedUrl(anexo.storage_path, SIGNED_URL_TTL_S);
+  const { data: signed, error: signErr } = await assinarParaONavegador(
+    admin.storage.from(BUCKET),
+    anexo.storage_path,
+    SIGNED_URL_TTL_S,
+    anexo.mime_type,
+  );
 
   if (signErr || !signed?.signedUrl) {
     return fail("internal_error", t("Erro ao gerar link do arquivo."), 500, { requestId });

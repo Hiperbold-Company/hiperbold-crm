@@ -205,7 +205,7 @@ class Consulta {
   }
 }
 
-/** As cinco RPCs que este caminho usa — nada além delas deve ser chamado. */
+/** As seis RPCs que este caminho usa — nada além delas deve ser chamado. */
 async function rpcDoSgbd(
   nome: string,
   params: Record<string, unknown>,
@@ -243,6 +243,13 @@ async function rpcDoSgbd(
         params.p_organization_id,
         params.p_conversation_id,
       ]);
+    case "fn_conversa_marcar_retomada": {
+      const r = await rodar(
+        "select public.fn_conversa_marcar_retomada($1::uuid, $2::uuid, $3::text) as marca",
+        [params.p_organization_id, params.p_conversation_id, params.p_por],
+      );
+      return r.error ? r : { data: (r.data?.[0] as { marca: unknown } | undefined)?.marca ?? null, error: null };
+    }
     case "fn_conversa_devolvida_ao_agente": {
       // Escalar (uuid ou null), como o PostgREST devolve: não é linha.
       const r = await rodar(

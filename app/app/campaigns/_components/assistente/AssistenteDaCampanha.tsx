@@ -46,7 +46,7 @@
  */
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -90,13 +90,12 @@ import {
 } from "../assistenteDaCampanha";
 import {
   camposMudaram,
+  chaveDaContagem,
   corpoDaCampanha,
   dadosDaImagem,
-  filtroDosCampos,
   perdasDaTroca,
   problemasDoPublico,
   trocarTipoNosCampos,
-  variaveisParaEnviar,
   type CamposDaCampanha,
 } from "../camposDaCampanha";
 import { ligarImagemNaCampanhaNova } from "../ligarImagemNaCampanhaNova";
@@ -1027,10 +1026,7 @@ function textoDoErro(p: ProblemaDoPasso, t: (s: string) => string): string {
  * quantas pessoas", chamada sozinha 400 ms depois da última mudança. Filtro
  * mudou = contagem nula até a resposta nova (uma resposta velha não vale).
  *
- * A chave da contagem é o filtro (e o modelo, no oficial). O texto só entra
- * quando há imagem — aí a legenda conta (o teto de 1.024 caracteres por
- * destinatário) — ou quando tem variável `{{...}}` (a prévia exclui quem não
- * tem o dado), e entra pela mesma espera de 400 ms. Falha não vira aviso
+ * A chave da contagem é `chaveDaContagem`, a mesma do formulário. Falha não vira aviso
  * solto (toast): a tela mostra "Não foi possível contar agora." com "Tentar de
  * novo".
  */
@@ -1041,43 +1037,7 @@ function useContagemDoPublico(
 ): ContagemDoPublico {
   const { mutate: contar } = usePreviaDaAudiencia({ silencioso: true });
   const temCriterio = problemasDoPublico(campos).length === 0;
-  const { ehOficial, podeTerImagem } = cenario;
-  const { modelo, canal, texto, imagem, arquivoDaImagem } = campos;
-  const { filtroSalvo, comAlgumaTag, semTags, semInteracao, funilDoPublico, etapaDoPublico, limite } = campos;
-  const filtro = useMemo(
-    () => filtroDosCampos({ ...campos, filtroSalvo, comAlgumaTag, semTags, semInteracao, funilDoPublico, etapaDoPublico, limite }),
-    // `filtroDosCampos` só lê estes campos: digitar a mensagem não refaz o filtro.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [filtroSalvo, comAlgumaTag, semTags, semInteracao, funilDoPublico, etapaDoPublico, limite],
-  );
-  const comImagem = !ehOficial && podeTerImagem && (imagem !== null || arquivoDaImagem !== null);
-  // A legenda conta com imagem; sem imagem o texto só pesa quando tem variável
-  // `{{...}}` — a prévia exclui por `variavel_ausente`.
-  const temImagem = imagem !== null || arquivoDaImagem !== null;
-  const comVariavel = !ehOficial && /\{\{[^}]*\}\}/.test(texto);
-  const textoQueConta = comImagem || comVariavel ? texto : "";
-  const chave = useMemo(
-    () =>
-      JSON.stringify({
-        audience_filter: filtro,
-        message_body: textoQueConta,
-        ...(campanhaId ? { campaign_id: campanhaId } : {}),
-        // D-251: com imagem, a contagem aplica o teto da legenda, como a preparação.
-        ...(comImagem ? { com_imagem: true, dividir: campos.dividir === true } : {}),
-        ...(ehOficial && modelo
-          ? {
-              modelo: {
-                channel_session_id: canal,
-                name: modelo.name,
-                language: modelo.language,
-                variables: variaveisParaEnviar(modelo.variables),
-              },
-              ...(temImagem ? { imagem_a_seguir: true } : {}),
-            }
-          : {}),
-      }),
-    [filtro, textoQueConta, campanhaId, ehOficial, modelo, canal, comImagem, campos.dividir, temImagem],
-  );
+  const chave = chaveDaContagem(campos, cenario, campanhaId);
   const [tentativa, setTentativa] = useState(0);
   const [resultado, setResultado] = useState<{ chave: string; n: number } | null>(null);
   const [falhou, setFalhou] = useState<string | null>(null);

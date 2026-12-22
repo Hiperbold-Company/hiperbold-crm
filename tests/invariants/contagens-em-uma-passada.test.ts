@@ -134,6 +134,8 @@ function semear(): void {
       ('${conv(90)}', '${ORG_B}', '${CONTATO_B}', '${SESSAO_B}', 'open'),
       ('${conv(91)}', '${ORG_B}', '${CONTATO_B}', '${SESSAO_B}', 'closed')
       on conflict do nothing;
+
+    update public.contacts set is_personal = true where id = '${CONTATO_PESSOAL}';
   `);
 }
 
@@ -169,7 +171,8 @@ function antigas(usuario: string, org: string, f: Filtros): Placar {
     f.aguardando ? `c.awaiting_reply = true and c.is_group = false` : null,
     f.soNaoLidas ? `c.unread_count_for_assignee > 0` : null,
     f.desativados.length > 0 ? `c.channel_session_id not in (${f.desativados.map((d) => `'${d}'`).join(",")})` : null,
-    f.pessoais.length > 0 ? `c.contact_id not in (${f.pessoais.map((p) => `'${p}'`).join(",")})` : null,
+    // O pessoal nunca conta, venha ou não na lista: a função o exclui sozinha (migration 1290).
+    `c.contact_id <> '${CONTATO_PESSOAL}'`,
   ].filter((x): x is string => x !== null);
   const comAtendente = f.atendente ? [...base, `c.assigned_to_user_id = '${f.atendente}'`] : base;
   const participadas = f.participadas ?? [];
@@ -217,7 +220,7 @@ function passada(usuario: string, org: string, f: Filtros): Placar {
 const PADRAO: Filtros = {
   comandos: ["aguardando"],
   desativados: [SESSAO_DESATIVADA],
-  pessoais: [CONTATO_PESSOAL],
+  pessoais: [],
 };
 
 const COMBINACOES: Array<[string, Filtros]> = [
@@ -229,6 +232,7 @@ const COMBINACOES: Array<[string, Filtros]> = [
   ["só não lidas", { ...PADRAO, soNaoLidas: true }],
   ["convite de pé", { ...PADRAO, participadas: [PARTICIPADA] }],
   ["sem listas de exclusão", { comandos: ["aguardando"], desativados: [], pessoais: [] }],
+  ["app anterior: ainda manda a lista de pessoais", { ...PADRAO, pessoais: [CONTATO_PESSOAL] }],
   [
     "tudo junto",
     { ...PADRAO, canal: SESSAO, atendente: AGENTE, aguardando: true, soNaoLidas: true, participadas: [PARTICIPADA] },

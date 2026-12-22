@@ -53,7 +53,9 @@ export function ResetPasswordForm() {
       } else if (res.error === "same_password") {
         setServerError(t("A nova senha precisa ser diferente da atual."));
       } else if (res.error === "validation_error") {
-        setServerError(t("Dados inválidos. Confira os campos."));
+        // A recusa da senha diz o que corrigir (a do servidor já vem traduzida).
+        const recusaDaSenha = (res.details?.password as string[] | undefined)?.[0];
+        setServerError(t(recusaDaSenha ?? "Dados inválidos. Confira os campos."));
       } else {
         setServerError(t("Não foi possível redefinir a senha. Tente novamente."));
       }

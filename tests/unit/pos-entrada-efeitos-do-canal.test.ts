@@ -116,8 +116,33 @@ function cadeia(rotulo: string): Record<string, unknown> {
   ) as Record<string, unknown>;
 }
 
+/** O que ficou gravado na marca dos efeitos (1273): `pendentes` é o que o cron refaz. */
+let marca: Record<string, unknown> | null = null;
+let marcaErro: { message: string; code?: string } | null = null;
+
+/** A tabela da marca: a reivindicação insere, o desfecho atualiza. */
+const tabelaDaMarca = {
+  insert: async (linha: Record<string, unknown>) => {
+    if (marcaErro) return { error: marcaErro };
+    if (marca) return { error: { message: "duplicada", code: "23505" } };
+    marca = { ...linha };
+    return { error: null };
+  },
+  update: (valores: Record<string, unknown>) => {
+    const q = {
+      eq: () => q,
+      then: (ok: (v: unknown) => void) => {
+        if (!marcaErro) marca = { ...marca, ...valores };
+        return Promise.resolve({ error: marcaErro }).then(ok);
+      },
+    };
+    return q;
+  },
+};
+
 const admin = {
   from(tabela: string) {
+    if (tabela === "efeitos_da_entrada") return tabelaDaMarca;
     return {
       update(payload: Record<string, unknown>) {
         if (tabela === "meta_ads_click_refs") {
@@ -227,6 +252,8 @@ async function rodar(over: Partial<EntradaDeMensagem> = {}) {
 }
 
 beforeEach(() => {
+  marca = null;
+  marcaErro = null;
   sequencia = [];
   updateErro = null;
   rpcErro = null;
@@ -330,7 +357,8 @@ describe("opt-out", () => {
     // acontece, e conclui que foi ignorada.
     for (const locale of ["pt-BR", "es-AR", "en-US"]) {
       ultimoUpdate = null;
-      await rodar({ texto: palavraDeSaida(locale) });
+      marca = null; // cada volta é outra mensagem
+      await rodar({ texto: palavraDeSaida(locale), messageId: `msg-${locale}` });
       expect(
         ultimoUpdate,
         `o rodapé de ${locale} promete "${palavraDeSaida(locale)}" e a ingestão não bloqueou`,
@@ -398,6 +426,8 @@ describe("opt-out", () => {
     // reenviaria tudo — trocaria um efeito faltando por uma tempestade.
     updateErro = { message: "banco indisponível" };
     await rodar({ texto: "PARAR" });
+    // E o "PARAR" não se perde: fica anotado para o cron refazer.
+    expect(marca).toMatchObject({ message_id: "msg-1", pendentes: ["opt_out"] });
     expect(garantirLeadDaConversa).toHaveBeenCalled();
     expect(sequencia).toContain("rpc:ai_agent.dispatch_requested");
   });
@@ -621,6 +651,28 @@ describe("despacho do agente", () => {
   it("falha do emit não derruba a ingestão", async () => {
     rpcErro = { message: "rpc fora do ar" };
     await expect(rodar()).resolves.toBeUndefined();
+    expect(marca).toMatchObject({ pendentes: ["despacho"] });
+  });
+
+  it("os efeitos que deram certo fecham a marca; a repetição da mesma mensagem não roda nada", async () => {
+    await rodar();
+    expect(marca).toMatchObject({ pendentes: null, concluido_em: expect.any(String) });
+    const antes = rpcChamadas.length;
+    await rodar();
+    expect(rpcChamadas).toHaveLength(antes);
+  });
+
+  it("sem a tabela da marca (1273 não aplicada) tudo segue como antes, mesmo com falha", async () => {
+    marcaErro = { message: "não existe", code: "42P01" };
+    rpcErro = { message: "rpc fora do ar" };
+    await expect(rodar()).resolves.toBeUndefined();
+    expect(garantirLeadDaConversa).toHaveBeenCalled();
+  });
+
+  it("banco fora a ponto de nem a marca gravar: a falha sobe, para a entrega ser refeita", async () => {
+    marcaErro = { message: "conexão recusada" };
+    rpcErro = { message: "rpc fora do ar" };
+    await expect(rodar()).rejects.toThrow("efeitos_da_entrada");
   });
 });
 
@@ -726,11 +778,11 @@ describe("os dois canais usam o mesmo passo", () => {
   });
 
   it("o canal por QR delega no compartilhado em vez de reimplementar", () => {
-    expect(WAHA).toMatch(/await aplicarEfeitosPosEntrada\(admin, \{/);
+    expect(WAHA).toMatch(/await aplicarEfeitosPosEntrada\(admin, entrada\)/);
   });
 
   it("o canal oficial também acorda o follow-up no mesmo passo", () => {
-    expect(META).toMatch(/await aplicarEfeitosPosEntrada\(admin, \{/);
+    expect(META).toMatch(/await aplicarEfeitosPosEntrada\(admin, entrada\)/);
   });
 
   it("e não guarda mais uma cópia privada da regra de opt-out", () => {

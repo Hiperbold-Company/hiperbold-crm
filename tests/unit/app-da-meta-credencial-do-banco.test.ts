@@ -216,6 +216,25 @@ describe("o memo do processo", () => {
     expect(leituras).toBe(1);
   });
 
+  it("leitura que falhou não vai ao memo: a seguinte volta a valer o banco", async () => {
+    linhaDoBanco = LINHA_CHEIA;
+    decifrado = { "\\xSEGREDO_CIFRADO": "segredo-do-banco", "\\xTOKEN_CIFRADO": "token-do-banco" };
+    erroDaLeitura = { code: "57014", message: "statement timeout" };
+    const { appDaMeta } = await importarComEnv(NO_ENV);
+    expect((await appDaMeta()).appSecret).toBe("segredo-do-env");
+    await expect(appDaMeta({ lancarSePassageira: true })).rejects.toThrow("57014");
+    erroDaLeitura = null;
+    expect((await appDaMeta()).appSecret).toBe("segredo-do-banco");
+  });
+
+  it("clone sem a 0257 não é falha passageira: o webhook segue com o .env, e isso vai ao memo", async () => {
+    erroDaLeitura = { code: "42P01", message: "relation does not exist" };
+    const { appDaMeta } = await importarComEnv(NO_ENV);
+    expect((await appDaMeta({ lancarSePassageira: true })).appSecret).toBe("segredo-do-env");
+    await appDaMeta({ lancarSePassageira: true });
+    expect(leituras).toBe(1);
+  });
+
   it("invalidarAppDaMeta() faz a próxima leitura ir ao banco de novo", async () => {
     // É o que a server action chama no MESMO processo que renderiza (na VPS há
     // um processo de app só), para a credencial nova valer sem esperar o TTL.

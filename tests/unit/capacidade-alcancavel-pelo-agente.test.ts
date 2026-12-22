@@ -112,6 +112,11 @@ const ESCRITA_QUE_E_TRABALHO_DE_ATENDENTE: ReadonlyArray<string> = [
   // `patchContactHandler`, só no contato DA CONVERSA (sem argumento de alvo) e só em nome,
   // e-mail e campos do contato liberados para a IA (decisão do dono, 02/12/2026).
   "crm_update_contact",
+  // `app/api/v1/contacts/` (POST) exige `agent`: cadastrar cliente é trabalho de quem atende.
+  // O papel não é a trava aqui: nenhum turno de agente monta a tool (`soDaIntegracao` em
+  // `ferramentas-do-harness.ts`) e o handler recusa chave de agente e token sem `contacts:write`
+  // (oficial #6080).
+  "crm_create_contact",
   // `app/api/v1/conversations/[id]/close/` — POST exige `agent`, e esta tool fecha pela MESMA
   // `fecharAtendimentoDaConversa`, só a conversa DO TURNO, nunca a de uma pessoa da equipe.
   "crm_close_conversation",

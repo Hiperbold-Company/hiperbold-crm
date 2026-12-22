@@ -83,6 +83,12 @@ export interface HandlerCtx {
   approvedReply?: ApprovedReplyContext;
   meetingBooking?: MeetingBookingContext;
   internalMessageId?: string;
+  /**
+   * Quem chama já levou a linha `internalMessageId` (o reenvio manual a trava no
+   * próprio UPDATE). Sem isto, o replay só manda a linha que consegue travar.
+   * Vive no ctx, nunca no input: só o servidor o preenche.
+   */
+  linhaJaTravada?: boolean;
   proactiveContext?: ProactiveContext;
   /** Trusted origin captured by the runtime, never request-body metadata. */
   serviceBoundary?: ServiceBoundary | null;

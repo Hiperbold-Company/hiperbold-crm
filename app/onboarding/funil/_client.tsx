@@ -257,7 +257,7 @@ export function QuadroClient({
               fd.set("origem", origem);
               const res = await aplicarQuadro(fd);
               // Sucesso redireciona no servidor; só o desfecho ruim volta.
-              if (res && !res.ok) toast.error(res.erro);
+              if (res && !res.ok) toast.error(t(res.erro));
             })
           }
         >

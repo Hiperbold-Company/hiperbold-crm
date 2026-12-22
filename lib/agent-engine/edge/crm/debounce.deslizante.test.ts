@@ -96,7 +96,7 @@ function bancoDeMentira() {
         job.runAfter = Date.parse(String(params[1]));
         atualizacoes.push({ jobId: job.id, runAfter: job.runAfter });
       }
-      return { rows: [] };
+      return { rows: [], rowCount: 1 };
     }
     throw new Error(`consulta inesperada: ${sql}`);
   });

@@ -161,6 +161,14 @@ describe("aviso positivo nunca faz o status voltar (fatia 1)", () => {
     expect(filas[0]).toMatchObject({ status: "sent", ack: 1 });
   });
 
+  it("enviada com ack 0 + aviso 1: grava o ack do servidor sem mexer no status nem nas horas", async () => {
+    const filas = [linha({ status: "sent", ack: 0 }), linha({ id: "m2", organization_id: ORG_B, status: "sent", ack: 0 })];
+    const { admin } = banco(filas);
+    await chegarAviso(admin, 1);
+    expect(filas[0]).toMatchObject({ status: "sent", ack: 1, delivered_at: null });
+    expect(filas[1]).toMatchObject({ ack: 0 });
+  });
+
   it("aviso 0 (pendente) não mexe em nada", async () => {
     const filas = [linha({ status: "sent", ack: 1 })];
     const { admin } = banco(filas);

@@ -1,5 +1,5 @@
 /** Validação do upload outbound (Onda 2). Allowlist por categoria + cap 50MB. */
-import { MAX_MEDIA_BYTES } from "@/lib/messaging/media/types";
+import { recusaDeAnexoGrande } from "@/lib/messaging/media/types";
 
 export type MessageKind = "image" | "video" | "audio" | "document";
 
@@ -200,7 +200,7 @@ export function validateOutboundMedia(mime: string, sizeBytes: number): Ok | Fai
   if (!sizeBytes || sizeBytes <= 0) {
     return { ok: false, code: "validation_failed", message: "Arquivo vazio." };
   }
-  if (sizeBytes > MAX_MEDIA_BYTES) {
+  if (recusaDeAnexoGrande(sizeBytes)) {
     return { ok: false, code: "payload_too_large", message: "Arquivo acima de 50MB." };
   }
   const base = mime.split(";")[0]!.trim().toLowerCase();

@@ -176,7 +176,7 @@ describe("o código do veto vira a causa em linguagem de quem opera", () => {
   it("só os vetos de envio têm causa, e a causa não manda agir", () => {
     const semCausa = CODIGOS_DE_VETO_CONHECIDOS.filter((c) => !motivoDoVeto(c)!.causa);
     expect(semCausa.sort()).toEqual(
-      ["generation_failed", "max_steps_exhausted", "no_candidate", "output_truncated", "unknown_preview_tool"],
+      ["capabilities_unavailable", "generation_failed", "max_steps_exhausted", "no_candidate", "output_truncated", "unknown_preview_tool"],
     );
     for (const codigo of CODIGOS_DE_VETO_CONHECIDOS) {
       const causa = motivoDoVeto(codigo)!.causa;

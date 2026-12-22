@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
 
-import { claimJobs, faltaParaOProximoJob } from "@/lib/agent-engine/queue/queue";
+import { claimJobs, faltaParaOProximoJob, SQL_FALTA_PARA_O_PROXIMO_JOB } from "@/lib/agent-engine/queue/queue";
 
 /**
  * O relógio da fila (issue #258) contra Postgres de verdade.
@@ -129,6 +129,20 @@ describe("faltaParaOProximoJob", () => {
     await expect(faltaParaOProximoJob(pool)).resolves.toBe(86_400_000);
   });
 
+  it("job retido com horário finito na coluna não é trabalho vencido", async () => {
+    await enfileirar({ runAfter: "now() - interval '1 minute'", contato: null });
+    await pool.query(
+      `update job_queue set payload = jsonb_build_object('held_run_after', now()) where organization_id = $1`,
+      [ORG],
+    );
+    // Só retidos: o teto, e não `null` ("fila vazia", que põe o laço no recuo).
+    await expect(faltaParaOProximoJob(pool)).resolves.toBe(86_400_000);
+    await enfileirar({ runAfter: "now() + interval '3 seconds'", contato: null });
+    const falta = await faltaParaOProximoJob(pool);
+    expect(falta).toBeGreaterThan(1_000);
+    expect(falta).toBeLessThanOrEqual(3_000);
+  });
+
   it("o job mais próximo é quem manda", async () => {
     await enfileirar({ runAfter: "now() + interval '1 hour'", contato: null });
     await enfileirar({ runAfter: "now() + interval '3 seconds'", contato: null });
@@ -149,16 +163,8 @@ describe("faltaParaOProximoJob", () => {
     );
     await pool.query("analyze job_queue");
     const { rows } = await pool.query<{ "QUERY PLAN": string }>(
-      `explain (analyze, buffers)
-       select case
-                when min(run_after) is null then null
-                else least(
-                       greatest(extract(epoch from (min(run_after) - now())) * 1000, 0),
-                       86400000
-                     )::int
-              end as falta_ms
-         from job_queue
-        where status = 'pending'`,
+      // O SQL que o worker RODA, e não uma cópia à mão.
+      `explain (analyze, buffers) ${SQL_FALTA_PARA_O_PROXIMO_JOB}`,
     );
     const plano = rows.map((r) => r["QUERY PLAN"]).join("\n");
     expect(plano).toContain("idx_job_queue_claim");

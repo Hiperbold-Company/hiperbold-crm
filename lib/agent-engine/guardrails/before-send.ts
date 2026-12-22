@@ -198,6 +198,8 @@ export interface GateContext {
    */
   promise: {
     table: PromiseTable | null;
+    /** `organizations.currency`: liga a leitura do dólar na trava de preço. */
+    moeda?: string;
     versionId?: string;
   };
   /**
@@ -543,7 +545,11 @@ export const promiseGate: Gate = {
   name: 'promise',
   evaluate: (ctx) => {
     if (ctx.promise.table === null) return { pass: true };
-    const decision = decidePromise({ candidate: ctx.body, table: ctx.promise.table });
+    const decision = decidePromise({
+      candidate: ctx.body,
+      table: ctx.promise.table,
+      ...(ctx.promise.moeda !== undefined ? { moedaDaOrg: ctx.promise.moeda } : {}),
+    });
     return decision.allow
       ? { pass: true }
       : {
@@ -1838,6 +1844,7 @@ export async function runBeforeSend(args: RunBeforeSendArgs): Promise<BeforeSend
       ...(args.enforceSpinning === false ? { spinningEnforced: false as const } : {}),
       promise: {
         table: promise?.table ?? null,
+        ...(promise?.moeda !== undefined ? { moeda: promise.moeda } : {}),
         ...(promise?.versionId !== undefined ? { versionId: promise.versionId } : {}),
       },
       semanticPromise,

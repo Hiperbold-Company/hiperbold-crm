@@ -192,6 +192,8 @@ type Props = (EditProps | CreateProps) & {
    * para dizer algo importante.
    */
   funis?: FunilDaResposta[];
+  /** Funis arquivados que seguem marcados no agente — ver `FunisDoAgente`. */
+  funisArquivadosMarcados?: FunilDaResposta[];
   /** Quanto de cada funil o assistente sabe percorrer (spec 17 passo 4). */
   cobertura?: CoberturaPorFunil;
   /**
@@ -1239,6 +1241,7 @@ export function AgentForm(props: Props) {
       {papel === "operacao" ? (
         <FunisDoAgente
           funis={funis}
+          arquivados={props.funisArquivadosMarcados}
           cobertura={props.cobertura}
           value={form.pipeline_ids}
           onChange={(ids) => patch({ pipeline_ids: ids })}

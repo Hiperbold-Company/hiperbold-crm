@@ -34,6 +34,7 @@ import { ParProvedorModeloInvalidoError, validarParProvedorModelo } from '@/lib/
 import { decidirQuedaDoProvedor } from '@/lib/ai/pontos/reserva-da-assinatura';
 import { scrubMessage } from '@/lib/sentry/scrub';
 import { identificarConteudoBloqueado } from './conteudo-bloqueado';
+import { semBlocosDeTextoVazios } from './blocos-de-texto-vazios';
 
 import type { Logger } from '../../obs/logger';
 import { decidirParaOSeam, marcarEconomicoQueFalhou } from './binding-do-ponto';
@@ -1463,7 +1464,7 @@ export async function runModelCall(db: pg.Pool, cfg: LlmEdgeConfig, input: RunMo
         ...(medidor !== null ? { medidorDeCusto: medidor } : {}),
       }),
       system: prefix.system,
-      messages: input.messages,
+      messages: semBlocosDeTextoVazios(input.messages),
       abortSignal: input.abortSignal,
       tools: guardServiceTools(prefix.tools),
       stopWhen:

@@ -220,6 +220,8 @@ const negocio = (id: string, contato: string | null, over: Linha = {}): Linha =>
   owner_agent_id: null,
   last_activity_at: "2020-01-01T00:00:00Z",
   created_at: "2020-01-01T00:00:00Z",
+  // Campo calculado do banco (migration 1290): o dublê o serve como coluna.
+  contato_pessoal: false,
   ...over,
 });
 

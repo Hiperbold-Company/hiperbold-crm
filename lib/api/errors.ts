@@ -10,6 +10,7 @@
 export const ApiErrorCodes = {
   // 400 — body / params
   invalid_request: "invalid_request",
+  push_service_unsupported: "push_service_unsupported", // 422: o serviço de push deste navegador não é entregue por esta instalação
   validation_failed: "validation_failed", // Zod retornou erros de schema (422 também aceita)
   invalid_cursor: "invalid_cursor",
   // POST /api/v1/avisos (#1418): `publicar_em` no futuro é recusado
@@ -95,6 +96,8 @@ export const ApiErrorCodes = {
   // retentar depois resolve, enquanto conflito manda trocar a chave.
   idempotency_in_progress: "idempotency_in_progress",
   state_conflict: "state_conflict",
+  // 409: apagar o telefone principal com telefone extra na ficha.
+  primary_phone_has_extras: "primary_phone_has_extras",
   // PATCH /api/v1/automacoes/segredos/[id]: a lista de endereços da chave mudou
   // entre a leitura e a gravação (outro PATCH). Nada foi gravado; a tela manda recarregar.
   conflito_de_edicao: "conflito_de_edicao",

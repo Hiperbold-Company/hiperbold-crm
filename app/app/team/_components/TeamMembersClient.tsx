@@ -4,6 +4,8 @@ import { MemberInterfaceDialog } from "@/components/team/MemberInterfaceDialog";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useState } from "react";
 import { toast } from "sonner";
+import { RodapeDaLista } from "@/components/ui/rodape-da-lista";
+import { usePaginaLocal } from "@/lib/paginacao/pagina-local";
 
 import { useT } from "@/hooks/i18n/useT";
 import { useTeamMembers, type TeamMember } from "@/hooks/team/useTeamMembers";
@@ -47,6 +49,9 @@ import { DotsThree } from "@/lib/ui/icons";
 import { useMarcaDosAjustes } from "@/lib/redesign/ajustes";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 
+/** Referência estável enquanto a lista não chega (o corte memoriza por ela). */
+const SEM_MEMBROS: TeamMember[] = [];
+
 interface Props {
   currentUserId: string;
   canManage: boolean;
@@ -63,6 +68,8 @@ export function TeamMembersClient({ currentUserId, canManage }: Props) {
 
   const [interfaceMember, setInterfaceMember] = useState<TeamMember | null>(null);
   const [revokeDialog, setRevokeDialog] = useState<TeamMember | null>(null);
+  const members = data?.data ?? SEM_MEMBROS;
+  const paginacao = usePaginaLocal(members);
 
   if (isLoading) {
     return <p className="text-sm text-muted-foreground">{t("Carregando…")}</p>;
@@ -70,7 +77,6 @@ export function TeamMembersClient({ currentUserId, canManage }: Props) {
   if (isError) {
     return <p className="text-sm text-destructive">{t("Erro ao carregar membros.")}</p>;
   }
-  const members = data?.data ?? [];
   if (members.length === 0) {
     return <p className="text-sm text-muted-foreground">{t("Nenhum membro ativo.")}</p>;
   }
@@ -90,7 +96,7 @@ export function TeamMembersClient({ currentUserId, canManage }: Props) {
             </TableRow>
           </TableHeader>
           <TableBody className="max-md:block">
-            {members.map((m) => (
+            {paginacao.visiveis.map((m) => (
               <TableRow
                 key={m.user_id}
                 className="max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:px-4 max-md:py-2"
@@ -231,6 +237,7 @@ export function TeamMembersClient({ currentUserId, canManage }: Props) {
           </TableBody>
         </Table>
       </div>
+      <RodapeDaLista paginacao={paginacao} />
 
       {interfaceMember && (
         <MemberInterfaceDialog

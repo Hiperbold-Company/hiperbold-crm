@@ -4,7 +4,8 @@ import { logger } from "@/lib/logger";
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
 import { calculaBucketsAtuais, type EstadoCalculado } from "@/lib/leads/risk-seed";
-import { propoeReativacao } from "@/lib/leads/reactivation";
+import { encerraPropostaDeReativacao, propoeReativacao } from "@/lib/leads/reactivation";
+import { lerPaginadoEmLotes } from "@/lib/supabase/pagina";
 import type { RiskBucket } from "@/lib/leads/risk-radar";
 import type { ActivityType } from "@/lib/leads/activity-vocabulary";
 
@@ -45,6 +46,11 @@ export interface ResultadoDaObservacao {
    * pior que o defeito que ele conserta.
    */
   falhasDeGravacao: number;
+  /**
+   * Propostas de reativação que o banco recusou nesta passada. Contada à parte:
+   * o estado foi gravado, só a proposta não nasceu.
+   */
+  falhasDeProposta: number;
 }
 
 /**
@@ -56,11 +62,11 @@ export interface ResultadoDaObservacao {
  * para um evento só, e a timeline passa a parecer que o sistema fala sozinho.
  */
 function narra(
-  de: RiskBucket | null,
+  de: RiskBucket,
   para: RiskBucket,
 ): { tipo: ActivityType; reason: string } | null {
   if (de === para) return null;
-  if (para === "em_risco" && (de === "em_dia" || de === null)) {
+  if (para === "em_risco" && de === "em_dia") {
     return { tipo: "lead_cooled", reason: "Sem resposta além do prazo deste estágio" };
   }
   if (para === "critico") {
@@ -68,7 +74,7 @@ function narra(
     // muito tempo" é a mudança que decide se alguém liga hoje ou semana que vem.
     return { tipo: "lead_cooled", reason: "Parado há muito tempo — sem resposta" };
   }
-  if (para === "em_dia" && de !== null && de !== "em_dia") {
+  if (para === "em_dia") {
     return { tipo: "lead_reactivated", reason: "Voltou a ter movimento" };
   }
   return null;
@@ -86,14 +92,24 @@ export async function observaTravessias(
 ): Promise<ResultadoDaObservacao> {
   const atuais = await calculaBucketsAtuais(admin, organizationId, now);
 
-  const { data: gravados, error } = await admin
-    .from("crm_lead_risk_states")
-    .select("lead_id, bucket")
-    .eq("organization_id", organizationId);
-  if (error) throw new Error(`observador de risco: ${error.message}`);
-  const anterior = new Map<string, RiskBucket>(
-    ((gravados ?? []) as EstadoGravado[]).map((g) => [g.lead_id, g.bucket]),
+  // Só os estados dos abertos, por id e em páginas. Sem isso o PostgREST
+  // devolvia 1.000 linhas e os demais pareciam "novos": o esfriamento deles era
+  // regravado a CADA rodada. A tabela inteira não serve, porque ela só cresce
+  // (ganho e perda não apagam a linha).
+  const lidos = await lerPaginadoEmLotes<EstadoGravado>(
+    atuais.map((e) => e.leadId),
+    (lote, inicio, fim, contar) =>
+      admin
+        .from("crm_lead_risk_states")
+        .select("lead_id, bucket", contar ? { count: "exact" } : undefined)
+        .eq("organization_id", organizationId)
+        .in("lead_id", lote)
+        .order("lead_id", { ascending: true })
+        .range(inicio, fim),
+    (estado) => estado.lead_id,
   );
+  if (lidos.erro) throw new Error(`observador de risco: ${lidos.erro}`);
+  const anterior = new Map<string, RiskBucket>(lidos.linhas.map((g) => [g.lead_id, g.bucket]));
 
   const r: ResultadoDaObservacao = {
     avaliados: atuais.length,
@@ -104,6 +120,7 @@ export async function observaTravessias(
     falhasDeAtividade: 0,
     propostas: 0,
     falhasDeGravacao: 0,
+    falhasDeProposta: 0,
   };
 
   for (const e of atuais) {
@@ -111,7 +128,10 @@ export async function observaTravessias(
     if (de === e.bucket) continue; // nada mudou: NÃO escreve (ver o ⚠️ acima)
     r.travessias += 1;
 
-    const linha = narra(de, e.bucket);
+    // A PRIMEIRA observação só registra onde o negócio está. Quem já estava parado
+    // antes de o radar enxergá-lo não "esfriou agora": narrar o passivo encheria a
+    // linha do tempo e abriria uma proposta por negócio, todas na mesma passada.
+    const linha = de === null ? null : narra(de, e.bucket);
     const { error: upErr } = await admin.from("crm_lead_risk_states").upsert(
       {
         lead_id: e.leadId,
@@ -162,14 +182,32 @@ export async function observaTravessias(
       // uma indisponibilidade do provedor viraria silêncio, que é a doença que
       // esta wave cura. "Sem rascunho ainda" é estado honesto; "proposta que não
       // nasceu" não é estado, é ausência.
-      const proposta = await propoeReativacao(admin, {
-        organizationId,
-        leadId: e.leadId,
-        coldHours: e.coldHours,
-        now,
-      });
-      if (proposta) r.propostas += 1;
-    } else r.reativaram += 1;
+      //
+      // A falha do banco aqui custa uma proposta, não a passada: `propoeReativacao`
+      // grava pela porta SQL, que LANÇA. O `try` fica aqui, e não dentro dela,
+      // porque o MCP lê o `null` dela como "já existe proposta".
+      try {
+        const proposta = await propoeReativacao(admin, {
+          organizationId,
+          leadId: e.leadId,
+          coldHours: e.coldHours,
+          now,
+        });
+        if (proposta) r.propostas += 1;
+      } catch (err) {
+        r.falhasDeProposta += 1;
+        logger.error("reativacao.proposta_falhou", {
+          organizationId,
+          leadId: e.leadId,
+          motivo: err instanceof Error ? err.message : String(err),
+        });
+      }
+    } else {
+      r.reativaram += 1;
+      // Voltou a andar: "retomar?" deixou de fazer sentido. Pendente, a proposta
+      // seguiria no card e, ao vencer, abriria aviso de um negócio em dia.
+      await encerraPropostaDeReativacao(admin, { organizationId, leadId: e.leadId, now });
+    }
 
     const atividade = await emitLeadActivity(admin, {
       organizationId,

@@ -961,6 +961,36 @@ export class WahaClient {
   }
 
   /**
+   * Lê o filtro de grupos da sessão. SÓ LEITURA — nunca escreve.
+   *
+   * Existe porque `GET /groups` vazio tem DUAS causas: o número não está em
+   * grupo nenhum, ou a sessão está com `ignore.groups` ligado e o NOWEB não
+   * popula o store de onde a lista sai (#5365). Sem esta leitura a tela não
+   * tem como distinguir as duas e acaba culpando o número.
+   *
+   * `null` = não deu para ler (WAHA fora do ar, resposta sem identidade):
+   * "não sei" NUNCA vira "o filtro está desligado", senão a tela voltaria a
+   * afirmar ausência sem prova.
+   */
+  async lerFiltroDeGrupos(name: string): Promise<{ ignoreGroups: boolean; storeEnabled: boolean } | null> {
+    const url = `${this.baseUrl}/api/sessions/${encodeURIComponent(name)}`;
+    try {
+      const res = await this.fetchComTeto(url, { headers: { "X-Api-Key": this.apiKey } });
+      if (!res.ok) return null;
+      const parsed = sessionSnapshotSchema.safeParse(await res.json().catch(() => null));
+      if (!parsed.success || parsed.data.name !== name) return null;
+      const ignore = parsed.data.config?.ignore;
+      const ignoreGroups =
+        typeof ignore === "object" && ignore !== null && !Array.isArray(ignore)
+          ? (ignore as Record<string, unknown>).groups === true
+          : false;
+      return { ignoreGroups, storeEnabled: storeDaSessao(parsed.data.config)?.enabled === true };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Liga ou desliga o recebimento de grupos NESTA sessão. Só devolve `true` quando o GET
    * seguinte confirma a troca: o WAHA já respondeu 200 para operação que não aconteceu
    * (medido na issue melgarafael/DeskcommCRM#1428).

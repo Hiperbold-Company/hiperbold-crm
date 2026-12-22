@@ -39,6 +39,7 @@
 import type pg from 'pg';
 
 import { adiadoPelaJanelaDeResposta } from '../../pacing/adiados-da-janela';
+import { jobNaoRetidoSql } from '../../queue/queue';
 
 /** A quem a janela pertence: a conversa da mensagem que chegou. */
 export interface AlvoDaRajada {
@@ -86,7 +87,7 @@ const SQL_JOB_PARA_COALESCER = `select id, payload, created_at, run_after from j
    and payload->>'conversation_id' = $4::text
    and kind = 'inbound_turn' and status = 'pending'
    and (run_after > now() or created_at + ($3::int * interval '1 millisecond') > now())
-   and not (payload ? 'held_run_after')
+   and ${jobNaoRetidoSql()}
  order by created_at asc
  limit 1`;
 
@@ -101,10 +102,13 @@ const SQL_JOB_PARA_COALESCER = `select id, payload, created_at, run_after from j
  *     com service role, onde RLS não filtra nada por nós;
  *   - `kind = 'inbound_turn'`: id de outro tipo de job nunca chega aqui, mas o
  *     UPDATE é a única escrita deste módulo e ela fica presa ao tipo que ele
- *     governa.
+ *     governa;
+ *   - não retido: a trava de canal pode cair entre o SELECT e este UPDATE, e o horário
+ *     do job retido é da trava (ver `jobNaoRetidoSql`).
  */
 const SQL_ESTENDER_JANELA = `update job_queue set run_after = $2::timestamptz
- where id = $1 and organization_id = $3 and kind = 'inbound_turn' and status = 'pending'`;
+ where id = $1 and organization_id = $3 and kind = 'inbound_turn' and status = 'pending'
+   and ${jobNaoRetidoSql()}`;
 
 /** O que fazer com a mensagem que acabou de chegar. */
 export type DecisaoDeRajada =
@@ -114,7 +118,8 @@ export type DecisaoDeRajada =
       /**
        * Novo `run_after` quando esta mensagem empurrou a janela; `null` quando
        * não havia o que empurrar (teto alcançado, job adiado pela janela de
-       * resposta, dublê sem `created_at`) ou quando o UPDATE falhou.
+       * resposta, dublê sem `created_at`), quando o UPDATE falhou ou quando não
+       * acertou linha nenhuma (job claimado ou retido entre a busca e a escrita).
        */
       janelaEstendidaAte: Date | null;
       /** Preenchido só quando o UPDATE falhou — o chamador loga, o evento segue. */
@@ -273,11 +278,12 @@ async function estenderJanelaDaRajada(
   // caso da janela de resposta, furaria o horário combinado.
   if (alvoEm <= candidato.runAfterEm) return { ate: null };
   try {
-    await pool.query(SQL_ESTENDER_JANELA, [
+    const { rowCount } = await pool.query(SQL_ESTENDER_JANELA, [
       candidato.id,
       new Date(alvoEm).toISOString(),
       alvo.organizationId,
     ]);
+    if ((rowCount ?? 0) === 0) return { ate: null };
     return { ate: new Date(alvoEm) };
   } catch (err) {
     return { ate: null, erro: err instanceof Error ? err.message : String(err) };

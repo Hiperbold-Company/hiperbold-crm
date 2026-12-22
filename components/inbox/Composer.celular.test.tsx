@@ -73,14 +73,17 @@ vi.mock("@/lib/notifications/mentions", () => ({
 }));
 vi.mock("@/lib/messaging/contact-card", () => ({ resolveSharedContact: vi.fn() }));
 
+import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
 import { Composer } from "./Composer";
 
-function renderComposer() {
+function renderComposer({ texto, redesign = false }: { texto?: string; redesign?: boolean } = {}) {
   deps.get.mockResolvedValue({ data: { drafts: [] } });
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <Composer conversationId="conv-1" contactName="Rafael" />
+      <ProvedorDoRedesign ligado={redesign}>
+        <Composer conversationId="conv-1" contactName="Rafael" initialDraft={texto} />
+      </ProvedorDoRedesign>
     </QueryClientProvider>,
   );
 }
@@ -124,5 +127,30 @@ describe("Composer em tela estreita (D-257)", () => {
     expect(grupo.className).not.toMatch(/(^|\s)hidden(\s|$)/);
     expect(screen.getByLabelText("Mais").getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByLabelText("Mensagem")).toBeTruthy();
+  });
+});
+
+describe("Composer em tablet com o menu aberto (oficial #6134)", () => {
+  it("visual antigo: a linha quebra em qualquer largura, e campo e Enviar descem juntos", async () => {
+    renderComposer({ texto: "oi" });
+    const campo = await screen.findByLabelText("Mensagem");
+    const grupo = campo.parentElement!;
+    const linha = grupo.parentElement!;
+
+    expect(linha.contains(document.querySelector("[data-composer-secundarios]"))).toBe(true);
+    expect(linha).toHaveClass("flex-wrap");
+    expect(linha.className).not.toContain("flex-nowrap");
+    expect(screen.getByLabelText("Enviar").parentElement).toBe(grupo);
+    expect(grupo).toHaveClass("grow", "min-w-0", "basis-[8.25rem]");
+    expect(campo).toHaveClass("min-w-20");
+    // O alvo de toque não encolheu para caber.
+    expect(screen.getByLabelText("Enviar")).toHaveClass("h-11", "w-11", "shrink-0");
+  });
+
+  it("redesign: campo e Enviar continuam filhos diretos da caixa, que o CSS dele exige", async () => {
+    renderComposer({ texto: "oi", redesign: true });
+    const caixa = (await screen.findByLabelText("Mensagem")).parentElement!;
+    expect(caixa).toHaveAttribute("data-rd-chat", "caixa");
+    expect(screen.getByLabelText("Enviar").parentElement).toBe(caixa);
   });
 });

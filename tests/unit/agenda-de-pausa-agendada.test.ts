@@ -234,7 +234,7 @@ describe("channel-pause-scheduler — o cron aplica a janela", () => {
     // continua com os mesmos três argumentos e origem `manual`): mesma escrita,
     // um só caminho de estado.
     expect(captura.rpc[0]).toMatchObject({
-      nome: "fn_definir_pausa_de_canal",
+      nome: "fn_definir_pausa_de_canal_condicional",
       p_org: ORG,
       p_canal: CANAL_A,
       p_desativado: true,
@@ -385,6 +385,21 @@ describe("channel-pause-scheduler — o cron aplica a janela", () => {
 
     expect(resumo).toMatchObject({ retomadas: 1, transferidas: 0 });
     expect(captura.rpc).toEqual([expect.objectContaining({ p_canal: CANAL_A, p_desativado: false })]);
+  });
+
+  it("pausa feita à mão no meio da rodada (-1): a janela não toma posse nem avisa", async () => {
+    const db = fazerDb({ agendas: [agenda()], canais: [canal(CANAL_A)] });
+    db.rpc = (nome: string, args: Record<string, unknown>) => {
+      captura.rpc.push({ nome, ...args });
+      return Promise.resolve({ data: -1, error: null });
+    };
+
+    const resumo = await aplicarAgendas(db as never, new Date("2026-10-10T03:00:00Z"));
+
+    expect(captura.rpc[0]).toMatchObject({ p_disabled_esperado: false });
+    expect(resumo).toMatchObject({ pausadas: 0, falhas: 0 });
+    expect(sincronizarAvisoDePausa).not.toHaveBeenCalled();
+    expect(audit).not.toHaveBeenCalled();
   });
 
   it("sem segredo nenhum o cron não roda (fail-closed)", async () => {

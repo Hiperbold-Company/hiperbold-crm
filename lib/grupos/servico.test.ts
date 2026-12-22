@@ -6,8 +6,11 @@ import { logger } from "@/lib/logger";
 
 import {
   alternarGrupo,
+  criarDepsDeGrupos,
   definirIaDoGrupo,
   GrupoError,
+  liberarLeituraDeGrupos,
+  listarGruposComCausa,
   listarGruposDoNumero,
   type DepsDeGrupos,
 } from "./servico";
@@ -27,6 +30,14 @@ function deps(
     confirma?: boolean;
     /** Grupos com a chave da IA ligada (`ia_responde = true`). */
     iaLiberado?: string[];
+    /** O que o transporte devolve em `listGroups` (default: G1 e G2). */
+    lista?: Array<{ chatId: string; subject: string | null }>;
+    /** O filtro lido da sessão; `undefined` = canal sem leitura de filtro. */
+    filtro?: { ignoreGroups: boolean; storeEnabled: boolean } | null;
+    /** `false` = a gravação da liberação no CRM falha. */
+    registraLiberacao?: boolean;
+    /** `true` = a conexão não existe na organização (outra org / id de outro). */
+    sessaoDeOutraOrg?: boolean;
   } = {},
 ) {
   const linhas = new Map<
@@ -48,13 +59,24 @@ function deps(
       ia_responde: (opts.iaLiberado ?? []).includes(g),
     });
   }
-  const d: DepsDeGrupos & { setGroupIntake: ReturnType<typeof vi.fn>; audit: ReturnType<typeof vi.fn> } = {
+  const d: DepsDeGrupos & {
+    setGroupIntake: ReturnType<typeof vi.fn>;
+    audit: ReturnType<typeof vi.fn>;
+    db: DepsDeGrupos["db"] & {
+      registrarLeituraLiberada: ReturnType<typeof vi.fn>;
+      limparLeituraLiberada: ReturnType<typeof vi.fn>;
+    };
+  } = {
     db: {
-      lerSessao: vi.fn(async () => ({
-        provider: DEFAULT_CHANNEL_PROVIDER,
-        sessionRef: "s1",
-        groupsCapability: opts.capability ?? "full",
-      })),
+      lerSessao: vi.fn(async () =>
+        opts.sessaoDeOutraOrg
+          ? null
+          : {
+              provider: DEFAULT_CHANNEL_PROVIDER,
+              sessionRef: "s1",
+              groupsCapability: opts.capability ?? "full",
+            },
+      ),
       listarLinhas: vi.fn(async () => [...linhas.values()]),
       contarLigados: vi.fn(async () => [...linhas.values()].filter((l) => l.enabled).length),
       gravarLinha: vi.fn(async (_o, _s, row) => {
@@ -72,12 +94,20 @@ function deps(
         linhas.set(chatId, { ...l, ia_responde: valor });
         return { id: "row-" + chatId };
       }),
+      registrarLeituraLiberada: vi.fn(async () => opts.registraLiberacao ?? true),
+      limparLeituraLiberada: vi.fn(async () => true),
     },
-    listGroups: vi.fn(async () => [
-      { chatId: G1, subject: "Cliente A" },
-      { chatId: G2, subject: "Família" },
-    ]),
+    listGroups: vi.fn(async () =>
+      opts.lista ?? [
+        { chatId: G1, subject: "Cliente A" },
+        { chatId: G2, subject: "Família" },
+      ],
+    ),
+    ...(opts.filtro !== undefined
+      ? { lerFiltroDeGrupos: vi.fn(async () => opts.filtro ?? null) }
+      : {}),
     setGroupIntake: vi.fn(async () => opts.confirma ?? true),
+    garantirConversaDoGrupo: vi.fn(async () => ({ contactId: "c1", conversationId: "cv1" })),
     audit: vi.fn(async () => {}),
     agora: () => new Date("2026-09-23T12:00:00.000Z"),
   };
@@ -130,6 +160,62 @@ describe("listarGruposDoNumero", () => {
   });
 });
 
+describe("listarGruposComCausa (#5365)", () => {
+  it("lista vazia + ignore.groups ligado declara a causa e o caminho do conserto", async () => {
+    const d = deps({ lista: [], filtro: { ignoreGroups: true, storeEnabled: true } });
+    const r = await listarGruposComCausa(d, { organizationId: ORG, channelSessionId: SESS });
+    expect(r.grupos).toEqual([]);
+    expect(r.causa).toEqual({ codigo: "ignore_groups_ligado" });
+    expect(vi.mocked(d.lerFiltroDeGrupos!)).toHaveBeenCalledWith(expect.anything(), "s1");
+  });
+
+  it("lista vazia com o filtro DESLIGADO não declara causa — o vazio é do número", async () => {
+    const r = await listarGruposComCausa(deps({ lista: [], filtro: { ignoreGroups: false, storeEnabled: true } }), {
+      organizationId: ORG,
+      channelSessionId: SESS,
+    });
+    expect(r).toEqual({ grupos: [], causa: null });
+  });
+
+  /**
+   * Ponto 1 do mantenedor no #5442: `ignore.groups = true` é o estado PADRÃO de
+   * toda sessão (é como ela nasce, e é para onde ela volta enquanto nenhum grupo
+   * está ligado — `sincronizar-filtro.ts`). Declarar causa só com ele ligado
+   * fazia um número que realmente não está em grupo nenhum ver "não é que o
+   * número não esteja em grupo nenhum": a mesma afirmação sem medição, no
+   * sentido oposto. O fator que a issue isola é o ACERVO (`store.enabled`), e
+   * por isso a causa só aparece com os DOIS ligados.
+   */
+  it("filtro ligado com o ACERVO desligado não declara causa — o gatilho é ignoreGroups + storeEnabled", async () => {
+    const r = await listarGruposComCausa(
+      deps({ lista: [], filtro: { ignoreGroups: true, storeEnabled: false } }),
+      { organizationId: ORG, channelSessionId: SESS },
+    );
+    expect(r).toEqual({ grupos: [], causa: null });
+  });
+
+  it("lista vazia sem conseguir LER o filtro não declara causa — 'não sei' não é 'desligado'", async () => {
+    const r = await listarGruposComCausa(deps({ lista: [], filtro: null }), {
+      organizationId: ORG,
+      channelSessionId: SESS,
+    });
+    expect(r).toEqual({ grupos: [], causa: null });
+  });
+
+  it("canal sem leitura de filtro também não declara causa", async () => {
+    const r = await listarGruposComCausa(deps({ lista: [] }), { organizationId: ORG, channelSessionId: SESS });
+    expect(r).toEqual({ grupos: [], causa: null });
+  });
+
+  it("lista com grupos não consulta o filtro nem declara causa", async () => {
+    const d = deps({ filtro: { ignoreGroups: true, storeEnabled: true } });
+    const r = await listarGruposComCausa(d, { organizationId: ORG, channelSessionId: SESS });
+    expect(r.grupos).toHaveLength(2);
+    expect(r.causa).toBeNull();
+    expect(vi.mocked(d.lerFiltroDeGrupos!)).not.toHaveBeenCalled();
+  });
+});
+
 describe("alternarGrupo", () => {
   it("ligar o PRIMEIRO grupo liga o recebimento no WhatsApp, grava e audita", async () => {
     const d = deps();
@@ -156,6 +242,28 @@ describe("alternarGrupo", () => {
     await expect(alternarGrupo(d, { ...base, groupChatId: G1, ligar: false })).resolves.toEqual({ enabled: false });
     expect(d.setGroupIntake).toHaveBeenCalledWith(expect.anything(), "s1", false, ALVO);
     expect(d.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "channel.group_disabled" }));
+  });
+  it("desligar o ÚLTIMO grupo desfaz a liberação da leitura; com outro ligado, não", async () => {
+    const d = deps({ ligados: [G1, G2] });
+    await alternarGrupo(d, { ...base, groupChatId: G1, ligar: false });
+    expect(d.db.limparLeituraLiberada).not.toHaveBeenCalled();
+    await alternarGrupo(d, { ...base, groupChatId: G2, ligar: false });
+    expect(d.db.limparLeituraLiberada).toHaveBeenCalledWith(ORG, SESS);
+  });
+  it("ligar cria a conversa do grupo na hora; falhar nisso não desfaz o ligar", async () => {
+    const d = deps();
+    await alternarGrupo(d, { ...base, groupChatId: G1, ligar: true });
+    expect(d.garantirConversaDoGrupo).toHaveBeenCalledWith({
+      organizationId: ORG,
+      channelSessionId: SESS,
+      groupChatId: G1,
+      quando: "2026-09-23T12:00:00.000Z",
+    });
+    const quebrado = deps();
+    quebrado.garantirConversaDoGrupo = vi.fn(async () => {
+      throw new Error("banco fora");
+    });
+    await expect(alternarGrupo(quebrado, { ...base, groupChatId: G1, ligar: true })).resolves.toEqual({ enabled: true });
   });
   it("sem confirmação do WhatsApp, o grupo NÃO fica ligado e nada é gravado", async () => {
     const d = deps({ confirma: false });
@@ -310,5 +418,126 @@ describe("definirIaDoGrupo", () => {
   it("canal sem capacidade de grupos é recusado", async () => {
     const d = deps({ ligados: [G1], capability: "none" });
     await expect(definirIaDoGrupo(d, { ...ia, iaResponde: true })).rejects.toMatchObject({ code: "canal_sem_grupos" });
+  });
+});
+
+/**
+ * #5365 — "Liberar a leitura de grupos" é a AÇÃO na própria aba: em vez de
+ * mandar o operador editar o filtro no painel do canal (e reiniciar a sessão
+ * por fora), o CRM abre o filtro e REGISTRA a decisão, para que a próxima
+ * (re)conexão — que ressincroniza o filtro a partir dos grupos ligados — não a
+ * desfaça.
+ *
+ * Duas obrigações, na ordem: o transporte confirma o filtro (nada é registrado
+ * se o canal recusar) e só então o CRM grava. Se a gravação falhar, a liberação
+ * vale AGORA e o resultado diz que não ficou registrada — a tela avisa que a
+ * próxima conexão pode voltar a bloquear.
+ */
+describe("liberarLeituraDeGrupos (#5365)", () => {
+  const e = { organizationId: ORG, channelSessionId: SESS, actorUserId: "u1", requestId: "r1" };
+
+  it("abre o filtro no transporte, registra no CRM e audita", async () => {
+    const d = deps();
+    await expect(liberarLeituraDeGrupos(d, e)).resolves.toEqual({
+      leitura_liberada: true,
+      registrada_no_crm: true,
+    });
+    expect(d.setGroupIntake).toHaveBeenCalledWith(expect.anything(), "s1", true, ALVO);
+    expect(d.db.registrarLeituraLiberada).toHaveBeenCalledWith(ORG, SESS);
+    expect(d.audit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "channel.groups_intake_released",
+        organizationId: ORG,
+        actorUserId: "u1",
+        resourceId: SESS,
+      }),
+    );
+  });
+
+  it("transporte sem confirmar: não registra nada e recusa", async () => {
+    const d = deps({ confirma: false });
+    await expect(liberarLeituraDeGrupos(d, e)).rejects.toMatchObject({ code: "filtro_nao_confirmado" });
+    expect(d.db.registrarLeituraLiberada).not.toHaveBeenCalled();
+    expect(d.audit).not.toHaveBeenCalled();
+  });
+
+  it("transporte lançando (timeout/rede) também é recusa", async () => {
+    const d = deps();
+    d.setGroupIntake = vi.fn(async () => {
+      throw new Error("timeout de rede");
+    });
+    await expect(liberarLeituraDeGrupos(d, e)).rejects.toMatchObject({ code: "filtro_nao_confirmado" });
+    expect(d.db.registrarLeituraLiberada).not.toHaveBeenCalled();
+  });
+
+  it("registro falhando no CRM: libera agora, mas DIZ que não ficou registrado", async () => {
+    const aviso = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const d = deps({ registraLiberacao: false });
+    await expect(liberarLeituraDeGrupos(d, e)).resolves.toEqual({
+      leitura_liberada: true,
+      registrada_no_crm: false,
+    });
+    expect(d.audit).toHaveBeenCalledWith(
+      expect.objectContaining({ metadata: expect.objectContaining({ registrada_no_crm: false }) }),
+    );
+    expect(aviso).toHaveBeenCalled();
+    aviso.mockRestore();
+  });
+
+  it("conexão de OUTRA organização é recusada antes de qualquer efeito", async () => {
+    const d = deps({ sessaoDeOutraOrg: true });
+    await expect(liberarLeituraDeGrupos(d, e)).rejects.toMatchObject({ code: "sessao_nao_encontrada" });
+    expect(d.setGroupIntake).not.toHaveBeenCalled();
+    expect(d.db.registrarLeituraLiberada).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A gravação da liberação vive no `metadata` (jsonb, sem migration), mas a
+ * régua de tenancy é a mesma de todo o serviço: `organization_id` no WHERE.
+ * Sem ele, um id de conexão de outra empresa escrito no corpo da requisição
+ * viraria escrita entre empresas.
+ */
+describe("criarDepsDeGrupos — tenancy da liberação (#5365)", () => {
+  it("grava filtrando organization_id e id da conexão", async () => {
+    // Os filtros são separados por consulta: o da leitura não pode satisfazer
+    // a conferência da escrita (um arrayContaining único deixava o UPDATE sem
+    // organization_id passar verde).
+    let consulta: "leitura" | "escrita" = "leitura";
+    const eqs: Record<"leitura" | "escrita", Array<[string, unknown]>> = { leitura: [], escrita: [] };
+    const updates: unknown[] = [];
+    const builder = {
+      select: () => builder,
+      update(v: unknown) {
+        consulta = "escrita";
+        updates.push(v);
+        return builder;
+      },
+      eq(c: string, v: unknown) {
+        eqs[consulta].push([c, v]);
+        return builder;
+      },
+      maybeSingle: async () => ({ data: { id: SESS, metadata: { outra: 1 }, updated_at: "t1" }, error: null }),
+    };
+    const admin = {
+      from: () => {
+        consulta = "leitura";
+        return builder;
+      },
+    } as unknown as Parameters<typeof criarDepsDeGrupos>[0];
+
+    await expect(criarDepsDeGrupos(admin).db.registrarLeituraLiberada(ORG, SESS)).resolves.toBe(true);
+    for (const filtros of [eqs.leitura, eqs.escrita]) {
+      expect(filtros).toEqual(
+        expect.arrayContaining([
+          ["organization_id", ORG],
+          ["id", SESS],
+        ]),
+      );
+    }
+    // A chave mora no metadata e as outras chaves são preservadas.
+    expect(updates).toEqual([{ metadata: { outra: 1, leitura_de_grupos_liberada: true } }]);
+    // Condicional ao que foi lido: a tela que gravou no meio não é apagada.
+    expect(eqs.escrita).toContainEqual(["updated_at", "t1"]);
   });
 });

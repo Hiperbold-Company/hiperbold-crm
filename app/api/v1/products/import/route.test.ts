@@ -652,3 +652,39 @@ vi.mock("@/lib/impersonate/support", async (importOriginal) => ({
   requireSupportWrite: vi.fn(async () => null),
   authenticatedSessionId: vi.fn(async () => "f2200000-0000-4000-8000-000000000099"),
 }));
+
+describe("POST /api/v1/products/import — coluna que a planilha não traz não apaga o que já existe", () => {
+  it("atualização só de preços não leva custo, marca nem categoria", async () => {
+    vi.mocked(createClient).mockResolvedValue(supabaseCom("BRL", ["P1"]) as never);
+    const { POST } = await import("./route");
+
+    const resposta = await POST(pedido(csv("P1,Cafe,12")));
+
+    expect(resposta.status).toBe(200);
+    const produto = upserts.flat()[0];
+    expect(produto).toMatchObject({ codigo: "P1", preco_cents: 1200 });
+    expect(produto).not.toHaveProperty("custo_cents");
+    // O saldo também fica: gravar o padrão zeraria o estoque do produto.
+    expect(produto).not.toHaveProperty("quantidade");
+    expect(produto).not.toHaveProperty("controla_estoque");
+    expect(produto).not.toHaveProperty("marca");
+    expect(produto).not.toHaveProperty("categoria");
+  });
+
+  it("coluna presente grava: custo zero e célula vazia valem", async () => {
+    vi.mocked(createClient).mockResolvedValue(supabaseCom("BRL", ["P1", "P2"]) as never);
+    const { POST } = await import("./route");
+    const planilha = new File(["codigo;nome;preco;custo;marca\nP1;Cafe;12;0;Azul\nP2;Cha;8;;"], "precos.csv", {
+      type: "text/csv",
+    });
+
+    const resposta = await POST(pedido(planilha));
+
+    expect(resposta.status).toBe(200);
+    expect(upserts).toEqual([[
+      expect.objectContaining({ codigo: "P1", custo_cents: 0, marca: "Azul" }),
+      expect.objectContaining({ codigo: "P2", custo_cents: null, marca: null }),
+    ]]);
+    for (const produto of upserts.flat()) expect(produto).not.toHaveProperty("categoria");
+  });
+});

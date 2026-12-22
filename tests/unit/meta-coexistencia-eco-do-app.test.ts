@@ -13,10 +13,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 const estado = vi.hoisted(() => ({
+  apagado: false,
   insert: null as Record<string, unknown> | null,
   erroInsert: null as { code: string; message: string } | null,
   rpcs: [] as Array<{ name: string; args: Record<string, unknown> }>,
   marcacoes: [] as Array<Record<string, unknown>>,
+  tardias: [] as Array<Record<string, unknown>>,
   pausas: [] as Array<Record<string, unknown>>,
   auditorias: [] as Array<Record<string, unknown>>,
 }));
@@ -27,6 +29,12 @@ vi.mock("@/lib/channels/contato-por-telefone", () => ({
 vi.mock("@/lib/escalacao/numero-interno-de-aviso", () => ({
   ehNumeroInternoDeAviso: async () => false,
   registrarMensagemIgnorada: async () => undefined,
+}));
+vi.mock("@/lib/channels/refazer-efeitos", async (original) => ({
+  ...(await original<typeof import("@/lib/channels/refazer-efeitos")>()),
+  marcarConversaTardia: async (_a: unknown, args: Record<string, unknown>) => {
+    estado.tardias.push(args);
+  },
 }));
 vi.mock("@/lib/channels/marcar-conversa", () => ({
   marcarConversaComMensagem: async (_a: unknown, args: Record<string, unknown>) => {
@@ -95,10 +103,25 @@ function adminFalso(): SupabaseClient {
         },
       };
     }
+    if (table === "contacts") {
+      // Ninguém voltou a escrever depois da exclusão: sem ficha nova.
+      const chain: Record<string, unknown> = { maybeSingle: async () => ({ data: null, error: null }) };
+      for (const n of ["select", "eq", "in", "is", "or", "order", "limit"]) chain[n] = () => chain;
+      return chain;
+    }
+    if (table === "conversations") {
+      const chain: Record<string, unknown> = {
+        select: () => chain,
+        eq: () => chain,
+        maybeSingle: async () => ({ data: { retomada_em: null }, error: null }),
+      };
+      return chain;
+    }
     throw new Error(`tabela inesperada: ${table}`);
   };
   const rpc = async (name: string, args: Record<string, unknown>) => {
     estado.rpcs.push({ name, args });
+    if (name === "fn_titular_apagado_a_pedido") return { data: estado.apagado, error: null };
     if (name === "fn_upsert_wa_contact") return { data: "contact-1", error: null };
     if (name === "fn_upsert_wa_conversation") return { data: "conversation-1", error: null };
     return { data: null, error: null };
@@ -241,6 +264,32 @@ describe("ingestão do eco", () => {
     expect(estado.auditorias).toEqual([
       expect.objectContaining({ action: "message.sent", organizationId: "org-1" }),
     ]);
+  });
+
+  it("retomado pelo cron: pausa pela hora do eco, sem zerar as não lidas de quem escreveu depois", async () => {
+    estado.tardias = [];
+    const r = await ingestMetaEcho(adminFalso(), ECO_TEXTO, {
+      organizationId: "org-1",
+      reprocessamento: { recebidaEm: ECO_TEXTO.sentAt.toISOString() },
+    });
+    expect(r.status).toBe("ingested");
+    expect(estado.insert).toMatchObject({ metadata: { entrada_tardia: true, from_business_app: true } });
+    expect(estado.marcacoes).toEqual([]);
+    expect(estado.tardias).toMatchObject([{ direction: "outbound", at: ECO_TEXTO.sentAt.toISOString() }]);
+    expect(estado.pausas).toEqual([
+      { organizationId: "org-1", conversationId: "conversation-1", canal: "meta", agora: ECO_TEXTO.sentAt },
+    ]);
+  });
+
+  it("retomado de quem pediu para ser apagado: não recria a ficha", async () => {
+    estado.apagado = true;
+    const r = await ingestMetaEcho(adminFalso(), ECO_TEXTO, {
+      organizationId: "org-1",
+      reprocessamento: { recebidaEm: ECO_TEXTO.sentAt.toISOString() },
+    });
+    estado.apagado = false;
+    expect(r.status).toBe("ignored");
+    expect(estado.rpcs.some((c) => c.name === "fn_upsert_wa_contact")).toBe(false);
   });
 
   it("re-entrega (23505) sai como duplicata e NÃO pausa a IA de novo", async () => {

@@ -12,6 +12,9 @@
  * exatamente como os outros canais: sem isso, uma retentativa duplica a
  * mensagem no inbox.
  *
+ * Por isso a falha do banco LANÇA (`lancarFalhaDeIngestao`), e nunca volta como
+ * `ignored`: a entrada pede a reentrega da passageira e registra a definitiva.
+ *
  * ─── O eco do nosso envio ───────────────────────────────────────────────────
  *
  * O webhook NÃO filtra o que saiu pela API (ver `registrarWebhookUazapi`), então
@@ -32,6 +35,7 @@ import { encontrarContatoPorTelefone } from "@/lib/channels/contato-por-telefone
 import { canonicalPhoneBR } from "@/lib/channels/phone-variants";
 import { marcarConversaComMensagem } from "@/lib/channels/marcar-conversa";
 import { pausarIaPorAtendimentoManual } from "@/lib/escalacao/atendimento-manual";
+import { consumirRespostaDoSuporteNoWhatsApp } from "@/lib/escalacao/resposta-whatsapp-ao-caso";
 import {
   CHAVE_RESPOSTA_AUTOMATICA,
   saidaEhRespostaAutomaticaDoApp,
@@ -41,7 +45,18 @@ import { estamparAtribuicaoDoContato, metadataDoAnuncio } from "@/lib/leads/atri
 import { ancoraCtwaDaMensagem } from "@/lib/leads/prova-meta-lead-submitted";
 
 import { UAZAPI_REFERENCIA_DE_MIDIA } from "../adapters/uazapi";
+import { ehEntradaTardia, METADATA_DA_ENTRADA_TARDIA, type Reprocessamento } from "../entrada-reprocessada";
+import { MOTIVO_TITULAR_APAGADO } from "../meta/titular-apagado";
 import { aplicarEfeitosPosEntrada } from "../pos-entrada";
+import {
+  aplicarEfeitosDaEntradaTardia,
+  conferirEfeitosDaRepetida,
+  marcarConversaTardia,
+  pausarPelaSaidaRetomada,
+} from "../refazer-efeitos";
+import { mensagemDeTitularApagado } from "../titular-na-retomada";
+
+import { ehFalhaTransitoria, lancarFalhaDeIngestao } from "@/lib/waha/falha-transitoria";
 
 import type { UazapiMensagemLida, UazapiTipoDeMensagem } from "./webhook";
 
@@ -54,6 +69,9 @@ export interface UazapiIngestResult {
 }
 
 const CANAL = "uazapi";
+
+/** O banco não reclamou e não devolveu a linha: sem código, a régua trata como passageira. */
+const SEM_ID = { message: "sem id" };
 
 /** O que a lista de conversas mostra quando a mensagem não tem texto. */
 const ROTULO: Record<Exclude<UazapiTipoDeMensagem, "text">, string> = {
@@ -71,9 +89,12 @@ export async function ingestUazapiMensagem(
     channelSessionId: string;
     msg: UazapiMensagemLida;
     requestId?: string;
+    /** Só o cron de reprocessamento passa isto. Ver `../entrada-reprocessada.ts`. */
+    reprocessamento?: Reprocessamento;
   },
 ): Promise<UazapiIngestResult> {
   const { msg } = input;
+  const tardia = ehEntradaTardia(input.reprocessamento, msg.sentAt);
 
   // O aviso da automação ao atendente (D-261), nas duas pontas: o eco na conexão
   // que enviou e a entrada na conexão de quem recebe. Antes do contato.
@@ -91,9 +112,36 @@ export async function ingestUazapiMensagem(
     return { status: "ignored", reason: "aviso_ao_atendente" };
   }
 
+  // O número interno de avisos não vira atendimento, e a resposta dele a um caso é consumida
+  // aqui: antes do contato, porque é o nascimento da conversa que pede rodízio e aciona a IA.
+  if (
+    await consumirRespostaDoSuporteNoWhatsApp(admin, {
+      organizationId: input.organizationId,
+      channelSessionId: input.channelSessionId,
+      identidade: { kind: msg.phone ? "phone" : msg.lid ? "lid" : "unknown", phone: msg.phone, lid: msg.lid },
+      direction: msg.direction,
+      texto: msg.text,
+      externalId: msg.externalId,
+    })
+  ) {
+    return { status: "ignored", reason: "numero_interno_de_aviso" };
+  }
+
+  const enviadaEm = msg.sentAt ?? input.reprocessamento?.recebidaEm ?? new Date().toISOString();
+  if (
+    input.reprocessamento &&
+    (await mensagemDeTitularApagado(admin, {
+      organizationId: input.organizationId,
+      telefone: msg.phone,
+      lid: msg.lid,
+      enviadaEm,
+    }))
+  ) {
+    return { status: "ignored", reason: MOTIVO_TITULAR_APAGADO };
+  }
+
   const contactId = await upsertContact(admin, input.organizationId, msg);
   if (contactId === "sem_identidade") return { status: "ignored", reason: "sem_identidade_utilizavel" };
-  if (!contactId) return { status: "ignored", reason: "contato_nao_resolvido" };
 
   // Antes da mensagem e dos efeitos de entrada: o nascimento do negócio copia o
   // `source_metadata` do contato. Best-effort (a função loga e não lança).
@@ -104,7 +152,7 @@ export async function ingestUazapiMensagem(
     p_contact: contactId,
     p_session: input.channelSessionId,
   });
-  if (erroConversa || !conversa) return { status: "ignored", reason: "conversa_nao_resolvida" };
+  if (erroConversa || !conversa) lancarFalhaDeIngestao("conversa_nao_resolvida", erroConversa ?? SEM_ID);
   const conversationId = conversa as string;
 
   // A saudação que o app WhatsApp Business manda sozinho. Saída pela API
@@ -127,27 +175,52 @@ export async function ingestUazapiMensagem(
     channelSessionId: input.channelSessionId,
     msg,
     respostaAutomatica,
+    tardia,
   });
-  if (inserted === "duplicate") return { status: "duplicate", conversationId };
+  if (inserted === "duplicate") {
+    await conferirEfeitosDaRepetida(admin, {
+      organizationId: input.organizationId,
+      channelSessionId: input.channelSessionId,
+      externalId: msg.externalId,
+    });
+    return { status: "duplicate", conversationId };
+  }
 
   // Não carimba no `duplicate`: a reentrega é a MESMA mensagem, e somar de novo
   // inflaria o contador de não lidas a cada retentativa do servidor.
-  await marcarConversaComMensagem(admin, {
+  const carimbo = {
     organizationId: input.organizationId,
     conversationId,
     direction: msg.direction,
     preview: (msg.text ?? (msg.tipo === "text" ? "" : ROTULO[msg.tipo])).slice(0, 200),
     // A hora em que a mensagem foi ESCRITA, não a da entrega do webhook: a ordem
     // da lista e a janela usam este campo, e numa reentrega atrasada divergem.
-    at: msg.sentAt ?? new Date().toISOString(),
+    at: enviadaEm,
     canal: CANAL,
-  });
+  } as const;
+  // Saída retomada, mesmo recente: só para a frente, para não zerar as não lidas de quem escreveu depois.
+  if (input.reprocessamento && msg.direction === "outbound") await marcarConversaTardia(admin, carimbo);
+  else if (!tardia) await marcarConversaComMensagem(admin, carimbo);
 
   if (msg.tipo !== "text") {
     await pedirPersistenciaDaMidia(admin, input.organizationId, conversationId, inserted);
   }
 
-  if (msg.direction === "inbound") {
+  if (tardia && msg.direction === "inbound") {
+    await aplicarEfeitosDaEntradaTardia(admin, {
+      organizationId: input.organizationId,
+      contactId,
+      conversationId,
+      messageId: inserted,
+      channelSessionId: input.channelSessionId,
+      texto: msg.text,
+      nomeDoContato: msg.displayName,
+      requestId: input.requestId,
+      origem: "uazapi_replay",
+      enviadaEm: carimbo.at,
+      previa: carimbo.preview,
+    });
+  } else if (msg.direction === "inbound") {
     // Opt-out, nascimento do lead e despacho do agente são regra do PRODUTO, não
     // deste transporte: o passo compartilhado decide, igual para todo canal.
     await aplicarEfeitosPosEntrada(admin, {
@@ -161,16 +234,18 @@ export async function ingestUazapiMensagem(
       requestId: input.requestId,
       origem: "uazapi_webhook",
     });
-  } else if (!(msg.viaApi && (await ehEcoDeEnvioNosso(admin, input.organizationId, conversationId, msg)))) {
+  } else if (!(msg.viaApi && (await ehEcoDeEnvioNosso(admin, input.organizationId, conversationId, msg, input.reprocessamento ? enviadaEm : null)))) {
     // Alguém de FORA do CRM respondeu este cliente: uma pessoa no aparelho ou
     // outro sistema pelo mesmo número. Nos dois casos a IA responder junto é
     // o cliente recebendo duas respostas.
-    await pausarIaPorAtendimentoManual(admin, {
+    const pausa = {
       organizationId: input.organizationId,
       conversationId,
       canal: CANAL,
       ...(respostaAutomatica ? { somenteSeJaSilenciada: true } : {}),
-    });
+    };
+    if (input.reprocessamento) await pausarPelaSaidaRetomada(admin, { ...pausa, em: enviadaEm });
+    else await pausarIaPorAtendimentoManual(admin, pausa);
   }
 
   return { status: "ingested", conversationId, messageId: inserted };
@@ -189,14 +264,19 @@ const JANELA_DO_ECO_MS = 60_000;
  *
  * Erro de leitura responde `false`: na dúvida a IA pausa, que é o desfecho de
  * quando há um humano.
+ *
+ * `retomadaDe`: a hora da mensagem que volta pelo reprocessamento. O envio que a explica já saiu de
+ * "em voo" (caiu, ou ficou sem id), então a janela é em volta dela e o status não filtra.
  */
 async function ehEcoDeEnvioNosso(
   admin: SupabaseClient,
   organizationId: string,
   conversationId: string,
   msg: UazapiMensagemLida,
+  retomadaDe: string | null,
 ): Promise<boolean> {
-  const { data, error } = await admin
+  const referencia = retomadaDe ? Date.parse(retomadaDe) : Date.now();
+  let consulta = admin
     .from("messages")
     .select("body, type, metadata")
     .eq("organization_id", organizationId)
@@ -204,9 +284,11 @@ async function ehEcoDeEnvioNosso(
     .eq("direction", "outbound")
     .in("sent_via", ["ai", "user"])
     .is("external_id", null)
-    .in("status", ["queued", "sending"])
-    .gte("created_at", new Date(Date.now() - JANELA_DO_ECO_MS).toISOString())
-    .limit(20);
+    .gte("created_at", new Date(referencia - JANELA_DO_ECO_MS).toISOString());
+  consulta = retomadaDe
+    ? consulta.lte("created_at", new Date(referencia + JANELA_DO_ECO_MS).toISOString())
+    : consulta.in("status", ["queued", "sending"]);
+  const { data, error } = await consulta.limit(20);
   if (error) {
     logger.warn("[uazapi] checagem de eco falhou", { conversationId, detail: error.message });
     return false;
@@ -235,7 +317,7 @@ async function upsertContact(
   admin: SupabaseClient,
   organizationId: string,
   msg: UazapiMensagemLida,
-): Promise<string | "sem_identidade" | null> {
+): Promise<string | "sem_identidade"> {
   const kind = msg.phone ? "phone" : msg.lid ? "lid" : null;
   if (!kind) return "sem_identidade";
 
@@ -254,7 +336,7 @@ async function upsertContact(
     p_chat_id: msg.chatId,
     p_notify: msg.displayName,
   });
-  if (error || !data) return null;
+  if (error || !data) lancarFalhaDeIngestao("contato_nao_resolvido", error ?? SEM_ID);
   const contactId = data as string;
 
   // O telefone entra mesmo quando a âncora foi o `@lid`. `is null` no filtro:
@@ -279,6 +361,7 @@ async function insertMessage(
     channelSessionId: string;
     msg: UazapiMensagemLida;
     respostaAutomatica: boolean;
+    tardia: boolean;
   },
 ): Promise<string | "duplicate"> {
   const { msg } = input;
@@ -309,6 +392,7 @@ async function insertMessage(
       // no aparelho: os dois são `external_device`, porque é esse o valor que o
       // envio procura para apagar o próprio eco.
       metadata: {
+        ...(input.tardia ? METADATA_DA_ENTRADA_TARDIA : {}),
         ...(msg.viaApi ? { via_api: true } : {}),
         ...(input.respostaAutomatica ? { [CHAVE_RESPOSTA_AUTOMATICA]: true } : {}),
         // O anúncio DESTA mensagem: o contato guarda só o primeiro.
@@ -336,19 +420,24 @@ async function insertMessage(
   // (a reentrega desse lado bate no unique do id marcado e segue sendo `duplicate`).
   // O id original fica na referência de mídia, que é o que o provedor entende.
   if (error?.code === "23505") {
-    const { data: existente } = await admin
+    const { data: existente, error: erroDaLeitura } = await admin
       .from("messages")
       .select("channel_session_id")
       .eq("organization_id", input.organizationId)
       .eq("external_id", msg.externalId)
       .maybeSingle();
+    // Sem esta leitura não se sabe se é reentrega ou a mensagem da outra ponta: dizer
+    // `duplicate` aqui perderia a segunda.
+    if (erroDaLeitura && ehFalhaTransitoria(erroDaLeitura)) {
+      lancarFalhaDeIngestao("uazapi_ingest_duplicate_lookup_failed", erroDaLeitura);
+    }
     const outraConexao =
       existente && (existente as { channel_session_id: string | null }).channel_session_id !== input.channelSessionId;
     if (!outraConexao) return "duplicate";
     ({ data, error } = await gravar(`${msg.externalId}~${input.channelSessionId}`));
     if (error?.code === "23505") return "duplicate";
   }
-  if (error || !data) throw new Error(`uazapi_ingest_insert_failed: ${error?.message ?? "sem id"}`);
+  if (error || !data) lancarFalhaDeIngestao("uazapi_ingest_insert_failed", error ?? SEM_ID);
   return (data as { id: string }).id;
 }
 

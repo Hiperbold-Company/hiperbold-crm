@@ -6,6 +6,9 @@ import { redirect } from "next/navigation";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 import { createClient } from "@/lib/supabase/server";
 import { resetPasswordSchema, type ResetPasswordInput } from "@/lib/auth/schemas";
+import { validarSenhaComContexto } from "@/lib/auth/senha-contextual";
+import { loadAuthUser } from "@/lib/auth/server";
+import { normalizarIdioma, parseAcceptLanguage } from "@/lib/i18n/idiomas";
 import { audit } from "@/lib/audit";
 import { mfaBloqueadoPorFalhas, registrarFalhaDeMfa } from "@/lib/auth/rate-limit";
 import { invalidarUsuario } from "@/lib/auth/cache-curto";
@@ -52,6 +55,19 @@ export async function updatePassword(
   // `ipDoCliente` lê o salto confiável (ver `lib/http/ip-do-cliente.ts`).
   const ip = ipDoCliente(hdrs);
   const userAgent = hdrs.get("user-agent") ?? null;
+
+  // Antes do segundo fator, para a recusa não gastar o código. Perfil ilegível não trava a troca:
+  // vale a marca da instalação e o e-mail da sessão.
+  const perfil = await loadAuthUser().catch(() => null);
+  const recusaDaSenha = await validarSenhaComContexto({
+    senha: parsed.data.password,
+    email: user.email ?? null,
+    organizationId: perfil?.organizations[0]?.organization_id ?? null,
+    idioma: normalizarIdioma(perfil?.idioma ?? parseAcceptLanguage(hdrs.get("accept-language"))),
+  });
+  if (recusaDaSenha) {
+    return { ok: false, error: "validation_error", details: { password: [recusaDaSenha] } };
+  }
 
   // Conta com MFA: a sessão de recovery entra em AAL1, mas o GoTrue recusa a
   // troca de senha em AAL1 quando há fator verificado ("AAL2 session is

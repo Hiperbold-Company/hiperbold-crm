@@ -44,18 +44,46 @@ export interface LinhaDeEventoExterno {
   transparency: string;
   status: string;
   situacaoDaConexao: string;
+  /**
+   * Identidade da conexão que produziu o evento, quando o banco a entrega.
+   * Ausente/nula = não há conexão identificada: o aviso cai no rótulo `Google`
+   * e em `desde: null`, sem inventar nome nem data.
+   */
+  conexaoId?: string | null;
+  /** `calendar_connections.provider`, que dá o NOME do aviso. */
+  provedor?: string | null;
+  /** `last_sync_at` da conexão, em ISO; `null` quando nunca sincronizou. */
+  ultimaSincronizacao?: string | null;
+}
+
+/**
+ * UMA conexão parada no aviso de agenda defasada.
+ *
+ * Antes a lista era `SituacaoDaConexao[]`: duas conexões em `error` viravam um
+ * item só, e a tela não tinha nome nem data para dizer o que parou. Agora a
+ * identidade é a CONEXÃO (`conexaoId`), não a situação — o plural conta
+ * conexões, e cada item carrega o rótulo e a última sincronização.
+ */
+export interface FonteDefasada {
+  conexaoId: string | null;
+  situacao: SituacaoDaConexao;
+  /** O provedor da conta (`Google`). */
+  nome: string;
+  /** `last_sync_at` em ISO, ou `null` quando nunca sincronizou. */
+  desde: string | null;
 }
 
 export interface OQueOcupa {
   ocupados: Ocupado[];
   /**
-   * As situações de conexão que produziram algum conflito e NÃO estão
-   * saudáveis — para a tela dizer "sua agenda do Google desconectou; estes
-   * horários podem estar defasados" em vez de mentir nos dois sentidos.
+   * As conexões que produziram algum conflito e NÃO estão saudáveis — para a
+   * tela dizer "sua agenda do Google desconectou; estes horários podem estar
+   * defasados" em vez de mentir nos dois sentidos. Uma entrada POR CONEXÃO
+   * (duas conexões em `error` contam 2), com nome e última sincronização.
    *
    * Falha fechada na AÇÃO (o horário fica bloqueado), aberta na INFORMAÇÃO.
    */
-  fontesDefasadas: SituacaoDaConexao[];
+  fontesDefasadas: FonteDefasada[];
 }
 
 /**
@@ -94,12 +122,21 @@ function intervaloValido(inicioISO: string, fimISO: string): Ocupado | null {
   return { inicio, fim };
 }
 
+function isoOuNulo(valor: string | null | undefined): string | null {
+  if (!valor) return null;
+  const data = new Date(valor);
+  return Number.isNaN(data.getTime()) ? null : data.toISOString();
+}
+
+/** Nome de cada provedor aceito pelo CHECK de `calendar_connections.provider` (hoje, só o Google). */
+const NOME_DO_PROVEDOR: Record<string, string> = { google_calendar: "Google" };
+
 export function ocupadosDoDono(
   agendamentos: LinhaDeAgendamento[],
   externos: LinhaDeEventoExterno[],
 ): OQueOcupa {
   const ocupados: Ocupado[] = [];
-  const defasadas = new Set<SituacaoDaConexao>();
+  const defasadas = new Map<string | null, FonteDefasada>();
 
   for (const linha of agendamentos) {
     if (LIBERAM_O_HORARIO.has(linha.status)) continue;
@@ -140,11 +177,19 @@ export function ocupadosDoDono(
     const situacao = linha.situacaoDaConexao as SituacaoDaConexao;
     if (CONEXAO_CONTA_COMO_OCUPACAO[situacao] ?? true) ocupados.push(intervalo);
     if (situacao !== "healthy") {
-      defasadas.add(situacao);
+      const chave = linha.conexaoId ?? null;
+      if (!defasadas.has(chave)) {
+        defasadas.set(chave, {
+          conexaoId: chave,
+          situacao,
+          nome: NOME_DO_PROVEDOR[linha.provedor ?? ""] ?? "Google",
+          desde: chave ? isoOuNulo(linha.ultimaSincronizacao) : null,
+        });
+      }
     }
   }
 
-  return { ocupados, fontesDefasadas: [...defasadas] };
+  return { ocupados, fontesDefasadas: [...defasadas.values()] };
 }
 
 /**

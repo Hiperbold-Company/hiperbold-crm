@@ -17,6 +17,8 @@ const estado = {
   onboardedAt: "2026-01-01" as string | null,
   support: null as null | Record<string, unknown>,
   leiturasDoContrato: 0,
+  inicioPendente: false,
+  destinoDaBusca: "document",
 };
 
 const SEM_PLANO = {
@@ -72,6 +74,12 @@ vi.mock("@/lib/auth/vinculo-revogado", () => ({ acessoFoiRevogado: async () => f
 // `tests/unit/assinatura-inativa-modal.test.tsx`.
 vi.mock("@/lib/billing/assinatura/assinatura-inativa", () => ({ lerAssinaturaInativa: async () => null }));
 vi.mock("@/lib/navigation/interface", () => ({ homeDaInterface: () => "/app/inbox" }));
+vi.mock("@/lib/onboarding/precisa-pagar", async (original) => ({
+  ...(await original<object>()),
+  compraPeloClienteDisponivel: async () => estado.inicioPendente,
+}));
+vi.mock("@/lib/inicio/carregar", () => ({ carregarDadosDosPrimeirosPassos: async () => ({ compraLigada: true }) }));
+vi.mock("@/lib/inicio/primeiros-passos", () => ({ primeirosPassos: () => ({ contagem: { obrigatoriosFaltando: 1 } }) }));
 vi.mock("next/navigation", () => ({
   redirect: (destino: string) => {
     throw new Error(`REDIRECT:${destino}`);
@@ -79,7 +87,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
-  headers: async () => new Headers({ "x-pathname": estado.caminho }),
+  headers: async () => new Headers({ "x-pathname": estado.caminho, "sec-fetch-dest": estado.destinoDaBusca }),
 }));
 vi.mock("@/lib/branding/instalacao", () => ({ marcaDaInstalacao: async () => ({}) }));
 vi.mock("@/lib/branding/organizacao", () => ({
@@ -111,6 +119,8 @@ beforeEach(() => {
   estado.onboardedAt = "2026-01-01";
   estado.support = null;
   estado.leiturasDoContrato = 0;
+  estado.inicioPendente = false;
+  estado.destinoDaBusca = "document";
 });
 
 describe("layout de /app: organização sem plano", () => {
@@ -166,5 +176,33 @@ describe("entrada /app", () => {
 
     estado.contrato = { ...SEM_PLANO, status: "ativa" };
     await expect(AppHome()).rejects.toThrow("REDIRECT:/app/inbox");
+  });
+
+  it("o layout decide o MESMO destino, antes de desenhar a casca", async () => {
+    estado.caminho = "/app";
+    expect(await destinoDoLayout()).toBe("/app/settings/plano/assinar");
+
+    estado.contrato = { ...SEM_PLANO, status: "ativa" };
+    expect(await destinoDoLayout()).toBe("/app/inbox");
+
+    estado.inicioPendente = true;
+    expect(await destinoDoLayout()).toBe("/app/inicio");
+    const { default: AppHome } = await import("@/app/app/page");
+    await expect(AppHome()).rejects.toThrow("REDIRECT:/app/inicio");
+  });
+
+  it("na navegação interna (quem acaba de entrar) o layout não redireciona: a página é que faz", async () => {
+    estado.caminho = "/app";
+    estado.contrato = { ...SEM_PLANO, status: "ativa" };
+    estado.destinoDaBusca = "empty";
+    expect(await destinoDoLayout()).toBeNull();
+    const { default: AppHome } = await import("@/app/app/page");
+    await expect(AppHome()).rejects.toThrow("REDIRECT:/app/inbox");
+  });
+
+  it("o onboarding pendente vence a entrada", async () => {
+    estado.caminho = "/app";
+    estado.onboardedAt = null;
+    expect(await destinoDoLayout()).toBe("/onboarding");
   });
 });

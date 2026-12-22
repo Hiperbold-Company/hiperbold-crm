@@ -13,6 +13,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
+import { RodapeDaListaDoServidor } from "@/components/ui/rodape-da-lista";
+import { TAMANHOS_DA_LISTA } from "@/lib/paginacao/pagina-local";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDoRedesign } from "@/components/contacts/useMarcaDoRedesign";
 
@@ -34,13 +36,27 @@ export function ImportsListClient() {
   const [rows, setRows] = useState<BatchRow[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [pagina, setPagina] = useState(1);
+  const [tamanho, setTamanho] = useState<number>(TAMANHOS_DA_LISTA[0]);
+  const [total, setTotal] = useState(0);
+  const [carregando, setCarregando] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/v1/imports");
+    const qs = new URLSearchParams({ page: String(pagina), limit: String(tamanho) });
+    const res = await fetch(`/api/v1/imports?${qs}`);
     const json = await res.json();
+    const n = typeof json.meta?.total === "number" ? json.meta.total : 0;
+    const ultima = Math.max(1, Math.ceil(n / tamanho));
+    // Página que deixou de existir (lista encolheu): vai para a última.
+    if (pagina > ultima) {
+      setPagina(ultima);
+      return;
+    }
     setRows(Array.isArray(json.data) ? json.data : []);
-  }, []);
+    setTotal(n);
+    setCarregando(false);
+  }, [pagina, tamanho]);
 
   useEffect(() => {
     void load();
@@ -64,7 +80,9 @@ export function ImportsListClient() {
         `: ${json.data.successful_rows} ok, ${json.data.conflict_rows} conflitos, ${json.data.failed_rows} falhas.`,
     );
     setFile(null);
-    void load();
+    // O lote novo entra no topo: volta para a primeira página para mostrá-lo.
+    if (pagina === 1) void load();
+    else setPagina(1);
   }
 
   return (
@@ -133,6 +151,21 @@ export function ImportsListClient() {
           </TableBody>
         </Table>
       </Card>
+      <RodapeDaListaDoServidor
+        pagina={pagina}
+        tamanho={tamanho}
+        total={total}
+        carregando={carregando}
+        onPagina={(n) => {
+          setCarregando(true);
+          setPagina(n);
+        }}
+        onTamanho={(n) => {
+          setCarregando(true);
+          setTamanho(n);
+          setPagina(1);
+        }}
+      />
     </div>
   );
 }

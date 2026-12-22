@@ -127,6 +127,12 @@ export interface ChannelCapabilities {
    * suspenso continua respondendo `WORKING`, e a leitura não desmente a queda.
    */
   saudeMedeONumero: boolean;
+  /**
+   * O canal grava em `messages.ack` a confirmação de CADA envio? É o que
+   * `./sinal-do-envio-sem-ack.ts` lê. Onde a coluna fica nula, todo envio pareceria sem
+   * confirmação e o alarme dispararia em massa.
+   */
+  confirmaAckPorMensagem: boolean;
 }
 
 /** Botão de resposta: até 3 por mensagem, rótulo com até 20 caracteres. */
@@ -605,6 +611,14 @@ export interface ChannelAdapter {
     organizationId?: string;
     channelSessionId?: string;
   }): Promise<boolean>;
+
+  /**
+   * O filtro de grupos da sessão, só leitura. `null` = não deu para ler, e aí nenhuma causa é
+   * declarada. Canal que não expõe a configuração não implementa.
+   */
+  lerFiltroDeGrupos?(input: {
+    sessionRef: string;
+  }): Promise<{ ignoreGroups: boolean; storeEnabled: boolean } | null>;
 
   /**
    * Envia uma DEFINIÇÃO APROVADA — o único caminho de volta quando a janela de

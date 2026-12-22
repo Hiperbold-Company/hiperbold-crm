@@ -50,6 +50,7 @@ import { formatSomaPorMoeda, formatValorDoNegocio, MOEDA_PADRAO, somaPorMoeda } 
 import type { LeadFilters } from "@/lib/kanban/filters";
 import { applyFilters, filtersFromParams, filtersToParams } from "@/lib/kanban/filters";
 import type { Pipeline, Stage } from "@/lib/kanban/types";
+import { camposDoFunilVisiveis } from "@/lib/leads/campos-do-funil";
 import { categoriaDoMotivo } from "@/lib/leads/motivos-de-perda-do-funil";
 import type { Role } from "@/lib/auth/types";
 import { papelPode } from "@/lib/permissoes/resolver";
@@ -263,6 +264,12 @@ export function PipelinePageClient({
     const settings = data?.pipeline.settings;
     return (motivo: string) => categoriaDoMotivo(motivo, settings);
   }, [data?.pipeline.settings]);
+  // Os campos que a busca do quadro lê: os que o funil mostra (o servidor já
+  // tirou de `settings.fields` os restritos ao papel).
+  const camposDaBusca = useMemo(
+    () => camposDoFunilVisiveis(data?.pipeline.settings),
+    [data?.pipeline.settings],
+  );
   // O fuso é o DA ORGANIZAÇÃO: "Hoje" e "Este mês" dos filtros de data contam nele,
   // não no do navegador de quem olha.
   const fusoDaOrganizacao = useActiveOrg()?.timezone ?? null;
@@ -276,11 +283,12 @@ export function PipelinePageClient({
       leadsDoQuadro
         ? applyFilters(leadsDoQuadro, filters, {
             categoriaDo,
+            camposDoFunil: camposDaBusca,
             timezone: fusoDaOrganizacao,
             eventosManuais,
           })
         : [],
-    [leadsDoQuadro, filters, categoriaDo, fusoDaOrganizacao, eventosManuais],
+    [leadsDoQuadro, filters, categoriaDo, camposDaBusca, fusoDaOrganizacao, eventosManuais],
   );
   // NÃO é a conta do FilterBar: o seletor de filtro lista as três caixas
   // (`marcadoresDoCard`: negócio, contato e conversa), e esta lista, a da tag em
@@ -475,7 +483,12 @@ export function PipelinePageClient({
           fora da viewport em telas estreitas. De `sm:` pra cima volta a ser
           uma linha só, como sempre foi. */}
       <header
-        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+        // No visual antigo o cabeçalho quebra: a 768 px com a barra lateral aberta
+        // sobram 480 px, e o grupo de ações não cabe ao lado do nome.
+        className={cn(
+          "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
+          !ligado && "sm:flex-wrap",
+        )}
         data-rd-pipeline={rd("cabecalho")}
       >
         {ligado ? (
@@ -516,7 +529,7 @@ export function PipelinePageClient({
             )}
           </div>
         ) : (
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
           {/* A DENSIDADE DOS CARDS (issue #3461, item 2) mora AO LADO das abas
               da visão, e só no Quadro: é a mesma família de escolha ("como eu
               olho este funil"), mas ela não muda o que se vê — muda quanto cabe.

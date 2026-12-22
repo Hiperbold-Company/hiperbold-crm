@@ -1,7 +1,7 @@
 import type pg from 'pg';
 import { describe, expect, it } from 'vitest';
 
-import { QUEUE_WAIT_METRIC, WALL_METRIC, recordRunMetrics } from './metrics';
+import { QUEUE_WAIT_METRIC, WALL_METRIC, evaluateCacheHitAlert, recordRunMetrics } from './metrics';
 
 /**
  * Sem estas duas métricas não há régua para "a IA demora": o que existia era a
@@ -100,5 +100,24 @@ describe('recordRunMetrics: tempo de fila e duração do job', () => {
 
     expect(calls).toBe(0);
     expect(consultas.some((c) => c.sql.includes('insert into metrics'))).toBe(false);
+  });
+});
+
+describe('evaluateCacheHitAlert: corrida no índice único', () => {
+  const knobs = { windowMs: 1000, cacheHitAlertThreshold: 0.4, cacheHitAlertMinRuns: 3 };
+  const bancoQueFalha = (code: string) =>
+    ({
+      query: async (sql: string) => {
+        if (sql.includes('from metrics')) return { rows: [{ runs: 5, avg_ratio: 0.2 }] };
+        throw Object.assign(new Error('falha do banco'), { code });
+      },
+    }) as unknown as pg.Pool;
+
+  it('23505 é "já havia aviso", não erro', async () => {
+    await expect(evaluateCacheHitAlert(bancoQueFalha('23505'), 'org', knobs)).resolves.toMatchObject({ alerted: false });
+  });
+
+  it('outro erro do banco continua subindo', async () => {
+    await expect(evaluateCacheHitAlert(bancoQueFalha('23514'), 'org', knobs)).rejects.toThrow('falha do banco');
   });
 });

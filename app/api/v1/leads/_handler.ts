@@ -10,7 +10,6 @@ import {
   planoDaListaInteira,
   TETO_DE_ETIQUETAS_DO_CONTATO,
 } from "@/lib/tags/etiquetas-do-contato";
-import { idsDeContatosPessoais } from "@/app/api/v1/conversations/_handler";
 /**
  * Core handlers para /api/v1/leads.
  *
@@ -498,13 +497,11 @@ export async function listLeadsHandler(
   if (q.status) query = query.eq("status", q.status);
   if (q.owner_user_id) query = query.eq("owner_user_id", q.owner_user_id);
   if (q.contact_id) query = query.eq("contact_id", q.contact_id);
-  // Negócio de pessoal não é listado (spec 21, etapa 12 — leitura exclui):
-  // a MESMA primitiva de ids da lista do inbox (`conversations/_handler.ts`),
-  // antes do limite, para cursor e `has_more` descreverem o conjunto visível.
-  const pessoais = await idsDeContatosPessoais(supabase, ctx.organization_id);
-  if (pessoais.length > 0) {
-    query = query.not("contact_id", "in", `(${pessoais.join(",")})`);
-  }
+  // Negócio de pessoal não é listado (spec 21, etapa 12 — leitura exclui): o
+  // campo calculado `contato_pessoal` (migration 1290), antes do limite, para
+  // cursor e `has_more` descreverem o conjunto visível. Negócio SEM contato
+  // continua na lista (a lista de ids o descartava: `NULL not in (...)` é NULL).
+  query = query.eq("contato_pessoal", false);
   // #1537 — perda por motivo e por categoria. A categoria NÃO é coluna: ela
   // sai do `settings.lost_reasons` do funil, então o caminho é achar os rótulos
   // da categoria e filtrar por eles. Só os PERDIDOS têm motivo que valha; um
@@ -629,8 +626,6 @@ export async function countLeadsHandler(
     );
   }
 
-  const pessoais = await idsDeContatosPessoais(supabase, ctx.organization_id);
-
   const montar = (
     contagem: { count: ModoDaContagem; head: true } | null,
     status: "open" | "won" | "lost" | undefined,
@@ -643,9 +638,9 @@ export async function countLeadsHandler(
     if (status) query = query.eq("status", status);
     if (q.owner_user_id) query = query.eq("owner_user_id", q.owner_user_id);
     if (q.contact_id) query = query.eq("contact_id", q.contact_id);
-    if (pessoais.length > 0) {
-      query = query.not("contact_id", "in", `(${pessoais.join(",")})`);
-    }
+    // Fora da estimativa: o planejador não conhece a função e descontaria um
+    // terço dos negócios por conta própria.
+    if (contagem?.count !== "planned") query = query.eq("contato_pessoal", false);
     return query;
   };
 

@@ -105,6 +105,25 @@ export const TOOLS_ATENDIMENTO = declararTools([
     pacotes: ["vender"],
   },
   {
+    name: "crm_create_contact",
+    category: "write",
+    rotulo: "Cadastrar um cliente novo",
+    explicacao:
+      "Cria a ficha de um cliente novo a partir do nome e do telefone ou e-mail, sem enviar " +
+      "mensagem, sem abrir conversa e sem criar negócio. Se o telefone ou o e-mail já existir " +
+      "na empresa, devolve o cadastro que já estava lá em vez de duplicar.",
+    oQueToca: "Cadastro de clientes",
+    // `atencao`: grava dado pessoal de terceiro num cadastro novo, sem o titular
+    // presente — é o poder que a integração precisa para copiar clientes de outro
+    // sistema. Nada sai para o cliente e o cadastro é reversível pela tela.
+    risco: "atencao",
+    // Só para integração por chave de API: está em `FERRAMENTAS_DO_HARNESS`
+    // (`soDaIntegracao`), então a tela não a deixa marcar nem a liga por pacote.
+    // "organizar", e não "vender" como no oficial: "vender" é o pacote com que o
+    // agente do onboarding nasce (`capacidades-padrao.ts`), que lê o catálogo cru.
+    pacotes: ["organizar"],
+  },
+  {
     name: "crm_set_custom_field",
     category: "write",
     rotulo: "Preencher campo personalizado",

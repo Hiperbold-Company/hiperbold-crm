@@ -63,6 +63,7 @@ import {
 } from "@/lib/channels/health";
 import { alterarMetadataDaConexao } from "@/lib/channels/metadata-da-conexao";
 import { pareamentoQrPendente } from "@/lib/channels/pareamento-qr";
+import { vigiarSessaoMuda } from "@/lib/channels/sessao-muda";
 import { ehNomeDeSessaoE2E } from "@/lib/channels/sessoes-e2e";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -85,6 +86,7 @@ type LinhaDeSessao = ChannelSessionRef & {
   archived_at: string | null;
   pareamento_qr_estado: string | null;
   consecutive_health_fails: number | null;
+  last_status_change_at: string | null;
   metadata: Record<string, unknown> | null;
 };
 
@@ -255,6 +257,20 @@ async function handle(req: NextRequest): Promise<Response> {
         falhasSeguidas,
       );
       desfechos[desfecho] = (desfechos[desfecho] ?? 0) + 1;
+
+      // O número que o transporte jura conectado e não entrega: só avisa, nunca reinicia
+      // (decisão do dono, e a razão no cabeçalho). Onde o envio não é confirmado mensagem a
+      // mensagem não há como medir.
+      if (capabilitiesOf((s.provider ?? DEFAULT_CHANNEL_PROVIDER) as ChannelProvider).confirmaAckPorMensagem) {
+        const muda = await vigiarSessaoMuda(admin, {
+          id: s.id,
+          organization_id: s.organization_id,
+          status: saude.reachable ? statusFinal : null,
+          apelido,
+          mudancaDeStatusEm: patch.last_status_change_at ? Date.now() : Date.parse(s.last_status_change_at ?? ""),
+        });
+        if (muda !== "sem_mudanca") desfechos[`muda_${muda}`] = (desfechos[`muda_${muda}`] ?? 0) + 1;
+      }
     } catch (err) {
       // Uma sessão problemática não derruba o lote — as outras ainda precisam
       // ser vigiadas, e é justamente numa rodada assim que alguma pode ter caído.
@@ -302,7 +318,7 @@ async function lerSessoesVigiadas(
     let consulta = admin
       .from("channel_sessions")
       .select(
-        `id, organization_id, status, display_name, phone_number, archived_at, pareamento_qr_estado, consecutive_health_fails, metadata, ${CHANNEL_SESSION_REF_COLUMNS}`,
+        `id, organization_id, status, display_name, phone_number, archived_at, pareamento_qr_estado, consecutive_health_fails, last_status_change_at, metadata, ${CHANNEL_SESSION_REF_COLUMNS}`,
       )
       .is("archived_at", null);
     const ultima = sessoes.at(-1);

@@ -276,14 +276,15 @@ describe("queda que dura 35 minutos", () => {
   it("trocar o rótulo da queda (QR → FAILED) não reinicia o relógio nem repete o e-mail", async () => {
     await rodada(caiu); // 0
     minuto = 20;
-    await rodada({ reachable: true, status: "FAILED", detail: null }); // novo rótulo, Central avisa
-    expect(avisos()).toHaveLength(2);
+    await rodada({ reachable: true, status: "FAILED", detail: null }); // novo rótulo, a Central atualiza o mesmo aviso
+    expect(avisos()).toHaveLength(1);
+    expect(String(avisos()[0]!.title)).toContain("FAILED");
     expect(emails).toHaveLength(0);
     minuto = 30;
     await rodada({ reachable: true, status: "FAILED", detail: null });
     expect(emailsDe("caiu")).toHaveLength(1);
     minuto = 35;
-    await rodada(caiu); // volta ao rótulo antigo: Central avisa, e-mail não repete
+    await rodada(caiu); // volta ao rótulo antigo: a Central atualiza, e-mail não repete
     expect(emailsDe("caiu")).toHaveLength(1);
   });
 });

@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { Info, Warning } from "@/lib/ui/icons";
+import { BotaoFecharAviso, useAvisoFechavel } from "@/components/ui/aviso-fechavel";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDaPlataforma } from "@/lib/redesign/plataforma";
 
@@ -36,6 +37,8 @@ import { useMarcaDaPlataforma } from "@/lib/redesign/plataforma";
 export function AvisoSemSmtp() {
   const t = useT();
   const rd = useMarcaDaPlataforma();
+  const { fechado, fechar } = useAvisoFechavel("sem-smtp", "1");
+  if (fechado) return null;
   if (rd("faixa-info") !== undefined) {
     // v49: a faixa fina de informação no topo do conteúdo (PlatAdmins.dc.html).
     // Mesmo aviso, mesmo link; só deixa de ser a tarja amarela e fixa.
@@ -56,6 +59,7 @@ export function AvisoSemSmtp() {
         <Link href="/admin/email" className="inline-flex min-h-7 items-center font-medium underline underline-offset-2">
           {t("Configurar em /admin/email")}
         </Link>
+        <BotaoFecharAviso aoFechar={fechar} className="ml-auto" />
       </div>
     );
   }
@@ -75,6 +79,7 @@ export function AvisoSemSmtp() {
         >
           {t("Configurar em /admin/email")}
         </Link>
+        <BotaoFecharAviso aoFechar={fechar} className="ml-auto" />
       </div>
     </div>
   );

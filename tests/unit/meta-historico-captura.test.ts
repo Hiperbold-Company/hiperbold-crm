@@ -115,8 +115,8 @@ describe("o arquivo do webhook não guarda o corpo cru do lote", () => {
     // A ligação (quem decide omitir) mora em `_entrada-do-canal.ts`; montar a ingestão inteira num
     // unitário mediria os dublês. O que se trava aqui é que a decisão passa por `ehLoteDoHistorico`.
     const s = fs.readFileSync(path.resolve(__dirname, "../../app/api/v1/webhooks/_entrada-do-canal.ts"), "utf8");
-    expect(s).toMatch(/const loteDeHistorico = ehLoteDoHistorico\(rawBody\)/);
-    expect(s).toMatch(/rawBody: loteDeHistorico \? "" : rawBody/);
-    expect(s).toMatch(/corpoOmitido: \{ motivo: "lote do histórico do app"/);
+    expect(s).toMatch(/const motivoDaOmissao = ehLoteDoHistorico\(rawBody\)\s*\? "lote do histórico do app"/);
+    expect(s).toMatch(/rawBody: motivoDaOmissao \? "" : rawBody/);
+    expect(s).toMatch(/corpoOmitido: \{ motivo: motivoDaOmissao/);
   });
 });

@@ -40,18 +40,22 @@ const entrada = { title: "t", summary: "s", blocker: "b" };
 
 afterEach(cleanup);
 
+/** O caso abre numa transação: o mesmo dublê serve de pool e de conexão. */
+const comConexao = <T extends object>(cliente: T) =>
+  ({ ...cliente, connect: async () => ({ ...cliente, release: () => undefined }) }) as never;
+
 describe("openCase — liga o negócio aberto mais recente do contato", () => {
   function pool(falhaNaLeituraDoNegocio = false) {
     const consultas: Array<{ sql: string; params: unknown[] }> = [];
     return {
       consultas,
-      pool: {
+      pool: comConexao({
         query: (sql: string, params: unknown[]) => {
           consultas.push({ sql, params });
           if (/update agent_cases/.test(sql) && falhaNaLeituraDoNegocio) return Promise.reject(new Error("banco fora"));
           return Promise.resolve({ rows: [{ case_id: CASO }], rowCount: 1 });
         },
-      } as never,
+      }),
     };
   }
 
@@ -78,12 +82,12 @@ describe("openCase — liga o negócio aberto mais recente do contato", () => {
 
   it("caso recusado (já havia aberto) não tenta ligar negócio", async () => {
     const consultas: string[] = [];
-    const p = {
+    const p = comConexao({
       query: (sql: string) => {
         consultas.push(sql);
         return Promise.resolve({ rows: [], rowCount: 0 });
       },
-    } as never;
+    });
     const r = await openCase(p, { tenantId: ORG, conversationId: CONVERSA }, entrada);
     expect(r.ok).toBe(false);
     expect(consultas.some((s) => /update agent_cases/.test(s))).toBe(false);

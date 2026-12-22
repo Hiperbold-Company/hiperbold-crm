@@ -65,6 +65,13 @@ import type { EventRow } from "@/lib/event-log/dispatcher";
 import { applyReactivityEvent, createSupabaseReactivityClient } from "@/lib/followup/reactivity";
 import { aplicarRespostaNaCampanha } from "@/lib/campanhas/resposta";
 import { marcarConversaComMensagem } from "@/lib/channels/marcar-conversa";
+import {
+  anotarPendentes,
+  encerrarEfeitos,
+  reivindicarEfeitos,
+  type EfeitoPendente,
+} from "@/lib/channels/efeitos-da-entrada";
+import { FalhaTransitoriaDeIngestao } from "@/lib/waha/falha-transitoria";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -140,11 +147,36 @@ export interface EntradaDeMensagem {
  *
  * Só para `inbound`: um envio nosso (ou feito do celular do operador) não pede
  * para sair, não abre demanda e não acorda o agente.
+ *
+ * O opt-out e o pedido de resposta que o banco recusou não se perdem: ficam na
+ * marca (`./efeitos-da-entrada.ts`) e o cron `webhook-replay` os refaz. A única
+ * exceção que sobe daqui é a do banco fora a ponto de nem a marca ser gravada:
+ * aí quem garante a mensagem é a reentrega ou o arquivo do webhook, que caem na
+ * mesma retomada sem duplicar.
  */
 export async function aplicarEfeitosPosEntrada(
   admin: Admin,
   entrada: EntradaDeMensagem,
 ): Promise<void> {
+  const { organizationId, messageId } = entrada;
+  const banco = admin as unknown as SupabaseClient;
+  const marca = messageId ? await reivindicarEfeitos(banco, organizationId, messageId) : "sem_tabela";
+  if (marca === "de_outro") return;
+
+  const pendentes = await rodarEfeitos(admin, entrada);
+  if (!messageId || marca === "sem_tabela") return;
+  if (marca === "minha") {
+    await encerrarEfeitos(banco, organizationId, messageId, pendentes);
+    return;
+  }
+  if (pendentes.length > 0 && !(await anotarPendentes(banco, organizationId, messageId, pendentes))) {
+    throw new FalhaTransitoriaDeIngestao("efeitos_da_entrada", { message: `sem gravar: ${pendentes.join(",")}` });
+  }
+}
+
+/** Os efeitos, em ordem. Devolve os que o banco recusou e precisam ser refeitos. */
+async function rodarEfeitos(admin: Admin, entrada: EntradaDeMensagem): Promise<EfeitoPendente[]> {
+  const pendentes: EfeitoPendente[] = [];
   // ── CINTO DE SEGURANÇA, nunca a defesa principal ────────────────────────
   //
   // Os ingestores cortam o número interno de avisos ANTES de `upsertContact`,
@@ -161,10 +193,10 @@ export async function aplicarEfeitosPosEntrada(
       organizationId: entrada.organizationId,
       origem: entrada.origem,
     });
-    return;
+    return pendentes;
   }
 
-  await aplicarOptOut(admin, entrada);
+  if (!(await aplicarOptOut(admin, entrada))) pendentes.push("opt_out");
   // Contato pessoal (spec 21, etapa 6): a mensagem já está gravada, com o
   // carimbo de não-lida que o ingest gravou — mas NADA nasce dela: sem negócio,
   // sem campanha, sem follow-up, sem IA (fila e resposta). O STOP continua na
@@ -175,7 +207,7 @@ export async function aplicarEfeitosPosEntrada(
       organizationId: entrada.organizationId,
       origem: entrada.origem,
     });
-    return;
+    return pendentes;
   }
   await guardarOrigemDaPagina(admin, entrada);
   await abrirDemanda(admin, entrada);
@@ -189,11 +221,12 @@ export async function aplicarEfeitosPosEntrada(
   // UMA VOZ: a resposta do cliente avança o follow-up DESTE contato antes de o
   // turno do agente ser pedido.
   await acelerarFollowupDoInbound(admin, sinal);
-  await pedirDespachoDoAgente(admin, entrada);
+  if (!(await pedirDespachoDoAgente(admin, entrada))) pendentes.push("despacho");
   // O dreno do event_log vem DEPOIS do despacho: nenhum handler dele decide se
   // o agente fala (o "cliente voltou" é previsto por `deveCederTurnoAoRetorno`
   // nas duas ordens), e cada evento drenado aqui atrasava o pedido do turno.
   await drenarEventosDoInbound(admin, sinal);
+  return pendentes;
 }
 
 /**
@@ -207,6 +240,8 @@ export type EntradaDaRecuperacao = EntradaDeMensagem & {
   enviadaEm: string;
   /** A prévia que a conversa mostra na caixa (mesma regra do ao vivo). */
   previa: string;
+  /** Quem chama já passou por `aplicarOptOutPendente`: repetir duplicaria a auditoria. */
+  optOutJaTratado?: boolean;
 };
 
 /**
@@ -223,14 +258,17 @@ export type EntradaDaRecuperacao = EntradaDeMensagem & {
  *
  * Cada efeito falha para dentro, com log: um que falha não impede os outros nem
  * para a rodada.
+ *
+ * Devolve `true` quando a conversa espera resposta de alguém: `false` é a guarda que
+ * barrou (número interno, canal pausado, contato pessoal).
  */
 export async function aplicarEfeitosDaRecuperacao(
   admin: Admin,
   entrada: EntradaDaRecuperacao,
-): Promise<void> {
+): Promise<boolean> {
   try {
     if (await ehContatoDoNumeroInterno(admin as unknown as SupabaseClient, entrada.organizationId, entrada.contactId)) {
-      return;
+      return false;
     }
     const desativados = await idsDosCanaisDesativados(admin as unknown as SupabaseClient, entrada.organizationId);
     if (desativados.includes(entrada.channelSessionId)) {
@@ -238,16 +276,16 @@ export async function aplicarEfeitosDaRecuperacao(
         organization_id: entrada.organizationId,
         origem: entrada.origem,
       });
-      return;
+      return false;
     }
 
-    await passoDaRecuperacao("opt-out", () => aplicarOptOut(admin, entrada), entrada);
+    if (!entrada.optOutJaTratado) await passoDaRecuperacao("opt-out", () => aplicarOptOut(admin, entrada), entrada);
     if (await ehContatoPessoal(admin, entrada)) {
       logger.info("pos-entrada: recuperação pulada — contato pessoal", {
         organization_id: entrada.organizationId,
         origem: entrada.origem,
       });
-      return;
+      return false;
     }
     await passoDaRecuperacao("campanha", () => avaliarCampanha(admin, entrada), entrada);
 
@@ -331,6 +369,7 @@ export async function aplicarEfeitosDaRecuperacao(
       detail: err instanceof Error ? err.message.slice(0, 160) : "desconhecido",
     });
   }
+  return true;
 }
 
 /** Um efeito da recuperação: se falhar, registra e deixa os outros rodarem. */
@@ -364,7 +403,7 @@ async function passoDaRecuperacao(
  * Best-effort: qualquer falha aqui vira log e o despacho segue (e cai no
  * atendimento humano, o lado seguro).
  */
-async function avaliarCampanha(admin: Admin, entrada: EntradaDeMensagem): Promise<void> {
+export async function avaliarCampanha(admin: Admin, entrada: EntradaDeMensagem): Promise<void> {
   if (!entrada.texto || entrada.texto.trim() === "") return;
   try {
     const { data: sess } = await admin
@@ -428,7 +467,7 @@ async function avaliarCampanha(admin: Admin, entrada: EntradaDeMensagem): Promis
  * régua e decide o contrário (#3592: sem saber de quem é o arquivo, não gasta
  * token).
  */
-async function ehContatoPessoal(admin: Admin, entrada: EntradaDeMensagem): Promise<boolean> {
+export async function ehContatoPessoal(admin: Admin, entrada: EntradaDeMensagem): Promise<boolean> {
   try {
     const { pessoal, erro } = await lerPessoalDoContato(admin, {
       organizationId: entrada.organizationId,
@@ -458,9 +497,11 @@ async function ehContatoPessoal(admin: Admin, entrada: EntradaDeMensagem): Promi
  * O update é incondicional (não filtra por `is_blocked` atual) de propósito:
  * regravar `true` sobre `true` é barato, e a linha de auditoria de cada pedido
  * é justamente o que prova, depois, que o pedido chegou e foi respeitado.
+ *
+ * `false` = o cliente pediu para sair e o banco não gravou: tem de ser refeito.
  */
-async function aplicarOptOut(admin: Admin, entrada: EntradaDeMensagem): Promise<void> {
-  if (!ehPedidoDeOptOut(entrada.texto)) return;
+async function aplicarOptOut(admin: Admin, entrada: EntradaDeMensagem): Promise<boolean> {
+  if (!ehPedidoDeOptOut(entrada.texto)) return true;
 
   try {
     const agora = new Date().toISOString();
@@ -480,7 +521,7 @@ async function aplicarOptOut(admin: Admin, entrada: EntradaDeMensagem): Promise<
         origem: entrada.origem,
         detail: error.message.slice(0, 160),
       });
-      return;
+      return false;
     }
 
     await audit({
@@ -500,11 +541,30 @@ async function aplicarOptOut(admin: Admin, entrada: EntradaDeMensagem): Promise<
     // Sem o bloqueio gravado não há o que fechar: o contato segue recebendo, e
     // fechar o negócio de quem o sistema não conseguiu proteger esconderia o
     // problema no funil em vez de deixá-lo no log.
-    return;
+    return false;
   }
 
   await fecharNegociosAbertosDeQuemPediuParar(admin, entrada);
   await encerrarDemandasAbertasDeQuemPediuParar(admin, entrada);
+  return true;
+}
+
+/**
+ * O pedido de sair de uma mensagem retomada. Não repete quem já está bloqueado (a
+ * auditoria sairia em dobro) e LANÇA se não gravou: a retomada tenta de novo.
+ */
+export async function aplicarOptOutPendente(admin: Admin, entrada: EntradaDeMensagem): Promise<void> {
+  if (!ehPedidoDeOptOut(entrada.texto)) return;
+  if (await ehContatoDoNumeroInterno(admin, entrada.organizationId, entrada.contactId)) return;
+  const { data, error } = await admin
+    .from("contacts")
+    .select("is_blocked")
+    .eq("organization_id", entrada.organizationId)
+    .eq("id", entrada.contactId)
+    .maybeSingle();
+  if (error) throw new Error(`opt-out não conferido: ${error.message}`);
+  if (!data || data.is_blocked) return;
+  if (!(await aplicarOptOut(admin, entrada))) throw new Error("opt-out não gravado");
 }
 
 /**
@@ -737,7 +797,7 @@ export async function conexaoCriaNegocio(
  * `garantirLeadDaConversa` é idempotente por contato e já recusa contato
  * bloqueado — por isso o passo 1 vem antes.
  */
-async function abrirDemanda(admin: Admin, entrada: EntradaDeMensagem): Promise<void> {
+export async function abrirDemanda(admin: Admin, entrada: EntradaDeMensagem): Promise<void> {
   // A chave da conexão (`channel_sessions.cria_negocio`): desligada, a conversa
   // entra no chat como sempre, mas não vira negócio no funil.
   if (!(await conexaoCriaNegocio(admin, entrada.organizationId, entrada.channelSessionId))) {
@@ -793,9 +853,11 @@ async function abrirDemanda(admin: Admin, entrada: EntradaDeMensagem): Promise<v
  * O payload é o MESMO dos dois canais, campo a campo. Um payload por canal
  * faria o consumidor adivinhar de quem veio — e o consumidor é um só
  * (`lib/agent-engine/edge/crm/drain.ts`).
+ *
+ * `false` = o pedido não entrou na fila e tem de ser refeito.
  */
-async function pedirDespachoDoAgente(admin: Admin, entrada: EntradaDeMensagem): Promise<void> {
-  if (!entrada.messageId) return;
+export async function pedirDespachoDoAgente(admin: Admin, entrada: EntradaDeMensagem): Promise<boolean> {
+  if (!entrada.messageId) return true;
 
   // Canal desativado pelo operador nunca acorda o agente: a entrega foi gravada
   // (quarentena), mas não gera turno, fila nem gasto. Uma ida curta, antes do
@@ -811,7 +873,7 @@ async function pedirDespachoDoAgente(admin: Admin, entrada: EntradaDeMensagem): 
         conversation_id: entrada.conversationId,
         origem: entrada.origem,
       });
-      return;
+      return true;
     }
   } catch (err) {
     logger.warn("pos-entrada: leitura de canais desativados falhou — despachando", {
@@ -820,29 +882,37 @@ async function pedirDespachoDoAgente(admin: Admin, entrada: EntradaDeMensagem): 
     });
   }
 
-  const { error } = await admin.rpc("emit_event" as never, {
-    p_event_type: "ai_agent.dispatch_requested",
-    p_entity_kind: "message",
-    p_entity_id: entrada.messageId,
-    p_payload: {
-      organization_id: entrada.organizationId,
-      conversation_id: entrada.conversationId,
-      contact_id: entrada.contactId,
-      channel_session_id: entrada.channelSessionId,
-      inbound_message_id: entrada.messageId,
-    },
-    p_metadata: { source: entrada.origem, request_id: entrada.requestId },
-    p_organization_id: entrada.organizationId,
-  } as never);
+  let detalhe: string | null;
+  try {
+    const { error } = await admin.rpc("emit_event" as never, {
+      p_event_type: "ai_agent.dispatch_requested",
+      p_entity_kind: "message",
+      p_entity_id: entrada.messageId,
+      p_payload: {
+        organization_id: entrada.organizationId,
+        conversation_id: entrada.conversationId,
+        contact_id: entrada.contactId,
+        channel_session_id: entrada.channelSessionId,
+        inbound_message_id: entrada.messageId,
+      },
+      p_metadata: { source: entrada.origem, request_id: entrada.requestId },
+      p_organization_id: entrada.organizationId,
+    } as never);
+    detalhe = error ? error.message : null;
+  } catch (err) {
+    detalhe = err instanceof Error ? err.message : "desconhecido";
+  }
 
-  if (error) {
-    logger.warn("pos-entrada: emit ai_agent.dispatch_requested falhou", {
+  if (detalhe !== null) {
+    logger.warn("pos-entrada: emit ai_agent.dispatch_requested falhou — fica para a retomada", {
       organization_id: entrada.organizationId,
       message_id: entrada.messageId,
       origem: entrada.origem,
-      detail: error.message.slice(0, 160),
+      detail: detalhe.slice(0, 160),
     });
+    return false;
   }
+  return true;
 }
 
 /**
@@ -874,7 +944,7 @@ async function pedirDespachoDoAgente(admin: Admin, entrada: EntradaDeMensagem): 
  * O `[dk1:]` é tentado PRIMEIRO porque é o que não custa consulta nenhuma: ele
  * se resolve no texto. O ref só vai ao banco quando o texto não trouxe UTM.
  */
-async function guardarOrigemDaPagina(admin: Admin, entrada: EntradaDeMensagem): Promise<void> {
+export async function guardarOrigemDaPagina(admin: Admin, entrada: EntradaDeMensagem): Promise<void> {
   const achada = extrairOrigemDaPagina(entrada.texto);
   // O ref não é lido no banco aqui: a leitura CONSOME o clique, e consumir um
   // clique fora da primeira mensagem o queimaria sem estampar ninguém.

@@ -177,10 +177,21 @@ export function lerFeedXml(conteudo: string): LeituraXml {
 
   // Confirma que a raiz é RSS ou Atom (ou `<products>`/`<produtos>`/`<catalog>`),
   // evitando aceitar uma página HTML que passou por aqui.
-  const raizMatch = /^<([a-zA-Z_][\w:.-]*)(?:\s|>)/.exec(limpo);
+  // Instruções de processamento e texto em CDATA não contam nesta conferência;
+  // a extração dos itens segue sobre o texto original.
+  const semCdata = semTrechos(limpo, "<![cdata[", "]]>");
+  const documento = semTrechos(semCdata, "<?", "?>").trim();
+  const raizMatch = /^<([a-zA-Z_][\w:.-]*)(?:\s|>)/.exec(documento);
   const raiz = raizMatch?.[1]?.toLowerCase() ?? "";
   if (raiz === "html" || raiz === "head" || raiz === "body") {
     return { ok: false, motivo: "A origem respondeu uma página HTML, não um feed XML." };
+  }
+
+  // Um download pela metade pode ter itens inteiros, e a sincronização
+  // desativaria todo produto que vinha depois do corte.
+  const fechamento = /<\/([a-zA-Z_][\w:.-]*)\s*>$/.exec(documento);
+  if (!raiz || fechamento?.[1]?.toLowerCase() !== raiz || documento.includes("<![CDATA[")) {
+    return { ok: false, motivo: "O feed não é um XML válido." };
   }
 
   const registros: Record<string, unknown>[] = [];

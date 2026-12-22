@@ -132,7 +132,10 @@ const INSTRUCAO_COM_EVIDENCIAS =
   "Com evidências, aplique as categorias comerciais acima salvo quando a evidência " +
   "sustentar o compromisso específico. Um material sem relação com entrega não autoriza " +
   "'entrego amanhã'; uma oferta gratuita aprovada autoriza informar essa oferta. " +
-  "Os exemplos de frases que NÃO são promessa continuam valendo.\n" +
+  "Os exemplos de frases que NÃO são promessa continuam valendo. A origem 'memoria' é a " +
+  "memória da organização, escrita ou aprovada por uma pessoa da empresa: é política da " +
+  "empresa, com o mesmo peso do material consultado, e repetir fielmente uma condição " +
+  "registrada ali não é promessa.\n" +
   "## Pergunta 1 — isPromise (compromisso NÃO autorizado)\n" +
   "isPromise=true SOMENTE quando a mensagem INTEIRA contém ao menos um compromisso concreto " +
   "que não é sustentado pelas evidências. Informar uma oferta gratuita, isenção ou duração " +

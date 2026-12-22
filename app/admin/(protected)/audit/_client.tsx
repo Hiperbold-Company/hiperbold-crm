@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useAdminAuditLog, type AdminAuditFilters } from "@/hooks/useAdminAuditLog";
 import { useAdminAuditResumo } from "@/hooks/useAdminAuditResumo";
-import { useAdminTenants } from "@/hooks/useAdminTenants";
+import { useAdminTenantsTodos } from "@/hooks/useAdminTenants";
 import { AuditFiltersAdmin } from "@/components/admin/audit/AuditFiltersAdmin";
 import {
   AuditTable,
@@ -19,9 +19,9 @@ export function AuditClient() {
   const [busca, setBusca] = useState("");
   const [familia, setFamilia] = useState("todos");
 
-  // Load tenants for the multi-select (up to 200)
-  const { data: tenantsData } = useAdminTenants({});
-  const tenants = (tenantsData?.pages ?? []).flatMap((p) => p.data ?? []).map((t) => ({
+  // Todas as empresas, para o seletor do filtro
+  const { data: tenantsData } = useAdminTenantsTodos();
+  const tenants = (tenantsData ?? []).map((t) => ({
     id: t.id,
     slug: t.slug,
     display_name: t.display_name,

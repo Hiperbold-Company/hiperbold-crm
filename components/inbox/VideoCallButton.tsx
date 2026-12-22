@@ -33,6 +33,8 @@ interface Props {
   bloqueio?: string | null;
   /** Conversa encerrada: desabilita o envio sem texto próprio, como o composer. */
   encerrada?: boolean;
+  /** O instante da tela; ausente = relógio local. */
+  agora?: Date;
 }
 
 /**
@@ -88,6 +90,7 @@ export function VideoCallButton({
   lastInboundAt,
   bloqueio,
   encerrada = false,
+  agora,
 }: Props) {
   const t = useT();
   const servidor = useMemo(() => servidorDeVideo(), []);
@@ -98,7 +101,7 @@ export function VideoCallButton({
 
   // Reavaliada a cada render, como o selo de janela faz: a régua é uma conta
   // sobre `last_inbound_at`, não estado guardado (cabeçalho de lib/channels/janela.ts).
-  const janela = estadoDaJanela(provider, lastInboundAt, new Date());
+  const janela = estadoDaJanela(provider, lastInboundAt, agora ?? new Date());
   const janelaFechada = janela.tipo === "fechada";
   // O MESMO texto do composer, inclusive o da rede sem modelo aprovado.
   const motivoJanela = motivoDaJanelaFechada(janela, provider, t);

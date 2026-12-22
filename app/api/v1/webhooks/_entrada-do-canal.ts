@@ -12,14 +12,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { abrirArquivoDoWebhook, fecharArquivoDoWebhook } from "@/lib/channels/arquivo-de-webhook";
+import { ehFalhaDefinitiva } from "@/lib/channels/falha-da-ingestao";
 import {
   handleInboundWebhook,
   inboundPayloadBelongsToSession,
+  inboundTemProvaDePosse,
   verifyInboundWebhookSignature,
   type InboundWebhookInput,
 } from "@/lib/channels/inbound";
 import { ehLoteDoHistorico } from "@/lib/channels/meta/historico-captura";
 import { logger } from "@/lib/logger";
+
+/** O que o provedor lê quando o banco oscilou. Texto fixo: o detalhe fica no arquivo e no log. */
+export const TEXTO_DA_REENTREGA = "banco indisponível — reentregue o evento";
 
 export async function processarEntradaDoCanal(
   admin: SupabaseClient,
@@ -86,39 +91,44 @@ export async function processarEntradaDoCanal(
   // Exceção: o lote do HISTÓRICO do app (campo `history`, D-172) é conversa crua de meses, já
   // guardado em `meta_historico_lotes` (que esvazia e poda). Arquivá-lo aqui também seria uma
   // segunda cópia sem prazo: vai só o tamanho e o motivo, como na assinatura recusada.
-  const loteDeHistorico = ehLoteDoHistorico(rawBody);
+  // A outra: a entrega sem prova de posse (canal que não assina o corpo), pela mesma razão.
+  const motivoDaOmissao = ehLoteDoHistorico(rawBody)
+    ? "lote do histórico do app"
+    : inboundTemProvaDePosse({ session: sessao, rawBody, headers: req.headers, secret })
+      ? null
+      : "sem prova de posse da conexão";
   const arquivo = await abrirArquivoDoWebhook(admin, {
     organizationId: sessao.organization_id,
     channelSessionId: sessao.id,
     provider: sessao.provider,
-    rawBody: loteDeHistorico ? "" : rawBody,
-    ...(loteDeHistorico
-      ? { corpoOmitido: { motivo: "lote do histórico do app", bytes: Buffer.byteLength(rawBody, "utf8") } }
+    rawBody: motivoDaOmissao ? "" : rawBody,
+    ...(motivoDaOmissao
+      ? { corpoOmitido: { motivo: motivoDaOmissao, bytes: Buffer.byteLength(rawBody, "utf8") } }
       : {}),
     headers: req.headers,
     segredos: [tokenDoCaminho],
   });
 
-  if (
-    !(await inboundPayloadBelongsToSession(admin, {
-      session: sessao,
-      rawBody,
-      headers: req.headers,
-      secret,
-    }))
-  ) {
-    // Assinatura BOA, conta errada: `validSignature: true` de propósito. Marcar
-    // `false` aqui mandaria quem investiga procurar um problema de segredo que
-    // não existe — o segredo está certo, o evento é que é de outra conta.
-    await fecharArquivoDoWebhook(admin, arquivo, {
-      status: "error",
-      validSignature: true,
-      erro: "evento_de_outra_conta",
-    });
-    return ok({ status: "ignored", reason: "evento_de_outra_conta" }, { requestId });
-  }
-
   try {
+    if (
+      !(await inboundPayloadBelongsToSession(admin, {
+        session: sessao,
+        rawBody,
+        headers: req.headers,
+        secret,
+      }))
+    ) {
+      // Assinatura BOA, conta errada: `validSignature: true` de propósito. Marcar
+      // `false` aqui mandaria quem investiga procurar um problema de segredo que
+      // não existe — o segredo está certo, o evento é que é de outra conta.
+      await fecharArquivoDoWebhook(admin, arquivo, {
+        status: "error",
+        validSignature: true,
+        erro: "evento_de_outra_conta",
+      });
+      return ok({ status: "ignored", reason: "evento_de_outra_conta" }, { requestId });
+    }
+
     const r = await handleInboundWebhook(admin, {
       session: sessao,
       rawBody,
@@ -138,8 +148,10 @@ export async function processarEntradaDoCanal(
     }
 
     // `captura_falhou` (lote do histórico do app que não foi gravado, D-172): 503 para o provedor
-    // reentregar — o lote não volta de outro jeito.
-    const status = r.code === "unauthorized" ? 401 : r.code === "captura_falhou" ? 503 : 400;
+    // reentregar — o lote não volta de outro jeito. `tentar_de_novo`: o banco falhou por um
+    // instante e a mensagem do cliente não entrou; a reentrega a grava.
+    const reentregar = r.code === "captura_falhou" || r.code === "tentar_de_novo";
+    const status = r.code === "unauthorized" ? 401 : reentregar ? 503 : 400;
     await fecharArquivoDoWebhook(admin, arquivo, {
       status: "error",
       // `false` SÓ quando a recusa foi por assinatura. Um payload bem assinado
@@ -148,16 +160,30 @@ export async function processarEntradaDoCanal(
       validSignature: r.code === "unauthorized" ? false : null,
       erro: r.message,
     });
-    return fail(r.code === "unauthorized" ? "unauthorized" : "invalid_request", r.message, status, {
-      requestId,
-    });
+    const codigo =
+      r.code === "unauthorized" ? "unauthorized" : r.code === "tentar_de_novo" ? "upstream_unavailable" : "invalid_request";
+    return fail(codigo, reentregar ? TEXTO_DA_REENTREGA : r.message, status, { requestId });
   } catch (err) {
     const detalhe = err instanceof Error ? err.message : "ingest_failed";
-    await fecharArquivoDoWebhook(admin, arquivo, {
-      status: "error",
-      validSignature: null,
-      erro: detalhe,
+    const definitiva = ehFalhaDefinitiva(err);
+    // O detalhe pode trazer nome de tabela e valor do cliente: arquivo e log, nunca a resposta.
+    logger.error("[webhook-canal] entrega não processada", {
+      organization_id: sessao.organization_id,
+      channel_session_id: sessao.id,
+      provider: sessao.provider,
+      request_id: requestId,
+      transitoria: !definitiva,
+      detalhe,
     });
-    return fail("internal_error", detalhe, 500, { requestId });
+    const desfecho = { status: "error", validSignature: null, erro: detalhe } as const;
+
+    // Definitiva: o mesmo corpo falharia sempre, então 200 (o motivo e o corpo ficam no
+    // arquivo). O resto, inclusive erro que ninguém previu, pede a reentrega.
+    if (definitiva) {
+      await fecharArquivoDoWebhook(admin, arquivo, desfecho);
+      return ok({ status: "ignored", reason: "mensagem_nao_gravada" }, { requestId });
+    }
+    await fecharArquivoDoWebhook(admin, arquivo, desfecho);
+    return fail("upstream_unavailable", TEXTO_DA_REENTREGA, 503, { requestId });
   }
 }
