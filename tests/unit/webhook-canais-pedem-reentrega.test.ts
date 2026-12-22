@@ -26,6 +26,8 @@ let caso = 0;
 let recusaDaMensagem: Record<string, string> = {};
 let recusaDoUpdate: string | null = null;
 let recusaDaRpc: Record<string, string> = {};
+/** O que o banco devolve ao decifrar o segredo da conexão. */
+let segredoGuardado = SEGREDO;
 /** A leitura desta tabela que filtra por esta coluna falha com o código. */
 let recusaDaLeitura: { tabela: string; coluna: string; codigo: string } | null = null;
 
@@ -33,7 +35,6 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => banco }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("@/lib/ai/dispatcher/rate-limit", () => ({ checkRateLimit: async () => ({ allowed: true }) }));
-vi.mock("@/lib/webhooks/secrets", () => ({ decryptWebhookSecret: async () => SEGREDO }));
 vi.mock("@/lib/channels/meta-social/config", () => ({
   configMetaSocial: async () => ({ instagram: null, messenger: null, verifyToken: "v", segredos: [SEGREDO], appIds: [] }),
 }));
@@ -49,6 +50,7 @@ vi.mock("@/lib/env", async (importOriginal) => {
 });
 
 import { processarEntradaDoCanal } from "@/app/api/v1/webhooks/_entrada-do-canal";
+import { POST as POST_DA_INSTALACAO } from "@/app/api/v1/webhooks/canal-da-instalacao/route";
 import { POST as POST_DO_CANAL } from "@/app/api/v1/webhooks/channel/[token]/route";
 import { POST as POST_SOCIAL } from "@/app/api/v1/webhooks/meta-social/route";
 import {
@@ -80,9 +82,11 @@ function novoBanco(): BancoEmMemoria {
       conversations: [],
       messages: [],
       webhook_events_log: [],
+      platform_config: [],
     },
     {
       rpc: {
+        fn_decrypt_oauth: rpc("fn_decrypt_oauth", segredoGuardado),
         fn_upsert_wa_contact: rpc("fn_upsert_wa_contact", "contato-1"),
         fn_upsert_wa_conversation: rpc("fn_upsert_wa_conversation", "conversa-1"),
         fn_meta_social_registrar_comentario: rpc("fn_meta_social_registrar_comentario", "comentario-1"),
@@ -119,6 +123,7 @@ function novoBanco(): BancoEmMemoria {
     (q as { not: unknown }).not = (coluna: string, op: string, v: unknown) =>
       op === "in" && v === "(read)" ? q.neq(coluna, "read") : not(coluna, op, v);
     const recusa = recusaDaLeitura;
+    (q as unknown as { abortSignal: unknown }).abortSignal = () => q;
     if (!recusa || recusa.tabela !== tabela) return q;
     const eq = q.eq.bind(q);
     q.eq = (coluna: string, valor: unknown) => {
@@ -229,6 +234,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   caso += 1;
   bancoSao();
+  segredoGuardado = SEGREDO;
   banco = novoBanco();
 });
 
@@ -396,6 +402,43 @@ describe("entrada genérica", () => {
     expect((await porToken("token-que-nao-existe")).status).toBe(404);
     expect((await porToken(TOKEN)).status).toBe(200);
     expect(gravadas()).toEqual(["3EB0A"]);
+  });
+
+  it("o banco oscila ao decifrar o segredo: 503, e a reentrega grava a mensagem", async () => {
+    recusaDaRpc = { fn_decrypt_oauth: "57014" };
+    expect((await porToken(TOKEN)).status).toBe(503);
+    expect(gravadas()).toEqual([]);
+
+    bancoSao();
+    expect((await porToken(TOKEN)).status).toBe(200);
+    expect(gravadas()).toEqual(["3EB0A"]);
+  });
+
+  it("entrada da instalação: o banco oscila ao ler o segredo e a rota pede a reentrega, em vez de 404", async () => {
+    const chamar = async () => {
+      const corpo = zernio();
+      return ler(
+        await POST_DA_INSTALACAO(
+          new Request("http://x/api/v1/webhooks/canal-da-instalacao", {
+            method: "POST", body: corpo, headers: { "x-zernio-signature": assinar(corpo) },
+          }) as never,
+        ),
+      );
+    };
+    recusaDaLeitura = { tabela: "platform_config", coluna: "chave", codigo: "57014" };
+    expect((await chamar()).status).toBe(500);
+    bancoSao();
+    expect((await chamar()).status).toBe(404); // sem webhook registrado, continua não existindo
+  });
+
+  it("segredo que não abre (39000) ou que é outro: continua 401", async () => {
+    recusaDaRpc = { fn_decrypt_oauth: "39000" };
+    expect((await porToken(TOKEN)).status).toBe(401);
+    bancoSao();
+    segredoGuardado = "outro-segredo";
+    banco = novoBanco();
+    expect((await porToken(TOKEN)).status).toBe(401);
+    expect(gravadas()).toEqual([]);
   });
 
   it("falha ao conferir de quem é o evento: 503, com o arquivo em erro", async () => {

@@ -21,7 +21,8 @@
  *   - 401 assinatura que não confere, com rastro no log;
  *   - 200 `ignored` para evento que não é de nenhuma conexão de um clique: o
  *     provedor reentrega o que não recebeu 200;
- *   - 500 só para falha de ESCRITA, que é quando a reentrega é o que queremos.
+ *   - 500/503 quando o banco falhou (ler o segredo, achar a sessão, gravar): a
+ *     reentrega é o que queremos.
  *
  * O caminho é público no `proxy.ts` pelo prefixo `/api/v1/webhooks/`
  * (`lib/auth/public-paths.ts`): quem autentica é a assinatura.

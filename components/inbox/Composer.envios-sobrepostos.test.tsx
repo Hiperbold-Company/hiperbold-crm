@@ -51,7 +51,7 @@ import { MAX_MEDIA_BYTES } from "@/lib/messaging/media/types";
 
 interface Pedido {
   url: string;
-  body: { body?: string; reply_to_message_id?: string };
+  body: { body?: string; reply_to_message_id?: string; sem_assinatura?: boolean };
   chave?: string;
   aceitar: () => Promise<void>;
   falhar: () => Promise<void>;
@@ -333,5 +333,68 @@ describe("placeholder numa linha no celular", () => {
 
   it("corta com reticências quando nem a curta cabe", () => {
     expect(rotuloDoPlaceholder("Escreva uma mensagem…", "Mensagem…", 70)).toBe("Mensa…");
+  });
+});
+
+describe("enviar sem assinatura", () => {
+  const abrir = (props = {}) =>
+    render(<Composer conversationId={A} assinaHumanos {...props} />, { wrapper: comCliente() });
+
+  it("o Enviar comum não leva o campo; a opção do menu leva", async () => {
+    abrir();
+    await enviar("oi");
+    expect(pedidos[0]!.body).not.toHaveProperty("sem_assinatura");
+    escrever("CUPOM-10");
+    await userEvent.click(screen.getByRole("button", { name: "Opções de envio" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: /Enviar sem assinatura/ }));
+    await waitFor(() => expect(pedidos).toHaveLength(2));
+    expect(pedidos[1]!.body).toMatchObject({ body: "CUPOM-10", sem_assinatura: true });
+  });
+
+  it("Ctrl+Shift+Enter envia sem assinatura; Shift+Enter sozinho continua quebrando linha", async () => {
+    abrir();
+    escrever("CUPOM-10");
+    fireEvent.keyDown(campo(), { key: "Enter", shiftKey: true });
+    expect(pedidos).toHaveLength(0);
+    fireEvent.keyDown(campo(), { key: "Enter", shiftKey: true, ctrlKey: true });
+    await waitFor(() => expect(pedidos[0]?.body.sem_assinatura).toBe(true));
+  });
+
+  it("falhou: o texto volta armado, e o próximo Enviar continua sem assinatura; o X desarma", async () => {
+    abrir();
+    escrever("CUPOM-10");
+    fireEvent.keyDown(campo(), { key: "Enter", shiftKey: true, metaKey: true });
+    await waitFor(() => expect(pedidos).toHaveLength(1));
+    await pedidos[0]!.falhar();
+    expect(campo().value).toBe("CUPOM-10");
+    await userEvent.click(screen.getByRole("button", { name: "Enviar sem assinatura" }));
+    await waitFor(() => expect(pedidos).toHaveLength(2));
+    expect(pedidos[1]!.body.sem_assinatura).toBe(true);
+    // Mesmo envio, mesma chave: o servidor não manda duas vezes.
+    expect(pedidos[1]!.chave).toBe(pedidos[0]!.chave);
+    await pedidos[1]!.falhar();
+    await userEvent.click(screen.getByRole("button", { name: "Voltar a enviar com assinatura" }));
+    await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    await waitFor(() => expect(pedidos).toHaveLength(3));
+    expect(pedidos[2]!.body).not.toHaveProperty("sem_assinatura");
+  });
+
+  it("a escolha feita pelo menu + vale para um envio só", async () => {
+    abrir();
+    await userEvent.click(screen.getByRole("button", { name: "Anexar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Enviar sem assinatura" }));
+    escrever("RASTREIO");
+    await userEvent.click(screen.getByRole("button", { name: "Enviar sem assinatura" }));
+    await waitFor(() => expect(pedidos[0]?.body.sem_assinatura).toBe(true));
+    await enviar("oi");
+    expect(pedidos[1]!.body).not.toHaveProperty("sem_assinatura");
+  });
+
+  it("sem a assinatura ligada, ou em nota interna, a opção não existe", async () => {
+    abrir({ assinaHumanos: false });
+    escrever("oi");
+    expect(screen.queryByRole("button", { name: "Opções de envio" })).toBeNull();
+    fireEvent.keyDown(campo(), { key: "Enter", shiftKey: true, ctrlKey: true });
+    expect(pedidos).toHaveLength(0);
   });
 });

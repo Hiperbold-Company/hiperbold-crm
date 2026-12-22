@@ -36,8 +36,8 @@ function chain(resolver: () => Promise<unknown>, idDoUpdate?: { id: string | nul
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
-    from: () => ({
-      select: () => chain(async () => ({ data: fila, error: null })),
+    from: (tabela: string) => ({
+      select: () => chain(async () => ({ data: tabela === "storage_redaction_queue" ? fila : [], error: null })),
       update: (patch: Record<string, unknown>) => {
         const alvo = { id: null as string | null };
         const c = chain(async () => {

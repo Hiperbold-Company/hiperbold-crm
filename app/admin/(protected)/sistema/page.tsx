@@ -39,6 +39,8 @@ import {
 } from "./_form";
 import { EstadoDosComponentes } from "@/components/admin/redesign/EstadoDosComponentes";
 
+import { lerConfiguracaoDoAceite } from "@/lib/instalacao/aceite-do-risco-no-qr-servidor";
+import { FormularioDoAceiteDoRisco } from "./_aceite-do-risco";
 import { FormularioDoMoldeDeIa } from "./_molde-de-ia";
 
 export const metadata = { title: "Recursos opcionais" };
@@ -120,7 +122,7 @@ export default async function Page() {
 
   // O valor EFETIVO (linha acima, `.env` como piso): a tela mostra o que está
   // valendo de verdade, e não o que a linha diria se ela existisse.
-  const [comportamento, ligados, servidor, assinatura, molde, bloqueio, atrasadasESuspensas, pacotesRes, falhasDoPlano] = await Promise.all([
+  const [comportamento, ligados, servidor, assinatura, molde, bloqueio, atrasadasESuspensas, pacotesRes, falhasDoPlano, aceiteDoRisco] = await Promise.all([
     carregarComportamentoDaInstalacao(),
     modulosLigados(admin),
     detectarServidor(),
@@ -138,6 +140,7 @@ export default async function Page() {
       .order("created_at", { ascending: false }),
     // D-074: o contador ao lado da porta de "Falhas na contagem do plano".
     contarFalhasRecentesDoGatilho(admin),
+    lerConfiguracaoDoAceite(admin),
   ]);
   // O molde de IA das empresas novas (migration 9096). Leitura que falhou vira
   // "nenhum" na tela, com a lista travada: o seletor não oferece escolha sobre
@@ -238,6 +241,9 @@ export default async function Page() {
           }
         />
         <FormularioDoMoldeDeIa inicial={moldeAtual} empresas={empresasDoMolde} resumoInicial={resumoDoMolde} />
+        <FormularioDoAceiteDoRisco
+          inicial={aceiteDoRisco.lida ? { exigir: aceiteDoRisco.exigir, texto: aceiteDoRisco.texto } : null}
+        />
         <ul className="space-y-3">
           {outrasChaves.map((r) => (
             <LinhaDoRecurso

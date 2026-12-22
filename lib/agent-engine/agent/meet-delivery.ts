@@ -1,6 +1,7 @@
 import type pg from "pg";
 import { reconcileAcceptedSend } from "../edge/crm/send-ledger";
 import type { JobRow } from "../queue/queue";
+import { falharMensagemSemConfirmacao } from "./envio-sem-confirmacao";
 import { claimOfJob } from "../queue/claim";
 import type { CrmEdgeConfig } from "../edge/crm/mcp-client";
 import { createRuntimeSendChannel, type RuntimeSendChannel } from "@/lib/channels/runtime";
@@ -51,6 +52,13 @@ export function createMeetDeliveryHandler(deps: {
           })
         ) {
           await settle("sent");
+          return;
+        }
+        // Antes das travas do envio: a mensagem que pode ter saído não espera janela nem
+        // ritmo. O `failed` já abre o aviso do compromisso na Central (`fn_meet_notice`);
+        // um segundo aviso, de mensagem, contaria o mesmo fato duas vezes.
+        if (await falharMensagemSemConfirmacao(pool, job)) {
+          await settle("failed");
           return;
         }
         await assertMeetingDeliveryPg(pool, context);

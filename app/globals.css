@@ -2530,7 +2530,7 @@
   height: 20px;
   border-radius: 999px;
   padding: 0 8px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* ── Conversa aberta ── */
@@ -2634,7 +2634,7 @@
   opacity: 1;
 }
 [data-redesign="ligado"] [data-rd-chat="rodape-da-bolha"] {
-  font-size: 11px;
+  font-size: 12px;
 }
 [data-redesign="ligado"] [data-rd-de="ia"] [data-rd-chat="rodape-da-bolha"] {
   color: var(--color-text-muted);
@@ -13361,6 +13361,304 @@
   }
 }
 /* redesign: onda5 plataforma — fim ─────────────────────── */
+
+/* redesign: paginacao ───────────────────────────────
+   O rodapé das listas ("Mostrando 1–20 de 312" + navegação), igual em todas
+   as telas que o usam (`components/ui/paginacao-numerada.tsx`). Peças em
+   `lib/redesign/paginacao.ts`. TODA regra começa por `[data-redesign="ligado"]`;
+   desligada, nenhuma casa. Só variáveis de cor que já existem.
+   ───────────────────────────────────────────────────────────────────────── */
+[data-redesign="ligado"] [data-rd-paginacao="rodape"] {
+  padding: 10px 4px 0;
+  border-top: 1px solid var(--color-border);
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-paginacao="resumo"] {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+[data-redesign="ligado"] [data-rd-paginacao="navegacao"] {
+  gap: 4px;
+}
+[data-redesign="ligado"] [data-rd-paginacao="pagina"],
+[data-redesign="ligado"] [data-rd-paginacao="pagina-atual"] {
+  min-width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+[data-redesign="ligado"] [data-rd-paginacao="pagina-atual"] {
+  border-color: transparent;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+@media (max-width: 639px) {
+  [data-redesign="ligado"] [data-rd-paginacao="navegacao"] button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+/* redesign: paginacao — fim ─────────────────────── */
+
+/* redesign: f7 ───────────────────────────────
+   As peças novas da fase 7 (oficial 1.143–1.167) no visual v2: lote e
+   etiquetas do Chat, busca em blocos, enviar sem assinatura, aviso de ritmo,
+   anexo agendado, janela de conversa no funil, profissionais do serviço, foto
+   do perfil, aceite do risco do QR, respostas prontas e a previsão vencida.
+   TODA regra começa por `[data-redesign="ligado"]`; desligada, nenhuma casa.
+   Só variáveis de cor que já existem.
+   ───────────────────────────────────────────────────────────────────────── */
+
+/* ── Chat: barra de ações em lote (53) ── */
+[data-redesign="ligado"] [data-rd-chat="lote"] {
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-bottom-color: var(--color-border);
+  background-color: var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-chat="lote"] > span:first-child {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-chat="lote-acao"] {
+  height: 32px;
+  border-radius: 8px;
+  background-color: var(--color-surface);
+  font-weight: 500;
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-chat="lote-acao"] {
+    min-height: 44px;
+  }
+}
+
+/* ── Chat: etiqueta (chip) na linha e na escolha em lote (53, 223) ── */
+[data-redesign="ligado"] [data-rd-chat="etiqueta"] {
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+/* ── Chat: busca em blocos, pessoa primeiro (137) ── */
+[data-redesign="ligado"] [data-rd-chat="busca-bloco"] {
+  padding: 14px 16px 6px;
+  background-color: var(--color-surface);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-chat="busca-destaque"] {
+  border-radius: 3px;
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-chat="busca-mais"] {
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-chat="busca-mais"]:hover {
+  background-color: var(--color-accent-soft);
+  text-decoration: none;
+}
+
+/* ── Chat: enviar + opções de envio (57) ──
+   O botão principal vive dentro de `enviar-grupo`, e a regra antiga
+   (`caixa > enviar`) só casa com filho direto: aqui o grupo repete o desenho
+   e as duas metades formam um botão só. */
+[data-redesign="ligado"] [data-rd-chat="caixa"] > [data-rd-chat="enviar-grupo"] {
+  margin-left: 0;
+}
+[data-redesign="ligado"] [data-rd-chat="enviar-grupo"] > [data-rd-chat="enviar"] {
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 8px 0 0 8px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-chat="enviar-grupo"] > [data-rd-chat="enviar"]:last-child {
+  border-radius: 8px;
+}
+[data-redesign="ligado"] [data-rd-chat="enviar-grupo"] > [data-rd-chat="enviar"]:disabled {
+  opacity: 0.55;
+}
+[data-redesign="ligado"] [data-rd-chat="enviar-opcoes"] {
+  height: 36px;
+  width: 28px;
+  border-left-color: rgba(255, 255, 255, 0.35);
+  border-radius: 0 8px 8px 0;
+}
+
+/* ── Chat: aviso de muitas conversas novas (375) ── */
+[data-redesign="ligado"] [data-rd-chat="aviso-ritmo"] {
+  margin: 8px 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-warning);
+  border-left-width: 3px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+[data-redesign="ligado"] [data-rd-chat="aviso-ritmo-barra"] {
+  border-radius: 999px;
+}
+
+/* ── Chat: anexo da mensagem agendada (426) ── */
+[data-redesign="ligado"] [data-rd-chat="agendada-anexo"] {
+  margin-bottom: 6px;
+  overflow: hidden;
+  border-radius: 10px;
+}
+[data-redesign="ligado"] [data-rd-chat="agendada-anexo"] img {
+  max-height: 180px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+/* ── Funil: janela da conversa (312) ── */
+[data-redesign="ligado"] [data-rd-pipeline="chat-janela"] {
+  border-color: var(--color-border);
+  border-radius: 16px;
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-lg, 0 12px 32px rgba(15, 23, 42, 0.18));
+}
+[data-redesign="ligado"] [data-rd-pipeline="chat-cabecalho"] {
+  height: 60px;
+  padding: 0 12px 0 16px;
+  background-color: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-pipeline="chat-cabecalho"] p:first-child {
+  font-size: 14px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-pipeline="chat-pilula"] {
+  height: 48px;
+  padding: 0 14px 0 6px;
+  border-color: var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-md, 0 6px 20px rgba(15, 23, 42, 0.14));
+}
+[data-redesign="ligado"] [data-rd-pipeline="chat-pilula"]:hover {
+  background-color: var(--color-accent-soft);
+}
+
+/* ── Agenda: profissionais do serviço, na ordem (374) ── */
+[data-redesign="ligado"] [data-rd-agenda="servico-profissionais"] ol {
+  border-radius: 12px;
+  background-color: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-agenda="servico-profissional"] {
+  min-height: 52px;
+  padding: 0 12px;
+}
+[data-redesign="ligado"] [data-rd-agenda="servico-ordem"] {
+  width: 24px;
+  height: 24px;
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ── Configurações › Perfil: foto (401) ── */
+[data-redesign="ligado"] [data-rd-configuracoes="foto"] {
+  gap: 20px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background-color: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-configuracoes="foto-avatar"] > span:first-child {
+  width: 72px;
+  height: 72px;
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-configuracoes="foto-acoes"] {
+  gap: 8px;
+}
+
+/* ── Conexões: aceite do risco antes do QR (215+232) ── */
+[data-redesign="ligado"] [data-rd-dialogos="aceite"] {
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background-color: var(--color-surface);
+  font-weight: 500;
+}
+[data-redesign="ligado"] [data-rd-dialogos="aceite"]:has(input:checked),
+[data-redesign="ligado"] [data-rd-dialogos="aceite"]:has([data-state="checked"]) {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent-soft);
+}
+
+/* ── Primeiro acesso: respostas prontas (131) ── */
+[data-redesign="ligado"] [data-rd-entrar="final-convite"] {
+  padding: 16px 18px;
+  border-style: solid;
+  border-color: var(--color-border);
+  border-radius: 12px;
+  background-color: var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-entrar="respostas-lista"] > * + * {
+  margin-top: 10px;
+}
+[data-redesign="ligado"] [data-rd-entrar="respostas-cartao"] {
+  padding: 14px 16px;
+  border-color: var(--color-border);
+  border-radius: 12px;
+  background-color: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-entrar="respostas-cartao"]:has(input:checked),
+[data-redesign="ligado"] [data-rd-entrar="respostas-cartao"]:has([data-state="checked"]) {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-entrar="respostas-rodape"] {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+/* ── Desempenho: previsão e vendas por anúncio (188, 216) ── */
+[data-redesign="ligado"] [data-rd-metricas="previsao"] {
+  border-radius: 12px;
+}
+[data-redesign="ligado"] [data-rd-metricas="previsao-aviso"] {
+  border: 1px solid var(--color-warning);
+  border-left-width: 3px;
+  border-radius: 10px;
+}
+[data-redesign="ligado"] [data-rd-metricas="previsao-linha"] {
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-metricas="tabela"] {
+  border-radius: 12px;
+}
+[data-redesign="ligado"] [data-rd-metricas="tabela"] thead tr {
+  background-color: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-metricas="tabela-sub"] {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-metricas="vazio"] {
+  padding: 24px;
+  border: 1px dashed var(--color-border);
+  border-radius: 12px;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+/* redesign: f7 — fim ─────────────────────── */
 
 /* redesign: onda5 celular ───────────────────────────────
    A passada no celular (390px) do protótipo v49. Só o corte do celular

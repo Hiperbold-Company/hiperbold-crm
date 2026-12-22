@@ -302,7 +302,7 @@ interface LinhaDaConexao {
 }
 
 const COLUNAS =
-  "id, display_name, label_color, phone_number, status, uazapi_base_url, uazapi_instance_id, webhook_path_token, metadata, pareamento_qr_estado, criada_pelo_crm";
+  "id, display_name, label_color, phone_number, status, uazapi_base_url, uazapi_instance_id, webhook_path_token, metadata, archived_at, pareamento_qr_estado, criada_pelo_crm";
 
 function hostDe(url: string | null): string | null {
   if (!url) return null;

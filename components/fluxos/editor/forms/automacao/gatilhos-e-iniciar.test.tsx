@@ -21,6 +21,7 @@ import {
 
 import type * as Canais from "@/hooks/channels/useChannelSessions";
 
+import { describeNodeConfig } from "../../nodes/nodeVisuals";
 import { AutomationTriggerForm } from "./AutomationTriggerForm";
 import { CrmActionForm } from "./CrmActionForm";
 
@@ -268,6 +269,34 @@ describe("AutomationTriggerForm — gatilhos do lote 3", () => {
   it("caso aberto na Central: sem campos", async () => {
     const onChange = await escolherGatilho("case_opened");
     expect(gatilhoGravado(onChange)).toEqual({ kind: "case_opened" });
+  });
+
+  it("caso encerrado na Central: nasce com todos os desfechos, e sem nenhum não sobe", async () => {
+    const onChange = await escolherGatilho("case_closed");
+    const u = usuario();
+    expect(gatilhoGravado(onChange)).toEqual({
+      kind: "case_closed",
+      outcomes: ["resolved", "escalated", "cancelled"],
+    });
+    await u.click(screen.getByLabelText("Passou para atendimento humano"));
+    await u.click(screen.getByLabelText("Encerrado sem necessidade"));
+    expect(gatilhoGravado(onChange)).toEqual({ kind: "case_closed", outcomes: ["resolved"] });
+    const antes = onChange.mock.calls.length;
+    await u.click(screen.getByLabelText("Resolvido"));
+    expect(onChange.mock.calls.length).toBe(antes);
+    expect(screen.getByTestId("gatilho-erro")).toHaveTextContent("Marque pelo menos um desfecho.");
+  });
+
+  it("o cartão do Início diz o desfecho do caso encerrado", () => {
+    const resumo = (outcomes: string[]) =>
+      describeNodeConfig(
+        "trigger",
+        { triggers: [{ kind: "case_closed", outcomes }] } as never,
+        (x) => x,
+      );
+    expect(resumo(["resolved"])).toBe("Caso encerrado · Resolvido");
+    expect(resumo(["resolved", "cancelled"])).toBe("Caso encerrado · 2 desfechos");
+    expect(resumo(["resolved", "escalated", "cancelled"])).toBe("Caso encerrado");
   });
 
   it("iniciada por outra automação: só das escolhidas, e a própria não aparece", async () => {

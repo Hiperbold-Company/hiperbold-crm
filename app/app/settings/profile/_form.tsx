@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { updateProfile } from "@/app/actions/settings/updateProfile";
+import { ehAvatarEnviado } from "@/lib/profile/avatar";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDasConfiguracoes } from "@/lib/redesign/configuracoes";
 import { IDIOMAS_COM_TEXTO, IDIOMAS_VISIVEIS } from "@/lib/i18n/registro";
@@ -23,6 +24,7 @@ import {
   type Locale,
 } from "@/lib/schemas/settings";
 import { FUSOS_OFERECIDOS } from "@/lib/tempo/fusos";
+import { FotoDoPerfil } from "./_foto";
 
 // A mesma lista de toda tela de fuso — ver `lib/tempo/fusos.ts`.
 const TIMEZONES = FUSOS_OFERECIDOS.map((f) => f.codigo);
@@ -47,7 +49,12 @@ export function ProfileForm({
   const [fullName, setFullName] = useState(initialFullName ?? "");
   const [locale, setLocale] = useState<Locale | typeof SEM_PREFERENCIA_DE_IDIOMA>(initialLocale);
   const [timezone, setTimezone] = useState(initialTimezone);
-  const [avatarUrl, setAvatarUrl] = useState(initialAvatarUrl ?? "");
+  const [foto, setFoto] = useState(initialAvatarUrl);
+  const linkInicial = ehAvatarEnviado(initialAvatarUrl) ? "" : (initialAvatarUrl ?? "");
+  const [link, setLink] = useState(linkInicial);
+  // O link só vai no "Salvar" se a pessoa mexeu nele: mandar o valor de sempre desfaria a foto
+  // enviada depois que esta tela abriu.
+  const [linkMudou, setLinkMudou] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   function handleSubmit(e: React.FormEvent) {
@@ -56,7 +63,7 @@ export function ProfileForm({
       full_name: fullName || null,
       locale,
       timezone,
-      avatar_url: avatarUrl || null,
+      ...(linkMudou ? { avatar_url: link || null } : {}),
     });
     if (!parsed.success) {
       toast.error(t("Dados inválidos."));
@@ -64,7 +71,13 @@ export function ProfileForm({
     }
     startTransition(async () => {
       const r = await updateProfile(parsed.data);
-      if (r.ok) toast.success(t("Perfil atualizado."));
+      if (r.ok) {
+        toast.success(t("Perfil atualizado."));
+        if (linkMudou) {
+          setFoto(link || null);
+          setLinkMudou(false);
+        }
+      }
       else toast.error(`${t("Erro")}: ${r.error}`);
     });
   }
@@ -72,6 +85,21 @@ export function ProfileForm({
   return (
     <form onSubmit={handleSubmit} className="max-w-xl">
       <Card data-rd-configuracoes={rd("cartao")} className="space-y-4 p-6">
+        <FotoDoPerfil
+          nome={initialFullName}
+          email={email}
+          foto={foto}
+          aoTrocarFoto={(url) => {
+            setFoto(url);
+            setLink("");
+            setLinkMudou(false);
+          }}
+          link={link}
+          aoMudarLink={(v) => {
+            setLink(v);
+            setLinkMudou(true);
+          }}
+        />
         <div className="space-y-2">
           <Label htmlFor="email">{t("Email")}</Label>
           <Input id="email" value={email} disabled />
@@ -126,19 +154,6 @@ export function ProfileForm({
               </SelectContent>
             </Select>
           </div>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="avatar_url">{t("Avatar URL")}</Label>
-          <Input
-            id="avatar_url"
-            type="url"
-            placeholder="https://…"
-            value={avatarUrl}
-            onChange={(e) => setAvatarUrl(e.target.value)}
-          />
-          <p className="text-xs text-muted-foreground">
-            {t("Upload de arquivo — em breve. Cole uma URL pública.")}
-          </p>
         </div>
         <div data-rd-configuracoes={rd("barra-de-salvar")} className="flex sm:justify-end">
           <Button type="submit" disabled={isPending} className="w-full sm:w-auto">

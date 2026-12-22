@@ -6,6 +6,9 @@ import { deveRetomarSessao, redriveQueued } from "./session-reconciler";
 
 afterEach(() => vi.restoreAllMocks());
 
+/** Segunda, 12h em Brasília: dentro do horário de envio padrão, a qualquer hora que a suíte rode. */
+const MEIO_DIA = () => new Date("2026-12-21T15:00:00Z");
+
 /**
  * A regra que decide se o watchdog RELIGA a sessão. Religar FAILED é o que o
  * vigia de saúde recusa (pode ser banimento); SCAN_QR_CODE e STARTING já têm
@@ -35,14 +38,15 @@ describe("redrive pré-go-live", () => {
         wa_identity: null, wa_lid: null, is_group: false, group_chat_id: null,
       }] })
       .mockResolvedValueOnce({ rows: [{ n: "0" }] })
-      .mockRejectedValueOnce(new Error("banco indisponível"));
+      .mockRejectedValueOnce(new Error("banco indisponível"))
+      .mockResolvedValue({ rows: [] });
 
     expect(await redriveQueued({ query } as unknown as pg.Pool, {
       wahaBaseUrl: "http://127.0.0.1:9999", wahaApiKey: "test-key",
-      intervalMs: 1, redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0,
+      intervalMs: 1, redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0, agora: MEIO_DIA,
     }, createLogger())).toBe(0);
     expect(send).not.toHaveBeenCalled();
-    expect(query).toHaveBeenLastCalledWith(expect.stringContaining("m.organization_id = $2"), ["message-test", "org-test"]);
+    expect(query).toHaveBeenNthCalledWith(3, expect.stringContaining("m.organization_id = $2"), ["message-test", "org-test"]);
   });
 });
 
@@ -126,7 +130,7 @@ describe("resgate da fila — a mensagem da AUTOMAÇÃO é alcançada (#652)", (
       intervalMs: 1,
       redriveMinAgeMs: 0,
       redriveBatchSize: 10,
-      redriveSpacingMs: 0,
+      redriveSpacingMs: 0, agora: MEIO_DIA,
     }, createLogger());
 
     expect(
@@ -163,7 +167,7 @@ describe("resgate da fila — a mensagem da AUTOMAÇÃO é alcançada (#652)", (
         intervalMs: 1,
         redriveMinAgeMs: 0,
         redriveBatchSize: 10,
-        redriveSpacingMs: 0,
+        redriveSpacingMs: 0, agora: MEIO_DIA,
       }, createLogger()),
     ).toBe(0);
     expect(send).not.toHaveBeenCalled();
@@ -186,7 +190,7 @@ describe("redrive × organização parada", () => {
 
     expect(await redriveQueued({ query } as unknown as pg.Pool, {
       wahaBaseUrl: "http://127.0.0.1:9999", wahaApiKey: "test-key",
-      intervalMs: 1, redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0,
+      intervalMs: 1, redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0, agora: MEIO_DIA,
     }, createLogger())).toBe(0);
     expect(send).not.toHaveBeenCalled();
     expect(query.mock.calls[2]?.[0]).toContain("public.fn_org_operante(m.organization_id)");
@@ -209,7 +213,7 @@ describe("redrive × canal pausado (#2318)", () => {
 
     expect(await redriveQueued({ query } as unknown as pg.Pool, {
       wahaBaseUrl: "http://127.0.0.1:9999", wahaApiKey: "test-key",
-      intervalMs: 1, redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0,
+      intervalMs: 1, redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0, agora: MEIO_DIA,
     }, createLogger())).toBe(0);
     expect(send).not.toHaveBeenCalled();
     expect(query).toHaveBeenCalledWith(expect.stringContaining("error_code = 'channel_disabled'"), ["message-test", "org-test"]);
@@ -221,6 +225,35 @@ describe("redrive × canal pausado (#2318)", () => {
  * escreveu quando a ficha tem telefone extra. Mesma regra do envio normal, em SQL.
  */
 describe("redrive × ficha com telefone extra (Spec 31 B1)", () => {
+  it.each([
+    ["nenhuma mensagem recebida: encerra", false, true],
+    ["erro ao ler: fica para a próxima rodada", true, false],
+  ])("sem telefone principal, %s", async (_nome, falhaALeitura, encerra) => {
+    const send = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response());
+    const query = vi.fn(async (sql: string) => {
+      if (/^select\s+m\.id/i.test(sql)) {
+        return { rows: [{
+          id: "m-1", organization_id: "org-1", conversation_id: "conv-1", contact_id: "ficha-1",
+          body: "Olá", waha_session_name: "default", wa_identity: null, wa_lid: null,
+          phone_number: null, is_group: false, group_chat_id: null,
+        }] };
+      }
+      if (/^select 1 from contact_phones/i.test(sql)) {
+        if (falhaALeitura) throw new Error("banco indisponível");
+        return { rows: [{ "?column?": 1 }] };
+      }
+      if (/count\(\*\)/i.test(sql)) return { rows: [{ n: "0" }] };
+      return { rows: [] };
+    });
+    expect(await redriveQueued({ query } as unknown as pg.Pool, {
+      wahaBaseUrl: "http://127.0.0.1:9999", wahaApiKey: "test-key",
+      intervalMs: 1, redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0, agora: MEIO_DIA,
+    }, createLogger())).toBe(0);
+    expect(send).not.toHaveBeenCalled();
+    const fim = query.mock.calls.some((c) => (c as unknown[])[1] && JSON.stringify((c as unknown[])[1]).includes('"m-1","org-1","missing_phone_number"'));
+    expect(fim).toBe(encerra);
+  });
+
   it("ficha com extra: o reenvio vai para o chat da última mensagem recebida", async () => {
     const send = vi
       .spyOn(globalThis, "fetch")
@@ -248,7 +281,7 @@ describe("redrive × ficha com telefone extra (Spec 31 B1)", () => {
 
     const reenviadas = await redriveQueued({ query } as unknown as pg.Pool, {
       wahaBaseUrl: "http://127.0.0.1:9999", wahaApiKey: "test-key",
-      intervalMs: 1, redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0,
+      intervalMs: 1, redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0, agora: MEIO_DIA,
     }, createLogger());
 
     expect(reenviadas).toBe(1);
@@ -282,7 +315,7 @@ describe("resgate da fila — modo de teste do canal só barra IA e chave da org
     intervalMs: 1,
     redriveMinAgeMs: 0,
     redriveBatchSize: 10,
-    redriveSpacingMs: 0,
+    redriveSpacingMs: 0, agora: MEIO_DIA,
   };
 
   it("automação fora da lista de teste ainda sai", async () => {
@@ -339,7 +372,7 @@ describe("redrive × modo de teste: a lista vale para o destino efetivo", () => 
 
     await redriveQueued({ query } as unknown as pg.Pool, {
       wahaBaseUrl: "http://127.0.0.1:9999", wahaApiKey: "test-key",
-      intervalMs: 1, redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0,
+      intervalMs: 1, redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0, agora: MEIO_DIA,
     }, createLogger());
 
     expect(send).toHaveBeenCalledTimes(envios);
@@ -357,10 +390,13 @@ describe("redrive × modo de teste: a lista vale para o destino efetivo", () => 
 describe("redrive × envio em dobro", () => {
   const cfg = {
     wahaBaseUrl: "http://127.0.0.1:9999", wahaApiKey: "test-key",
-    intervalMs: 1, redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0,
+    intervalMs: 1, redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0, agora: MEIO_DIA,
   };
   function banco(metadata: Record<string, unknown>) {
-    const linha = { status: "queued", metadata: { ...metadata } };
+    const linha: { status: string; metadata: Record<string, unknown>; error_code?: unknown } = {
+      status: "queued", metadata: { ...metadata },
+    };
+    const avisos: unknown[][] = [];
     const query = vi.fn(async (sql: string, params: unknown[] = []) => {
       if (/count\(\*\)/i.test(sql)) return { rows: [{ n: "0" }] };
       const espera = linha.status === "queued" && linha.metadata.queued_reason != null;
@@ -380,13 +416,24 @@ describe("redrive × envio em dobro", () => {
           if (!espera) return { rows: [] };
           delete linha.metadata.queued_reason;
         }
-        return { rows: [{ metadata: {}, phone_number: "+5527999998888", operante: true }] };
+        return { rows: [{
+          metadata: {}, phone_number: "+5527999998888", operante: true,
+          tentativas: linha.metadata.tentativas_de_reenvio == null ? null : String(linha.metadata.tentativas_de_reenvio),
+        }] };
       }
-      if (/jsonb_build_object\('queued_reason'/i.test(sql) && linha.status === "queued") linha.metadata.queued_reason = params[2];
+      if (/jsonb_build_object\('queued_reason'/i.test(sql) && linha.status === "queued") {
+        linha.metadata.queued_reason = params[2];
+        if (Number(params[3]) > 0) linha.metadata.tentativas_de_reenvio = params[3];
+      }
+      if (/insert into agent_inbox_items/i.test(sql)) avisos.push(params);
+      if (/set status = 'failed', error_code = \$3/i.test(sql)) {
+        linha.status = "failed";
+        linha.error_code = params[2];
+      }
       if (/set status = 'sent'/i.test(sql)) linha.status = "sent";
       return { rows: [] };
     });
-    return { linha, pool: { query } as unknown as pg.Pool };
+    return { linha, avisos, pool: { query } as unknown as pg.Pool };
   }
   const aceito = () => new Response(JSON.stringify({ id: { id: "3EB0NEW" } }), { status: 200 });
 
@@ -419,12 +466,24 @@ describe("redrive × envio em dobro", () => {
   });
 
   it.each([
-    ["recusa do WAHA (422)", async () => new Response("", { status: 422 })],
-    ["conexão recusada", async () => { throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }); }],
-  ])("%s: não saiu, e o motivo volta para o próximo tique", async (_caso, resposta) => {
+    ["recusa do WAHA (422)", async () => new Response("", { status: 422 }), { tentativas_de_reenvio: 1 }],
+    ["conexão recusada", async () => { throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }); }, {}],
+  ])("%s: não saiu, e o motivo volta para o próximo tique", async (_caso, resposta, contador) => {
     vi.spyOn(globalThis, "fetch").mockImplementation(resposta as unknown as typeof fetch);
     const { pool, linha } = banco({ queued_reason: "channel_session_not_working" });
     await redriveQueued(pool, cfg, createLogger());
-    expect(linha.metadata).toEqual({ queued_reason: "channel_session_not_working" });
+    expect(linha.metadata).toEqual({ queued_reason: "channel_session_not_working", ...contador });
   });
+
+  it.each([[500, 3], [429, 3], [400, 1], [404, 1]])(
+    "resposta %i do WAHA: %i envio(s) no máximo, e termina em falha com aviso",
+    async (status, envios) => {
+      const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("", { status }));
+      const { pool, linha, avisos } = banco({ queued_reason: "channel_session_not_working" });
+      for (let i = 0; i < 6; i++) await redriveQueued(pool, cfg, createLogger());
+      expect(send).toHaveBeenCalledTimes(envios);
+      expect(linha).toMatchObject({ status: "failed", error_code: "waha_error" });
+      expect(avisos).toHaveLength(1);
+    },
+  );
 });

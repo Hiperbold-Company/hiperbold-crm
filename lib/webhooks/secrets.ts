@@ -12,6 +12,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { logger } from "@/lib/logger";
+import { FalhaTransitoriaDeIngestao, ehFalhaTransitoria } from "@/lib/channels/falha-da-ingestao";
 
 /** Cifra um secret. Retorna o bytea (formato hex "\x…" do PostgREST) ou null se a chave estiver ausente/erro. */
 export async function encryptWebhookSecret(
@@ -28,13 +29,26 @@ export async function encryptWebhookSecret(
   return data as string;
 }
 
-/** Decifra um secret cifrado (bytea hex ou hex puro de jsonb). null em falha. */
+/** SQLSTATE do pgcrypto para chave errada ou dado corrompido: tentar de novo não abre. */
+const CIFRA_QUE_NAO_ABRE = "39000";
+
+/**
+ * Decifra um secret cifrado (bytea hex ou hex puro de jsonb). null em falha.
+ *
+ * `lancarSePassageira`: para quem recebe mensagem de cliente. O banco que oscilou
+ * LANÇA, para a rota pedir a reentrega; como null ele viraria "assinatura errada"
+ * (401) e a mensagem se perderia. Segredo que não abre continua null.
+ */
 export async function decryptWebhookSecret(
   admin: SupabaseClient,
   ciphertext: string,
+  opcoes: { lancarSePassageira?: boolean } = {},
 ): Promise<string | null> {
   const normalized = ciphertext.startsWith("\\x") ? ciphertext : `\\x${ciphertext}`;
   const { data, error } = await admin.rpc("fn_decrypt_oauth", { ciphertext: normalized });
+  if (error && opcoes.lancarSePassageira && error.code !== CIFRA_QUE_NAO_ABRE && ehFalhaTransitoria(error)) {
+    throw new FalhaTransitoriaDeIngestao("segredo_nao_decifrado", error);
+  }
   if (error || !data) return null;
   return data as string;
 }

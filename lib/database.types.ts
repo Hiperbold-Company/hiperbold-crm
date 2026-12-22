@@ -5841,17 +5841,20 @@ export type Database = {
         Row: {
           event_type_id: string;
           organization_id: string;
+          position: number | null;
           user_id: string;
         };
         ComputedFields: never;
         Insert: {
           event_type_id: string;
           organization_id: string;
+          position?: number | null;
           user_id: string;
         };
         Update: {
           event_type_id?: string;
           organization_id?: string;
+          position?: number | null;
           user_id?: string;
         };
         Relationships: [
@@ -13117,6 +13120,7 @@ export type Database = {
       };
       messages: {
         Row: {
+          abre_conversa: boolean;
           ack: number | null;
           activity_id: string | null;
           body: string | null;
@@ -13157,6 +13161,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          abre_conversa?: boolean;
           ack?: number | null;
           activity_id?: string | null;
           body?: string | null;
@@ -13196,6 +13201,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          abre_conversa?: boolean;
           ack?: number | null;
           activity_id?: string | null;
           body?: string | null;

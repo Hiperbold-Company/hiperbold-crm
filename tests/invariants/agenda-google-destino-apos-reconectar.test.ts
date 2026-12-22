@@ -100,3 +100,29 @@ it("a escolha numa conta em recuo passageiro não é trocada pelo catálogo da o
   await catalogo(a, [agenda("pessoal-a", true)]);
   expect(await destinos()).toEqual([`${b}/trabalho`]);
 });
+
+it("a agenda eleita sozinha recebe só o que ainda vai acontecer; o que já está no Google segue sendo atualizado", async () => {
+  const compromisso = async (titulo: string, dias: number, evento: string | null, conn: string | null) => {
+    await pool.query(
+      `insert into calendar_appointments(organization_id,owner_user_id,title,starts_at,ends_at,status,time_zone,google_connection_id,google_calendar_id,google_event_id)
+       values($1,$2,$3,now()+$4*interval '1 day',now()+$4*interval '1 day'+interval '1 hour','confirmed','America/Sao_Paulo',$5,$6,$7)`,
+      [GOV_ORG, GOV_AGENT_A, titulo, dias, conn, conn ? "pessoal" : null, evento],
+    );
+  };
+  const antiga = await conexao();
+  await catalogo(antiga, [agenda("pessoal", true)]);
+  await desconectar(antiga);
+  await compromisso("passado", -3, null, null);
+  await compromisso("futuro", 3, null, null);
+  await pool.query("update calendar_connections set status='healthy' where id=$1", [antiga]);
+  await catalogo(antiga, [agenda("pessoal", true)]);
+  await compromisso("passado que já está lá", -5, "evento-antigo", antiga);
+  expect(await destinos()).toEqual([`${antiga}/pessoal`]);
+
+  const { rows } = await pool.query(
+    `select a.title from calendar_service_google_candidates v join calendar_appointments a on a.id=v.id
+      where v.organization_id=$1 and v.owner_user_id=$2 and v.needs_google_push order by 1`,
+    [GOV_ORG, GOV_AGENT_A],
+  );
+  expect(rows.map((r: { title: string }) => r.title)).toEqual(["futuro", "passado que já está lá"]);
+});

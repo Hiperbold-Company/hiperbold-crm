@@ -787,6 +787,7 @@ describe("frase do início para os gatilhos do lote 3 (item 17)", () => {
     expect(detalhe("date_field")).toBe("começou: data de um campo do negócio");
     expect(detalhe("no_reply")).toBe("começou: contato sem resposta");
     expect(detalhe("case_opened")).toBe("começou: caso aberto na Central");
+    expect(detalhe("case_closed")).toBe("começou: caso encerrado na Central");
     expect(detalhe("lead_created")).toBe("um negócio foi criado");
     expect(detalhe("desconhecido")).toBeNull();
     expect(detalhe("constructor")).toBeNull();

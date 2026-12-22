@@ -431,6 +431,16 @@ describe("DELETE — desfaz só o que é nosso", () => {
     expect(REMOCOES).toHaveLength(0);
     // Pede a foto de novo: só o carimbo muda (o caminho fica na ficha).
     expect(UPDATES).toEqual([{ avatar_updated_at: new Date(0).toISOString() }]);
+    // Quem pediu a troca fica no registro, marcado como foto que não era da equipe.
+    expect(vi.mocked(audit).mock.calls.map((c) => c[0])).toEqual([
+      expect.objectContaining({
+        action: "contacts.avatar_removed",
+        organizationId: ORG_ID,
+        resourceId: CONTATO_ID,
+        actorUserId: "11111111-1111-4111-8111-111111111111",
+        metadata: { via: "session", era_manual: false },
+      }),
+    ]);
   });
 
   it("contato de outra organização é 404", async () => {

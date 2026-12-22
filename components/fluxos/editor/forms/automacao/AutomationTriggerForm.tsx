@@ -44,6 +44,7 @@ const FALTA_NO_GATILHO: Record<AutomacaoTriggerKind, string> = {
   date_field: "Complete o gatilho: informe de 0 a 365 dias e o horário.",
   no_reply: "O tempo sem resposta precisa ser de 5 minutos a 30 dias.",
   case_opened: "Complete o gatilho.",
+  case_closed: "Marque pelo menos um desfecho.",
   missed_call: "As horas sem repetir precisam ser um número inteiro de 1 a 720.",
   started_by_automation: "Complete o gatilho.",
   instagram_comment: "Complete o gatilho: informe ao menos uma palavra-chave.",

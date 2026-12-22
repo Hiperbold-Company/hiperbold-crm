@@ -34,7 +34,9 @@ import { TETO_DE_PASSOS_DO_MOTOR } from "./custo-no-motor";
 import {
   ACTION_RECHECK_MS,
   BACKOFF_MS,
+  dispensaResposta,
   ehConfirmacao,
+  envioDaPergunta,
   latestRepeatIndex,
   occupancyEventCount,
   pisoDoInboundDaEspera,
@@ -558,11 +560,13 @@ function eventPayload(result: NodeResult): Record<string, unknown> {
           : {}),
         ...(result.class !== undefined ? { class: result.class } : {}),
         ...(result.branch !== undefined ? { branch: result.branch } : {}),
+        ...(result.resposta_desde !== undefined ? { resposta_desde: result.resposta_desde } : {}),
       };
     case "wait":
       return {
         next_eval_at: result.next_eval_at.toISOString(),
         ...(result.wake_status !== undefined ? { wake_status: result.wake_status } : {}),
+        ...(result.resposta_desde !== undefined ? { resposta_desde: result.resposta_desde } : {}),
       };
     case "recheck":
       return { next_eval_at: result.next_eval_at.toISOString() };
@@ -1470,11 +1474,17 @@ async function processarUmPasso(
     repeatTotal = repeatTotalFromEvents(events, node.id);
   }
 
+  // Chegada ao bloco: a resposta pode ter vindo entre o envio e agora.
+  const respostaDesde =
+    node.type === "match_reply" && !automacao && !dispensaResposta(node, lead)
+      ? envioDaPergunta(graph.nodes, events, node.id)
+      : null;
+
   let lastInboundBody: string | undefined;
   if (textoInbound && node.type === "match_reply") {
     lastInboundBody = textoInbound;
   } else if (
-    (node.type === "match_reply" && (wokeEarly || waitElapsed || matchReplyOcupado)) ||
+    (node.type === "match_reply" && (wokeEarly || waitElapsed || matchReplyOcupado || respostaDesde !== null)) ||
     (node.type === "repeat" && repeatTotal == null)
   ) {
     // Sempre no contato inteiro: a captação e o WhatsApp podem ser conversas
@@ -1485,7 +1495,7 @@ async function processarUmPasso(
         enrollment.contact_id,
         null,
         node.type === "match_reply"
-          ? pisoDoInboundDaEspera(node, events, enrollment.updated_at)
+          ? (respostaDesde ?? pisoDoInboundDaEspera(node, events, enrollment.updated_at))
           : pisoDaQuantidade(graph.nodes, events, enrollment.updated_at),
       )) ?? "";
     if (node.type === "match_reply" && lastInboundBody.trim()) {
@@ -1665,6 +1675,11 @@ async function processarUmPasso(
     result.kind === "enqueue_turn" && node.type === "action" && node.config.mode === "text"
       ? await db.loadRenderContext?.(enrollment.organization_id, enrollment.contact_id)
       : null;
+
+  // O piso fica no evento do passo: é dele que a espera estacionada (e o `repeat`) o relê.
+  if (respostaDesde !== null && (result.kind === "wait" || result.kind === "advance")) {
+    result = { ...result, resposta_desde: respostaDesde };
+  }
 
   const aplicou = await applyResult(
     deps,

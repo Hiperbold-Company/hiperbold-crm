@@ -8,18 +8,18 @@ import type { Lead } from "@/lib/types/leads";
 import { cn } from "@/lib/utils";
 import { AbrirConversaDoLead, temAlvoParaAbrir } from "./AbrirConversaDoLead";
 import { useAbrirPelaConexao } from "./AbrirPelaConexao";
+import { useChatFlutuante } from "./chat-flutuante/contexto";
 import { ehCanalSocial } from "@/lib/channels/capabilities";
 
 /**
  * A última mensagem do negócio, com atalho para o inbox.
  *
- * ─── Por que atalho e não um composer aqui dentro ───────────────────────────
+ * ─── No funil, o clique responde ali mesmo ──────────────────────────────────
  *
- * Responder de dentro do quadro exigiria trazer o composer inteiro — anexos,
- * templates, notas internas, gravação de áudio — para uma segunda tela. Duas
- * cópias do mesmo campo divergem: a correção entra numa e não na outra, e o
- * atendente aprende que "no Kanban não funciona igual". O inbox já é o lugar
- * onde se conversa; o que faltava era chegar nele sem procurar.
+ * Na tela do funil o clique comum abre a conversa numa janela por cima do quadro
+ * (`chat-flutuante/`), que monta o MESMO fio e o MESMO campo do Chat — não uma
+ * cópia, que divergiria. Ctrl/⌘/Shift-clique e o botão do meio seguem abrindo o
+ * Chat em outra aba. Fora do funil não há janela, e o elo leva ao Chat.
  *
  * ─── O que a prévia resolve ─────────────────────────────────────────────────
  *
@@ -97,7 +97,7 @@ function EloPelaConexao({
       <span onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
         {janela}
       </span>
-      <EloDaConversa conversa={conversa} abrindo={abrindo} onAbrir={() => void abrir(true)} />
+      <EloDaConversa conversa={conversa} abrindo={abrindo} onAbrir={(novaAba) => void abrir(novaAba)} />
     </>
   );
 }
@@ -110,9 +110,10 @@ function EloDaConversa({
   conversa: NonNullable<Lead["conversa"]>;
   abrindo?: boolean;
   /** Presente = o clique comum passa pela escolha de conexão. */
-  onAbrir?: () => void;
+  onAbrir?: (novaAba: boolean) => void;
 }) {
   const t = useT();
+  const chat = useChatFlutuante();
 
   const preview = conversa.preview?.trim();
   const temNaoLidas = conversa.unread > 0;
@@ -128,11 +129,17 @@ function EloDaConversa({
       // destinos para um gesto.
       onClick={(e: MouseEvent) => {
         e.stopPropagation();
-        if (!onAbrir) return;
-        // Ctrl/Cmd/Shift-clique também: o atalho já abre em nova aba, e deixar o
-        // navegador abrir o `href` pularia a escolha da conexão.
+        const novaAba = !chat || e.metaKey || e.ctrlKey || e.shiftKey;
+        if (!onAbrir) {
+          if (novaAba) return;
+          e.preventDefault();
+          chat.abrir(conversa.id);
+          return;
+        }
+        // Ctrl/Cmd/Shift-clique também: deixar o navegador abrir o `href`
+        // pularia a escolha da conexão.
         e.preventDefault();
-        onAbrir();
+        onAbrir(novaAba);
       }}
       // Clique do meio (botão 1): o mesmo fluxo, em nova aba. O menu de
       // contexto ("abrir em nova aba") não dá para interceptar — quem segura é
@@ -141,7 +148,7 @@ function EloDaConversa({
         e.stopPropagation();
         if (!onAbrir || e.button !== 1) return;
         e.preventDefault();
-        onAbrir();
+        onAbrir(true);
       }}
       aria-busy={abrindo}
       onPointerDown={(e: MouseEvent) => e.stopPropagation()}
@@ -149,7 +156,7 @@ function EloDaConversa({
         "group/conversa mt-1 flex items-center gap-1.5 rounded-md px-1 py-0.5 text-2xs",
         "text-text-muted transition-colors hover:bg-muted hover:text-foreground",
       )}
-      title={t("Abrir esta conversa no Chat do CRM")}
+      title={chat ? t("Responder aqui, sem sair do funil") : t("Abrir esta conversa no Chat do CRM")}
     >
       <ChatCircle size={12} weight="regular" className="shrink-0" aria-hidden />
       <span className="truncate">

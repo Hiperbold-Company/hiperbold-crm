@@ -133,7 +133,7 @@ export const O_QUE_FICA = {
   channel_session_groups: "os grupos de WhatsApp ligados a ele",
   group_messages_authored: "o que ele escreveu em grupos",
   conversation_drafts: "o texto escrito PARA ele por outro sistema",
-  scheduled_messages: "as mensagens agendadas PARA ele: o texto, o estado e o horário (o motivo interno e a sessão não são coletados)",
+  scheduled_messages: "as mensagens agendadas PARA ele: o texto, o anexo (nome, tipo e tamanho; o arquivo não vai no relatório), o estado e o horário (o motivo interno e a sessão não são coletados)",
   contact_field_proposals: "o dado dele que a IA ouviu na conversa e propôs gravar, e o que se decidiu",
   ai_tag_suggestions: "as etiquetas que a IA sugeriu para ele, para os negócios ou para as conversas dele, e o que se decidiu",
   ai_tool_confirmations: "as ações que a IA quis fazer no CRM sobre ele e que pediram a aprovação da equipe: os dados que a IA enviou e o que se decidiu",

@@ -257,12 +257,15 @@ test.describe("busca dentro da conversa", () => {
     fs.mkdirSync(EVIDENCE, { recursive: true });
     await page.screenshot({ path: path.join(EVIDENCE, "1-duas-bolhas-marcadas.png") });
 
-    // ── Esc fecha e devolve o foco à lupa
+    // ── Esc fecha e leva o foco ao campo de mensagem
     await campo.press("Escape");
     await expect(campo).toHaveCount(0);
     await expect(contador).toHaveCount(0);
     await expect(page.locator('[data-search-match="true"]')).toHaveCount(0);
-    await expect(lupa, "o Esc devolve o foco à lupa").toBeFocused();
+    await expect(
+      page.getByRole("textbox", { name: "Mensagem", exact: true }),
+      "o Esc leva o foco ao campo de mensagem",
+    ).toBeFocused();
     await expect(lupa).toHaveAttribute("aria-expanded", "false");
 
     // ── reabrir com o termo, trocar de conversa PELA LISTA (sem recarregar)

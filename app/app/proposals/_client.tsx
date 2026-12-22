@@ -5,10 +5,12 @@ import Link from "next/link";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { Button } from "@/components/ui/button";
+import { RodapeDaListaDoServidor } from "@/components/ui/rodape-da-lista";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import type { ApiSuccess } from "@/lib/api/wrappers";
 import { formatCents } from "@/lib/money";
+import { TAMANHOS_DA_LISTA } from "@/lib/paginacao/pagina-local";
 import type { ProposalStatus } from "@/lib/propostas/tipos";
 
 interface PropostaResumo {
@@ -46,7 +48,10 @@ export function ProposalsClient({ podeCriar }: { podeCriar: boolean }) {
     substituida: t("Substituída"),
   };
   const [propostas, setPropostas] = useState<PropostaResumo[]>([]);
-  const [temMais, setTemMais] = useState(false);
+  const [pagina, setPagina] = useState(1);
+  const [tamanho, setTamanho] = useState<number>(TAMANHOS_DA_LISTA[0]);
+  const [total, setTotal] = useState(0);
+  const [trocandoPagina, setTrocandoPagina] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState(false);
   const [tentativa, setTentativa] = useState(0);
@@ -55,13 +60,23 @@ export function ProposalsClient({ podeCriar }: { podeCriar: boolean }) {
     const controller = new AbortController();
 
     apiClient
-      .get<ApiSuccess<PropostaResumo[]>>("/api/v1/proposals", {
-        signal: controller.signal,
-      })
+      .get<ApiSuccess<PropostaResumo[]>>(
+        `/api/v1/proposals?${new URLSearchParams({ page: String(pagina), limit: String(tamanho) })}`,
+        { signal: controller.signal },
+      )
       .then((res) => {
         if (controller.signal.aborted) return;
+        const n = res.meta?.total ?? res.data.length;
+        const ultima = Math.max(1, Math.ceil(n / tamanho));
+        // Página que deixou de existir (lista encolheu): vai para a última.
+        if (pagina > ultima) {
+          setPagina(ultima);
+          return;
+        }
+        setTotal(n);
+        // A rota já põe "Aguardando revisão" à frente na lista inteira; aqui só
+        // garante a mesma ordem dentro da página.
         setPropostas(ordenarParaRevisao(res.data));
-        setTemMais(res.meta?.has_more === true);
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -69,11 +84,14 @@ export function ProposalsClient({ podeCriar }: { podeCriar: boolean }) {
         showApiError(error);
       })
       .finally(() => {
-        if (!controller.signal.aborted) setCarregando(false);
+        if (!controller.signal.aborted) {
+          setCarregando(false);
+          setTrocandoPagina(false);
+        }
       });
 
     return () => controller.abort();
-  }, [tentativa]);
+  }, [tentativa, pagina, tamanho]);
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4 md:p-6">
@@ -85,12 +103,6 @@ export function ProposalsClient({ podeCriar }: { podeCriar: boolean }) {
           </Button>
         ) : null}
       </header>
-
-      {temMais ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          {t("Há mais propostas: a lista mostra só as 500 mais recentes.")}
-        </p>
-      ) : null}
 
       {carregando ? (
         <p role="status" className="text-sm text-muted-foreground">
@@ -162,6 +174,23 @@ export function ProposalsClient({ podeCriar }: { podeCriar: boolean }) {
           </table>
         </div>
       )}
+      {!carregando && !erro ? (
+        <RodapeDaListaDoServidor
+          pagina={pagina}
+          tamanho={tamanho}
+          total={total}
+          carregando={trocandoPagina}
+          onPagina={(n) => {
+            setTrocandoPagina(true);
+            setPagina(n);
+          }}
+          onTamanho={(n) => {
+            setTrocandoPagina(true);
+            setTamanho(n);
+            setPagina(1);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

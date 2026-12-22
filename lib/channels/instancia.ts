@@ -57,7 +57,9 @@ export type ResultadoDaConexao =
       /** A volta: sem ela o canal envia e não recebe. `aviso` diz por que não ligou. */
       webhook: { registrado: boolean; aviso: string | null };
     }
-  | { ok: false; status: 402 | 422 | 500; reason: string };
+  | { ok: false; status: 402 | 422 | 500; reason: string }
+  /** `antesDeParearNumeroNovo` recusou: nada foi gravado, e quem a passou sabe a resposta. */
+  | { ok: false; status: "recusada"; reason: string };
 
 export async function conectarPorInstancia(
   admin: SupabaseClient,
@@ -71,6 +73,11 @@ export async function conectarPorInstancia(
     urlDoWebhook: (pathToken: string) => string;
     /** Idioma de quem pediu, só para a frase de recusa do plano. */
     idioma?: Idioma;
+    /**
+     * Chamada antes de gravar uma conexão NOVA cuja instância ainda não tem número: o cartão dela
+     * oferece o QR Code. `false` = não gravar. Instância já pareada e conexão que já existe não passam aqui.
+     */
+    antesDeParearNumeroNovo?: () => Promise<boolean>;
   },
 ): Promise<ResultadoDaConexao> {
   const token = input.token.trim();
@@ -87,6 +94,10 @@ export async function conectarPorInstancia(
     baseUrl: v.baseUrl,
     instanceId: v.instanceId,
   });
+  const nova = !existente || Boolean(existente.archived_at);
+  if (nova && v.status !== "WORKING" && input.antesDeParearNumeroNovo && !(await input.antesDeParearNumeroNovo())) {
+    return { ok: false, status: "recusada", reason: "conexão nova recusada por quem chamou" };
+  }
   // Reconectar preserva o token do caminho: a URL já registrada continua valendo.
   const pathToken = existente?.webhook_path_token ?? randomBytes(24).toString("hex");
   const displayName = input.nome?.trim() || v.profileName || v.instanceName || INSTANCE_CHANNEL_LABEL;

@@ -386,24 +386,27 @@ export async function drainEventLog(
     // que ele devolve não muda até esta instância soltar a linha.
     // Revalide também o prazo: outro dreno pode ter devolvido a linha a
     // `pending` com retry/backoff futuro depois da leitura do lote.
+    const agoraDoClaim = new Date().toISOString();
     const { data: claimed } = await admin
       .from("event_log")
-      .update({ status: "processing", updated_at: new Date().toISOString() })
+      .update({ status: "processing", updated_at: agoraDoClaim, next_attempt_at: agoraDoClaim })
       .eq("id", row.id)
       .eq("status", "pending")
       .or(`next_attempt_at.is.null,next_attempt_at.lte.${nowIso}`)
-      .select("id, consumed_by, attempts, updated_at");
+      .select("id, consumed_by, attempts, next_attempt_at");
     const reclamada = claimed?.[0] as
-      | (Partial<Pick<EventRow, "consumed_by" | "attempts">> & { updated_at?: string })
+      | (Partial<Pick<EventRow, "consumed_by" | "attempts">> & { next_attempt_at?: string })
       | undefined;
     if (!reclamada) continue;
-    // A FICHA DO CLAIM: o `updated_at` que ele gravou identifica ESTA posse. O desfecho só
+    // A FICHA DO CLAIM: o `next_attempt_at` que ele gravou identifica ESTA posse, como no
+    // `routing/worker.ts`. Não é o `updated_at`: handler que grava na própria linha o muda
+    // pelo trigger de toque, e o desfecho dele era descartado como se fosse de outro. O desfecho só
     // entra se a linha ainda é dela: um handler mais longo que a janela do reaper gravava
     // por cima de quem reclamou depois (`done` voltava a `pending`, e a ação se repetia).
-    const ficha = reclamada.updated_at;
+    const ficha = reclamada.next_attempt_at;
     const gravarSeAindaForMeu = async (patch: Record<string, unknown>): Promise<boolean> => {
       let alvo = admin.from("event_log").update(patch).eq("id", row.id).eq("status", "processing");
-      if (ficha) alvo = alvo.eq("updated_at", ficha);
+      if (ficha) alvo = alvo.eq("next_attempt_at", ficha);
       const { data: gravado, error: erroDaGravacao } = await alvo.select("id");
       if (!erroDaGravacao && gravado?.length) return true;
       logger[erroDaGravacao ? "error" : "warn"](
@@ -450,6 +453,8 @@ export async function drainEventLog(
         status: faltaAlguem ? "pending" : "done",
         consumed_by: consumedBy,
         updated_at: new Date().toISOString(),
+        // Solta a ficha: quem leu o lote antes deste claim compara o prazo com a hora DELE.
+        ...(faltaAlguem ? { next_attempt_at: null } : {}),
         ...(pulados.length
           ? { last_error: pulados.map((r) => `${r.consumer_key}: ${r.detail}`).join("; ") }
           : {}),

@@ -128,6 +128,12 @@ export const sendMessageSchema = z
      * linha do token e o membership, no banco.
      */
     on_behalf_of_user_id: z.string().uuid().optional(),
+    /**
+     * Pula a assinatura do atendente SÓ nesta mensagem: cupom, código ou rastreio
+     * que o cliente precisa copiar inteiro. Sem default, para não mudar o hash de
+     * idempotência de quem já integra. Mensagem de IA ignora o campo.
+     */
+    sem_assinatura: z.boolean().optional(),
   })
   .refine(
     (d) => {
@@ -485,6 +491,17 @@ export const listConversationsQuerySchema = z.object({
       message: `A busca precisa de pelo menos ${PISO_DA_BUSCA} caracteres.`,
     })
     .optional(),
+  /**
+   * ONDE a busca casa. Só vale junto com `search`.
+   *
+   *   `contato`  — só as conversas cujo CONTATO casou (nome, nome da agenda,
+   *                telefone principal ou extra).
+   *   `mensagem` — só as que casaram pelo TEXTO e cujo contato NÃO casou: as
+   *                duas respostas não se repetem.
+   *
+   * Ausente = tudo numa lista só, para quem chama a API como antes.
+   */
+  busca_em: z.enum(["contato", "mensagem"]).optional(),
   /**
    * Só as conversas DESTE contato — e o filtro é do BANCO, não da página (#2184).
    *

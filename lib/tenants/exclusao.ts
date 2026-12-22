@@ -83,6 +83,7 @@ import { desligarSessaoDeVozNoTransporte } from "@/lib/voice/desparear";
 import { getWacallsClient } from "@/lib/wacalls/client";
 import { decryptWebhookSecret } from "@/lib/webhooks/secrets";
 import { invalidarUsuario } from "@/lib/auth/cache-curto";
+import { limparPastaDoAvatar } from "@/lib/profile/avatar-pasta";
 
 export type DesfechoExterno = "ok" | "falhou" | "nao_se_aplica";
 
@@ -363,6 +364,7 @@ async function removerLogins(
     if (error && (error as { status?: number }).status === 404) {
       removidos.push(id);
       invalidarUsuario(id);
+      await limparPastaDoAvatar(admin, id);
       continue;
     }
     // O banco ainda referencia a pessoa (ex.: autora de um registro que não é
@@ -373,6 +375,8 @@ async function removerLogins(
       removidos.push(id);
       // Login apagado: a sessão em cache curto não pode seguir "autenticada".
       invalidarUsuario(id);
+      // A foto do perfil mora fora da pasta da organização: sai com o login, e só com ele.
+      await limparPastaDoAvatar(admin, id);
     }
   }
   return { removidos, mantidos };

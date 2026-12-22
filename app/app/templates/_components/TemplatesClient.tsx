@@ -47,6 +47,7 @@ import { secoesDeRespostas } from "@/lib/templates/grupos";
 import { useRedesign } from "@/lib/redesign/contexto";
 import { TemplateFormDialog } from "./TemplateFormDialog";
 import { ListaDeRespostas, chaveDaSecao } from "./ListaDeRespostas";
+import { RespostasProntasDaTelaVazia } from "./RespostasProntasDaTelaVazia";
 import { RespostasRedesign } from "./RespostasRedesign";
 
 const TEMPLATES_KEY = CHAVE_DOS_TEMPLATES;
@@ -54,6 +55,8 @@ const TEMPLATES_KEY = CHAVE_DOS_TEMPLATES;
 interface Props {
   canShare: boolean;
   currentUserId: string;
+  /** Presente para quem pode criar respostas da empresa: oferece as prontas quando não há nenhuma. */
+  prontas?: { tipo: string; idioma: string };
 }
 
 /**
@@ -86,7 +89,7 @@ interface Props {
  * tela não desenha cabeçalho, botão de grupo nem nada que tenha mudado. Quem
  * nunca usou o recurso tem a mesma tela de antes, byte a byte.
  */
-export function TemplatesClient({ canShare, currentUserId }: Props) {
+export function TemplatesClient({ canShare, currentUserId, prontas }: Props) {
   const t = useT();
   // Onda 7: com a chave ligada, a tela de duas colunas do protótipo v49
   // (`RespostasRedesign`). Desligada, o DOM é o de sempre.
@@ -405,9 +408,16 @@ export function TemplatesClient({ canShare, currentUserId }: Props) {
     );
   }
 
+  // `templates` indefinido é erro de leitura, não lista vazia: aí não oferece nada.
+  const convite =
+    prontas && templates?.length === 0 ? (
+      <RespostasProntasDaTelaVazia tipo={prontas.tipo} idioma={prontas.idioma} />
+    ) : null;
+
   if (ligado) {
     return (
       <>
+        {convite}
         <RespostasRedesign
           templates={lista}
           grupos={grupos ?? []}
@@ -455,6 +465,7 @@ export function TemplatesClient({ canShare, currentUserId }: Props) {
           </Button>
         )}
       </div>
+      {convite}
       {!templates?.length ? (
         <p className="text-sm text-muted-foreground">{t("Nenhuma resposta rápida ainda.")}</p>
       ) : (

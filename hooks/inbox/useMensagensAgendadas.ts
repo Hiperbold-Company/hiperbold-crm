@@ -37,6 +37,11 @@ export interface MensagemAgendada {
   conversation_id: string;
   created_by: string | null;
   body: string;
+  /** O anexo (migration 1302). Com ele, `body` é a legenda e pode ser vazio. */
+  media_storage_path?: string | null;
+  media_filename?: string | null;
+  media_mime?: string | null;
+  media_size_bytes?: number | null;
   template: ModeloDaAgendada | null;
   send_at: string;
   status: StatusDaAgendada;
@@ -70,6 +75,8 @@ export function useMensagensAgendadas(conversationId: string | null) {
 export interface AgendarArgs {
   conversationId: string;
   body: string;
+  /** O que `POST /conversations/:id/media` devolveu: o arquivo sobe antes (migration 1302). */
+  anexo?: { storage_path: string; media_filename: string | null } | null;
   sendAt: Date;
   template: ModeloDaAgendada | null;
   repeticao?: RepeticaoEscolhida | null;
@@ -87,6 +94,7 @@ export function useAgendarMensagem() {
             body: args.body,
             send_at: args.sendAt.toISOString(),
             template: args.template,
+            ...(args.anexo ? { anexo: args.anexo } : {}),
             ...(args.repeticao && args.repeticao.recorrencia !== "nenhuma" ? { repeticao: args.repeticao } : {}),
           },
         )

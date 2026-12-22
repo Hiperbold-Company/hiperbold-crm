@@ -9,6 +9,7 @@ import type { Contact } from "@/lib/types/contacts";
 import { AbrirConversaDoLead, temAlvoParaAbrir } from "./AbrirConversaDoLead";
 import { BotaoNovaAba } from "./BotaoNovaAba";
 import { useAbrirPelaConexao } from "./AbrirPelaConexao";
+import { useChatFlutuante } from "./chat-flutuante/contexto";
 import { useSeletorDeConexao } from "./SeletorDeConexao";
 import { ehCanalSocial } from "@/lib/channels/capabilities";
 
@@ -135,6 +136,7 @@ function BlocoDaConversa({
 }) {
   const t = useT();
   const rd = useMarcaDoPipeline();
+  const chat = useChatFlutuante();
 
   const preview = comUltimaMensagem ? conversa.preview?.trim() : undefined;
 
@@ -150,10 +152,16 @@ function BlocoDaConversa({
       <Link
         href={destino}
         onClick={(e) => {
-          if (!onAbrir) return;
+          const novaAba = e.metaKey || e.ctrlKey || e.shiftKey;
+          if (!onAbrir) {
+            if (!chat || novaAba) return;
+            e.preventDefault();
+            chat.abrir(conversa.id);
+            return;
+          }
           e.preventDefault();
           // Ctrl/Cmd/Shift-clique pede nova aba: o mesmo fluxo, em nova aba.
-          onAbrir(e.metaKey || e.ctrlKey || e.shiftKey);
+          onAbrir(novaAba);
         }}
         onAuxClick={(e) => {
           if (!onAbrir || e.button !== 1) return;
@@ -161,6 +169,7 @@ function BlocoDaConversa({
           onAbrir(true);
         }}
         aria-busy={abrindo}
+        title={chat ? t("Responder aqui, sem sair do funil") : undefined}
         className="group flex min-w-0 flex-1 items-center gap-2.5 rounded-md border border-border bg-muted/40 px-3 py-2 transition-colors hover:border-primary/40 hover:bg-muted"
       >
         <ChatCircle size={16} weight="regular" className="shrink-0 text-text-muted" aria-hidden />

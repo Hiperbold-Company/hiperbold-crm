@@ -7,6 +7,8 @@ import { z } from "zod";
  */
 export const createChannelSchema = z.object({
   display_name: z.string().trim().min(1).max(80).optional(),
+  /** O "Li e aceito" do risco do QR Code, quando a instalação exige. */
+  aceite_do_risco: z.boolean().optional(),
 });
 
 export type CreateChannelInput = z.infer<typeof createChannelSchema>;

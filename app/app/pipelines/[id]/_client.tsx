@@ -28,6 +28,7 @@ function formatError(err: unknown, t: (texto: string) => string): string {
   }
   return String(err);
 }
+import { ChatFlutuanteProvider } from "@/components/kanban/chat-flutuante/ChatFlutuante";
 import { KanbanBoard } from "@/components/kanban/KanbanBoard";
 import { ListaDoFunil } from "@/components/kanban/ListaDoFunil";
 import { FilterBar } from "@/components/kanban/FilterBar";
@@ -93,6 +94,7 @@ export function PipelinePageClient({
   funis,
   funilInicial,
   etapasIniciais,
+  assinaHumanos,
 }: {
   pipelineId: string;
   initialName: string;
@@ -114,6 +116,8 @@ export function PipelinePageClient({
   funilInicial: Pipeline;
   /** As etapas vivas, na mesma leitura leve — a lista mostra o nome de cada uma. */
   etapasIniciais: Stage[];
+  /** A organização assina as mensagens dos atendentes (campo da conversa por cima do funil). */
+  assinaHumanos?: boolean;
 }) {
   const t = useT();
   const rd = useMarcaDoPipeline();
@@ -434,6 +438,7 @@ export function PipelinePageClient({
   );
 
   return (
+    <ChatFlutuanteProvider pipelineId={pipelineId} assinaHumanos={assinaHumanos}>
     <div
       // O QUADRO CABE NA TELA. A página rolava com a janela: o quadro media o
       // que media a coluna mais comprida, e a barra de rolagem horizontal ficava
@@ -762,5 +767,6 @@ export function PipelinePageClient({
         />
       )}
     </div>
+    </ChatFlutuanteProvider>
   );
 }
