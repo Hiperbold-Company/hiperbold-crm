@@ -301,6 +301,16 @@ describe("1310: a ficha que reúne outras não é excluída pela sessão", () =>
     expect(ficha(p.absorvida).is_merged_into).toBe(p.principal);
   });
 
+  it("depois de anonimizar tudo, a ficha que reunia outras sai: não há mais dado a soltar", () => {
+    const p = par(1361);
+    const lixeira = `select public.fn_apagar_contato_com_historico('${p.principal}', '${ORG}');`;
+    expect(recusa(ADMIN, lixeira)).toContain("contato_com_fichas_unidas");
+    comoSessao(ADMIN, `select public.fn_lgpd_anonymize_contact('${ORG}', '${p.principal}');`);
+    expect(ficha(p.absorvida).is_anonymized).toBe(true);
+    comoSessao(ADMIN, lixeira);
+    expect(existe(p.principal)).toBe(false);
+  });
+
   it("a ficha sem outras unidas sai, e o serviço segue podendo", () => {
     const p = par(1341);
     const solta = contato(1343);

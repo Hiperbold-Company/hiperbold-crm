@@ -16,7 +16,7 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
   O pedido de exclusão que chega pela Nuvemshop e fica parado volta para a fila sozinho na verificação diária. Se a loja mudou de empresa nesse meio-tempo, o pedido vai para a revisão.
 
-  Um contato que reúne outras fichas da mesma pessoa não pode mais ser excluído: a tela avisa e indica Anonimizar contato, que apaga os dados de todas elas. Na exclusão em lote ele fica de fora e os outros seguem.
+  Um contato que reúne outras fichas da mesma pessoa não pode mais ser excluído: a tela avisa e indica Anonimizar contato, que apaga os dados de todas elas. Depois disso, ele pode ser excluído. Na exclusão em lote ele fica de fora e os outros seguem.
 
   E a Central não pede mais para escrever a um cliente que foi anonimizado depois que a equipe aprovou a retomada.
 

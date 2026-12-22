@@ -27,7 +27,8 @@ export const MENSAGEM_CONTATO_COM_FICHAS_UNIDAS = "contato_com_fichas_unidas";
  * lista é a pré-checagem que diz o motivo antes de apagar.
  *
  * A entrada de `contacts` são as fichas que uma fusão uniu a esta (`is_merged_into`, `ON DELETE SET
- * NULL`): excluir a principal as soltaria com os dados da pessoa. O caminho é anonimizar.
+ * NULL`): excluir a principal as soltaria com os dados da pessoa. O caminho é anonimizar, e a unida
+ * que já foi anonimizada não barra.
  *
  * `coluna`: a que aponta para o contato, quando não é `contact_id`.
  *
@@ -50,5 +51,11 @@ export const VINCULOS_RESTRICT_NAO_APAGADOS: ReadonlyArray<{
     filtro: { coluna: "status", valor: "open" },
     contarSemRls: true,
   },
-  { tabela: "contacts", coluna: "is_merged_into", rotulo: "ficha(s) unida(s) a este contato", contarSemRls: true },
+  {
+    tabela: "contacts",
+    coluna: "is_merged_into",
+    rotulo: "ficha(s) unida(s) a este contato",
+    filtro: { coluna: "is_anonymized", valor: "false" },
+    contarSemRls: true,
+  },
 ];

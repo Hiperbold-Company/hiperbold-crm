@@ -128307,7 +128307,7 @@ alter function public.fn_lgpd_anonymize_contact(uuid, uuid) set statement_timeou
 -- que ela reúne, com os dados da pessoa e fora do alcance de quem anonimizasse. A exclusão pedida
 -- por uma sessão é recusada, inclusive dentro das funções `security definer` (por isso a pergunta é
 -- `auth.uid()`, e não `current_user`). Passam a chave de serviço e a exclusão da empresa inteira,
--- que leva as unidas junto (molde da 1019).
+-- que leva as unidas junto (molde da 1019). Unida já anonimizada não barra: não há dado a soltar.
 create or replace function public.fn_contato_com_fichas_unidas_nao_sai()
 returns trigger
 language plpgsql
@@ -128321,7 +128321,7 @@ begin
   end if;
   if exists (
     select 1 from public.contacts c
-     where c.organization_id = old.organization_id and c.is_merged_into = old.id
+     where c.organization_id = old.organization_id and c.is_merged_into = old.id and not c.is_anonymized
   ) then
     raise exception using
       errcode = 'HB409',
@@ -128391,7 +128391,7 @@ begin
      -- (1310) A ficha que reúne outras: o gatilho a recusaria e derrubaria o lote inteiro.
      and not exists (
        select 1 from public.contacts u
-        where u.is_merged_into = c.id and u.organization_id = p_organization_id
+        where u.is_merged_into = c.id and u.organization_id = p_organization_id and not u.is_anonymized
      );
   if cardinality(v_alvo) = 0 then
     return '{}'::uuid[];
