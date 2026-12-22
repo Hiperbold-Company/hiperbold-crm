@@ -75,6 +75,10 @@ interface Cenario {
   /** Hiperbold: o contrato da régua própria (`billing_contracts`). Ausente = sem contrato. */
   contrato?: { status: string } | null;
   contratoIlegivel?: boolean;
+  deleteUserJaSaiu?: string[];
+  /** Arquivos em `profile-avatars`, pelo caminho inteiro. */
+  fotos?: string[];
+  storageDeFotosCai?: "list" | "remove" | "lanca";
 }
 
 function adminFalso(c: Cenario) {
@@ -175,8 +179,19 @@ function adminFalso(c: Cenario) {
     }),
     storage: {
       from: (bucket: string) => ({
+        list: vi.fn(async (prefixo: string, o?: { limit?: number; offset?: number }) => {
+          if (c.storageDeFotosCai === "lanca") throw new Error("rede caiu");
+          if (c.storageDeFotosCai === "list") return { data: null, error: { message: "list fora" } };
+          const de = o?.offset ?? 0;
+          const nomes = (c.fotos ?? []).filter((f) => f.startsWith(`${prefixo}/`)).map((f) => ({ name: f.slice(prefixo.length + 1) }));
+          return { data: nomes.slice(de, de + (o?.limit ?? 100)), error: null };
+        }),
         remove: vi.fn(async (nomes: string[]) => {
           passos.push(`storage:${bucket}:${nomes.length}`);
+          if (bucket === "profile-avatars") {
+            if (c.storageDeFotosCai === "remove") return { error: { message: "remove fora" } };
+            c.fotos = (c.fotos ?? []).filter((f) => !nomes.includes(f));
+          }
           return { error: null };
         }),
       }),
@@ -187,6 +202,8 @@ function adminFalso(c: Cenario) {
           passos.push(`auth.delete:${id}`);
           return (c.deleteUserFalhaPara ?? []).includes(id)
             ? { error: { message: "violates foreign key constraint" } }
+            : (c.deleteUserJaSaiu ?? []).includes(id)
+              ? { error: { message: "User not found", status: 404 } }
             : { error: null };
         }),
       },
@@ -345,6 +362,40 @@ describe("a ordem", () => {
     const r = await excluirOrganizacao(admin as never, entrada);
     expect(r.usuarios.removidos).toEqual(["u1"]);
     expect(r.usuarios.mantidos.map((m) => m.id)).toEqual(["u2"]);
+  });
+});
+
+describe("a foto do perfil sai com o login", () => {
+  const SAI = "11111111-1111-4111-8111-111111111111";
+  const FICA = "22222222-2222-4222-8222-222222222222";
+  const JA_SAIU = "33333333-3333-4333-8333-333333333333";
+
+  it("login apagado (agora ou na tentativa anterior): a pasta inteira sai; login mantido: a foto fica", async () => {
+    const cenario: Cenario = {
+      status: "suspended",
+      removiveis: [SAI, FICA, JA_SAIU],
+      deleteUserFalhaPara: [FICA],
+      deleteUserJaSaiu: [JA_SAIU],
+      fotos: [
+        ...Array.from({ length: 130 }, (_, i) => `perfil/${SAI}/${i}`),
+        `perfil/${FICA}/a`,
+        `perfil/${JA_SAIU}/a`,
+        "perfil/44444444-4444-4444-8444-444444444444/a",
+      ],
+    };
+    const r = await excluirOrganizacao(adminFalso(cenario) as never, entrada);
+    expect(r.usuarios.removidos).toEqual([SAI, JA_SAIU]);
+    expect(cenario.fotos).toEqual([`perfil/${FICA}/a`, "perfil/44444444-4444-4444-8444-444444444444/a"]);
+    expect(passos.indexOf("storage:profile-avatars:130")).toBeGreaterThan(passos.indexOf(`auth.delete:${SAI}`));
+  });
+
+  it.each(["list", "remove", "lanca"] as const)("Storage falhou (%s): a exclusão termina e a falha é registrada", async (falha) => {
+    const { logger } = await import("@/lib/logger");
+    const admin = adminFalso({ status: "suspended", removiveis: [SAI], fotos: [`perfil/${SAI}/a`], storageDeFotosCai: falha });
+    const r = await excluirOrganizacao(admin as never, entrada);
+    expect(r.usuarios.removidos).toEqual([SAI]);
+    expect(passos.at(-1)).toBe("audit");
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("foto"), expect.objectContaining({ user_id: SAI }));
   });
 });
 

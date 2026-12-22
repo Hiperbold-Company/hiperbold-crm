@@ -5,8 +5,8 @@
  * Não existe parâmetro de usuário: o id vem da sessão, o caminho é montado com ele e o
  * `updateUser` da sessão só alcança a própria linha. Um `user_id` no corpo é ignorado.
  *
- * A ordem: sessão, limite por pessoa, teto (sem ler o corpo inteiro), tipo pelos BYTES, sobe,
- * grava e só então apaga a anterior. Invertida, uma falha deixaria a pessoa sem foto.
+ * A ordem: sessão (com o segundo fator provado, quando há), limite por pessoa, teto (sem ler o corpo inteiro), tipo pelos BYTES, sobe,
+ * grava e só então apaga a anterior e o que sobrou na pasta. Invertida, uma falha deixaria a pessoa sem foto.
  */
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
@@ -16,7 +16,7 @@ import { lerCorpoComTeto } from "@/lib/api/corpo-com-teto";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { invalidarUsuario } from "@/lib/auth/cache-curto";
-import { loadAuthUser } from "@/lib/auth/server";
+import { loadAuthUser, mfaEmDivida } from "@/lib/auth/server";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
@@ -34,7 +34,12 @@ import {
   TAMANHO_MAXIMO_DO_AVATAR_DO_PERFIL,
   urlDoAvatar,
 } from "@/lib/profile/avatar";
-import { apagarAvatarAnterior, apagarObjetoDoAvatar } from "@/lib/profile/avatar-servidor";
+import {
+  apagarAvatarAnterior,
+  apagarObjetoDoAvatar,
+  lerAvatarGravado,
+  limparAvataresForaDeUso,
+} from "@/lib/profile/avatar-servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -43,6 +48,7 @@ export const dynamic = "force-dynamic";
 /** 10 trocas por pessoa a cada 5 minutos: a mesma régua do logo. */
 const TETO_POR_USUARIO = 10;
 const JANELA_SEGUNDOS = 300;
+const SEGUNDO_FATOR_PENDENTE = "Confirme a verificação em duas etapas.";
 /** Folga do envelope multipart sobre o teto do arquivo. */
 const FOLGA_DO_ENVELOPE = 64 * 1024;
 
@@ -68,6 +74,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   const user = await loadAuthUser();
   if (!user) return fail("unauthenticated", SESSAO_EXPIRADA, 401, { requestId });
   const t = (s: string) => traduzir(s, user.idioma);
+  if (await mfaEmDivida()) return fail("mfa_required", t(SEGUNDO_FATOR_PENDENTE), 403, { requestId });
 
   const limite = await checkRateLimit(`profile-avatar:${user.id}`, TETO_POR_USUARIO, JANELA_SEGUNDOS);
   if (!limite.allowed) {
@@ -110,6 +117,8 @@ export async function POST(req: NextRequest): Promise<Response> {
     return fail("internal_error", t(FALHA_AO_ENVIAR), 500, { requestId });
   }
 
+  // Relida aqui, e não da sessão: outro envio pode ter gravado a dele neste meio-tempo.
+  const antes = await lerAvatarGravado(user.id);
   const url = urlDoAvatar(user.id, arquivoId);
   const { error: erroGravacao } = await (await createClient()).auth.updateUser({ data: { avatar_url: url } });
   if (erroGravacao) {
@@ -121,6 +130,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   // O usuário fica em cache curto: sem isto, o menu seguiria com a foto velha.
   invalidarUsuario(user.id);
   await apagarAvatarAnterior(user.avatar_url, user.id);
+  await limparAvataresForaDeUso(user.id, [antes.lida ? antes.caminho : null, caminho]);
   await auditar(req, user.id, requestId, true);
   return ok({ avatar_url: url }, { requestId });
 }
@@ -132,6 +142,10 @@ export async function DELETE(req: NextRequest): Promise<Response> {
 
   const user = await loadAuthUser();
   if (!user) return fail("unauthenticated", SESSAO_EXPIRADA, 401, { requestId });
+
+  if (await mfaEmDivida()) {
+    return fail("mfa_required", traduzir(SEGUNDO_FATOR_PENDENTE, user.idioma), 403, { requestId });
+  }
 
   const { error } = await (await createClient()).auth.updateUser({ data: { avatar_url: null } });
   if (error) {

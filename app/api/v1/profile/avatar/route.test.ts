@@ -21,7 +21,7 @@ import type { AuthUser } from "@/lib/auth/types";
  */
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/auth/server", () => ({ loadAuthUser: vi.fn() }));
+vi.mock("@/lib/auth/server", () => ({ loadAuthUser: vi.fn(), mfaEmDivida: vi.fn(async () => false) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/ai/dispatcher/rate-limit", () => ({
@@ -33,7 +33,7 @@ vi.mock("@/lib/impersonate/support", () => ({
 }));
 vi.mock("@/lib/auth/cache-curto", () => ({ invalidarUsuario: vi.fn() }));
 
-import { loadAuthUser } from "@/lib/auth/server";
+import { loadAuthUser, mfaEmDivida } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
@@ -54,16 +54,38 @@ function criarEspiao() {
   const uploads: Array<{ caminho: string; contentType?: string; tamanho: number }> = [];
   const removidos: string[] = [];
   const updates: Array<Record<string, unknown>> = [];
+  /** A pasta no Storage: nome do arquivo e quando nasceu. */
+  const pasta: Array<{ name: string; created_at: string }> = [];
+  const listados: string[] = [];
+  const estado = { gravada: null as string | null, aoGravar: null as (() => void) | null, leituraFora: false };
 
   const admin = {
+    auth: {
+      admin: {
+        getUserById: async (id: string) =>
+          estado.leituraFora
+            ? { data: { user: null }, error: { message: "fora do ar" } }
+            : { data: { user: { id, user_metadata: { avatar_url: estado.gravada } } }, error: null },
+      },
+    },
     storage: {
       from: (bucket: string) => ({
         upload: async (caminho: string, bytes: Uint8Array, opcoes?: { contentType?: string }) => {
           uploads.push({ caminho, contentType: opcoes?.contentType, tamanho: bytes.byteLength });
+          pasta.push({ name: caminho.split("/").at(-1)!, created_at: new Date().toISOString() });
           return { error: null, bucket };
+        },
+        list: async (prefixo: string, o?: { limit?: number; offset?: number }) => {
+          listados.push(prefixo);
+          const de = o?.offset ?? 0;
+          return { data: pasta.slice(de, de + (o?.limit ?? 100)), error: null };
         },
         remove: async (caminhos: string[]) => {
           removidos.push(...caminhos);
+          for (const c of caminhos) {
+            const i = pasta.findIndex((f) => c.endsWith(`/${f.name}`));
+            if (i >= 0) pasta.splice(i, 1);
+          }
           return { error: null };
         },
       }),
@@ -74,12 +96,14 @@ function criarEspiao() {
     auth: {
       updateUser: async (dados: { data: Record<string, unknown> }) => {
         updates.push(dados.data);
+        estado.gravada = (dados.data.avatar_url as string | null) ?? null;
+        estado.aoGravar?.();
         return { error: null };
       },
     },
   };
 
-  return { admin, sessao, uploads, removidos, updates };
+  return { admin, sessao, uploads, removidos, updates, pasta, listados, estado };
 }
 
 function usuario(avatarUrl: string | null = null): AuthUser {
@@ -119,6 +143,7 @@ let espiao: Espiao;
 beforeEach(() => {
   vi.mocked(checkRateLimit).mockResolvedValue({ allowed: true } as never);
   vi.mocked(loadAuthUser).mockResolvedValue(usuario());
+  vi.mocked(mfaEmDivida).mockResolvedValue(false);
   espiao = criarEspiao();
   vi.mocked(createAdminClient).mockReturnValue(espiao.admin as never);
   vi.mocked(createClient).mockResolvedValue(espiao.sessao as never);
@@ -291,6 +316,85 @@ describe("DELETE /api/v1/profile/avatar", () => {
 
     expect(resposta.status).toBe(401);
     expect(espiao.updates).toHaveLength(0);
+  });
+});
+
+describe("segundo fator pendente", () => {
+  it("POST: 403 mfa_required, sem gastar o limite nem tocar no Storage", async () => {
+    vi.mocked(mfaEmDivida).mockResolvedValue(true);
+    vi.mocked(checkRateLimit).mockClear();
+    const form = new FormData();
+    form.append("file", arquivo(PNG_BYTES, "foto.png", "image/png"));
+    const resposta = await POST(await postar(form));
+    expect(resposta.status).toBe(403);
+    expect((await corpo(resposta)).error?.code).toBe("mfa_required");
+    expect(checkRateLimit).not.toHaveBeenCalled();
+    expect(espiao.uploads).toEqual([]);
+    expect(espiao.updates).toEqual([]);
+  });
+
+  it("DELETE: 403 mfa_required, e a foto fica", async () => {
+    vi.mocked(mfaEmDivida).mockResolvedValue(true);
+    const resposta = await DELETE(new NextRequest(URL_DA_ROTA, { method: "DELETE" }));
+    expect(resposta.status).toBe(403);
+    expect((await corpo(resposta)).error?.code).toBe("mfa_required");
+    expect(espiao.updates).toEqual([]);
+    expect(espiao.removidos).toEqual([]);
+  });
+});
+
+describe("arquivos que sobram na pasta", () => {
+  const ORFA = "66666666-6666-4666-8666-666666666666";
+  const DO_OUTRO = "77777777-7777-4777-8777-777777777777";
+  const ha = (minutos: number) => new Date(Date.now() - minutos * 60_000).toISOString();
+  const enviar = async () => {
+    const form = new FormData();
+    form.append("file", arquivo(PNG_BYTES, "foto.png", "image/png"));
+    return POST(await postar(form));
+  };
+  const minha = () => espiao.uploads[0]!.caminho.split("/").at(-1)!;
+  const nomes = () => espiao.pasta.map((f) => f.name);
+
+  it("a órfã antiga sai, a foto nova fica, e só a pasta da própria pessoa é lida", async () => {
+    espiao.pasta.push({ name: ORFA, created_at: ha(60) });
+    expect((await enviar()).status).toBe(200);
+    expect(nomes()).toEqual([minha()]);
+    expect(new Set(espiao.listados)).toEqual(new Set([`perfil/${USER_ID}`]));
+  });
+
+  it("mais de uma página de órfãs: todas saem", async () => {
+    for (let i = 0; i < 230; i++) espiao.pasta.push({ name: `velha-${i}`, created_at: ha(60) });
+    await enviar();
+    expect(nomes()).toEqual([minha()]);
+  });
+
+  it("o outro envio já tinha gravado (a sessão ainda mostra a foto velha): a dele sai na hora", async () => {
+    espiao.pasta.push({ name: DO_OUTRO, created_at: ha(0) });
+    espiao.estado.gravada = `/api/v1/profile/avatar/${USER_ID}.${DO_OUTRO}`;
+    await enviar();
+    expect(nomes()).toEqual([minha()]);
+  });
+
+  it("o outro envio subiu o arquivo e ainda não gravou: o arquivo dele fica", async () => {
+    espiao.pasta.push({ name: DO_OUTRO, created_at: ha(0) });
+    await enviar();
+    expect(nomes()).toEqual([DO_OUTRO, minha()]);
+  });
+
+  it("o outro envio gravou logo depois deste: a foto atual é a dele, e quem sai é a deste", async () => {
+    espiao.pasta.push({ name: DO_OUTRO, created_at: ha(0) });
+    espiao.estado.aoGravar = () => {
+      espiao.estado.gravada = `/api/v1/profile/avatar/${USER_ID}.${DO_OUTRO}`;
+    };
+    await enviar();
+    expect(nomes()).toEqual([DO_OUTRO]);
+  });
+
+  it("sem conseguir reler a foto atual, a pasta não é varrida e o envio vale", async () => {
+    espiao.pasta.push({ name: ORFA, created_at: ha(60) });
+    espiao.estado.leituraFora = true;
+    expect((await enviar()).status).toBe(200);
+    expect(nomes()).toEqual([ORFA, minha()]);
   });
 });
 

@@ -432,6 +432,8 @@ describe("o anexo da agendada (migration 1302)", () => {
               ? { data: objetos[caminho], error: null }
               : { data: null, error: { message: "Object not found", status: 400, statusCode: "404" } },
         createSignedUrl: async (caminho: string, _s: number, opcoes: unknown) => {
+          if (erroDoStorage) return { data: null, error: erroDoStorage };
+          if (!objetos[caminho]) return { data: null, error: { message: "Object not found", status: 400, statusCode: "404" } };
           assinados.push({ caminho, opcoes });
           return { data: { signedUrl: `https://storage.test/${caminho}?token=t` }, error: null };
         },
@@ -511,6 +513,16 @@ describe("o anexo da agendada (migration 1302)", () => {
     sm(SM_A).media_mime = "image/png";
     await GET_ANEXO(req("GET"), params(SM_A));
     expect(assinados.at(-1)!.opcoes).toBeUndefined();
+  });
+
+  it("arquivo já apagado do Storage é 404; Storage fora do ar segue 500", async () => {
+    sessaoComo(ANA, "viewer");
+    Object.assign(sm(SM_A), { media_storage_path: `${ORG_A}/${CONV_A}/apagado.pdf`, media_mime: "application/pdf" });
+    const apagado = await GET_ANEXO(req("GET"), params(SM_A));
+    expect(apagado.status).toBe(404);
+    expect((await apagado.json()).error.code).toBe("not_found");
+    erroDoStorage = { message: "timeout", status: 503 };
+    expect((await GET_ANEXO(req("GET"), params(SM_A))).status).toBe(500);
   });
 
   it("anexo de outra empresa, de conversa que a pessoa não vê, ou com caminho alheio é 404 e nada se assina", async () => {

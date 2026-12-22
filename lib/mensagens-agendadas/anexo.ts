@@ -25,7 +25,7 @@ export const MENSAGEM_ANEXO_NAO_ENCONTRADO = "O arquivo não foi encontrado. Esc
 export const MENSAGEM_TIPO_NAO_AGENDAVEL = "Não dá para agendar este tipo";
 
 /** O Storage responde a ausência com 404, ou com HTTP 400 e `statusCode: "404"` no corpo. */
-function arquivoAusente(erro: unknown): boolean {
+export function arquivoAusente(erro: unknown): boolean {
   const e = erro as { status?: unknown; statusCode?: unknown } | null;
   return String(e?.statusCode ?? "") === "404" || (e?.statusCode == null && e?.status === 404);
 }

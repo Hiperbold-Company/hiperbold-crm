@@ -887,9 +887,10 @@ export interface ExportPayload {
   }>;
   /**
    * Mensagens AGENDADAS (migration 1017) do titular: as com o `contact_id` dele
-   * OU de uma conversa dele. Guardam o texto (`body`) e o modelo, e a
-   * anonimização as redige; o que se apaga a pedido é o que se entrega a pedido
-   * (Art. 18 II). Opcional como `conversation_drafts`.
+   * OU de uma conversa dele. Guardam o texto (`body`), o modelo e o anexo (1302),
+   * e a anonimização os apaga; o que se apaga a pedido é o que se entrega a pedido
+   * (Art. 18 II). Do anexo vão nome, tipo e tamanho: o arquivo não viaja no export.
+   * Opcional como `conversation_drafts`.
    */
   scheduled_messages?: Array<{
     id: string;
@@ -898,6 +899,9 @@ export interface ExportPayload {
     body: string;
     template: unknown;
     status: string;
+    media_filename?: string | null;
+    media_mime?: string | null;
+    media_size_bytes?: number | null;
     send_at: string;
     created_at: string;
   }>;
@@ -2708,7 +2712,8 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     // Mensagens agendadas (migration 1017): pelo contato OU pela conversa do
     // titular, sempre filtradas pela organização; deduplicadas por id.
     const agendadasPorId = new Map<string, NonNullable<ExportPayload["scheduled_messages"]>[number]>();
-    const colunasAgendada = "id, conversation_id, contact_id, body, template, status, send_at, created_at";
+    const colunasAgendada =
+      "id, conversation_id, contact_id, body, template, media_filename, media_mime, media_size_bytes, status, send_at, created_at";
     for (let offset = 0; ; offset += pageSize) {
       const { data, error } = await admin
         .from("scheduled_messages")

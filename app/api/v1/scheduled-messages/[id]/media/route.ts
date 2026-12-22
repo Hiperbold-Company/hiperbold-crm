@@ -13,7 +13,7 @@ import { z } from "zod";
 import { fail, falhaInterna } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { BUCKET_DO_ANEXO } from "@/lib/mensagens-agendadas/anexo";
+import { arquivoAusente, BUCKET_DO_ANEXO } from "@/lib/mensagens-agendadas/anexo";
 import { lerAgendada, lerConversaDoAgendamento } from "@/lib/mensagens-agendadas/servidor";
 import { urlAssinadaParaDownload } from "@/lib/messaging/media/download-com-nome";
 import { mimeInlineSeguro } from "@/lib/messaging/media/entrega-segura";
@@ -56,6 +56,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       VALIDADE_DO_LINK_DE_MIDIA_S,
       inline ? undefined : { download: nome ?? true },
     );
+  // Já apagado (anonimização, limpeza diária): não é falha do servidor.
+  if (error && arquivoAusente(error)) return naoEncontrado();
   if (error || !data?.signedUrl) {
     return falhaInterna("internal_error", error ?? new Error("link sem URL"), { requestId });
   }

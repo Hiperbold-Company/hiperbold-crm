@@ -23,8 +23,10 @@ import { Warning } from "@/lib/ui/icons";
 /**
  * `null` = não exige, ou não deu para saber. Nos dois casos a tela segue como sempre; se a
  * instalação exigir mesmo assim, a rota recusa e quem usa chama `reler`.
+ *
+ * `aoAbrir: false` = só lê quando a rota pedir, para a tela em que quase nenhuma conexão passa pelo QR.
  */
-export function useAceiteDoRisco(): { exigido: ConfiguracaoDoAceite | null; reler: () => Promise<void> } {
+export function useAceiteDoRisco({ aoAbrir = true }: { aoAbrir?: boolean } = {}): { exigido: ConfiguracaoDoAceite | null; reler: () => Promise<void> } {
   const [exigido, setExigido] = useState<ConfiguracaoDoAceite | null>(null);
   const reler = useCallback(async () => {
     try {
@@ -35,10 +37,11 @@ export function useAceiteDoRisco(): { exigido: ConfiguracaoDoAceite | null; rele
     }
   }, []);
   useEffect(() => {
+    if (!aoAbrir) return;
     void (async () => {
       await reler();
     })();
-  }, [reler]);
+  }, [aoAbrir, reler]);
   return { exigido, reler };
 }
 

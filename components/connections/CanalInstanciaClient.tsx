@@ -13,6 +13,9 @@ import type { BloqueioDoBotao } from "@/lib/billing/planos/estado-do-bloqueio";
 import { usePacingKnobs } from "@/hooks/channels/usePacingKnobs";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDosDialogos } from "@/lib/redesign/dialogos";
+import { ApiError } from "@/lib/api/types";
+import { ACEITE_NAO_REGISTRADO, ACEITE_OBRIGATORIO } from "@/lib/instalacao/aceite-do-risco-no-qr";
+import { AceiteDoRisco, useAceiteDoRisco } from "./AceiteDoRisco";
 import { AvisoDeLimiteDeConexoes } from "./AvisoDeLimiteDeConexoes";
 import { ShieldCheck } from "@/lib/ui/icons";
 import { AntiBanSheet } from "./AntiBanSheet";
@@ -169,6 +172,10 @@ export function CanalInstanciaClient({
   const [nome, setNome] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  // A instância ainda sem número vai mostrar o QR no cartão: a rota diz quando o aceite do risco é preciso.
+  const { exigido, reler } = useAceiteDoRisco({ aoAbrir: false });
+  const [pedeAceite, setPedeAceite] = useState(false);
+  const [aceiteFalhou, setAceiteFalhou] = useState(false);
   const [confirmandoRemocao, setConfirmandoRemocao] = useState<string | null>(null);
   const [antiBanId, setAntiBanId] = useState<string | null>(null);
   const oferecerProtecao = podeEditarProtecao !== undefined;
@@ -200,15 +207,18 @@ export function CanalInstanciaClient({
     aoReconectar?.();
   };
 
-  const conectar = async () => {
+  const conectar = async (aceitou = false) => {
     setSalvando(true);
     setAviso(null);
+    setAceiteFalhou(false);
     try {
       const r = await apiClient.post<{ data: Conectou }>("/api/v1/channels/instancia", {
         servidor,
         token,
         nome: nome || null,
+        ...(aceitou ? { aceite_do_risco: true } : {}),
       });
+      setPedeAceite(false);
       // O token sai da memória da tela assim que é gravado: ele não volta num GET.
       setToken("");
       setNome("");
@@ -223,6 +233,14 @@ export function CanalInstanciaClient({
       // conexão recém-criada abriria o painel como "não encontrada".
       void qc.invalidateQueries({ queryKey: ["pacing-knobs"] });
     } catch (e) {
+      if (e instanceof ApiError && e.code === ACEITE_NAO_REGISTRADO) {
+        setAceiteFalhou(true);
+        return;
+      }
+      if (e instanceof ApiError && e.code === ACEITE_OBRIGATORIO) {
+        await reler();
+        setPedeAceite(true);
+      }
       toast.error(e instanceof Error ? t(e.message) : t("Não foi possível conectar."));
     } finally {
       setSalvando(false);
@@ -324,22 +342,33 @@ export function CanalInstanciaClient({
               />
             </div>
 
-            <div data-rd-dialogos={rd("acoes")}>
-              <Button
-                onClick={conectar}
-                disabled={salvando || !servidor || !token || bloqueio?.desabilitado}
-                title={bloqueio?.desabilitado ? bloqueio.motivo ?? undefined : undefined}
-              >
-                {salvando ? t("Verificando…") : t("Conectar")}
-              </Button>
-              {bloqueio?.desabilitado ? (
-                <AvisoDeLimiteDeConexoes motivo={bloqueio.motivo} />
-              ) : (
-                <p className="mt-1.5 text-xs text-muted-foreground">
-                  {t("O servidor e o token são testados antes de gravar.")}
-                </p>
-              )}
-            </div>
+            {pedeAceite && exigido ? (
+              <AceiteDoRisco
+                texto={exigido.texto}
+                ocupado={salvando}
+                desabilitado={!servidor || !token || Boolean(bloqueio?.desabilitado)}
+                falhou={aceiteFalhou}
+                aoContinuar={() => void conectar(true)}
+                aoPreferirOficial={aoPreferirOficial}
+              />
+            ) : (
+              <div data-rd-dialogos={rd("acoes")}>
+                <Button
+                  onClick={() => void conectar()}
+                  disabled={salvando || !servidor || !token || bloqueio?.desabilitado}
+                  title={bloqueio?.desabilitado ? bloqueio.motivo ?? undefined : undefined}
+                >
+                  {salvando ? t("Verificando…") : t("Conectar")}
+                </Button>
+                {bloqueio?.desabilitado ? (
+                  <AvisoDeLimiteDeConexoes motivo={bloqueio.motivo} />
+                ) : (
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    {t("O servidor e o token são testados antes de gravar.")}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </Card>
       </Avancado>
