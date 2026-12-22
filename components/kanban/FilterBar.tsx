@@ -63,8 +63,8 @@ interface FilterBarProps {
   /** O fuso da organização: "hoje − 8 dias" do atalho Parados conta nele. */
   fuso?: string | null;
   /**
-   * Só no QUADRO: o botão que mostra ou esconde as colunas de Ganho e Perdido
-   * (`useGanhosEPerdidosNoQuadro`; escondidas por padrão). A Lista não passa,
+   * Só no QUADRO: o botão que mostra ou esconde a coluna de Perdido
+   * (`useGanhosEPerdidosNoQuadro`; escondida por padrão). A Lista não passa,
    * e o botão não aparece nela.
    */
   ganhosEPerdidos?: { exibir: boolean; alternar: () => void };
@@ -287,7 +287,7 @@ export function FilterBar({
       ) : (
         <Eye size={14} aria-hidden className="mr-1.5" />
       )}
-      {ganhosEPerdidos.exibir ? t("Esconder ganhos e perdidos") : t("Exibir ganhos e perdidos")}
+      {ganhosEPerdidos.exibir ? t("Esconder perdidos") : t("Exibir perdidos")}
     </Button>
   ) : null;
   // O que "Mais filtros" recolhe (tudo menos responsável e parados).

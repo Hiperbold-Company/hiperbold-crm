@@ -26,7 +26,7 @@ import { RetomarComoNovoNegocioDialog } from "./RetomarComoNovoNegocioDialog";
 import { atalhosDoFunil } from "@/lib/leads/atalhos-do-card";
 import { linhasDoCartao } from "@/lib/kanban/linhas-do-cartao";
 import { camposDoFunilVisiveis, camposPorEscopo } from "@/lib/leads/campos-do-funil";
-import { colunasVisiveis, idsDasEtapasDeFechamento } from "@/lib/kanban/ganhos-e-perdidos";
+import { colunasVisiveis, idsDasEtapasEscondidas } from "@/lib/kanban/ganhos-e-perdidos";
 
 interface KanbanBoardProps {
   pipelineId: string;
@@ -65,9 +65,9 @@ interface KanbanBoardProps {
    */
   somenteLeitura?: boolean;
   /**
-   * Esconde as COLUNAS de Ganho e Perdido (o padrão do quadro desde 21/12/2026 —
-   * `lib/kanban/ganhos-e-perdidos.ts`). Só as colunas: "Mover para…" e o dossiê
-   * seguem oferecendo as etapas de fechamento. Sem dados de fora, vale o que a
+   * Esconde a COLUNA de Perdido (o padrão do quadro; a de Ganho fica —
+   * `lib/kanban/ganhos-e-perdidos.ts`). Só a coluna: "Mover para…" e o dossiê
+   * seguem oferecendo a etapa de perda. Sem dados de fora, vale o que a
    * resposta da rota disse (`ganhos_e_perdidos_ocultos`).
    */
   ocultarFechados?: boolean;
@@ -298,7 +298,7 @@ export function KanbanBoard({
       // Coluna de fechamento escondida: a rota não mandou os cartões dela, e o
       // "topo" calculado aqui daria a mesma posição a todos. O servidor calcula.
       const destinoEscondido =
-        fechadosOcultos && !!data && idsDasEtapasDeFechamento(data.stages).includes(stageId);
+        fechadosOcultos && !!data && idsDasEtapasEscondidas(data.stages).includes(stageId);
       moverPara({
         leadId: lead.id,
         stageId,

@@ -211,9 +211,9 @@ test.describe("Lote 12 — quadro do funil", () => {
   }) => {
     await login(page, c.users.manager!.email, c.password);
     await abreQuadro(page, pipelineId, `Arrasto ${SUFIXO}`);
-    // Ganho e Perdido começam escondidas (2.30.0): o arrasto até a perda pede a coluna à vista.
-    await page.getByRole("button", { name: "Exibir ganhos e perdidos" }).click();
-    await expect(page.getByRole("button", { name: "Esconder ganhos e perdidos" })).toBeVisible();
+    // Perdido começa escondida: o arrasto até a perda pede a coluna à vista.
+    await page.getByRole("button", { name: "Exibir perdidos" }).click();
+    await expect(page.getByRole("button", { name: "Esconder perdidos" })).toBeVisible();
     // Espera a leitura nova chegar (os negócios de Perdido à vista) antes do arrasto:
     // arrastar no meio da troca do quadro perde o foco do cartão.
     await expect(page.getByRole("heading", { name: `Outro ${SUFIXO}`, level: 3 })).toBeVisible();
@@ -332,7 +332,7 @@ test.describe("Lote 12 — quadro do funil", () => {
     await abreQuadro(page, pipelineId, `LoteA ${SUFIXO}`);
     // O menu oferece as tags dos negócios carregados, e "verão" mora no negócio que o
     // #935 levou a Perdido — coluna escondida por padrão desde a 2.30.0.
-    await page.getByRole("button", { name: "Exibir ganhos e perdidos" }).click();
+    await page.getByRole("button", { name: "Exibir perdidos" }).click();
     await expect(page.getByRole("heading", { name: `Arrasto ${SUFIXO}`, level: 3 })).toBeVisible();
     const a = page.getByRole("group", { name: `Negócio: LoteA ${SUFIXO}` });
     await a.hover();
