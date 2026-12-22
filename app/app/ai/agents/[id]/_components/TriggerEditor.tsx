@@ -1,5 +1,6 @@
 "use client";
 import { Checkbox } from "@/components/ui/checkbox";
+import Link from "next/link";
 import * as React from "react";
 
 import { Input } from "@/components/ui/input";
@@ -15,12 +16,34 @@ import {
 } from "@/components/ui/select";
 import { useT } from "@/hooks/i18n/useT";
 import { FUSO_PADRAO } from "@/lib/tempo/fusos";
+import { Info, Moon } from "@/lib/ui/icons";
+import { useMarcaDoAgente } from "@/lib/redesign/agente";
+import {
+  NOME_DO_DIA,
+  ORDEM_DOS_DIAS,
+  comGrade,
+  diaSeguinte,
+  gradeDoHorario,
+  gruposDoResumo,
+  horarioForaDaJanelaComum,
+  tipoDoDia,
+  type GradeDeHorario,
+  type GrupoDoResumo,
+  type HorarioDoDia,
+} from "@/lib/ai/agents/horario-por-dia";
 
 export interface BusinessHoursValue {
   timezone: string;
   start: string;
   end: string;
   weekdays: number[];
+  /**
+   * A grade da semana (chave "0"=domingo … "6"=sábado). Quando existe, é a
+   * fonte do horário e `start`/`end`/`weekdays` são espelho
+   * (`lib/ai/agents/horario-por-dia.ts`). Ausente = agente gravado antes da
+   * grade: a tela a monta do par na hora de mostrar.
+   */
+  horario_por_dia?: GradeDeHorario | null;
   /**
    * Aviso de fora do horário (#1926) — texto fixo enviado NA HORA quando o
    * cliente escreve fora da janela, uma vez por contato por período fechado.
@@ -62,6 +85,12 @@ interface Props {
    * lista vazia no primeiro render diria "nenhum funil" por engano.
    */
   funis?: readonly { id: string; name: string }[];
+  /**
+   * A versão PUBLICADA tem um horário com fim antes do início e sem grade: o
+   * motor o ignora e a IA responde a qualquer hora. A tela mostra a virada, e a
+   * faixa âmbar avisa que ela só vale depois de salvar e publicar.
+   */
+  horarioPublicadoIgnorado?: boolean;
 }
 
 /** Etiquetas digitadas como lista: separa por vírgula, tira vazio e repetida. */
@@ -176,18 +205,44 @@ function ListaDeFunis({
   );
 }
 
-const WEEKDAYS = [
-  { id: 0, label: "Dom" },
-  { id: 1, label: "Seg" },
-  { id: 2, label: "Ter" },
-  { id: 3, label: "Qua" },
-  { id: 4, label: "Qui" },
-  { id: 5, label: "Sex" },
-  { id: 6, label: "Sáb" },
-];
+const HORARIO_NOVO: HorarioDoDia = { start: "08:00", end: "18:00" };
+const DIAS_UTEIS = [1, 2, 3, 4, 5] as const;
 
-export function TriggerEditor({ value, onChange, disabled, organizationTimezone, funis }: Props) {
+/** "seg a sex", "sáb e dom", "qua" — os dias de um grupo do resumo. */
+function diasDoGrupo(dias: number[], t: (s: string) => string): string {
+  const nome = (d: number) => t(NOME_DO_DIA[d]!.curto);
+  if (dias.length === 1) return nome(dias[0]!);
+  if (dias.length === 2) return `${nome(dias[0]!)} ${t("e")} ${nome(dias[1]!)}`;
+  return `${nome(dias[0]!)} ${t("a")} ${nome(dias[dias.length - 1]!)}`;
+}
+
+function horarioDoGrupo(g: GrupoDoResumo, t: (s: string) => string): string {
+  if (g.tipo === "dia-inteiro") return t("o dia inteiro");
+  const base = `${t("das")} ${g.horario.start} ${t("às")} ${g.horario.end}`;
+  return g.tipo === "vira-o-dia" ? `${base} ${t("do dia seguinte")}` : base;
+}
+
+/** A linha de resumo embaixo da grade, ou `null` quando nenhum dia está ligado. */
+function resumoDaGrade(grade: GradeDeHorario, t: (s: string) => string): string | null {
+  const partes = gruposDoResumo(grade).map((g) => `${diasDoGrupo(g.dias, t)} ${horarioDoGrupo(g, t)}`);
+  if (partes.length === 0) return null;
+  const lista =
+    partes.length === 1
+      ? partes[0]
+      : `${partes.slice(0, -1).join(", ")} ${t("e")} ${partes[partes.length - 1]}`;
+  return `${t("Atende")} ${lista}.`;
+}
+
+export function TriggerEditor({
+  value,
+  onChange,
+  disabled,
+  organizationTimezone,
+  funis,
+  horarioPublicadoIgnorado,
+}: Props) {
   const t = useT();
+  const rda = useMarcaDoAgente();
   const defaultTimezone = organizationTimezone ?? FUSO_PADRAO;
 
   function patchFilters(p: Partial<TriggerValue["filters"]>) {
@@ -214,12 +269,56 @@ export function TriggerEditor({ value, onChange, disabled, organizationTimezone,
     patchFilters({ business_hours: { ...bh, ...p } });
   }
 
-  function toggleWeekday(d: number) {
+  // A grade que a tela mostra. Agente antigo (sem `horario_por_dia`) a recebe
+  // montada do par, SEM gravar no estado: senão o formulário abriria como
+  // alterado. Quem grava a grade é a primeira edição (e o salvar, em
+  // `horarioParaGravar`).
+  const grade = bh ? gradeDoHorario(bh) : {};
+
+  function gravarGrade(nova: GradeDeHorario) {
     if (!bh) return;
-    const has = bh.weekdays.includes(d);
-    const next = has ? bh.weekdays.filter((x) => x !== d) : [...bh.weekdays, d].sort();
-    patchBh({ weekdays: next });
+    patchFilters({ business_hours: comGrade(bh, nova) });
   }
+
+  /** O horário de onde nasce um dia ligado: a segunda, senão o primeiro dia ligado. */
+  function horarioDeReferencia(): HorarioDoDia {
+    for (const d of ORDEM_DOS_DIAS) {
+      const h = grade[String(d)];
+      if (h) return { ...h };
+    }
+    return { ...HORARIO_NOVO };
+  }
+
+  function ligarDia(dia: number, ligado: boolean) {
+    const nova = { ...grade };
+    if (ligado) nova[String(dia)] = horarioDeReferencia();
+    else delete nova[String(dia)];
+    gravarGrade(nova);
+  }
+
+  function mudarHora(dia: number, campo: keyof HorarioDoDia, hora: string) {
+    const atual = grade[String(dia)];
+    if (!atual) return;
+    gravarGrade({ ...grade, [String(dia)]: { ...atual, [campo]: hora } });
+  }
+
+  function copiarSegundaParaDiasUteis() {
+    const segunda = grade["1"];
+    if (!segunda) return;
+    const nova = { ...grade };
+    for (const d of DIAS_UTEIS) nova[String(d)] = { ...segunda };
+    gravarGrade(nova);
+  }
+
+  function mesmoHorarioTodosOsDias() {
+    const ref = horarioDeReferencia();
+    const nova: GradeDeHorario = {};
+    for (const d of ORDEM_DOS_DIAS) nova[String(d)] = { ...ref };
+    gravarGrade(nova);
+  }
+
+  const resumo = resumoDaGrade(grade, t);
+  const avisoDaConexao = horarioForaDaJanelaComum(grade);
 
   return (
     <div className="space-y-4">
@@ -387,6 +486,20 @@ export function TriggerEditor({ value, onChange, disabled, organizationTimezone,
         </div>
         {bh ? (
           <div className="space-y-2">
+            {horarioPublicadoIgnorado ? (
+              <div
+                data-rd-agente={rda("aviso")}
+                data-testid="horario-ainda-nao-vale"
+                className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning-bg p-2 text-xs text-warning-fg"
+              >
+                <Info size={14} aria-hidden className="mt-0.5 shrink-0" />
+                <span>
+                  {t(
+                    "Este horário ainda não está valendo: hoje o agente responde a qualquer hora. Salve e publique para começar a valer.",
+                  )}
+                </span>
+              </div>
+            ) : null}
             <div className="grid grid-cols-1 gap-2 @min-[24rem]:grid-cols-3">
               <div className="space-y-1">
                 <Label htmlFor="bh_tz">{t("Fuso horário")}</Label>
@@ -398,49 +511,132 @@ export function TriggerEditor({ value, onChange, disabled, organizationTimezone,
                   disabled={disabled}
                 />
               </div>
-              <div className="space-y-1">
-                <Label htmlFor="bh_start">{t("Início")}</Label>
-                <Input
-                  id="bh_start"
-                  type="time"
-                  value={bh.start}
-                  onChange={(e) => patchBh({ start: e.target.value })}
-                  disabled={disabled}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="bh_end">{t("Fim")}</Label>
-                <Input
-                  id="bh_end"
-                  type="time"
-                  value={bh.end}
-                  onChange={(e) => patchBh({ end: e.target.value })}
-                  disabled={disabled}
-                />
-              </div>
             </div>
-            <div>
-              <Label className="mb-1 block">{t("Dias")}</Label>
-              <div className="flex flex-wrap gap-1">
-                {WEEKDAYS.map((d) => {
-                  const active = bh.weekdays.includes(d.id);
+
+            {/* A GRADE DA SEMANA: uma linha por dia, de segunda a domingo. Fim
+                antes do início vira o dia; fim igual ao início é o dia inteiro.
+                No celular cada dia vira um bloco de duas linhas. */}
+            <div data-rd-agente={rda("horario")} className="space-y-2" data-testid="horario-grade">
+              {!disabled ? (
+                <div className="flex flex-col items-start gap-1 @min-[32rem]:flex-row @min-[32rem]:gap-4">
+                  <button
+                    type="button"
+                    onClick={copiarSegundaParaDiasUteis}
+                    disabled={!grade["1"]}
+                    className="text-xs text-accent hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {t("Copiar segunda para os dias úteis")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={mesmoHorarioTodosOsDias}
+                    className="text-xs text-accent hover:underline"
+                  >
+                    {t("Mesmo horário todos os dias")}
+                  </button>
+                </div>
+              ) : null}
+
+              <ul className="space-y-2">
+                {ORDEM_DOS_DIAS.map((dia) => {
+                  const h = grade[String(dia)];
+                  const nome = t(NOME_DO_DIA[dia]!.longo);
+                  const tipo = h ? tipoDoDia(h) : null;
+                  const inicioVazio = !!h && h.start === "";
+                  const fimVazio = !!h && h.end === "";
                   return (
-                    <button
-                      key={d.id}
-                      type="button"
-                      onClick={() => toggleWeekday(d.id)}
-                      disabled={disabled}
-                      className={`rounded-md border px-2 py-1 text-xs ${
-                        active
-                          ? "border-primary bg-primary/10 text-primary"
-                          : "border-border/60 text-muted-foreground"
-                      } disabled:cursor-not-allowed disabled:opacity-50`}
+                    <li
+                      key={dia}
+                      data-rd-agente={rda("horario-dia")}
+                      data-testid={`horario-dia-${dia}`}
+                      className="flex flex-wrap items-center gap-x-3 gap-y-2"
                     >
-                      {t(d.label)}
-                    </button>
+                      <div className="flex flex-1 items-center gap-2 @min-[32rem]:flex-none">
+                        <Switch
+                          id={`bh_dia_${dia}`}
+                          checked={!!h}
+                          onCheckedChange={(v) => ligarDia(dia, v)}
+                          disabled={disabled}
+                          aria-label={nome}
+                        />
+                        <Label htmlFor={`bh_dia_${dia}`} className="w-[88px] text-sm">
+                          {nome}
+                        </Label>
+                      </div>
+                      {h ? (
+                        <div className="order-3 flex w-full items-center gap-2 @min-[32rem]:order-2 @min-[32rem]:w-auto">
+                          <Input
+                            id={`bh_start_${dia}`}
+                            type="time"
+                            aria-label={`${nome}: ${t("início")}`}
+                            aria-invalid={inicioVazio}
+                            value={h.start}
+                            onChange={(e) => mudarHora(dia, "start", e.target.value)}
+                            disabled={disabled}
+                            className={`h-11 flex-1 @min-[32rem]:h-9 @min-[32rem]:w-28 @min-[32rem]:flex-none ${inicioVazio ? "border-destructive" : ""}`}
+                          />
+                          <span className="text-sm text-text-muted">{t("às")}</span>
+                          <Input
+                            id={`bh_end_${dia}`}
+                            type="time"
+                            aria-label={`${nome}: ${t("fim")}`}
+                            aria-invalid={fimVazio}
+                            value={h.end}
+                            onChange={(e) => mudarHora(dia, "end", e.target.value)}
+                            disabled={disabled}
+                            className={`h-11 flex-1 @min-[32rem]:h-9 @min-[32rem]:w-28 @min-[32rem]:flex-none ${fimVazio ? "border-destructive" : ""}`}
+                          />
+                        </div>
+                      ) : null}
+                      <span
+                        data-rd-agente={rda("horario-obs")}
+                        data-testid={`horario-obs-${dia}`}
+                        className="order-2 flex items-center gap-1 text-xs text-text-muted @min-[32rem]:order-3"
+                      >
+                        {!h ? (
+                          t("Fechado")
+                        ) : tipo === "vira-o-dia" ? (
+                          <>
+                            <Moon size={14} aria-hidden />
+                            {`${t("termina")} ${t(NOME_DO_DIA[diaSeguinte(dia)]!.meio)}, ${h.end}`}
+                          </>
+                        ) : tipo === "dia-inteiro" ? (
+                          t("o dia inteiro")
+                        ) : null}
+                      </span>
+                      {inicioVazio || fimVazio ? (
+                        <p className="order-4 w-full text-xs text-destructive">{t("Escolha o horário")}</p>
+                      ) : null}
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
+
+              {resumo ? (
+                <p
+                  data-rd-agente={rda("horario-resumo")}
+                  data-testid="horario-resumo"
+                  className="text-xs text-text-muted"
+                >
+                  {resumo}
+                </p>
+              ) : null}
+
+              {avisoDaConexao ? (
+                <div
+                  data-rd-agente={rda("aviso")}
+                  data-testid="horario-aviso-conexao"
+                  className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning-bg p-2 text-xs text-warning-fg"
+                >
+                  <Info size={14} aria-hidden className="mt-0.5 shrink-0" />
+                  <span>
+                    {t("A janela de resposta do número também precisa cobrir esses horários.")}{" "}
+                    <Link href="/app/connections" className="font-medium underline">
+                      {t("Ajustar em Conexões")}
+                    </Link>
+                  </span>
+                </div>
+              ) : null}
             </div>
             <div className="space-y-1">
               <Label htmlFor="bh_notice">{t("Mensagem fora do horário (opcional)")}</Label>

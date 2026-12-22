@@ -55,6 +55,12 @@ import { ModelPicker, useModelMeta } from "./ModelPicker";
 import { CHAVE_DA_INSTALACAO, CredentialPicker, STATUS_LABEL, findCredential } from "./CredentialPicker";
 import { rotuloDoEstadoDoCanal } from "@/lib/channels/estado";
 import { bloqueioDePublicacao } from "@/lib/ai/agents/bloqueio-de-publicacao";
+import {
+  gradeDoHorario,
+  gradeTemHoraInvalida,
+  horarioParaGravar,
+  publicadaIgnoraOHorario,
+} from "@/lib/ai/agents/horario-por-dia";
 import { mesmoRascunho } from "@/lib/ai/agents/mesmo-rascunho";
 import { ToolPicker } from "./ToolPicker";
 import { TriggerEditor, type TriggerValue } from "./TriggerEditor";
@@ -404,7 +410,16 @@ function toVersionPayload(s: FormState) {
     // quem ainda não conectou o WhatsApp não salvaria — o defeito de origem.
     channel_session_id: s.channel_session_id === "" ? null : s.channel_session_id,
     tool_ids: s.tool_ids,
-    trigger_config: s.trigger_config,
+    // Sempre com a grade (`horario_por_dia`) + espelho: é o salvar que faz um
+    // horário antigo com fim antes do início passar a valer. Aplicado aos dois
+    // lados da comparação de "alterado", então não suja o formulário sozinho.
+    trigger_config: {
+      ...s.trigger_config,
+      filters: {
+        ...s.trigger_config.filters,
+        business_hours: horarioParaGravar(s.trigger_config.filters.business_hours),
+      },
+    },
     max_steps: s.max_steps,
     token_budget: s.token_budget,
     cost_budget_cents: s.cost_budget_cents,
@@ -888,6 +903,12 @@ export function AgentForm(props: Props) {
     //
     // Quem cobra o número é `bloqueioDePublicacao` (logo abaixo): sem ele o
     // agente não vai ao ar, e o botão "Publicar" explica o que falta.
+    // Dia ligado com a hora apagada: a linha da grade já mostra "Escolha o
+    // horário"; aqui é o que impede salvar, com a mesma frase (o Zod daria uma
+    // mensagem genérica).
+    const horario = form.trigger_config.filters.business_hours;
+    if (horario && gradeTemHoraInvalida(gradeDoHorario(horario)))
+      errors.trigger_config = t("Escolha o horário");
     if (form.tool_ids.length > TETO_TOOLS_POR_AGENTE)
       errors.tool_ids = `${t("Máximo de")} ${TETO_TOOLS_POR_AGENTE} ${t("capacidades por agente.")}`;
 
@@ -1951,6 +1972,9 @@ export function AgentForm(props: Props) {
               disabled={disabled}
               organizationTimezone={props.organizationTimezone}
               funis={props.funis}
+              horarioPublicadoIgnorado={
+                props.mode === "edit" && publicadaIgnoraOHorario(props.published?.trigger_config)
+              }
             />
           </Card>
 
