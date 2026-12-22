@@ -15,9 +15,9 @@ import { ORG_ID, OUTRA_ORG, PIPE, authOk, funil, funilRow, makeDb, negocio } fro
 const TOTAL = 2350;
 const n4 = (i: number) => String(i).padStart(4, "0");
 
-/** 2.350 negócios: 2.300 em etapas comuns, 50 em Ganho. Posições EMPATADAS de propósito. */
+/** 2.350 negócios: 2.300 em etapas comuns, 50 em Perdido. Posições EMPATADAS de propósito. */
 const NEGOCIOS = Array.from({ length: TOTAL }, (_, i) =>
-  negocio(`l-${n4((i * 7) % TOTAL)}`, i < 50 ? "e3" : i % 2 ? "e1" : "e2", {
+  negocio(`l-${n4((i * 7) % TOTAL)}`, i < 50 ? "e4" : i % 2 ? "e1" : "e2", {
     status: "open",
     position_in_stage: i % 3,
     contact_id: `c-${n4(i % 40)}`,
@@ -55,7 +55,7 @@ async function quadro(qs = "") {
 beforeEach(() => vi.clearAllMocks());
 
 describe("GET /board — funil com mais de 1.000 negócios", () => {
-  it("com ganhos e perdidos: todos, uma vez cada, na ordem do quadro", async () => {
+  it("com os perdidos: todos, uma vez cada, na ordem do quadro", async () => {
     montar();
     const r = await quadro("?incluir_fechados=1");
     expect(r.status).toBe(200);
@@ -63,11 +63,11 @@ describe("GET /board — funil com mais de 1.000 negócios", () => {
     expect(r.ids).toEqual(naOrdem(NEGOCIOS));
   });
 
-  it("sem ganhos e perdidos: todos os outros, com o mesmo filtro em toda página", async () => {
+  it("sem os perdidos: todos os outros, com o mesmo filtro em toda página", async () => {
     montar();
     const r = await quadro();
     expect(r.ids).toHaveLength(TOTAL - 50);
-    expect(r.ids).toEqual(naOrdem(NEGOCIOS.filter((l) => l.stage_id !== "e3")));
+    expect(r.ids).toEqual(naOrdem(NEGOCIOS.filter((l) => l.stage_id !== "e4")));
   });
 
   it("servidor que corta em menos que a página pedida: nenhum negócio é pulado", async () => {
