@@ -2530,7 +2530,7 @@
   height: 20px;
   border-radius: 999px;
   padding: 0 8px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* ── Conversa aberta ── */
@@ -2634,7 +2634,7 @@
   opacity: 1;
 }
 [data-redesign="ligado"] [data-rd-chat="rodape-da-bolha"] {
-  font-size: 11px;
+  font-size: 12px;
 }
 [data-redesign="ligado"] [data-rd-de="ia"] [data-rd-chat="rodape-da-bolha"] {
   color: var(--color-text-muted);

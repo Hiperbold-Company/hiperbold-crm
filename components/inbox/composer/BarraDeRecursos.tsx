@@ -340,7 +340,7 @@ function GrupoEmPopup({
         aria-label={`${t("Respostas do grupo")}: ${grupo.name}`}
         className="w-64 p-1"
       >
-        <p className="px-2 pb-1 pt-0.5 text-2xs font-medium text-muted-foreground">
+        <p className="px-2 pb-1 pt-0.5 text-xs font-medium text-muted-foreground">
           {grupo.name}
         </p>
         <div data-testid="respostas-do-grupo" className="max-h-64 space-y-0.5 overflow-y-auto">
