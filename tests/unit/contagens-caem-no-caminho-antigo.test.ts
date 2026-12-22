@@ -57,7 +57,6 @@ vi.mock("@/lib/auth/require-role", () => ({
 }));
 vi.mock("@/lib/channels/desativado", () => ({ idsDosCanaisDesativados: async () => [] }));
 vi.mock("@/lib/ai/agents/org-tem-automatico", () => ({ orgTemAutomatico: async () => false }));
-vi.mock("@/app/api/v1/conversations/_handler", () => ({ idsDeContatosPessoais: async () => [] }));
 
 const { GET } = await import("@/app/api/v1/conversations/counts/route");
 
@@ -73,6 +72,7 @@ const conversa = (id: string, dono: string | null, status: string): Linha => ({
   assigned_to_user_id: dono,
   status,
   comando_da_conversa: dono ? "humano" : "fila",
+  contato_pessoal: false,
 });
 
 beforeEach(() => {
@@ -83,6 +83,8 @@ beforeEach(() => {
       conversa("c2", OUTRA, "open"),
       conversa("c3", null, "closed"),
       conversa("c4", null, "archived"),
+      // De contato pessoal: a lista esconde, o badge não pode contar.
+      { ...conversa("c5", EU, "open"), contato_pessoal: true },
     ],
     conversation_participants: [],
   };

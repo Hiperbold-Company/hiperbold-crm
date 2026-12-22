@@ -216,6 +216,13 @@ function ouTemporal(expressao: string): { coluna: string; operador: string; valo
   return { coluna: m[1]!, operador: m[2] === "lt" ? "<" : "<=", valor: m[3]! };
 }
 
+/**
+ * Campos calculados do PostgREST (funções `f(linha)`, migration 1290) usados em
+ * filtro. Não são coluna física: `"contato_pessoal"` solto dá "column does not
+ * exist", e `linha."contato_pessoal"` o Postgres resolve como a função.
+ */
+const CAMPOS_CALCULADOS: ReadonlySet<string> = new Set(["contato_pessoal"]);
+
 class ConsultaPg<T> implements PromiseLike<RespostaFalsa<T[]>> {
   /** [operador, coluna, valor] — o operador entra porque `.lt`/`.gt` existem. */
   private filtros: Array<[string, string, unknown]> = [];
@@ -346,16 +353,18 @@ class ConsultaPg<T> implements PromiseLike<RespostaFalsa<T[]>> {
 
   private montar(contagem = false): { texto: string; valores: unknown[] } {
     const valores: unknown[] = [];
+    const temCalculado = this.filtros.some(([, c]) => CAMPOS_CALCULADOS.has(c));
+    const col = (c: string) => (CAMPOS_CALCULADOS.has(c) ? `linha."${c}"` : `"${c}"`);
     const onde = this.filtros.map(([op, c, v]) => {
       // `is` não gasta placeholder: a palavra entra inline.
-      if (op === "is") return `"${c}" is ${literalDeIs(v)}`;
-      if (op === "is not") return `"${c}" is not ${literalDeIs(v)}`;
+      if (op === "is") return `${col(c)} is ${literalDeIs(v)}`;
+      if (op === "is not") return `${col(c)} is not ${literalDeIs(v)}`;
       valores.push(v);
       // `= any` recebe o array inteiro num placeholder só; os demais operadores
       // são infixos comuns.
-      if (op === "= any") return `"${c}" = any($${valores.length})`;
-      if (op === "not = any") return `not ("${c}" = any($${valores.length}))`;
-      return `"${c}" ${op} $${valores.length}`;
+      if (op === "= any") return `${col(c)} = any($${valores.length})`;
+      if (op === "not = any") return `not (${col(c)} = any($${valores.length}))`;
+      return `${col(c)} ${op} $${valores.length}`;
     });
     if (this.ou) {
       valores.push(this.ou.valor);
@@ -365,7 +374,7 @@ class ConsultaPg<T> implements PromiseLike<RespostaFalsa<T[]>> {
     let texto = `select ${contagem ? "count(*)::int as quantidade" : projecao.sql} from public."${this.tabela}"`;
     // O alias só entra quando há embed: a subquery precisa apontar para a
     // coluna de FK DA LINHA EXTERNA, e sem alias a referência seria ambígua.
-    if (projecao.temEmbed) texto += " linha";
+    if (projecao.temEmbed || temCalculado) texto += " linha";
     if (onde.length > 0) texto += ` where ${onde.join(" and ")}`;
     if (this.ordem && !contagem) texto += ` order by "${this.ordem.coluna}" ${this.ordem.asc ? "asc" : "desc"}`;
     if (this.teto !== null && !contagem) texto += ` limit ${this.teto}`;

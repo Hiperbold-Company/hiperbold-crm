@@ -33,7 +33,6 @@ import { createCallSchema, listCallsQuerySchema } from "@/lib/schemas/calls";
 import { validateRequest } from "@/lib/schemas/_validate";
 import { createClient } from "@/lib/supabase/server";
 import { originateCall } from "@/lib/voip/ariClient";
-import { idsDeContatosPessoais } from "@/app/api/v1/conversations/_handler";
 
 export const dynamic = "force-dynamic";
 
@@ -102,11 +101,9 @@ export async function GET(req: NextRequest): Promise<Response> {
   // Chamada de pessoal fica ESCONDIDA (spec 21, etapa 14): some do histórico e
   // só volta ao desmarcar. A de bloqueado continua aparecendo como recusada
   // (`contact_blocked` → `canceled` em `mapStatusParaApi`) — por isso o filtro
-  // é só de pessoal, pela mesma primitiva de ids da lista do inbox.
-  const pessoais = await idsDeContatosPessoais(supabase, activeOrg.orgId);
-  if (pessoais.length > 0) {
-    query = query.not("contact_id", "in", `(${pessoais.join(",")})`);
-  }
+  // é só de pessoal, pelo mesmo campo calculado da lista do inbox (migration
+  // 1290). Chamada sem contato vinculado continua aparecendo.
+  query = query.eq("contato_pessoal", false);
 
   if (q.direction) query = query.eq("direction", q.direction);
 

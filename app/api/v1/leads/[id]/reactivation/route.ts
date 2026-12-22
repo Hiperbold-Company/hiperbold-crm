@@ -83,16 +83,46 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     // saber que a proposta venceu, senão ela clica de novo achando que falhou.
     const { data: existe } = await supabase
       .from("crm_lead_reactivations")
-      .select("status")
+      .select("status, decided_at, expires_at")
       .eq("id", proposal_id)
       .eq("lead_id", leadId)
+      .eq("organization_id", orgId)
       .maybeSingle();
     if (existe) {
+      const proposta = existe as {
+        status: string;
+        decided_at: string | null;
+        expires_at: string | null;
+      };
+      // `expired` tem mais de um motivo (oficial #6721). O vencimento só alcança
+      // proposta com o prazo no passado e grava `decided_at = agora`; o fecho do
+      // negócio (gatilho da migration 1288) grava ANTES do prazo. Encerrada
+      // antes do prazo com o negócio aberto = ele fechou e reabriu, ou voltou a
+      // andar: não dá para dizer "o negócio fechou" a quem o vê aberto.
+      let motivo = t("decidida");
+      if (proposta.status === "expired") {
+        const peloPrazo =
+          !proposta.decided_at ||
+          !proposta.expires_at ||
+          new Date(proposta.decided_at).getTime() >= new Date(proposta.expires_at).getTime();
+        if (peloPrazo) {
+          motivo = t("encerrada pelo prazo");
+        } else {
+          const { data: negocio } = await supabase
+            .from("crm_leads")
+            .select("status")
+            .eq("id", leadId)
+            .eq("organization_id", orgId)
+            .maybeSingle();
+          motivo =
+            (negocio as { status: string } | null)?.status === "open"
+              ? t("encerrada porque o negócio voltou a andar")
+              : t("encerrada porque o negócio fechou");
+        }
+      }
       return fail(
         "reactivation_not_pending",
-        `${t("Esta sugestão já foi")} ${
-          (existe as { status: string }).status === "expired" ? t("encerrada pelo prazo") : t("decidida")
-        }.`,
+        `${t("Esta sugestão já foi")} ${motivo}.`,
         409,
         { requestId },
       );

@@ -258,6 +258,8 @@ function linha(id: string, awaitingSince: string, lastInboundAt: string) {
     last_message_at: lastInboundAt,
     last_outbound_at: null,
     created_at: T("09:00"),
+    // Campo calculado do banco (migration 1290): o dublê o serve como coluna.
+    contato_pessoal: false,
   };
 }
 
