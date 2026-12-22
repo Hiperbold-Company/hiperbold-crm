@@ -38,6 +38,8 @@ interface Props {
   /** Quantas conversas estão marcadas. Zero = a barra não existe. */
   quantidade: number;
   pendente: boolean;
+  /** Lote grande em andamento: no lugar da contagem, quanto já foi. */
+  progresso?: { enviadas: number; total: number } | null;
   onFechar: () => void;
   onArquivar: () => void;
   onMarcarComoLida: () => void;
@@ -73,6 +75,7 @@ interface Props {
 export function BarraDeAcoesEmLote({
   quantidade,
   pendente,
+  progresso,
   onFechar,
   onArquivar,
   onMarcarComoLida,
@@ -113,9 +116,13 @@ export function BarraDeAcoesEmLote({
       data-rd-chat={rd("lote")}
     >
       <span className="mr-1 text-xs font-medium text-foreground">
-        {quantidade === 1
-          ? t("1 conversa selecionada")
-          : `${quantidade} ${t("conversas selecionadas")}`}
+        {progresso
+          ? t("{enviadas} de {total}")
+              .replace("{enviadas}", String(progresso.enviadas))
+              .replace("{total}", String(progresso.total))
+          : quantidade === 1
+            ? t("1 conversa selecionada")
+            : `${quantidade} ${t("conversas selecionadas")}`}
       </span>
       <Button
         size="sm"

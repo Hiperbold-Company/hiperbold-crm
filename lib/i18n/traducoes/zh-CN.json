@@ -8395,5 +8395,6 @@
   "Escreva o texto do aviso ao atendente.": "请编写客服通知的内容。",
   "O modelo do aviso ao atendente não existe nesta conexão, não está aprovado ou tem variável que não é texto. Escolha outro modelo.": "客服通知的模板在此连接中不存在、未获批准，或包含非文本变量。请选择其他模板。",
   "Preencha todas as variáveis do modelo do aviso ao atendente.": "请填写客服通知模板的所有变量。",
+  "{enviadas} de {total}": "{enviadas} / {total}",
   "Se a última mensagem do cliente tem até 10 minutos e ficou sem resposta, a IA tenta responder. Se é mais antiga, ela espera o cliente escrever de novo.": "如果客户的最后一条消息在 10 分钟以内且尚未得到回复，AI 会尝试回复；如果更早，AI 会等待客户再次发消息。"
 }
