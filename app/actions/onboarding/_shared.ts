@@ -34,6 +34,21 @@ export class OnboardingError extends Error {
   }
 }
 
+/** Recusas cuja mensagem já diz o que fazer; "entre de novo" não resolveria nenhuma delas. */
+const RECUSAS_COM_MOTIVO: ReadonlySet<OnboardingError["code"]> = new Set([
+  "forbidden",
+  "mfa_required",
+  "payment_required",
+]);
+
+/**
+ * A recusa do onboarding em texto para a tela. Papel, segundo fator e pagamento dizem o motivo;
+ * o resto (sessão vencida, empresa sumida, banco) fica com o `padrao` de quem chama.
+ */
+export function recusaEmTexto(err: unknown, padrao: string): string {
+  return err instanceof OnboardingError && RECUSAS_COM_MOTIVO.has(err.code) ? err.message : padrao;
+}
+
 export interface OnboardingCtx {
   userId: string;
   orgId: string;

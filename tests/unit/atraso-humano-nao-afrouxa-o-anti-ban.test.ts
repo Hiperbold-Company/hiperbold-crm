@@ -143,10 +143,14 @@ describe("fiação — o \"digitando…\" cobre o turno inteiro até a 1ª bolha
 
   it("para de renovar antes de toda bolha sair e no `finally` do turno", () => {
     // Renovar depois da mensagem leria como uma segunda resposta a caminho.
-    const envios = FONTE_INBOUND.match(/send: \(finalBody: string\) => \{\n\s*pararDigitando\(\);/g) ?? [];
-    const todos = FONTE_INBOUND.match(/send: \(finalBody: string\) => \{/g) ?? [];
-    expect(todos.length).toBeGreaterThan(0);
-    expect(envios.length).toBe(todos.length);
+    // Antes de parar, só a conferência de mensagem nova (que, quando descarta, não envia nada).
+    const envio = FONTE_INBOUND.slice(FONTE_INBOUND.indexOf("send_message: tool({"));
+    const callbacks =
+      envio.match(
+        /(?:send:|beforeSendArgs\.send =) async \(finalBody: string\) => \{\n(?:(?!pararDigitando).*\n){0,2}\s*if \(await clienteEscreveuAntesDaPrimeiraBolha\(\)\) return ENVIO_ABORTADO_POR_OBSOLETA;\n\s*pararDigitando\(\);/g,
+      ) ?? [];
+    // Os dois do `send_message`: o comum e o das opções.
+    expect(callbacks.length).toBe(2);
     expect(FONTE_INBOUND).toMatch(/\} finally \{\n\s*\/\/[^\n]*\n\s*pararDigitando\(\);\n\s*await mcpCleanup\?\.\(\);/);
   });
 
@@ -184,7 +188,7 @@ describe("fiação — a espera humana é paga UMA vez por turno", () => {
     // O do `send_message` — o `send_template`, antes dele, tem um callback homônimo.
     const doSendMessage = FONTE_INBOUND.indexOf("send_message: tool({");
     expect(doSendMessage).toBeGreaterThan(-1);
-    const i = FONTE_INBOUND.indexOf("send: (finalBody: string) =>", doSendMessage);
+    const i = FONTE_INBOUND.indexOf("send: async (finalBody: string) =>", doSendMessage);
     expect(i).toBeGreaterThan(-1);
     // IA calada: a guarda `pessoaAssumiuDuranteOTurno` entrou no `enviar` deste
     // callback e empurrou a âncora ~90 caracteres; a saída por voz (`enviarVoz`) e o

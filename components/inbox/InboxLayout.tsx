@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, startTransition } from "react";
 import { useT } from "@/hooks/i18n/useT";
+import { useTrocaDeOrganizacaoDaConversa } from "@/hooks/inbox/useTrocaDeOrganizacaoDaConversa";
+import { useAgoraDaTela } from "@/hooks/system/useAgoraDaTela";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth, usePermission } from "@/hooks/auth/AuthProvider";
 import { roleAtLeast } from "@/lib/auth/types";
@@ -288,6 +290,12 @@ interface InboxLayoutProps {
    * faria a lateral nascer completa e "pular" para a escolhida.
    */
   modulosDaLateral?: ModuloDaLateral[];
+  /**
+   * O instante em que o SERVIDOR pintou a Inbox, em ISO. O primeiro render usa
+   * este relógio para o HTML e a hidratação dizerem a mesma coisa; ausente =
+   * relógio local.
+   */
+  agoraInicial?: string | null;
 }
 
 export function InboxLayout({
@@ -296,6 +304,7 @@ export function InboxLayout({
   rascunho = null,
   painelRecolhidoInicial = false,
   modulosDaLateral,
+  agoraInicial = null,
 }: InboxLayoutProps = {}) {
   const t = useT();
   const rd = useMarcaDoChat();
@@ -644,6 +653,11 @@ export function InboxLayout({
   const selectionNotFound =
     needsFetch && !single.isPending && !single.data && isNotFound(single.error);
 
+  // Push de OUTRA empresa: antes de acusar "fora do seu acesso", a tela
+  // pergunta ao servidor se a conversa é de uma organização da qual a pessoa é
+  // membro — sendo, a empresa ativa troca e a página recarrega no mesmo link.
+  const trocandoDeOrganizacao = useTrocaDeOrganizacaoDaConversa(selectionNotFound ? selectedId : null);
+
   const colunas = colunasDoCelular(Boolean(selectedId));
   // O teclado do celular, medido só com conversa aberta (ver `colunasDoCelular`).
   const conversaRef = useRef<HTMLDivElement | null>(null);
@@ -774,11 +788,10 @@ export function InboxLayout({
   // A janela vence SOZINHA com a aba aberta. Sem este relógio, quem deixa o
   // inbox aberto a tarde inteira seguiria com o composer liberado numa conversa
   // que já venceu — e o bloqueio só apareceria no próximo recarregamento.
-  const [agoraJanela, setAgoraJanela] = useState(() => new Date());
-  useEffect(() => {
-    const t = setInterval(() => setAgoraJanela(new Date()), 30_000);
-    return () => clearInterval(t);
-  }, []);
+  // O primeiro render usa o instante do servidor (`agoraInicial`); depois de
+  // hidratar passa ao relógio do navegador. Antes, a hora do cliente entrava no
+  // HTML hidratado e o React recuperava a árvore (#418).
+  const agoraJanela = useAgoraDaTela(agoraInicial);
 
   // A janela de 24h fecha o composer, e o motivo DIZ há quanto tempo fechou.
   //
@@ -1132,6 +1145,7 @@ export function InboxLayout({
           <ConversationList
             listQuery={listQ}
             filters={filters}
+            agora={agoraJanela}
             selectedId={selectedId}
             onSelect={handleSelect}
             onVisibleChange={handleVisibleChange}
@@ -1229,6 +1243,7 @@ export function InboxLayout({
             <ConversationHeader
               key={selectedConversation.id}
               conversation={selectedConversation}
+              agora={agoraJanela}
               onAbrirConversa={handleSelect}
               onMarcarComoNaoLida={podeAgirEmLote ? marcarAbertaComoNaoLida : undefined}
               onBuscar={() =>
@@ -1268,6 +1283,7 @@ export function InboxLayout({
             <div className="min-h-0 flex-1 overflow-hidden">
               <ChatThread
                 conversationId={selectedConversation.id}
+                agora={agoraJanela}
                 searchTerm={buscaAberta ? busca.termo : ""}
                 provider={selectedConversation.channel_sessions?.provider ?? null}
                 onResponder={setRespondendo}
@@ -1372,7 +1388,9 @@ export function InboxLayout({
           </>
         ) : selectionNotFound ? (
           <div className="flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
-            {t("Conversa não encontrada ou fora do seu acesso.")}
+            {trocandoDeOrganizacao
+              ? t("Verificando o acesso à conversa…")
+              : t("Conversa não encontrada ou fora do seu acesso.")}
           </div>
         ) : (
           <div data-rd-chat={rd("vazio")} className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">

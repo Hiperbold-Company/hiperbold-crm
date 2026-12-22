@@ -35,14 +35,17 @@ import type { Produto } from "@/lib/schemas/produtos";
 export function EdicaoDoProduto({ produto, aoFechar }: { produto: Produto; aoFechar: () => void }) {
   const t = useT();
   const router = useRouter();
-  const [rascunho, setRascunho] = React.useState<RascunhoDaEdicao>(() => rascunhoDaEdicao(produto));
+  // O catálogo pode recarregar com o rascunho aberto. O diff é contra o produto
+  // de quando abriu, para campo não mexido nunca desfazer uma importação.
+  const [produtoAoAbrir] = React.useState(produto);
+  const [rascunho, setRascunho] = React.useState<RascunhoDaEdicao>(() => rascunhoDaEdicao(produtoAoAbrir));
   const [salvando, setSalvando] = React.useState(false);
 
   const somenteLeitura = sincronizadoDeOrigem(produto.origem);
   const desabilitado = somenteLeitura || salvando;
 
   async function salvar() {
-    const { corpo, erro } = corpoDaEdicao(rascunho, produto, t);
+    const { corpo, erro } = corpoDaEdicao(rascunho, produtoAoAbrir, t);
     if (erro) {
       toast.error(erro);
       return;

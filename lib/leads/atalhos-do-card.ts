@@ -178,6 +178,7 @@ export function modeloAceito(bruto: string | null | undefined): boolean {
   if (esquema === "http:" || esquema === "https:") {
     if (!cauda.startsWith("//")) return false;
     if (marcadorNoDominio(cauda)) return false;
+    if (!hostDoModeloTemPonto(modelo)) return false;
   }
 
   return true;
@@ -200,7 +201,8 @@ export type RecusaDoModelo =
   | "esquema_proibido"
   | "sem_destino"
   | "sem_barras"
-  | "marcador_no_dominio";
+  | "marcador_no_dominio"
+  | "dominio_sem_ponto";
 
 export function motivoDaRecusaDoModelo(
   bruto: string | null | undefined,
@@ -217,6 +219,7 @@ export function motivoDaRecusaDoModelo(
   if (esquema === "http:" || esquema === "https:") {
     if (!cauda.startsWith("//")) return "sem_barras";
     if (marcadorNoDominio(cauda)) return "marcador_no_dominio";
+    if (!hostDoModeloTemPonto(modelo)) return "dominio_sem_ponto";
   }
   return null;
 }
@@ -285,7 +288,7 @@ function documentoDoContato(dados: DadosDoAtalho): string | null {
 /**
  * O valor de UM marcador, ou `null` quando o dado não existe.
  *
- * `null` é a resposta que importa: é ela que faz o botão sumir em vez de abrir
+ * `null` é a resposta que importa: é ela que faz o botão não abrir em vez de abrir
  * um link com `{{telefone}}` cru ou vazio — o defeito que a issue proíbe.
  *
  * Campo personalizado sem prefixo procura no NEGÓCIO primeiro e no contato
@@ -347,7 +350,7 @@ function preencher(
 }
 
 /**
- * O `href` do clique, ou `null`. `null` = o botão não aparece.
+ * O `href` do clique, ou `null`. `null` = não há link.
  *
  * A ordem é defesa em profundidade: o MODELO passa na régua, cada valor é
  * codificado, e o RESULTADO passa na mesma régua de novo. A última conferência
@@ -400,7 +403,7 @@ export function montarHref(
 }
 
 /**
- * O que a tela desenha: só atalho válido E com TODOS os marcadores resolvidos.
+ * Só o que abre: atalho válido E com TODOS os marcadores resolvidos.
  *
  * A lista vem do `settings` de um funil, que é jsonb — pode estar suja. Cada
  * item é julgado SOZINHO, de propósito: um atalho quebrado não derruba os
@@ -410,21 +413,11 @@ export function atalhosParaExibir(
   atalhos: unknown,
   dados: DadosDoAtalho,
 ): AtalhoExibivel[] {
-  const lista = Array.isArray(atalhos) ? atalhos : [];
-  const saida: AtalhoExibivel[] = [];
-  for (const item of lista.slice(0, MAX_ATALHOS)) {
-    const atalho = lerAtalho(item);
-    if (!atalho) continue;
-    const href = montarHref(atalho.url, dados);
-    if (!href) continue;
-    saida.push({
-      rotulo: atalho.rotulo,
-      icone: atalho.icone,
-      href,
-      externo: !href.startsWith("tel:"),
-    });
-  }
-  return saida;
+  return itensDoAtalho(atalhos, dados).flatMap((item) =>
+    item.disponivel
+      ? [{ rotulo: item.rotulo, icone: item.icone, href: item.href, externo: item.externo }]
+      : [],
+  );
 }
 
 /**
@@ -462,4 +455,64 @@ export function atalhosDoFunil(settings: unknown): AtalhoDoCard[] {
     if (atalho) saida.push(atalho);
   }
   return saida;
+}
+
+/** O host escrito no modelo `http(s)` tem ponto? Mesma leitura de `montarHref`. */
+function hostDoModeloTemPonto(modelo: string): boolean {
+  try {
+    return new URL(modelo.replace(MARCADOR, "x")).hostname.includes(".");
+  } catch {
+    return false;
+  }
+}
+
+/** Um item da faixa: o link pronto, ou o botão desabilitado com o que falta. */
+export type ItemDoAtalho =
+  | ({ disponivel: true } & AtalhoExibivel)
+  | {
+      disponivel: false;
+      rotulo: string;
+      icone: IconeDeAtalho;
+      /**
+       * `endereco`: quem configura o funil conserta. `dado`: falta preencher.
+       * `invalido`: preenchido sem forma. `numero`: o `tel:` fica curto.
+       */
+      motivo: "endereco" | "dado" | "invalido" | "numero";
+      faltando: string[];
+      invalidos: Array<"telefone" | "email">;
+    };
+
+function motivoDeNaoAbrir(url: string, dados: DadosDoAtalho) {
+  const nada = { faltando: [] as string[], invalidos: [] as Array<"telefone" | "email"> };
+  if (!modeloAceito(url)) return { motivo: "endereco" as const, ...nada };
+  const faltando: string[] = [];
+  const invalidos: Array<"telefone" | "email"> = [];
+  for (const chave of marcadoresDoModelo(url)) {
+    if (valorDoMarcador(chave, dados) !== null) continue;
+    // Telefone e e-mail preenchidos mas sem forma não são "campo que falta".
+    if (chave === "telefone" && texto(dados.telefone)) invalidos.push(chave);
+    else if (chave === "email" && texto(dados.email)) invalidos.push(chave);
+    else faltando.push(chave);
+  }
+  if (faltando.length > 0) return { motivo: "dado" as const, faltando, invalidos: [] };
+  if (invalidos.length > 0) return { motivo: "invalido" as const, faltando: [], invalidos };
+  const tel = esquemaDoModelo(texto(url)) === "tel:";
+  return { motivo: tel ? ("numero" as const) : ("endereco" as const), ...nada };
+}
+
+/**
+ * A faixa inteira, na ordem gravada (#3487): atalho sem o dado continua na tela,
+ * desabilitado e explicado, para quem atende saber o que preencher. Nenhum link
+ * nasce sem todos os marcadores resolvidos.
+ */
+export function itensDoAtalho(atalhos: unknown, dados: DadosDoAtalho): ItemDoAtalho[] {
+  const lista = Array.isArray(atalhos) ? atalhos : [];
+  return lista.slice(0, MAX_ATALHOS).flatMap((item): ItemDoAtalho[] => {
+    const atalho = lerAtalho(item);
+    if (!atalho) return [];
+    const { rotulo, icone, url } = atalho;
+    const href = montarHref(url, dados);
+    if (!href) return [{ disponivel: false, rotulo, icone, ...motivoDeNaoAbrir(url, dados) }];
+    return [{ disponivel: true, rotulo, icone, href, externo: !href.startsWith("tel:") }];
+  });
 }

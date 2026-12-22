@@ -13,7 +13,7 @@
  * também. A rota de upload continua
  * sem gravar na campanha — a imagem só fica quando a campanha é salva.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   AlertDialog,
@@ -33,13 +33,11 @@ import { Warning } from "@/lib/ui/icons";
 
 import {
   camposMudaram,
-  filtroDosCampos,
-  legendaComTeto,
+  chaveDaContagem,
   perdasDaTroca,
   problemasDaCampanha,
   problemasDoPublico,
   trocarTipoNosCampos,
-  variaveisParaEnviar,
   type CamposDaCampanha,
 } from "./camposDaCampanha";
 import {
@@ -89,7 +87,7 @@ export function FormularioDaCampanha({
   onCancelar,
 }: Props) {
   const t = useT();
-  const previa = usePreviaDaAudiencia();
+  const consulta = usePreviaDaAudiencia();
   const [campos, setCampos] = useState<CamposDaCampanha>(inicial);
   const carga = useRef(inicial);
   const [salvando, setSalvando] = useState(false);
@@ -104,7 +102,7 @@ export function FormularioDaCampanha({
     setCampos((atual) => ({ ...atual, [campo]: valor }));
 
   const cenario = useCenarioDaCampanha(campos);
-  const { canal, modelo } = campos;
+  const { canal } = campos;
 
   // ═══ Alteração não salva ═══
   const sujo = camposMudaram(campos, carga.current);
@@ -154,12 +152,14 @@ export function FormularioDaCampanha({
     setTrocaPara(null);
   }
 
-  const filtro = useMemo(() => filtroDosCampos(campos), [campos]);
+  // A contagem só vale para o pedido que a gerou: trocou o público, ela some.
+  const chaveDaPrevia = chaveDaContagem(campos, cenario, campanhaId);
+  const previa =
+    consulta.variables && JSON.stringify(consulta.variables) !== chaveDaPrevia
+      ? { isPending: false, data: undefined }
+      : consulta;
   const temCriterio = problemasDoPublico(campos).length === 0;
   const podeSalvar = problemasDaCampanha(campos, { ehOficial, modeloPronto }).length === 0;
-  // D-251: com imagem, o texto é legenda (até 1024). O contador e o aviso moram em
-  // `CamposDoConteudo`; aqui só a prévia, que aplica o mesmo teto da preparação.
-  const comTetoDeLegenda = !ehOficial && legendaComTeto(campos);
 
   async function salvar() {
     if (enviando.current) return;
@@ -223,26 +223,7 @@ export function FormularioDaCampanha({
             type="button"
             variant="outline"
             disabled={!temCriterio || previa.isPending}
-            onClick={() =>
-              previa.mutate({
-                audience_filter: filtro,
-                message_body: ehOficial ? "" : campos.texto,
-                ...(campanhaId ? { campaign_id: campanhaId } : {}),
-                // D-251: com imagem, a prévia aplica o teto da legenda, como a preparação.
-                ...(comTetoDeLegenda ? { com_imagem: true, dividir: campos.dividir === true } : {}),
-                ...(ehOficial && modelo
-                  ? {
-                      modelo: {
-                        channel_session_id: canal,
-                        name: modelo.name,
-                        language: modelo.language,
-                        variables: variaveisParaEnviar(modelo.variables),
-                      },
-                      ...(campos.imagem !== null || campos.arquivoDaImagem !== null ? { imagem_a_seguir: true } : {}),
-                    }
-                  : {}),
-              })
-            }
+            onClick={() => consulta.mutate(JSON.parse(chaveDaPrevia) as Parameters<typeof consulta.mutate>[0])}
           >
             {previa.isPending ? t("Contando…") : t("Ver quantas pessoas")}
           </Button>

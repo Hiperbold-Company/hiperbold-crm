@@ -40,6 +40,7 @@ import {
   type MotivoDaResolucao,
   type MotivoDoAviso,
 } from "@/lib/channels/canal-mudo";
+import { rotuloDoCanalDaConversa } from "@/lib/channels/estado";
 import { estadoDoAgente } from "@/lib/ai/agents/no-ar";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -50,15 +51,25 @@ export const dynamic = "force-dynamic";
 /** Teto por rodada. Leitura de banco, sem rede — cabe folgado numa instalação real. */
 const LIMITE = 500;
 
-/** O que o corpo do aviso diz a quem abre a Central. Sem jargão e com a saída. */
-const CORPO_DO_AVISO =
-  "Este canal está em modo de teste e não tem nenhum número autorizado, " +
-  "então a IA não responde a ninguém nele — as mensagens chegam no Inbox e " +
-  "ficam sem resposta automática. Em Conexões, autorize os números de teste " +
-  "ou abra o canal ao público.";
-
 /** O que o cron lê de cada conexão: a regra (`CanalParaAvaliar`) mais o que o texto precisa. */
-type CanalLido = CanalParaAvaliar;
+type CanalLido = CanalParaAvaliar & { display_name?: string | null; phone_number?: string | null };
+
+const canalNoTexto = (canal: CanalLido): string => {
+  const nome = rotuloDoCanalDaConversa(canal);
+  return nome === null ? "Este canal" : `O canal «${nome}»`;
+};
+
+/**
+ * O que o corpo do aviso diz a quem abre a Central. A última frase é a SAÍDA e
+ * muda com o motivo: sem quem responda, autorizar testador não faz a IA falar.
+ */
+function corpoDoAviso(canal: CanalLido | undefined, motivo: MotivoDoAviso = "sem_testador_autorizado"): string {
+  return (
+    `${canal ? canalNoTexto(canal) : "Este canal"} está em modo de teste e não tem nenhum número autorizado, ` +
+    "então a IA não responde a ninguém nele — as mensagens chegam no Inbox e " +
+    `ficam sem resposta automática. ${saidaDoAviso(canal, motivo)}`
+  );
+}
 
 /**
  * No oficial, rede social (Instagram, Facebook…) autoriza CONTAS de teste. Neste
@@ -69,23 +80,14 @@ function ehCanalSocial(_canal: CanalLido | undefined): boolean {
   return false;
 }
 
-/**
- * #4909, saída 2 — o motivo NOMEADO do silêncio, quando não é a lista.
- *
- * A frase entra DEPOIS do texto de antes, e só quando existe bloqueio novo: as
- * saídas 1 e 3 (nome da conexão e "contas de teste") continuam mandando no
- * texto gravado, byte a byte. O que se acrescenta é o que faltava — o clique que
- * faz a IA voltar a responder. `null` = há agente no ar e/ou roteador ligado:
- * nada a acrescentar, nada de alarme.
- */
-function fraseDoMotivo(
-  canal: CanalLido | undefined,
-  motivo: MotivoDoAviso,
-): string | null {
+/** #4909: o clique que resolve AQUELE bloqueio. */
+function saidaDoAviso(canal: CanalLido | undefined, motivo: MotivoDoAviso): string {
   const contas = ehCanalSocial(canal);
   switch (motivo) {
     case "sem_testador_autorizado":
-      return null;
+      return contas
+        ? "Em Conexões, autorize as contas de teste ou abra o canal ao público."
+        : "Em Conexões, autorize os números de teste ou abra o canal ao público.";
     case "agente_pausado":
       return (
         contas
@@ -99,8 +101,8 @@ function fraseDoMotivo(
     case "sem_agente_no_canal":
       return (
         contas
-          ? "Nenhum agente publicado atende este canal: em IA › Agentes, ligue um agente a ele antes de autorizar contas de teste ou abrir o canal ao público."
-          : "Nenhum agente publicado atende este canal: em IA › Agentes, ligue um agente a ele antes de autorizar números de teste ou abrir o canal ao público."
+          ? "Nenhum agente publicado atende este canal: em IA › Agentes, ligue um agente a ele e publique a versão — autorizar contas de teste ou abrir o canal ao público não faz a IA responder sem um agente no canal."
+          : "Nenhum agente publicado atende este canal: em IA › Agentes, ligue um agente a ele e publique a versão — autorizar números de teste ou abrir o canal ao público não faz a IA responder sem um agente no canal."
       );
   }
 }
@@ -267,7 +269,7 @@ async function handle(req: NextRequest): Promise<Response> {
 
   const { data: canaisBruto, error: erroCanais } = await admin
     .from("channel_sessions")
-    .select("id, organization_id, status, archived_at, last_status_change_at, metadata")
+    .select("id, organization_id, status, archived_at, last_status_change_at, metadata, display_name, phone_number")
     .is("archived_at", null)
     .limit(LIMITE);
 
@@ -286,12 +288,16 @@ async function handle(req: NextRequest): Promise<Response> {
   let avisados = 0;
   let resolvidos = 0;
 
-  const resolver = async (aviso: AvisoAberto, motivo: MotivoDaResolucao): Promise<void> => {
+  const resolver = async (
+    aviso: AvisoAberto,
+    motivo: MotivoDaResolucao,
+    canal?: CanalLido,
+  ): Promise<void> => {
     const { data } = await admin
       .from("agent_inbox_items")
       .update({
         status: "resolved",
-        body: `${CORPO_DO_AVISO}\n\nResolvido pelo sistema: ${MOTIVO_LEGIVEL[motivo]}.`,
+        body: `${corpoDoAviso(canal)}\n\nResolvido pelo sistema: ${MOTIVO_LEGIVEL[motivo]}.`,
       })
       .eq("id", aviso.id)
       // O `status` no filtro é a trava: duas rodadas simultâneas (cron + curl à
@@ -311,14 +317,12 @@ async function handle(req: NextRequest): Promise<Response> {
     abertos.delete(canal.id);
 
     if (desfecho.acao === "resolver") {
-      if (aberto) await resolver(aberto, desfecho.motivo);
+      if (aberto) await resolver(aberto, desfecho.motivo, canal);
       continue;
     }
     if (desfecho.acao === "aguardar" || aberto) continue;
 
-    // O texto de antes manda; o motivo novo só ACRESCENTA a frase do bloqueio.
-    const frase = fraseDoMotivo(canal, desfecho.motivo);
-    const corpoDoSilencio = frase === null ? CORPO_DO_AVISO : `${CORPO_DO_AVISO} ${frase}`;
+    const corpoDoSilencio = corpoDoAviso(canal, desfecho.motivo);
     const { data } = await admin
       .from("agent_inbox_items")
       .insert({
@@ -328,7 +332,7 @@ async function handle(req: NextRequest): Promise<Response> {
         // assim de propósito. Crítico aqui gastaria o alarme que a Central
         // reserva para o que já custou dinheiro ou cliente.
         severity: "warn",
-        title: "Este canal está em modo de teste — a IA não responde ninguém",
+        title: `${canalNoTexto(canal)} está em modo de teste — a IA não responde ninguém`,
         body: `${corpoDoSilencio}\n\nAssim há ${desfecho.diasMudo} dia(s).`,
         ref_kind: "channel_session",
         ref_id: canal.id,

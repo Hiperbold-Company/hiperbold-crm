@@ -48,7 +48,9 @@
  * mesma ação de decidir que o Operador passou a cobri-la.
  */
 export const EQUIVALENTE_NO_OPERADOR: Readonly<Record<string, readonly string[]>> = {
-  update_lead_state: ['crm_move_lead_stage', 'crm_update_lead'],
+  // `crm_update_lead` edita os campos do card e NÃO move etapa: marcar só ela tirava
+  // o avanço do funil do Conversador sem dar a ninguém.
+  update_lead_state: ['crm_move_lead_stage'],
   schedule_followup: ['crm_schedule_followup'],
 };
 

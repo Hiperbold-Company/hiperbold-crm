@@ -200,7 +200,7 @@ describe("lerPreferenciaDeLembrete — o metadata é dado alheio", () => {
 });
 
 describe("decidirWhatsappDoLembrete — o canal opcional", () => {
-  const comCanal = { temCanal: true, temTelefone: true, temContato: true };
+  const comCanal = { temCanal: true, temTelefone: true, temContato: true, canalAlcancaTelefone: true, canalAceitaTextoLivre: true };
 
   it("quem não escolheu WhatsApp não recebe, mesmo com canal e número prontos", () => {
     const r = decidirWhatsappDoLembrete({ ...comCanal, pref: pref({ whatsapp: false }) });
@@ -232,5 +232,11 @@ describe("decidirWhatsappDoLembrete — o canal opcional", () => {
     const r = decidirWhatsappDoLembrete({ ...comCanal, pref: pref({ whatsapp: true, whatsapp_numero: "5511999990000" }) });
     expect(r.enviar).toBe(true);
     expect(r.motivo).toBeNull();
+  });
+
+  it("só há canal social para um telefone, ou a janela do canal está fechada: pula com o motivo", () => {
+    const opcoes = { ...comCanal, pref: pref({ whatsapp: true }) };
+    expect(decidirWhatsappDoLembrete({ ...opcoes, canalAlcancaTelefone: false }).motivo).toBe("canal_social");
+    expect(decidirWhatsappDoLembrete({ ...opcoes, canalAceitaTextoLivre: false }).motivo).toBe("fora_da_janela");
   });
 });

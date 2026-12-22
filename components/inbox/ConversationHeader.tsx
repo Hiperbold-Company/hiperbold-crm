@@ -71,6 +71,8 @@ interface Props {
    * a prop o botão não existe (cabeçalho fora da Inbox).
    */
   onMarcarComoNaoLida?: () => void;
+  /** O instante da tela, do layout, para o selo da janela e o botão de vídeo. */
+  agora?: Date;
 }
 
 /**
@@ -106,6 +108,7 @@ export function ConversationHeader({
   onBuscar,
   buscaAberta,
   botaoBuscaRef,
+  agora,
 }: Props) {
   const t = useT();
   const rd = useMarcaDoChat();
@@ -136,6 +139,7 @@ export function ConversationHeader({
   const [devolverAoFechar, setDevolverAoFechar] = useState(true);
   const [confirmArquivarOpen, setConfirmArquivarOpen] = useState(false);
   const podeEnsinar = usePermission("inbox.claim");
+  const podeAssumirPorPapel = usePermission("inbox.claim");
   const [confirmPessoalOpen, setConfirmPessoalOpen] = useState(false);
 
   const c = conversation.contacts ?? null;
@@ -234,6 +238,18 @@ export function ConversationHeader({
 
   const encerrada = status === "closed" || status === "archived" || status === "resolved";
   /**
+   * ASSUMIR A CONVERSA DE UM COLEGA (oficial, item 153). Quem pode reatribuir
+   * (atendente ou acima, a mesma régua do Transferir) pega para si sem depender
+   * do colega. A tela só oferece: quem decide é a rota `/claim` (`requireRole`)
+   * e `fn_conversation_assign`, que recusa conversa fora da visibilidade de quem
+   * pede. Encerrada fica de fora: ali o caminho é Reabrir.
+   */
+  const podeAssumirDeColega =
+    podeAssumirPorPapel &&
+    !encerrada &&
+    conversation.assigned_to_user_id != null &&
+    !isMineAssigned;
+  /**
    * A VOLTA aparece sempre que há algo a devolver — inclusive em conversa
    * ENCERRADA. Antes ela era condicionada a `status !== "closed"`, e o resultado
    * era um beco sem saída medido: atendente assume, fecha, sai de férias; a
@@ -314,6 +330,7 @@ export function ConversationHeader({
           <JanelaSelo
             provider={conversation.channel_sessions?.provider ?? null}
             lastInboundAt={conversation.last_inbound_at}
+            agora={agora}
           />
         </div>
 
@@ -417,7 +434,7 @@ export function ConversationHeader({
               podeConvidar={podeConvidar}
               atendenteId={user.id}
             />
-            {isOpen && (
+            {(isOpen || podeAssumirDeColega) && (
               <Button
                 size="sm"
                 variant="default"
@@ -619,6 +636,7 @@ export function ConversationHeader({
                 lastInboundAt={conversation.last_inbound_at}
                 bloqueio={motivoDoContato(c, t)}
                 encerrada={status === "closed"}
+                agora={agora}
               />
               {/* ATENDIMENTO CONJUNTO (#2542): quem participa desta conversa, e a
                   porta para convidar mais um. Fica na barra de ações, junto das
@@ -740,6 +758,7 @@ export function ConversationHeader({
               lastInboundAt={conversation.last_inbound_at}
               bloqueio={motivoDoContato(c, t)}
               encerrada={status === "closed"}
+              agora={agora}
             />
             {/* ATENDIMENTO CONJUNTO (#2542): quem participa desta conversa, e a
                 porta para convidar mais um. Fica na barra de ações, junto das
@@ -753,7 +772,7 @@ export function ConversationHeader({
               podeConvidar={podeConvidar}
               atendenteId={user.id}
             />
-            {isOpen && (
+            {(isOpen || podeAssumirDeColega) && (
               <Button
                 size="sm"
                 variant="default"

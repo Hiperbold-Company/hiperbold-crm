@@ -246,6 +246,8 @@ function banco(linhas: Linha[]) {
           const enc: Record<string, unknown> = { error: null };
           enc.eq = () => enc;
           enc.in = () => enc;
+          enc.is = () => enc;
+          enc.or = () => enc;
           // A pausa termina o UPDATE com `select("id")` e confere as linhas
           // afetadas (#534): o dublê devolve a linha, como o supabase-js.
           enc.select = () => enc;

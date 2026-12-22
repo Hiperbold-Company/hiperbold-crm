@@ -21,6 +21,7 @@
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { lancarFalhaDeIngestao } from "@/lib/waha/falha-transitoria";
 import { lerEnvelope, type LeituraDeEnvelope } from "@/lib/webhooks/contrato";
 
 const texto = z.string().nullish();
@@ -102,18 +103,22 @@ export function parseUazapiAtualizacao(env: UazapiAtualizacao): LeituraDaAtualiz
  *
  * `atualizadas: 0` não é erro: pode ser o recibo de uma mensagem que não é
  * nossa (o número conversa por fora do CRM) ou de uma que já estava lida.
+ *
+ * Falha do banco LANÇA. Reaplicar é seguro: é o mesmo valor na mesma linha, e a
+ * que já foi lida continua fora do filtro.
  */
 export async function aplicarStatusUazapi(
   admin: SupabaseClient,
   input: { organizationId: string; externalIds: string[]; status: DesfechoDeEntrega },
 ): Promise<{ atualizadas: number }> {
-  const { data } = await admin
+  const { data, error } = await admin
     .from("messages")
     .update({ status: input.status })
     .eq("organization_id", input.organizationId)
     .in("external_id", input.externalIds)
     .not("status", "in", "(read)")
     .select("id");
+  if (error) lancarFalhaDeIngestao("uazapi_status_update_failed", error);
 
   return { atualizadas: (data ?? []).length };
 }

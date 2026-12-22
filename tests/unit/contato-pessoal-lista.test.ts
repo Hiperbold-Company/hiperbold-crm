@@ -35,14 +35,9 @@ const CONTAS = semComentarios(fonte("app", "api", "v1", "conversations", "counts
 const HISTORICO = semComentarios(fonte("app", "api", "v1", "messages", "_handler.ts"));
 
 describe("lista do inbox esconde pessoal (critério 1)", () => {
-  it("a query principal exclui os contatos pessoais", () => {
-    expect(LISTA).toMatch(/idsDeContatosPessoais/);
-    expect(LISTA).toMatch(/\.not\("contact_id",\s*"in"/);
-  });
-
-  it("a primitiva de ids é a mesma da busca (uma régua só)", () => {
-    expect(LISTA).toMatch(/export async function idsDeContatosPessoais/);
-    expect(LISTA).toMatch(/\.eq\("is_personal",\s*true\)/);
+  it("a query principal exclui no banco, sem lista de ids cortada (migration 1290)", () => {
+    expect(LISTA).toMatch(/query = query\.eq\("contato_pessoal",\s*false\)/);
+    expect(LISTA).not.toMatch(/\.not\("contact_id",\s*"in"/);
   });
 });
 
@@ -51,17 +46,17 @@ describe("busca zera para pessoal (critério 2: nome, telefone e prévia)", () =
     expect(LISTA).toMatch(/\.eq\("is_personal",\s*false\)/);
   });
 
-  it("a prévia segue coberta pelo .not da query principal", () => {
+  it("a prévia segue coberta pelo filtro da query principal", () => {
     // Sem ids casados a busca por conteúdo segue sozinha — mas a conversa de
     // pessoal nunca está na query principal para ser achada por ela.
-    expect(LISTA).toMatch(/\.not\("contact_id",\s*"in"/);
+    expect(LISTA).toMatch(/query = query\.eq\("contato_pessoal",\s*false\)/);
   });
 });
 
 describe("contagem cai junto com a lista (critério 3)", () => {
   it("toda contagem nasce com a mesma exclusão", () => {
-    expect(CONTAS).toMatch(/idsDeContatosPessoais/);
-    expect(CONTAS).toMatch(/\.not\("contact_id",\s*"in"/);
+    expect(CONTAS).toMatch(/\.eq\("contato_pessoal",\s*false\)/);
+    expect(CONTAS).not.toMatch(/idsDeContatosPessoais/);
   });
 });
 

@@ -43,13 +43,14 @@ const FALHAS_SEGUIDAS_PARA_PARAR = 3;
 
 type Admin = ReturnType<typeof createAdminClient>;
 
-interface LinhaArquivada {
+export interface LinhaArquivada {
   id: string;
   organization_id: string;
   channel_session_id: string | null;
   payload_parsed: unknown;
   attempts: number;
   error_message: string | null;
+  received_at: string;
 }
 
 export interface ResultadoDoReplay {
@@ -59,7 +60,7 @@ export interface ResultadoDoReplay {
   desistidas: number;
 }
 
-async function marcarMorta(admin: Admin, linha: LinhaArquivada, motivo: string, tentativas: number): Promise<void> {
+export async function marcarMorta(admin: Admin, linha: LinhaArquivada, motivo: string, tentativas: number): Promise<void> {
   const { error } = await admin
     .from("webhook_events_log")
     .update({ status: "dead", attempts: tentativas, error_message: motivo.slice(0, 500) })
@@ -71,7 +72,7 @@ async function marcarMorta(admin: Admin, linha: LinhaArquivada, motivo: string, 
 }
 
 /** Um aviso aberto por organização enquanto durar — Central inundada ninguém lê. */
-async function avisarMensagemPerdida(admin: Admin, linha: LinhaArquivada, tentativas: number): Promise<void> {
+export async function avisarMensagemPerdida(admin: Admin, linha: LinhaArquivada, tentativas: number): Promise<void> {
   try {
     const { data: jaAberto } = await admin
       .from("agent_inbox_items")
@@ -120,11 +121,13 @@ export async function reprocessarArquivoDeWebhooks(
   const corte = new Date(now.getTime() - ESPERA_MS).toISOString();
   const { data, error } = await admin
     .from("webhook_events_log")
-    .select("id, organization_id, channel_session_id, payload_parsed, attempts, error_message")
+    .select("id, organization_id, channel_session_id, payload_parsed, attempts, error_message, received_at")
     .eq("provider", "waha")
     .eq("status", "error")
     .like("error_message", `${PREFIXO_TRANSITORIA}%`)
     .lt("received_at", corte)
+    // Quem já falhou mais vai para o fim: linha ruim não segura a das outras empresas.
+    .order("attempts", { ascending: true })
     .order("received_at", { ascending: true })
     .limit(LOTE);
   if (error) throw new Error(`query_failed: ${error.message}`);
@@ -148,13 +151,21 @@ export async function reprocessarArquivoDeWebhooks(
       continue;
     }
 
+    const sessaoId = linha.channel_session_id;
+    if (!sessaoId) {
+      // A conexão foi excluída (a FK zera a coluna): não há onde entrar. Sem aviso — foi decisão de alguém.
+      await marcarMorta(admin, linha, "replay: canal inexistente ou arquivado", linha.attempts);
+      r.desistidas += 1;
+      continue;
+    }
+
     const base = () =>
       admin
         .from("channel_sessions")
         .select(
           "id, organization_id, waha_session_name, webhook_secret_encrypted, status, is_warmup_complete, warmup_started_at",
         )
-        .eq("id", linha.channel_session_id ?? "")
+        .eq("id", sessaoId)
         .eq("organization_id", linha.organization_id);
     const { data: session, error: sessErr } = await queryTolerantToMissingArchived(
       () => base().is(ARCHIVED_AT, null).maybeSingle(),
@@ -173,7 +184,9 @@ export async function reprocessarArquivoDeWebhooks(
       continue;
     }
 
-    const desfecho = await processarEventoWaha(admin, session, contrato.envelope, requestId, linha.id);
+    const desfecho = await processarEventoWaha(admin, session, contrato.envelope, requestId, linha.id, {
+      recebidaEm: linha.received_at,
+    });
     if (desfecho === "tentar_de_novo") {
       falhasSeguidas += 1;
       const tentativas = linha.attempts + 1;

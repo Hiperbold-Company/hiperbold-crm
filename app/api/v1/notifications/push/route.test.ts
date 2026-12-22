@@ -92,8 +92,9 @@ describe("PUT da inscrição de push", () => {
   it("serviço desconhecido é 422 e não grava", async () => {
     const res = await PUT(inscricao("https://fcm.googleapis.com.evil.tld/fcm/send/abc"));
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { error: { code: string } };
-    expect(body.error.code).toBe("validation_failed");
+    const body = (await res.json()) as { error: { code: string; message: string } };
+    expect(body.error.code).toBe("push_service_unsupported");
+    expect(body.error.message).toContain("serviço de push deste navegador");
     expect(estado.upsert).not.toHaveBeenCalled();
   });
 });

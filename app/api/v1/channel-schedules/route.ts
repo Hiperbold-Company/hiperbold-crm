@@ -34,6 +34,7 @@ import { audit } from "@/lib/audit";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { requireRole } from "@/lib/auth/require-role";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fusoValido } from "@/lib/tempo/fusos";
 
 export const dynamic = "force-dynamic";
 
@@ -181,11 +182,16 @@ export async function GET(_req: NextRequest): Promise<Response> {
   ]);
   if (agenda.error) return fail("internal_error", "Não foi possível carregar as janelas.", 500, { requestId });
 
+  // O fuso vem do BANCO, não do navegador, e nunca é presumido: a tela monta o
+  // instante com ele, e um fuso errado desloca a pausa em horas.
+  const fuso = (org.data as { timezone: string | null } | null)?.timezone;
+  if (org.error || !fuso || !fusoValido(fuso)) {
+    return fail("internal_error", "Não foi possível carregar o fuso da organização.", 500, { requestId });
+  }
+
   return ok(
     {
-      // O fuso vem do BANCO, não do navegador: a tela monta o instante com ele
-      // (lib/agenda/fuso) e o servidor guarda instante absoluto.
-      fuso: (org.data as { timezone: string } | null)?.timezone ?? "America/Sao_Paulo",
+      fuso,
       agendas: (agenda.data ?? []) as AgendaLinha[],
     },
     { requestId },

@@ -1,6 +1,9 @@
 import { protecaoAgendaSupabase } from "@/lib/agenda/protecao-followup";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { buscaEmLotes } from "@/lib/supabase/em-lotes";
+import { lerTudo } from "@/lib/supabase/pagina";
+
 import { classifyRisk, resolveStageWindow, type RiskBucket } from "@/lib/leads/risk-radar";
 import { sinceDoBucket } from "@/lib/leads/risk-since";
 
@@ -105,13 +108,23 @@ async function coletaEClassifica(
   organizationId: string,
   now: Date,
 ): Promise<{ estados: EstadoCalculado[]; semRelogio: number }> {
-  const { data: leadRows, error: leadErr } = await admin
-    .from("crm_leads")
-    .select("id, stage_id, contact_id, last_activity_at, created_at")
-    .eq("organization_id", organizationId)
-    .eq("status", "open");
-  if (leadErr) throw new Error(`seed de risco: ${leadErr.message}`);
-  const leads = (leadRows ?? []) as LeadRow[];
+  // TODOS os abertos, em páginas: o PostgREST corta a resposta em 1.000 linhas
+  // sem erro, e o radar avaliava só um pedaço arbitrário deles. Leitura
+  // incompleta é erro: classificar um pedaço é o próprio defeito.
+  const lidos = await lerTudo<LeadRow>((inicio, fim, contar) =>
+    admin
+      .from("crm_leads")
+      .select(
+        "id, stage_id, contact_id, last_activity_at, created_at",
+        contar ? { count: "exact" } : undefined,
+      )
+      .eq("organization_id", organizationId)
+      .eq("status", "open")
+      .order("id", { ascending: true })
+      .range(inicio, fim),
+  );
+  if (lidos.erro) throw new Error(`seed de risco: ${lidos.erro}`);
+  const leads = lidos.linhas;
 
   const stageIds = [...new Set(leads.map((l) => l.stage_id).filter(Boolean))];
   const janelaPorEstagio = new Map<string, ReturnType<typeof resolveStageWindow>>();
@@ -132,14 +145,19 @@ async function coletaEClassifica(
   const contactIds = [...new Set(leads.map((l) => l.contact_id).filter((c): c is string => !!c))];
   const followupPorContato = new Set<string>();
   if (contactIds.length > 0) {
-    const { data: jobs } = await admin
-      .from("cron_jobs")
-      .select("contact_id")
-      .eq("organization_id", organizationId)
-      .eq("kind", "at")
-      .eq("enabled", true)
-      .gt("next_run_at", now.toISOString())
-      .in("contact_id", contactIds);
+    // Em lotes: os contatos de todos os abertos não cabem numa URL só.
+    const { data: jobs, error: jobsErr } = await buscaEmLotes(contactIds, (lote) =>
+      admin
+        .from("cron_jobs")
+        .select("contact_id")
+        .eq("organization_id", organizationId)
+        .eq("kind", "at")
+        .eq("enabled", true)
+        .gt("next_run_at", now.toISOString())
+        .in("contact_id", lote),
+    );
+    // Falha aqui não é "sem follow-up": gravaria retomada marcada como abandono.
+    if (jobsErr) throw new Error(`seed de risco (follow-ups): ${jobsErr.message}`);
     for (const j of (jobs ?? []) as Array<{ contact_id: string }>) {
       followupPorContato.add(j.contact_id);
     }

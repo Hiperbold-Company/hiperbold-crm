@@ -103,6 +103,13 @@ export interface DrainKnobs {
   acordarFila?: () => void;
 }
 
+/**
+ * Atraso máximo (chegada ao CRM menos relógio do aparelho) para a mensagem
+ * reentregue ganhar turno próprio quando já existe outra mais nova. Acima disso o
+ * assunto já passou, e responder conversa velha é o que o anti-backlog evita.
+ */
+export const ATRASO_MAXIMO_DA_REENTREGUE_MS = 10 * 60 * 1000;
+
 /** Default de `allowlistTtlMs` (21 dias) para testes que omitem o knob. */
 const ALLOWLIST_TTL_MS_PADRAO = 21 * 24 * 60 * 60 * 1000;
 
@@ -403,12 +410,27 @@ async function processEvent(
   // `not null default now()` hoje, mas o padrão do repo, ver migration 0027, não
   // confia nisso) com desempate por `created_at` (ordem de INGESTÃO, uma
   // mensagem por webhook) dá recência determinística.
+  //
+  // Só supera quem também CHEGOU a nós depois (`created_at`). A mensagem
+  // reentregue pelo provedor entra com `sent_at` antigo, e a mais nova pelo
+  // aparelho pode já ter sido respondida por um turno que nunca a viu: pulá-la
+  // deixaria o cliente sem resposta. Se um turno viu as duas, quem cala o segundo
+  // é `ultimaInboundJaRespondida`. A que atrasou mais que
+  // `ATRASO_MAXIMO_DA_REENTREGUE_MS`, ou que não está mais na conversa, segue
+  // superada por qualquer outra mais nova (`-infinity`).
+  //
+  // Reação e aviso do canal não têm turno próprio, então não superam ninguém.
   const { rows: ultimaInbound } = await pool.query<{ id: string }>(
     `select id from messages
      where organization_id = $1 and conversation_id = $2 and direction = 'inbound'
+       and (id = $3 or (type not in ('reaction', 'system') and created_at >= coalesce(
+         (select d.created_at from messages d
+           where d.organization_id = $1 and d.conversation_id = $2 and d.id = $3
+             and coalesce(d.sent_at, d.created_at) >= d.created_at - ($4 * interval '1 millisecond')),
+         '-infinity')))
      order by coalesce(sent_at, created_at) desc, created_at desc, id desc
      limit 1`,
-    [event.organization_id, p.conversation_id],
+    [event.organization_id, p.conversation_id, p.inbound_message_id, ATRASO_MAXIMO_DA_REENTREGUE_MS],
   );
   if (ultimaInbound[0] !== undefined && ultimaInbound[0].id !== p.inbound_message_id) {
     log.info('drain: evento superado por inbound mais recente — turno pulado (sem gasto)', {

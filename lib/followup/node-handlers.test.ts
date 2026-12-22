@@ -3,7 +3,10 @@ import { describe, it, expect } from "vitest";
 import {
   BACKOFF_MS,
   actionTurnCompleted,
+  dispensaResposta,
+  envioDaPergunta,
   occupancyEventCount,
+  pisoDaQuantidade,
   pisoDoInboundDaEspera,
   processNode,
   rechecksOciososDaAcao,
@@ -170,6 +173,63 @@ describe("pisoDoInboundDaEspera", () => {
 
   it("sem wait_started, usa o fallback", () => {
     expect(pisoDoInboundDaEspera(no, [], "2026-09-20T19:18:00.000Z")).toBe("2026-09-20T19:18:00.000Z");
+  });
+});
+
+describe("envioDaPergunta", () => {
+  const nos = [
+    { id: "envia", type: "action" },
+    { id: "cond", type: "condition" },
+    { id: "pausa", type: "wait" },
+    { id: "ia", type: "ai_classify" },
+    { id: "mr0", type: "match_reply" },
+    { id: "mr1", type: "match_reply" },
+    { id: "rep", type: "repeat" },
+  ] as unknown as FlowNode[];
+  const em = "2026-09-20T17:02:00.000Z";
+  const ev = (node_id: string, event_type: string, payload: Record<string, unknown> = {}) => ({
+    node_id,
+    idempotency_key: null,
+    event_type,
+    payload,
+  });
+  const enviou = ev("envia", "action_sent", { enviado_em: em });
+
+  it("atravessa só o que passa adiante, inclusive a resposta que já acordou o bloco", () => {
+    expect(envioDaPergunta(nos, [enviou], "mr1")).toBe(em);
+    expect(envioDaPergunta(nos, [enviou, ev("cond", "node_advanced"), ev("mr1", "inbound_woke")], "mr1")).toBe(em);
+  });
+
+  it.each([
+    ["esta espera já estacionou", ev("mr1", "wait_started")],
+    ["outra espera já leu a resposta", ev("mr0", "node_advanced")],
+    ["a IA já classificou a resposta", ev("ia", "ai_classified")],
+    ["houve espera de tempo no meio", ev("pausa", "node_advanced")],
+    ["uma pessoa assumiu no meio", ev("cond", "handoff_paused")],
+  ])("%s: vale a regra de sempre", (_nome, meio) => {
+    expect(envioDaPergunta(nos, [enviou, meio], "mr1")).toBeNull();
+  });
+
+  it("evento de envio antigo, sem o instante: vale a regra de sempre", () => {
+    expect(envioDaPergunta(nos, [ev("envia", "action_sent")], "mr1")).toBeNull();
+  });
+
+  it("o piso gravado no passo é o que a espera e o `repeat` releem", () => {
+    const mr1 = { id: "mr1", type: "match_reply", config: { branches: [], grace_timeout_ms: 1 } } as never;
+    const estacionou = ev("mr1", "wait_started", { next_eval_at: "2026-09-20T19:00:00.000Z", resposta_desde: em });
+    expect(pisoDoInboundDaEspera(mr1, [estacionou], "z")).toBe(em);
+    // Avançou sem estacionar: a quantidade ("3") está na mesma resposta.
+    expect(pisoDaQuantidade(nos, [enviou, ev("mr1", "node_advanced", { resposta_desde: em })], "z")).toBe(em);
+  });
+
+  it("campo já preenchido, em pular ou confirmar: a resposta não foi pedida", () => {
+    const bloco = (if_exists?: string) =>
+      ({ config: { save_to: { kind: "contact_name" }, if_exists } }) as unknown as Parameters<typeof dispensaResposta>[0];
+    const lead = { contact_name: "Ana" } as LeadFacts;
+    expect(dispensaResposta(bloco("skip"), lead)).toBe(true);
+    expect(dispensaResposta(bloco("confirm"), lead)).toBe(true);
+    expect(dispensaResposta(bloco(), lead)).toBe(false);
+    expect(dispensaResposta(bloco("skip"), { contact_name: null } as LeadFacts)).toBe(false);
   });
 });
 

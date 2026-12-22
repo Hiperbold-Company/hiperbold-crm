@@ -204,7 +204,7 @@ describe("leitura", () => {
   });
 });
 
-describe("webhook: falha nossa é 500, fora do contrato é 200", () => {
+describe("webhook: falha nossa é 503, fora do contrato é 200", () => {
   const assinado = (texto: string) =>
     new NextRequest("https://crm.exemplo/api/v1/webhooks/meta-social", {
       method: "POST",
@@ -216,19 +216,20 @@ describe("webhook: falha nossa é 500, fora do contrato é 200", () => {
     entry: [{ id: "IG-A", messaging: [{ sender: { id: "IGSID" }, recipient: { id: "IG-A" }, message: { mid: "m.1", text: "oi" } }] }],
   });
 
-  it("ingestão lança (escrita/lookup) → 500, para a Meta reentregar", async () => {
+  it("ingestão lança (escrita/lookup) → 503, para a Meta reentregar", async () => {
     const banco = bancoFalso({ channel_sessions: [sessao] });
     const quebrado = {
       ...banco.db,
       from: (t: string) => {
-        if (t === "channel_sessions") return banco.db.from(t);
+        // O segredo do app também é lido: falha nele é 503 antes da ingestão (outro caso).
+        if (t === "channel_sessions" || t === "platform_meta_app") return banco.db.from(t);
         throw new Error("banco fora do ar");
       },
     };
     h.db = quebrado;
     const { POST } = await import("@/app/api/v1/webhooks/meta-social/route");
     const r = await POST(assinado(corpo));
-    expect(r.status).toBe(500);
+    expect(r.status).toBe(503);
     expect(await r.json()).toMatchObject({ outcomes: ["failed"] });
   });
 

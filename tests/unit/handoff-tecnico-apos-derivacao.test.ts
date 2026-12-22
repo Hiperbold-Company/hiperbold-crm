@@ -235,7 +235,18 @@ describe("a derivação que conclui depois do handoff (#2210)", () => {
       "a conversa seguia silenciada até alguém clicar em 'Devolver ao automático'",
     ).toHaveBeenCalledTimes(1);
     expect(devolverMock.mock.calls[0]![0]).toMatchObject({ organizationId: "org1" });
-    expect(devolverMock.mock.calls[0]![1]).toMatchObject({ conversationId: "conv1" });
+    // Lida SEM dono: quem assumir entre a leitura e a escrita fica com a conversa.
+    expect(devolverMock.mock.calls[0]![1]).toEqual({ conversationId: "conv1", expectedAssignee: null });
+    // Fecha a marca dela sem regravar o metadata: a devolução acabou de escrever nele.
+    expect(updateConversasMock).not.toHaveBeenCalled();
+    expect(rpcMock).toHaveBeenCalledWith(
+      "fn_conversa_gravar_chave_do_metadata",
+      expect.objectContaining({
+        p_chave: "handoff_tecnico",
+        p_atual: marca().handoff_tecnico,
+        p_valor: expect.objectContaining({ message_id: "msg1", devolvido: true }),
+      }),
+    );
 
     const dispatch = dispatchesEmitidos();
     expect(dispatch, "o turno tardio precisa ser (re)enfileirado, senão ninguém responde").toHaveLength(1);

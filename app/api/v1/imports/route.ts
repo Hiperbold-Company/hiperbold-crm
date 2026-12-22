@@ -21,6 +21,7 @@ import {
   requestIdOf,
   seModuloB2bDesligado,
 } from "@/lib/crm-b2b/route-helpers";
+import { lerPaginaDaRota, metaDaPagina } from "@/lib/paginacao/pagina-da-rota";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -39,17 +40,33 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (!authz.ok) return authz.response;
 
   try {
+    const leitura = lerPaginaDaRota(req.nextUrl.searchParams);
+    if (!leitura.ok) return fail("validation_failed", leitura.erro, 422, { requestId });
     const supabase = await createClient();
+    const colunas =
+      "id, filename, status, kind, total_rows, processed_rows, successful_rows, failed_rows, conflict_rows, created_by, created_at, completed_at";
+    if (leitura.pagina) {
+      // Lista numerada (165): fatia pedida e total contado com o mesmo filtro.
+      const pagina = leitura.pagina;
+      const { data, error, count } = await supabase
+        .from("import_batches")
+        .select(colunas, { count: "exact" })
+        .eq("organization_id", authz.org.orgId)
+        .order("created_at", { ascending: false })
+        .range(pagina.inicio, pagina.fim);
+      if (error) return falhaInterna("internal_error", error, { requestId });
+      return ok(data ?? [], { requestId, meta: metaDaPagina(pagina, count ?? 0) });
+    }
     const { data, error } = await supabase
       .from("import_batches")
-      .select(
-        "id, filename, status, kind, total_rows, processed_rows, successful_rows, failed_rows, conflict_rows, created_by, created_at, completed_at",
-      )
+      .select(colunas)
       .eq("organization_id", authz.org.orgId)
       .order("created_at", { ascending: false })
-      .limit(50);
+      // Uma a mais que o teto, só para saber se a lista foi cortada.
+      .limit(51);
     if (error) return falhaInterna("internal_error", error, { requestId });
-    return ok(data ?? [], { requestId });
+    const linhas = data ?? [];
+    return ok(linhas.slice(0, 50), { requestId, meta: { has_more: linhas.length > 50 } });
   } catch (e) {
     return handleRouteError(e, requestId);
   }

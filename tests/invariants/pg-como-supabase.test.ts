@@ -54,6 +54,39 @@ afterAll(async () => {
 });
 
 describe("o adaptador FILTRA", () => {
+  it("caminho em JSON filtra e projeta, na leitura e na escrita", async () => {
+    await pool.query(
+      `update organizations set settings = settings || '{"prova":{"em":"A"}}'::jsonb where id = $1`,
+      [ORG],
+    );
+    const ler = (em: string) =>
+      db
+        .from("organizations")
+        .select("id, em:settings->prova->>em")
+        .eq("id", ORG)
+        .eq("settings->prova->>em", em)
+        .maybeSingle();
+    expect((await ler("A")).data).toEqual({ id: ORG, em: "A" });
+    expect(await ler("B")).toEqual({ data: null, error: null });
+
+    const gravar = (nome: string) => db.from("organizations").update({ display_name: nome }).eq("id", ORG);
+    expect((await gravar("x").is("settings->prova->>em", null).select("id")).data).toEqual([]);
+    expect((await gravar("x").eq("settings->prova->>em", "B").select("id")).data).toEqual([]);
+    expect((await gravar("Adaptador").eq("settings->prova->>em", "A").select("id")).data).toEqual([{ id: ORG }]);
+  });
+
+  it("`.or` temporal aceita o instante entre aspas, como o PostgREST", async () => {
+    const antes = (quando: string) =>
+      db
+        .from("organizations")
+        .update({ display_name: "Adaptador" })
+        .eq("id", ORG)
+        .or(`created_at.is.null,created_at.lt."${quando}"`)
+        .select("id");
+    expect((await antes("2000-01-01T00:00:00.000Z")).data).toEqual([]);
+    expect((await antes("2999-01-01T00:00:00.000Z")).data).toEqual([{ id: ORG }]);
+  });
+
   it("`.eq` restringe de verdade — sem isto, todo teste que o usa mede a tabela inteira", async () => {
     const { data, error } = await db
       .from("crm_pipelines")

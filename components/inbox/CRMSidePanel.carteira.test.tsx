@@ -82,6 +82,7 @@ vi.mock("@/hooks/contacts/useUpdateContact", () => ({
 }));
 vi.mock("@/components/contacts/RoteirosDoContato", () => ({ RoteirosDoContato: () => null }));
 
+import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
 import { CRMSidePanel } from "./CRMSidePanel";
 
 const conversa = {
@@ -156,11 +157,13 @@ beforeEach(() => {
   possoAlterar = true;
 });
 
-function montar() {
+function montar(redesign = false) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <CRMSidePanel conversation={conversa} />
+      <ProvedorDoRedesign ligado={redesign}>
+        <CRMSidePanel conversation={conversa} />
+      </ProvedorDoRedesign>
     </QueryClientProvider>,
   );
 }
@@ -169,6 +172,21 @@ function montar() {
 const bloco = () => screen.getByTestId("inbox-bloco-carteira");
 
 const urlsPedidas = () => cenario.get.mock.calls.map((c) => String(c[0]));
+
+describe("a Ficha no celular não anda para os lados (oficial #6269)", () => {
+  it.each([false, true])("o painel não rola no eixo X (redesign ligado: %s)", async (ligado) => {
+    montar(ligado);
+    const secao = await screen.findByTestId("inbox-bloco-carteira");
+    expect(secao.closest("aside")).toHaveClass("min-w-0", "overflow-x-hidden", "overflow-y-auto");
+  });
+
+  it("o seletor da carteira tem 16px e piso de largura abaixo de `lg`, e o desenho de antes acima", async () => {
+    montar();
+    const seletor = await screen.findByTestId("carteira-seletor");
+    expect(seletor).toHaveClass("text-base", "min-w-[10rem]", "lg:text-xs", "lg:min-w-0");
+    expect(seletor).not.toHaveClass("text-xs");
+  });
+});
 
 describe("#3026 — o bloco Carteira no painel do contato do Inbox", () => {
   it("mostra o RESPONSÁVEL da carteira, pelo mesmo cartão da ficha", async () => {

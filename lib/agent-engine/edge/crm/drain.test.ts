@@ -309,7 +309,7 @@ it('carona na rajada estende o run_after do job — e o teto do knob chega na co
     if (sql.includes('select id, payload, created_at, run_after from job_queue')) {
       return { rows: [{ id: 'job-rajada', payload: {}, created_at: created, run_after: runAfter }] };
     }
-    if (sql.includes('update job_queue set run_after')) return { rows: [] };
+    if (sql.includes('update job_queue set run_after')) return { rows: [], rowCount: 1 };
     return { rows: [] };
   });
 
@@ -746,4 +746,34 @@ it('#3383: a abertura da janela não desmonta a coalescência normal — só o A
   expect(
     logLocal.info.mock.calls.some((c) => String(c[0]).includes('rajada coalescida em job pendente')),
   ).toBe(true);
+});
+
+/**
+ * O "👍" logo depois do texto. A reação vira linha inbound em alguns canais, sem despacho
+ * próprio: contá-la como "mensagem mais nova" descartava o turno do texto, e o cliente
+ * ficava sem resposta. O dublê aplica os filtros que a consulta traz, como o Postgres.
+ */
+function conversaComReacaoDepois(sql: string, params: unknown[]): { rows: Array<{ id: string }> } {
+  const linhas = [
+    { id: 'reacao-mais-nova', type: 'reaction' },
+    { id: event.payload.inbound_message_id, type: 'text' },
+  ];
+  const pulaReacao = sql.includes("type not in ('reaction', 'system')");
+  const doEvento = sql.includes('or id::text = $3') ? params[2] : undefined;
+  return { rows: linhas.filter((l) => !pulaReacao || l.type === 'text' || l.id === doEvento).slice(0, 1) };
+}
+
+it('reação que chega depois do texto não cancela a resposta dele', async () => {
+  const calls: string[] = [];
+  const query = vi.fn().mockImplementation((sql: string, params: unknown[]) => {
+    calls.push(sql);
+    if (sql.includes('returning e.id')) return { rows: [event] };
+    if (sql.includes('ai_dispatch_mode')) return { rows: [{ mode: null, status: 'active' }] };
+    if (sql.includes('is_group')) return { rows: [{ is_group: false }] };
+    if (sql.includes('tem_agente')) return { rows: [{ tem_agente: true, tem_roteador: false }] };
+    if (sql.includes('order by coalesce(sent_at, created_at) desc')) return conversaComReacaoDepois(sql, params);
+    return { rows: [] };
+  });
+  await drainTick({ query } as unknown as pg.Pool, knobs, log);
+  expect(calls.some((s) => s.includes('job_queue'))).toBe(true);
 });

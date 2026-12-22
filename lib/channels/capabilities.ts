@@ -44,6 +44,7 @@ export const CHANNEL_CAPABILITIES: Record<ProviderDeMensagem, ChannelCapabilitie
     // celular está lá dentro, e o `contacts/all` a devolve paginada (#2736).
     phonebook: true,
     saudeMedeONumero: true,
+    confirmaAckPorMensagem: true,
   },
   // Hetero-restrição: não me banem, mas a Meta me proíbe e me cobra.
   meta_cloud: {
@@ -66,6 +67,7 @@ export const CHANNEL_CAPABILITIES: Record<ProviderDeMensagem, ChannelCapabilitie
     // agenda de celular a ler, e dizer `true` aqui seria um botão que só falha.
     phonebook: false,
     saudeMedeONumero: false,
+    confirmaAckPorMensagem: false,
   },
   // Mesma hetero-restrição do canal oficial, por baixo: é um BSP: a WABA é da
   // Meta, os templates são aprovados pela Meta e a janela de 24h é da Meta. O
@@ -107,6 +109,7 @@ export const CHANNEL_CAPABILITIES: Record<ProviderDeMensagem, ChannelCapabilitie
     // agenda de celular a ler, e dizer `true` aqui seria um botão que só falha.
     phonebook: false,
     saudeMedeONumero: false,
+    confirmaAckPorMensagem: false,
   },
   // Instagram Direct e Messenger pela Meta, sem intermediário (0984). A mesma
   // física do canal social intermediado: só se responde dentro de 24h da
@@ -137,6 +140,7 @@ export const CHANNEL_CAPABILITIES: Record<ProviderDeMensagem, ChannelCapabilitie
     // agenda de celular a ler, e dizer `true` aqui seria um botão que só falha.
     phonebook: false,
     saudeMedeONumero: false,
+    confirmaAckPorMensagem: false,
   },
   zernio: {
     freeformOutsideWindow: false,
@@ -158,6 +162,7 @@ export const CHANNEL_CAPABILITIES: Record<ProviderDeMensagem, ChannelCapabilitie
     // agenda de celular a ler, e dizer `true` aqui seria um botão que só falha.
     phonebook: false,
     saudeMedeONumero: false,
+    confirmaAckPorMensagem: false,
   },
   // Parceiro homologado pela Meta que espelha a Cloud API (recorte do #1130):
   // a WABA, a janela de 24h e o custo são da Meta. O parceiro muda o TRANSPORTE
@@ -186,6 +191,7 @@ export const CHANNEL_CAPABILITIES: Record<ProviderDeMensagem, ChannelCapabilitie
     // agenda de celular a ler, e dizer `true` aqui seria um botão que só falha.
     phonebook: false,
     saudeMedeONumero: false,
+    confirmaAckPorMensagem: false,
   },
   // A mesma física do canal por QR, por outro transporte: a instância é um
   // aparelho pareado ao WhatsApp comum, sem WABA por trás. Não existe janela de
@@ -217,6 +223,7 @@ export const CHANNEL_CAPABILITIES: Record<ProviderDeMensagem, ChannelCapabilitie
     // celular: `true` aqui seria um botão que só falha.
     phonebook: false,
     saudeMedeONumero: true,
+    confirmaAckPorMensagem: false,
   },
 };
 
@@ -317,6 +324,17 @@ export const PROVIDERS_DE_TELEFONE = [
   "zernio",
   "datafy",
 ] as const satisfies readonly Exclude<(typeof PROVIDERS_DE_MENSAGEM)[number], "zernio_social">[];
+
+/**
+ * Os canais, além do canal por QR, cujo arquivo de webhook o cron `webhook-replay` relê. O social
+ * fica de fora: a conta e a rede dele se resolvem por outro caminho.
+ */
+export const CANAIS_RETOMADOS_PELO_REPLAY = [
+  "uazapi",
+  "zernio",
+  "datafy",
+  "meta_cloud",
+] as const satisfies readonly ChannelProvider[];
 
 /**
  * `true` quando a linha de `channel_sessions` é um canal de mensagem.

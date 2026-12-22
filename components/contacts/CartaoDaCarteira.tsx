@@ -124,7 +124,10 @@ export function CartaoDaCarteira({ contactId, variante = "cartao" }: Props) {
               <select
                 id={idDoSeletor}
                 aria-label={t("Escolha o vendedor dono")}
-                className="h-11 min-w-0 flex-1 rounded-md border bg-background px-1.5 text-xs lg:h-8"
+                // Abaixo de `lg`: 16px (menor que isso o iPhone amplia a tela ao
+                // tocar) e um piso de largura, para a linha quebrar em vez de
+                // espremer o seletor ao lado da frase.
+                className="h-11 min-w-[10rem] flex-1 rounded-md border bg-background px-1.5 text-base lg:h-8 lg:min-w-0 lg:text-xs"
                 value={selecionado}
                 data-testid="carteira-seletor"
                 onChange={(e) => setSelecionado(e.target.value)}

@@ -30,16 +30,18 @@ function mesmosBytes(a: ArrayBuffer, b: Uint8Array): boolean {
  * - `ativo`    — o PUT foi aceito (2xx); a inscrição está de pé, como sempre.
  * - `recusado` — o servidor recusou (`!res.ok`): NÃO está inscrito, e `motivo`
  *                carrega a frase do servidor quando veio.
- * - `sem_rede` — o PUT nem chegou ao servidor (o `fetch` lançou): também NÃO
- *                está inscrito, mas dizer "o servidor recusou" a quem está sem
- *                internet daria a causa errada — por isso é outro estado.
+ * - `indisponivel` — o servidor não conseguiu gravar agora (5xx, 429, 408). Não
+ *                é recusa: a inscrição que já existia continua valendo.
+ * - `sem_rede` — o PUT nem chegou ao servidor (o `fetch` lançou): não dá para
+ *                saber se está inscrito, e dizer "o servidor recusou" a quem
+ *                está sem internet daria a causa errada.
  * - `ignorado` — o caminho nem chegou ao servidor: os mesmos `return` de antes,
  *                sem recusa a reportar. ⚠️ Mas ali cabiam CAUSAS DIFERENTES
  *                atrás do mesmo rótulo (issue #3164), e por isso o `motivo`
  *                diz QUAL caminho de retorno foi — quem chama decide pela
  *                causa, não pelo nome do estado.
  */
-export type SituacaoDaInscricao = "ativo" | "recusado" | "sem_rede" | "ignorado";
+export type SituacaoDaInscricao = "ativo" | "recusado" | "indisponivel" | "sem_rede" | "ignorado";
 
 /**
  * OS CAMINHOS DE RETORNO EM QUE NADA FOI INSCRITO (issue #3164).
@@ -103,7 +105,8 @@ export type ResultadoDaInscricao =
   | { situacao: "ativo"; motivo: "" }
   | { situacao: "sem_rede"; motivo: "" }
   /** Frase da recusa (`error.message` da rota), quando o servidor mandou uma. */
-  | { situacao: "recusado"; motivo: string }
+  | { situacao: "recusado"; motivo: string; codigo: string }
+  | { situacao: "indisponivel"; motivo: string }
   | { situacao: "ignorado"; motivo: MotivoDoIgnorado };
 
 function ignorado(motivo: MotivoDoIgnorado): ResultadoDaInscricao {
@@ -113,8 +116,9 @@ function ignorado(motivo: MotivoDoIgnorado): ResultadoDaInscricao {
 /**
  * O INTERRUPTOR TEM DE VOLTAR A DESLIGAR? (issues #3116 e #3164)
  *
- * `ativo` devolve `false` e `recusado`/`sem_rede` devolvem `true` (o servidor
- * não gravou a inscrição, é o que a #3116 já mede). Para `ignorado` quem
+ * `ativo` devolve `false` e `recusado` devolve `true`: o servidor disse NÃO.
+ * `indisponivel` e `sem_rede` são passageiros e NÃO desligam: a inscrição que a
+ * pessoa já tinha continua gravada e recebendo. Para `ignorado` quem
  * responde é o MOTIVO, e só os de `MOTIVOS_QUE_DESLIGAM` desligam — a falta de
  * VAPID ou de service worker não, porque o aviso com a aba aberta não depende
  * deles (ver o comentário da lista). Preferência do usuário e "fora do
@@ -126,6 +130,7 @@ function ignorado(motivo: MotivoDoIgnorado): ResultadoDaInscricao {
 export function pushNaoEntrega(resultado: ResultadoDaInscricao | undefined | null): boolean {
   if (!resultado) return false;
   if (resultado.situacao === "ativo") return false;
+  if (resultado.situacao === "indisponivel" || resultado.situacao === "sem_rede") return false;
   if (resultado.situacao === "ignorado")
     return (MOTIVOS_QUE_DESLIGAM as readonly string[]).includes(resultado.motivo);
   return true;
@@ -136,13 +141,15 @@ export function pushNaoEntrega(resultado: ResultadoDaInscricao | undefined | nul
  * `{ error: { code, message } }` (`lib/api/wrappers.ts`). Não inventa contrato
  * novo: lê o corpo e devolve "" quando não é JSON ou não traz mensagem.
  */
-async function motivoDaRecusa(res: Response): Promise<string> {
+async function lerRecusa(res: Response): Promise<{ codigo: string; motivo: string }> {
   try {
-    const corpo = (await res.json()) as { error?: { message?: unknown } };
-    const mensagem = corpo?.error?.message;
-    return typeof mensagem === "string" ? mensagem : "";
+    const corpo = (await res.json()) as { error?: { code?: unknown; message?: unknown } };
+    return {
+      codigo: typeof corpo?.error?.code === "string" ? corpo.error.code : "",
+      motivo: typeof corpo?.error?.message === "string" ? corpo.error.message : "",
+    };
   } catch {
-    return "";
+    return { codigo: "", motivo: "" };
   }
 }
 
@@ -157,7 +164,10 @@ async function motivoDaRecusa(res: Response): Promise<string> {
  * recusa para mostrar naquele instante — a tela de Notificações é quem responde
  * por isso. Mudar a assinatura aqui não os quebra: eles descartam o retorno.
  */
-export async function syncPushSubscription(): Promise<ResultadoDaInscricao> {
+export async function syncPushSubscription(
+  /** `refazer`: desfaz a inscrição deste navegador e cria outra (o endpoint muda). */
+  opcoes: { refazer?: boolean } = {},
+): Promise<ResultadoDaInscricao> {
   if (typeof window === "undefined") return ignorado("fora_do_navegador");
   // O interruptor do aparelho (`lerAparelho`, em `prefs.ts`) é quem decide a
   // inscrição; quais categorias chegam é filtro do servidor, por pessoa.
@@ -181,6 +191,14 @@ export async function syncPushSubscription(): Promise<ResultadoDaInscricao> {
 
   const chave = urlBase64ToUint8Array(publicKey);
   let sub = await reg.pushManager.getSubscription();
+  if (sub && opcoes.refazer) {
+    try {
+      await sub.unsubscribe();
+      sub = null;
+    } catch {
+      // Inscrição já inválida no navegador: segue com ela e o PUT diz o que é.
+    }
+  }
   // Inscrição feita com OUTRA chave (o par do servidor mudou, por exemplo num
   // backup restaurado sem o .env) nunca mais recebe nada, e o navegador não
   // avisa: refaz com a chave atual. O PUT abaixo grava a nova. Navegador que
@@ -228,7 +246,12 @@ export async function syncPushSubscription(): Promise<ResultadoDaInscricao> {
     // interruptor ligado seria mentira. Não é recusa: o servidor nem respondeu.
     return { situacao: "sem_rede", motivo: "" };
   }
-  if (!res.ok) return { situacao: "recusado", motivo: await motivoDaRecusa(res) };
+  if (!res.ok) {
+    const { codigo, motivo } = await lerRecusa(res);
+    // 4xx é o servidor dizendo NÃO; 408, 429 e 5xx são "não deu agora".
+    const recusa = res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429;
+    return recusa ? { situacao: "recusado", motivo, codigo } : { situacao: "indisponivel", motivo };
+  }
   return { situacao: "ativo", motivo: "" };
 }
 

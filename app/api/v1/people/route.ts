@@ -33,7 +33,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       ctxFromAuthz(authz, requestId),
       { search, limit },
     );
-    return ok(result.people, { requestId });
+    return ok(result.people, { requestId, meta: { has_more: result.has_more } });
   } catch (e) {
     return handleRouteError(e, requestId);
   }

@@ -17,7 +17,7 @@ import { z } from "zod";
 
 import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
-import { carregaRadarDeRisco, RADAR_MIN_HOURS_PADRAO } from "@/lib/leads/radar-de-risco";
+import { carregaRadarDeRisco } from "@/lib/leads/radar-de-risco";
 import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -25,7 +25,7 @@ export const dynamic = "force-dynamic";
 
 const querySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
-  min_hours: z.coerce.number().int().min(0).max(2000).default(RADAR_MIN_HOURS_PADRAO),
+  min_hours: z.coerce.number().int().min(0).max(2000).optional(),
 });
 
 export type { AtRiskLead } from "@/lib/leads/radar-de-risco";

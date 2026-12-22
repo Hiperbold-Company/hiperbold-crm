@@ -133,6 +133,8 @@ export type RetomadaResultado =
 
 /** Status em que faz sentido devolver o comando ao agente (encerrada, não). */
 const STATUS_REATIVAVEIS = new Set(["open", "pending", "claimed", "ai_handling"]);
+/** O status que a devolução ESCREVE. Ninguém decide quem manda por ele (cerca `fila-tem-uma-definicao-so`). */
+const STATUS_DEVOLVIDA = "ai_handling";
 
 interface ConversaRow {
   id: string;
@@ -141,6 +143,41 @@ interface ConversaRow {
   assigned_to_user_id: string | null;
   assignee_kind: string | null;
   bot_silenced_until: string | null;
+}
+
+/** Sem dono e sem silêncio valendo. O silêncio vencido fica gravado e não cala ninguém. */
+function comAIa(conv: ConversaRow): boolean {
+  const silencio = conv.bot_silenced_until;
+  // `infinity` não é data: conta como silêncio.
+  const silencioVencido = silencio === null || Date.parse(silencio) <= Date.now();
+  return conv.assigned_to_user_id === null && conv.assignee_kind !== "user" && silencioVencido;
+}
+
+/**
+ * A mesma escrita de `fn_conversa_devolvida_ao_agente`, sem a marca, para a conversa que já
+ * está com a IA. `false` = ela mudou depois da leitura (ou a RLS nega a escrita): quem chama
+ * segue pelo caminho de sempre, que confere tudo e marca.
+ */
+async function confirmarComAIa(supabase: SupabaseClient, organizationId: string, conv: ConversaRow): Promise<boolean> {
+  const agora = new Date().toISOString();
+  const { data, error } = await supabase
+    .from("conversations")
+    .update({
+      bot_silenced_until: null,
+      last_handoff_at: null,
+      last_handoff_reason: null,
+      assignee_kind: "ai",
+      status: STATUS_DEVOLVIDA,
+      status_changed_at: agora,
+    })
+    .eq("id", conv.id)
+    .eq("organization_id", organizationId)
+    .is("assigned_to_user_id", null)
+    .in("status", [...STATUS_REATIVAVEIS])
+    .or(`bot_silenced_until.is.null,bot_silenced_until.lte."${agora}"`)
+    .select("id")
+    .maybeSingle();
+  return !error && data !== null;
 }
 
 export async function devolverAtendimentoAoAgente(
@@ -155,6 +192,7 @@ export async function devolverAtendimentoAoAgente(
      * passagem, "assumir" ou mensagem que saiu — desfaz a devolução. Conferido
      * na MESMA escrita que solta o dono ou devolve o comando, porque o cron
      * decidiu sobre uma leitura antiga e a pessoa pode ter respondido no meio.
+     * Inclui a resposta que ainda está saindo (`fn_conversa_devolver_se_parada`).
      */
     semSinalHumanoDesde?: string;
   },
@@ -197,7 +235,33 @@ export async function devolverAtendimentoAoAgente(
     const contato = contatoData as { ai_opt_out?: boolean; force_human?: boolean } | null;
     if (contato?.ai_opt_out === true) return recusarSempreHumano(input, conv.contact_id);
     travaEstavaLigada = contato?.force_human === true;
+  }
 
+  // (0a) A MARCA DA DEVOLUÇÃO VEM ANTES DE A TRAVA SAIR (`lib/routing/retomada-da-ia.ts`).
+  // O turno que já rodava quando a pessoa assumiu é recusado por ela
+  // (`requireCurrentAutonomousTurn`): com `force_human` solto e a marca ainda por gravar,
+  // ele falava neste intervalo. Se a devolução não acontecer, a marca volta ao que era.
+  //
+  // Conversa que JÁ está com a IA não troca de mãos: não há turno de antes da pessoa para
+  // recusar, e a marca derrubaria a resposta em andamento, sem outra no lugar. A encerrada
+  // e a do prazo vencido (cron) seguem com a marca.
+  const jaSemTravas =
+    input.semSinalHumanoDesde === undefined && !travaEstavaLigada && comAIa(conv) && STATUS_REATIVAVEIS.has(conv.status ?? "");
+  const quemDevolveu = (deps.actor.type === "user" ? "pessoa" : "automatica") satisfies QuemDevolveu;
+  let marca: MarcaGravada | null = null;
+  if (!jaSemTravas) {
+    const { data: marcaData, error: marcaErr } = await supabase.rpc("fn_conversa_marcar_retomada", {
+      p_organization_id: organizationId,
+      p_conversation_id: input.conversationId,
+      p_por: quemDevolveu,
+    });
+    marca = marcaData as MarcaGravada | null;
+    if (marcaErr || !marca) {
+      return { ok: false, erro: "assignment_conflict", ...(marcaErr ? { detalhe: marcaErr.message } : {}) };
+    }
+  }
+
+  if (conv.contact_id !== null) {
     // (0b) A trava que ninguém soltava, AGORA a primeira escrita — e condicionada
     // à marca no MESMO comando. Sem esta linha as outras não servem de nada: os
     // três guards (worker nativo, harness, before-send) leem `force_human`.
@@ -215,10 +279,14 @@ export async function devolverAtendimentoAoAgente(
         conversation_id: input.conversationId,
         error: contatoErr.message,
       });
+      await restaurarMarca(supabase, organizationId, input.conversationId, marca);
       return { ok: false, erro: "assignment_conflict", detalhe: contatoErr.message };
     }
     // Zero linhas: a marca foi ligada depois da leitura acima. Nada mais é escrito.
-    if (!liberado) return recusarSempreHumano(input, conv.contact_id);
+    if (!liberado) {
+      await restaurarMarca(supabase, organizationId, input.conversationId, marca);
+      return recusarSempreHumano(input, conv.contact_id);
+    }
   }
 
   const jaEstavaComOAgente =
@@ -242,18 +310,26 @@ export async function devolverAtendimentoAoAgente(
   const corte = input.semSinalHumanoDesde;
   /** Quem escreve depois do release: a sessão, salvo release com recibo e `deps.servico`. */
   let escritor: SupabaseClient = supabase;
-  if (conv.assigned_to_user_id !== null && corte !== undefined) {
-    // Dono E relógio conferidos sob o lock da linha, e o release na mesma
-    // transação (migration 1051). `false` = a conversa mudou depois da varredura.
-    const { data: soltou, error: releaseErr } = await supabase.rpc("fn_conversation_release_if_idle", {
+  const desfazer = async () => {
+    await restaurarTrava(deps, conv.contact_id, travaEstavaLigada);
+    await restaurarMarca(escritor, organizationId, input.conversationId, marca);
+  };
+  if (corte !== undefined) {
+    // PRAZO VENCIDO: dono, relógios e a resposta em voo conferidos sob o lock da linha, e
+    // soltar o dono e devolver o comando na MESMA transação (migration 1274). `false` = a
+    // conversa mudou depois da varredura.
+    const { data: devolveu, error: devolucaoErr } = await supabase.rpc("fn_conversa_devolver_se_parada", {
       p_organization_id: organizationId,
       p_conversation_id: input.conversationId,
-      p_expected_assignee: conv.assigned_to_user_id,
+      // O tipo gerado não sabe que `null` (conversa sem dono) é um valor da precondição.
+      p_expected_assignee: (input.expectedAssignee === undefined
+        ? conv.assigned_to_user_id
+        : input.expectedAssignee) as string,
       p_sem_sinal_humano_desde: corte,
     });
-    if (releaseErr || soltou !== true) {
-      await restaurarTrava(deps, conv.contact_id, travaEstavaLigada);
-      return { ok: false, erro: "assignment_conflict", ...(releaseErr ? { detalhe: releaseErr.message } : {}) };
+    if (devolucaoErr || devolveu !== true) {
+      await desfazer();
+      return { ok: false, erro: "assignment_conflict", ...(devolucaoErr ? { detalhe: devolucaoErr.message } : {}) };
     }
   } else if (conv.assigned_to_user_id !== null) {
     const exigeDono = input.expectedAssignee !== undefined;
@@ -268,7 +344,7 @@ export async function devolverAtendimentoAoAgente(
     const recibo = Array.isArray(liberadas) && liberadas.length === 1 &&
       (liberadas[0] as { id?: unknown } | null)?.id === input.conversationId;
     if (releaseErr || (exigeDono && !recibo)) {
-      await restaurarTrava(deps, conv.contact_id, travaEstavaLigada);
+      await desfazer();
       return { ok: false, erro: "assignment_conflict", ...(releaseErr ? { detalhe: releaseErr.message } : {}) };
     }
     // O release pela sessão voltou com recibo: a pessoa controlava a conversa.
@@ -279,32 +355,27 @@ export async function devolverAtendimentoAoAgente(
   // (2) Devolve o comando. `assignee_kind='ai'` exige `assigned_to_user_id is
   // null` (CHECK conversations_assignee_kind_coherence) — o filtro de dono nulo na
   // função é o guarda otimista: se alguém assumiu entre o release e aqui, 0 linhas e a gente
-  // reporta o conflito em vez de estourar a constraint.
-  // Sem dono não houve release: esta é a única escrita, e o relógio vai nela.
-  const conferirRelogio = corte !== undefined && conv.assigned_to_user_id === null;
-  const proximoStatus = STATUS_REATIVAVEIS.has(conv.status ?? "")
-    ? "ai_handling"
-    : (conv.status ?? "open");
-  // A marca da devolução (`lib/routing/retomada-da-ia.ts`), na MESMA escrita: é o
-  // piso da amostra do interlocutor automático — as mensagens de antes da
-  // devolução não silenciam a conversa de novo. A escrita inteira é a função
-  // `fn_conversa_devolvida_ao_agente` (migration 1267), que mescla no banco só a
-  // chave `ia_retomada`: o resto do `metadata` fica como está na hora da escrita,
-  // inclusive o que uma passagem para humano gravou depois da leitura acima
-  // (D-250). Os guardas são os de antes: sem dono e, no cron, o relógio.
-  const { data: atualizada, error: updErr } = await escritor.rpc("fn_conversa_devolvida_ao_agente", {
-    p_organization_id: organizationId,
-    p_conversation_id: input.conversationId,
-    p_status: proximoStatus,
-    // A marca `{ em, por }` é montada na função, com o relógio do banco.
-    p_por: (deps.actor.type === "user" ? "pessoa" : "automatica") satisfies QuemDevolveu,
-    ...(conferirRelogio ? { p_sem_sinal_humano_desde: corte } : {}),
-  });
-  if (updErr || atualizada !== input.conversationId) {
-    await restaurarTrava(deps, conv.contact_id, travaEstavaLigada);
-    return updErr
-      ? { ok: false, erro: "assignment_conflict", detalhe: updErr.message }
-      : { ok: false, erro: "assignment_conflict" };
+  // reporta o conflito em vez de estourar a constraint. A do prazo vencido já fez isto acima.
+  if (corte === undefined && !(jaSemTravas && (await confirmarComAIa(supabase, organizationId, conv)))) {
+    const proximoStatus = STATUS_REATIVAVEIS.has(conv.status ?? "")
+      ? STATUS_DEVOLVIDA
+      : (conv.status ?? "open");
+    // A escrita inteira é a função `fn_conversa_devolvida_ao_agente` (migration 1267),
+    // que mescla no banco só a chave `ia_retomada`: o resto do `metadata` fica como está
+    // na hora da escrita, inclusive o que uma passagem para humano gravou depois da
+    // leitura acima (D-250). A marca vai de novo, com o instante em que a conversa voltou.
+    const { data: atualizada, error: updErr } = await escritor.rpc("fn_conversa_devolvida_ao_agente", {
+      p_organization_id: organizationId,
+      p_conversation_id: input.conversationId,
+      p_status: proximoStatus,
+      p_por: quemDevolveu,
+    });
+    if (updErr || atualizada !== input.conversationId) {
+      await desfazer();
+      return updErr
+        ? { ok: false, erro: "assignment_conflict", detalhe: updErr.message }
+        : { ok: false, erro: "assignment_conflict" };
+    }
   }
 
   // (3b) ELEGIBILIDADE: devolver o atendimento à IA é uma decisão humana
@@ -415,6 +486,38 @@ function recusarSempreHumano(
     origem: input.origem ? "automatica" : "manual",
   });
   return { ok: false, erro: "contato_sempre_humano" };
+}
+
+/** O retorno de `fn_conversa_marcar_retomada`: a marca gravada e a que estava lá. */
+interface MarcaGravada {
+  marca: unknown;
+  anterior: unknown;
+}
+
+/**
+ * A devolução não aconteceu: a marca volta à anterior, só se ainda é a que ESTA chamada
+ * gravou. Marca que sobra recusaria um turno legítimo de quem continua com a conversa.
+ */
+async function restaurarMarca(
+  supabase: SupabaseClient,
+  organizationId: string,
+  conversationId: string,
+  gravada: MarcaGravada | null,
+): Promise<void> {
+  if (!gravada) return;
+  const { error } = await supabase.rpc("fn_conversa_gravar_chave_do_metadata", {
+    p_organization_id: organizationId,
+    p_conversation_id: conversationId,
+    p_chave: "ia_retomada",
+    p_atual: gravada.marca,
+    ...(gravada.anterior == null ? {} : { p_valor: gravada.anterior }),
+  });
+  if (error) {
+    logger.warn("[escalacao.retomada] marca da devolução não foi restaurada após falha", {
+      conversation_id: conversationId,
+      error: error.message,
+    });
+  }
 }
 
 /**

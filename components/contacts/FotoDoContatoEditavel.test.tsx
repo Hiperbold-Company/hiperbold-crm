@@ -92,3 +92,24 @@ describe("FotoDoContatoEditavel — selo e permissão", () => {
     expect(screen.getByText("Enviada pela equipe")).toBeTruthy();
   });
 });
+
+describe("FotoDoContatoEditavel — pedir a foto do WhatsApp de novo", () => {
+  it("o botão aparece só quando a foto não é da equipe e pede pela mesma rota", async () => {
+    const pedidos: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        pedidos.push(`${init?.method} ${url}`);
+        return new Response("{}", { status: 200 });
+      }),
+    );
+    const manual = render(ficha(V1));
+    expect(screen.queryByRole("button", { name: "Atualizar foto do WhatsApp" })).toBeNull();
+    manual.unmount();
+
+    render(ficha(V1, { origem: "whatsapp" }));
+    await userEvent.click(screen.getByRole("button", { name: "Atualizar foto do WhatsApp" }));
+    expect(pedidos).toEqual([`DELETE /api/v1/contacts/${ID}/avatar`]);
+    vi.unstubAllGlobals();
+  });
+});

@@ -34,6 +34,8 @@ function adminStub(
       return chain;
     },
     eq: () => chain,
+    is: () => chain,
+    or: () => chain,
     maybeSingle: () =>
       Promise.resolve(
         falhas.leitura
@@ -282,8 +284,8 @@ describe("pausarIaPorAtendimentoManual — a pausa precisa ser OBSERVÁVEL (#534
 
       expect(pausou).toBe(false);
       // A tentativa de UPDATE aconteceu: a mentira nunca foi "não tentou", era
-      // "não conferiu o que voltou".
-      expect(updates).toHaveLength(1);
+      // "não conferiu o que voltou". Duas: a conversa é relida uma vez.
+      expect(updates).toHaveLength(2);
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining("nenhuma linha afetada"),
         expect.objectContaining({ rows: 0 }),
@@ -319,6 +321,8 @@ function adminComAjuste(org: { settings?: unknown; erro?: string; lanca?: boolea
       return conversa;
     },
     eq: () => conversa,
+    is: () => conversa,
+    or: () => conversa,
     maybeSingle: () => Promise.resolve({ data: { bot_silenced_until: null }, error: null }),
     // O UPDATE termina com `select("id")`: uma linha afetada é a pausa gravada.
     then: (r: (v: unknown) => unknown) =>
@@ -390,5 +394,85 @@ describe("pausarIaPorAtendimentoManual — o prazo é o da EMPRESA (#2005)", () 
     expect((admin as unknown as { from: ReturnType<typeof vi.fn> }).from).not.toHaveBeenCalledWith(
       "organizations",
     );
+  });
+});
+
+/**
+ * O banco em miniatura: guarda a linha e APLICA os filtros do UPDATE. `noMeio` roda entre
+ * a leitura e a escrita, que é onde a outra pessoa clica.
+ */
+function adminComLinha(
+  linha: { bot_silenced_until: string | null; retomada_em: string | null },
+  noMeio?: () => void,
+) {
+  let pendente = noMeio;
+  const admin = {
+    from: (tabela: string) => {
+      if (tabela === "organizations") {
+        const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: { settings: {} }, error: null }) };
+        return q;
+      }
+      let patch: Record<string, unknown> | null = null;
+      const condicoes: Array<() => boolean> = [];
+      const q = {
+        select: () => q,
+        update: (v: Record<string, unknown>) => { patch = v; return q; },
+        eq: (coluna: string, valor: unknown) => {
+          if (coluna.startsWith("metadata->")) condicoes.push(() => linha.retomada_em === valor);
+          return q;
+        },
+        is: (coluna: string, valor: unknown) => {
+          if (coluna.startsWith("metadata->")) condicoes.push(() => linha.retomada_em === valor);
+          return q;
+        },
+        or: (filtro: string) => {
+          const limite = /^bot_silenced_until\.is\.null,bot_silenced_until\.lt\."([^"]+)"$/.exec(filtro)?.[1];
+          if (!limite) throw new Error(`filtro não modelado: ${filtro}`);
+          condicoes.push(
+            () =>
+              linha.bot_silenced_until === null ||
+              (linha.bot_silenced_until !== "infinity" && new Date(linha.bot_silenced_until) < new Date(limite)),
+          );
+          return q;
+        },
+        maybeSingle: async () => {
+          const lida = { ...linha };
+          pendente?.();
+          pendente = undefined;
+          return { data: lida, error: null };
+        },
+        then: (r: (v: unknown) => unknown) => {
+          const casa = condicoes.every((c) => c());
+          if (casa && patch) linha.bot_silenced_until = patch.bot_silenced_until as string;
+          return Promise.resolve({ data: casa ? [{ id: CONV }] : [], error: null }).then(r);
+        },
+      };
+      return q;
+    },
+  };
+  return admin as never;
+}
+
+describe("pausarIaPorAtendimentoManual — o que muda entre a leitura e a escrita", () => {
+  const pausar = (admin: never, duravel = false) =>
+    pausarIaPorAtendimentoManual(admin, { organizationId: ORG, conversationId: CONV, agora: T0, duravel });
+
+  it("alguém clicou em Assumir no meio: o 'infinity' fica", async () => {
+    const linha = { bot_silenced_until: null as string | null, retomada_em: null };
+    expect(await pausar(adminComLinha(linha, () => { linha.bot_silenced_until = "infinity"; }))).toBe(false);
+    expect(linha.bot_silenced_until).toBe("infinity");
+  });
+
+  it.each([false, true])("alguém devolveu à IA no meio: a conversa segue com ela (durável: %s)", async (duravel) => {
+    const linha = { bot_silenced_until: null as string | null, retomada_em: null as string | null };
+    const admin = adminComLinha(linha, () => { linha.retomada_em = "2026-09-03T14:00:01+00:00"; });
+    expect(await pausar(admin, duravel)).toBe(false);
+    expect(linha.bot_silenced_until).toBeNull();
+  });
+
+  it("conversa devolvida ANTES da fala humana: a pausa vale", async () => {
+    const linha = { bot_silenced_until: null as string | null, retomada_em: "2026-09-03T13:00:00+00:00" };
+    expect(await pausar(adminComLinha(linha))).toBe(true);
+    expect(linha.bot_silenced_until).not.toBeNull();
   });
 });

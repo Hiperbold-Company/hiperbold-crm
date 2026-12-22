@@ -4,6 +4,7 @@ import { ehAFila, esperaDaConversa } from "@/lib/inbox/comando-da-conversa";
 import { Fragment, useEffect, useMemo } from "react";
 import { useT } from "@/hooks/i18n/useT";
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
+import { useDepoisDeMontar } from "@/hooks/ui/useDepoisDeMontar";
 import { mesmoDiaDaLista, rotuloDoDiaDaLista } from "@/lib/inbox/dias-da-lista";
 import { useMarcaDoChat } from "@/components/inbox/redesign/marca";
 import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query";
@@ -34,6 +35,8 @@ interface Props {
   /** Query já montada no pai — evita duplicar subscription Realtime + refetch. */
   listQuery: UseInfiniteQueryResult<InfiniteData<ListResponse>, Error>;
   filters: ConversationsFilters;
+  /** O instante da tela, do layout; ausente = relógio local. */
+  agora?: Date;
   selectedId: string | null;
   onSelect: (id: string) => void;
   /** Desliga os filtros auxiliares. Sem ele, o vazio por filtro nao oferece o botao. */
@@ -63,6 +66,7 @@ interface Props {
 export function ConversationList({
   listQuery: q,
   filters,
+  agora,
   selectedId,
   onSelect,
   onVisibleChange,
@@ -77,6 +81,9 @@ export function ConversationList({
   const t = useT();
   const localeDaData = useLocaleDeData();
   const rd = useMarcaDoChat();
+  // A lista pode responder DURANTE a hidratação, e o HTML do servidor saiu com o
+  // esqueleto: até montar, o cliente desenha o mesmo (React #418).
+  const montado = useDepoisDeMontar();
   // Só mostra POR ONDE a conversa entrou quando há mais de um número. Com um
   // só, o rótulo seria a mesma palavra em toda linha — ruído que ensina o olho
   // a ignorar a área onde vivem os avisos que importam.
@@ -172,7 +179,7 @@ export function ConversationList({
   // caía no vazio por AUSÊNCIA e a tela dizia "Sem conversas por aqui" — caixa
   // vazia em vez de "está vindo". `isPending` continua falso no refetch (há
   // dado), então a regra do #2366 segue de pé: sem dado é primeira carga.
-  if (q.isPending && items.length === 0) {
+  if (!montado || (q.isPending && items.length === 0)) {
     return (
       <div className="space-y-3 p-3">
         {[1, 2, 3, 4, 5].map((i) => (
@@ -312,6 +319,7 @@ export function ConversationList({
               )}
               <ConversationListItem
                 conversation={c}
+                agora={agora}
                 isSelected={c.id === selectedId}
                 onSelect={onSelect}
                 naFila={isQueue}

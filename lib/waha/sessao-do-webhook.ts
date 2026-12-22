@@ -55,7 +55,8 @@ export interface SessaoComSegredo<T extends LinhaDaSessao = LinhaDaSessao> {
   /** Segredo decifrado; `null` quando não há credencial ou a decifragem falhou. */
   segredo: string | null;
   /**
-   * `true` só quando o RPC de decifra LANÇOU (erro do banco) nesta leitura.
+   * `true` quando o RPC de decifra LANÇOU (erro do banco) nesta leitura, ou devolveu nulo para
+   * o que é um pacote cifrado (falta a chave mestra no banco: há segredo, e não dá para conferir).
    * A rota por token responde 503 retentável nesse caso, em vez de conferir
    * com o segredo global (lib/waha/webhook-auth.ts). Ausente nos outros casos.
    */
@@ -72,6 +73,16 @@ export function ehSegredoPlaceholder(cifrado: string | null | undefined): boolea
   if (!cifrado) return true;
   const hex = cifrado.replace(/^\\x/, "");
   return /^0*$/.test(hex);
+}
+
+/**
+ * Tem cara de pacote do pgcrypto? O menor `pgp_sym_encrypt` tem 66 bytes, e todo cabeçalho de
+ * pacote OpenPGP tem o bit alto ligado. O que não passa aqui é reserva ou lixo de rota antiga.
+ */
+export function ehPacoteCifrado(cifrado: string | null | undefined): boolean {
+  if (!cifrado) return false;
+  const hex = cifrado.replace(/^\\x/, "");
+  return hex.length >= 66 * 2 && parseInt(hex.slice(0, 2), 16) >= 128;
 }
 
 type Resultado<T extends LinhaDaSessao> =
@@ -109,6 +120,9 @@ export async function sessaoDoWebhook<T extends LinhaDaSessao>(
     segredo = await decifrar(data.webhook_secret_encrypted);
   } catch {
     // Decifragem que falhou (erro do RPC) não vai para a memória: a próxima chamada tenta de novo.
+    return { ok: true, valor: { session: data, segredo: null, decifraFalhou: true } };
+  }
+  if (segredo === null && ehPacoteCifrado(data.webhook_secret_encrypted)) {
     return { ok: true, valor: { session: data, segredo: null, decifraFalhou: true } };
   }
   const valor: SessaoComSegredo<T> = { session: data, segredo };

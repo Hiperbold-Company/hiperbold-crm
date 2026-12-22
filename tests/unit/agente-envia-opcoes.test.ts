@@ -168,7 +168,7 @@ describe("3. a cadeia de guardrails continua no caminho", () => {
     // O `send` com opções SUBSTITUI o `send` dos args que a cadeia recebe: quem
     // o chama é o `runBeforeSend`, depois dos gates — nunca um envio por fora.
     const argsDaCadeia = turno.indexOf("const beforeSendArgs = {");
-    const envioComOpcoes = turno.indexOf("beforeSendArgs.send = (finalBody: string) => {");
+    const envioComOpcoes = turno.indexOf("beforeSendArgs.send = async (finalBody: string) => {");
     const cadeia = turno.indexOf("let chain = await runBeforeSend(beforeSendArgs);");
     expect(argsDaCadeia).toBeGreaterThan(0);
     expect(envioComOpcoes).toBeGreaterThan(argsDaCadeia);

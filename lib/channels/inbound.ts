@@ -21,6 +21,7 @@ import { CHANNEL_PROVIDER_SOCIAL } from "./capabilities";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { capturarLoteDoHistorico } from "@/lib/channels/meta/historico-captura";
+import { logger } from "@/lib/logger";
 
 import { CHANNEL_PROVIDER_DATAFY, CHANNEL_PROVIDER_UAZAPI, CHANNEL_PROVIDER_ZERNIO } from "./capabilities";
 import { canalGraphParceiroLigado } from "./graph-parceiro/credentials";
@@ -30,9 +31,10 @@ import {
   HEADER_TIMESTAMP,
   verifyGraphPartnerSignature,
 } from "./graph-parceiro/webhook";
+import { ehFalhaDefinitiva } from "./falha-da-ingestao";
 import { ehLeituraDePassagem, sincronizarSaudeDaConexao } from "./health";
 import { lerEnvelopeMeta } from "./meta/envelope";
-import { ingestMetaAppContactSync, ingestMetaEcho, ingestMetaInbound } from "./meta/ingest";
+import { ingestMetaAppContactSync, ingestMetaEcho, ingestMetaInbound, type IngestOutcome } from "./meta/ingest";
 import { parseMetaWebhook } from "./meta/webhook";
 import { samePhone } from "./phone-variants";
 import { lerConexaoUazapi, parseUazapiConexao } from "./uazapi/conexao-evento";
@@ -51,6 +53,7 @@ import { aplicarEdicaoZernio, ingestZernioInbound } from "./zernio/ingest";
 import { lerEnvelopeZernio } from "./zernio/envelope";
 import { parseZernioEdicao, verifyZernioSignature } from "./zernio/webhook";
 import type { ChannelProvider } from "./types";
+import { PREFIXO_TRANSITORIA } from "@/lib/waha/falha-transitoria";
 
 /** Curto demais para ser segredo — placeholder ou lixo de decrypt. */
 const MIN_SECRET_LEN = 16;
@@ -88,7 +91,7 @@ export type InboundWebhookOutcome =
        * Quem investiga procura em lugares diferentes, e o segundo significa que
        * o fio mudou — a única causa possível num payload que passou pelo HMAC.
        */
-      code: "unauthorized" | "provider_mismatch" | "invalid_json" | "contrato_violado" | "captura_falhou";
+      code: "unauthorized" | "provider_mismatch" | "invalid_json" | "contrato_violado" | "captura_falhou" | "tentar_de_novo";
       message: string;
     };
 
@@ -206,6 +209,29 @@ function uazapiPayloadBelongsToSession(input: InboundWebhookInput): boolean {
 }
 
 /**
+ * O remetente provou que é DONO desta conexão? Quem não provou só deixa o FATO no arquivo, sem o
+ * corpo: a UAZAPI não assina, e quem conhece só a URL escreveria o que quisesse em
+ * `webhook_events_log`. Os outros canais já provaram pela assinatura.
+ *
+ * A prova é o token da instância no corpo ou, no evento que não o repete, o número dono igual ao
+ * da conexão. Conexão sem número (ainda no QR) não tem com o que comparar.
+ */
+export function inboundTemProvaDePosse(input: InboundWebhookInput): boolean {
+  if (input.session.provider !== CHANNEL_PROVIDER_UAZAPI) return true;
+  let corpo: { token?: unknown; owner?: unknown } | null;
+  try {
+    corpo = JSON.parse(input.rawBody) as { token?: unknown; owner?: unknown } | null;
+  } catch {
+    return false;
+  }
+  if (!corpo || typeof corpo !== "object") return false;
+  if (typeof corpo.token === "string" && tokenDoEventoConfere(corpo.token, input.secret)) return true;
+  const final = (v: unknown) => (typeof v === "string" ? v.replace(/\D/g, "").slice(-8) : "");
+  const dono = final(corpo.owner);
+  return dono.length === 8 && dono === final(input.session.phone_number);
+}
+
+/**
  * O EVENTO É DESTA CONEXÃO?
  *
  * ─── O defeito, medido numa instalação real (23/09/2026) ─────────────────────
@@ -298,7 +324,26 @@ function cabecalhoDoEventoZernio(rawBody: string): { evento: string | null; cont
   };
 }
 
+/**
+ * O motivo que sai daqui vai para `webhook_events_log.error_message`, e é o prefixo que o cron
+ * `webhook-replay` procura: sem ele, a mensagem que o banco recusou por um instante só voltava
+ * se o provedor ainda estivesse reentregando.
+ */
 export async function handleInboundWebhook(
+  admin: SupabaseClient,
+  input: InboundWebhookInput,
+): Promise<InboundWebhookOutcome> {
+  try {
+    const r = await despacharPorCanal(admin, input);
+    if (!r.ok && r.code === "tentar_de_novo") return { ...r, message: `${PREFIXO_TRANSITORIA} ${r.message}` };
+    return r;
+  } catch (err) {
+    if (ehFalhaDefinitiva(err)) throw err;
+    throw new Error(`${PREFIXO_TRANSITORIA} ${err instanceof Error ? err.message : "ingest_failed"}`, { cause: err });
+  }
+}
+
+async function despacharPorCanal(
   admin: SupabaseClient,
   input: InboundWebhookInput,
 ): Promise<InboundWebhookOutcome> {
@@ -667,6 +712,21 @@ async function datafyInbound(
   const eventos = parseMetaWebhook(leitura.envelope);
   const desfechos: string[] = [];
   const agora = new Date().toISOString();
+  // Mesma regra da rota do canal oficial: o que não entrou por falha passageira
+  // pede reentrega, no FIM do lote, para não segurar as outras.
+  let pedirReentrega = false;
+  let falhaDefinitiva = false;
+  const anotarFalha = (tipo: string, r: IngestOutcome, externalId?: string) => {
+    if (r.status !== "failed") return;
+    if (r.transitoria) pedirReentrega = true;
+    else falhaDefinitiva = true;
+    logger.error(`[canal-parceiro] ${tipo} não gravado`, {
+      organization_id: orgId,
+      channel_session_id: input.session.id,
+      external_id: externalId,
+      reason: r.reason,
+    });
+  };
 
   for (const e of eventos) {
     // Mesma régua da rota do canal oficial: evento carimbado com outra conta é
@@ -685,6 +745,7 @@ async function datafyInbound(
         channelSessionId: input.session.id,
       });
       desfechos.push(r.status);
+      anotarFalha("mensagem", r, e.externalId);
       continue;
     }
     if (e.kind === "outbound_echo") {
@@ -698,6 +759,7 @@ async function datafyInbound(
         channelSessionId: input.session.id,
       });
       desfechos.push(`eco:${r.status}`);
+      anotarFalha("eco", r, e.externalId);
       continue;
     }
     if (e.kind === "app_contact_sync") {
@@ -713,6 +775,7 @@ async function datafyInbound(
         channelSessionId: input.session.id,
       });
       desfechos.push(`contato:${r.status}`);
+      anotarFalha("contato", r);
       continue;
     }
     if (e.kind === "history_chunk") {
@@ -758,5 +821,17 @@ async function datafyInbound(
     desfechos.push("ignorado");
   }
 
-  return { ok: true, body: { received: eventos.length, outcomes: desfechos } };
+  // Texto fixo nos dois casos: ele sai no corpo da resposta, e o motivo já está no log.
+  if (pedirReentrega) {
+    return { ok: false, code: "tentar_de_novo", message: "banco indisponível — reentregue o evento" };
+  }
+  return {
+    ok: true,
+    body: {
+      received: eventos.length,
+      outcomes: desfechos,
+      // `reason` vai para o arquivo do webhook, que já guarda o corpo cru.
+      ...(falhaDefinitiva ? { reason: "mensagem_nao_gravada" } : {}),
+    },
+  };
 }

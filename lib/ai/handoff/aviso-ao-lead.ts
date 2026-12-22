@@ -59,6 +59,7 @@ import { ehMarcadaComoRespostaAutomatica } from "@/lib/escalacao/resposta-automa
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
+import { ATOR_DO_AVISO } from "@/lib/ai/handoff/ator-do-aviso";
 import {
   motivoDoAviso,
   textoDoAviso,
@@ -80,7 +81,6 @@ import { adiarAteAJanelaAbrir } from "@/lib/automation/janela-do-canal";
 import { windowRemainingMs } from "@/lib/agent-engine/guardrails/messaging-window";
 
 /** Ator do envio — é o automático falando, não uma pessoa. */
-const ATOR_DO_AVISO = "handoff-orchestrator";
 
 /** Um aviso por conversa dentro desta janela (ver as guardas em `avisarLeadDoCrm`). */
 const JANELA_DO_AVISO_MS = 24 * 60 * 60 * 1000;

@@ -49,6 +49,7 @@ import type { Cadencia, Passo } from "./tipos";
 import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { TIPO_DE_EMAIL } from "@/lib/email/log-de-envio";
+import { assuntoDeResposta } from "@/lib/email/assunto-do-fio";
 import { sendEmail } from "@/lib/email/roteador";
 import { env } from "@/lib/env";
 import { cadenciasLigadas } from "@/lib/cadencias/modulo";
@@ -108,12 +109,12 @@ async function carregarCadencia(admin: Admin, cadenceId: string, orgId: string) 
   return data as { id: string; status: string; passos: Passo[]; configuracao: Cadencia["configuracao"] } | null;
 }
 
-/** `Re: <assunto>` — anda pra trás na árvore só até achar um assunto não vazio. Não é threading de verdade (sem In-Reply-To); é o prefixo visível. */
+/** `Re: <assunto>` — anda pra trás na árvore só até achar um assunto não vazio. Não é threading de verdade (sem In-Reply-To); é o prefixo visível, sempre UM (`assuntoDeResposta`). */
 export function assuntoDaResposta(passos: Passo[], ultimoPassoId: string | null): string {
   if (!ultimoPassoId) return "Re:";
   const alvo = passoParaExecutar(passos, ultimoPassoId);
-  const assunto = alvo && alvo.tipo === "email" ? alvo.assunto.trim() : "";
-  return assunto ? `Re: ${assunto}` : "Re:";
+  const assunto = alvo && alvo.tipo === "email" ? alvo.assunto : "";
+  return assuntoDeResposta(assunto);
 }
 
 function corpoEmHtml(texto: string): string {

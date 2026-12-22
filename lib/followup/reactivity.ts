@@ -222,6 +222,11 @@ export interface ReactivityAdminClient {
    * não é exprimível pelo client. Daí a leitura explícita.
    */
   agoraNoBanco(): Promise<string>;
+  /**
+   * Quando saiu a pergunta desta espera (`resposta_desde` do último
+   * `wait_started`), se for anterior a ela. Opcional: sem ele vale só `updated_at`.
+   */
+  respostaDesde?(orgId: string, enrollmentId: string, nodeId: string): Promise<string | null>;
 }
 
 export interface ReactivitySummary {
@@ -544,7 +549,13 @@ async function acordarPorInbound(
   // kick sintético ainda precisa acordar a espera que já existia.
   const enviadaEm = strOrNull(row.payload.sent_at) ?? row.created_at ?? null;
   if (enviadaEm && e.updated_at && !inboundEhDestaPergunta(enviadaEm, e.updated_at)) {
-    return false;
+    // Escrita antes de a espera estacionar, mas depois da pergunta: é resposta a
+    // ela, e só entrou no sistema agora.
+    const desde =
+      e.status === "waiting_reply"
+        ? ((await db.respostaDesde?.(row.organization_id, e.id, e.current_node_id)) ?? null)
+        : null;
+    if (desde === null || !(Date.parse(enviadaEm) >= Date.parse(desde))) return false;
   }
   const wakeKey = `${e.current_node_id}:${e.steps_taken}:wake`;
   const agora = await db.agoraNoBanco();
@@ -870,6 +881,21 @@ export function createSupabaseReactivityClient(admin: SupabaseClient): Reactivit
       const { data, error } = await admin.rpc("fn_agora" as never);
       if (error) throw new Error(`fn_agora: ${error.message}`);
       return data as unknown as string;
+    },
+    async respostaDesde(orgId, enrollmentId, nodeId) {
+      const { data, error } = await admin
+        .from("followup_enrollment_events")
+        .select("payload")
+        .eq("organization_id", orgId)
+        .eq("enrollment_id", enrollmentId)
+        .eq("node_id", nodeId)
+        .eq("event_type", "wait_started")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      const desde = (data?.payload as { resposta_desde?: unknown } | null | undefined)?.resposta_desde;
+      return typeof desde === "string" ? desde : null;
     },
   };
 }

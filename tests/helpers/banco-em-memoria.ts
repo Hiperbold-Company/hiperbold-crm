@@ -122,8 +122,14 @@ class Consulta implements PromiseLike<ResultadoDoBanco> {
     this.filtros.push((l) => (valor === null ? valorDa(l, coluna) == null : valorDa(l, coluna) === valor));
     return this;
   }
-  /** Só `not(coluna, "is", valor)`, que é o que os testes usam. */
-  not(coluna: string, operador: "is", valor: unknown): this {
+  /** Só `not(coluna, "is", valor)` e `not(coluna, "in", "(a,b)")`, que é o que os testes usam. */
+  not(coluna: string, operador: "is" | "in", valor: unknown): this {
+    if (operador === "in") {
+      // PostgREST: `not in` não casa NULL.
+      const fora = String(valor).slice(1, -1).split(",");
+      this.filtros.push((l) => valorDa(l, coluna) != null && !fora.includes(String(valorDa(l, coluna))));
+      return this;
+    }
     if (operador !== "is") throw new Error(`banco em memória: not(${operador}) não implementado`);
     this.filtros.push((l) => (valor === null ? valorDa(l, coluna) != null : valorDa(l, coluna) !== valor));
     return this;

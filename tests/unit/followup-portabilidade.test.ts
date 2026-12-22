@@ -33,6 +33,9 @@ const MODELO_DESTINO = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const PESSOA_ORIGEM = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 const FLUXO_ORIGEM = "ffffffff-ffff-4fff-8fff-ffffffffffff";
 
+const FUNIL_DE_FORA = "12121212-1212-4212-8212-121212121212";
+const FUNIL_DAQUI = "34343434-3434-4434-8434-343434343434";
+
 const pos = { x: 0, y: 0 };
 
 function grafo(extra: FlowNode[]): FlowGraph {
@@ -60,6 +63,7 @@ const nomesVazios = (): NomesDaOrigem => ({
 
 const contaVazia = (): ContextoDaConta => ({
   pipelinePorEtapa: new Map(),
+  pipelines: new Set(),
   stages: new Map(),
   templates: new Map(),
   users: new Set(),
@@ -553,6 +557,32 @@ describe("importação: referências", () => {
     const r = reconciliarComAConta(arquivo, contaVazia());
     expect(r.trigger_config.kind).toBe("manual");
   });
+});
+
+describe("importação: funil do gatilho «Lead criado»", () => {
+  const importar = (params: unknown) => {
+    const conta = contaVazia();
+    conta.pipelines.add(FUNIL_DAQUI);
+    const arquivo = idaEVolta(
+      exportar(grafo([]), nomesVazios(), { kind: "lead_created", params, cancel_on_reply: true }),
+    );
+    return reconciliarComAConta(arquivo, conta);
+  };
+
+  it("funil de outra conta volta a manual, bloqueia e nunca é gravado", () => {
+    const r = importar({ pipeline_id: FUNIL_DE_FORA, tag: "vip" });
+    expect(r.trigger_config).toEqual({ kind: "manual", cancel_on_reply: true });
+    expect(r.pendencias).toEqual([{ codigo: "gatilho_trocado_para_manual", bloqueia: true }]);
+  });
+
+  it.each([[{ pipeline_id: FUNIL_DAQUI, tag: "vip" }], [{ tag: "vip" }]])(
+    "funil desta conta, ou sem funil, passa intacto",
+    (params) => {
+      const r = importar(params);
+      expect(r.trigger_config).toEqual({ kind: "lead_created", params, cancel_on_reply: true });
+      expect(r.pendencias).toEqual([]);
+    },
+  );
 });
 
 describe("nome do importado", () => {

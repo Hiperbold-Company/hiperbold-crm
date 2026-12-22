@@ -2,6 +2,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
+import { useCallbacksPorEnvio } from "@/hooks/inbox/callbacks-por-envio";
 import type { Note } from "@/lib/types/messaging";
 
 /** O trio que a rota de upload devolveu — é o corpo da nota, não uma mensagem. */
@@ -21,7 +22,7 @@ interface CreateNoteArgs {
 export function useCreateNote() {
   const qc = useQueryClient();
 
-  return useMutation({
+  const nota = useMutation({
     mutationFn: async ({ conversation_id, body, anexo }: CreateNoteArgs) =>
       apiClient.post<{ data: Note }>(`/api/v1/conversations/${conversation_id}/notes`, {
         body,
@@ -32,4 +33,5 @@ export function useCreateNote() {
     },
     onError: showApiError,
   });
+  return useCallbacksPorEnvio(nota);
 }

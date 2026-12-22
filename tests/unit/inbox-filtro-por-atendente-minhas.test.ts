@@ -63,7 +63,6 @@ vi.mock("@/lib/auth/require-role", () => ({
 }));
 vi.mock("@/lib/channels/desativado", () => ({ idsDosCanaisDesativados: async () => [] }));
 vi.mock("@/lib/ai/agents/org-tem-automatico", () => ({ orgTemAutomatico: async () => false }));
-vi.mock("@/app/api/v1/conversations/_handler", () => ({ idsDeContatosPessoais: async () => [] }));
 
 const { GET } = await import("@/app/api/v1/conversations/counts/route");
 
@@ -78,6 +77,8 @@ const conversa = (dono: string): Linha => ({
   assigned_to_user_id: dono,
   status: "open",
   comando_da_conversa: "humano",
+  // Campo calculado do banco (migration 1290): o dublê o serve como coluna.
+  contato_pessoal: false,
 });
 
 describe("filtro por atendente — o badge de Minhas espelha a aba Minhas", () => {

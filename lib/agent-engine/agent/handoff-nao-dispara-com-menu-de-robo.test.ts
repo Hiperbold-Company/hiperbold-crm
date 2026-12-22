@@ -258,4 +258,12 @@ describe("fiação — o turno USA a guarda nos DOIS pontos de decisão", () => 
     expect((FONTE.match(/detectHumanHandoffRequest\(texto\)/gu) ?? []).length).toBe(2);
     expect((FONTE.match(/!ehRespostaDeRobo\(texto, /gu) ?? []).length).toBe(2);
   });
+
+  it("a palavra CONFIGURADA na tela passa pela mesma guarda, nos dois pontos", () => {
+    // "desconto" num menu de robô calava a conversa: a palavra ficava fora do parêntese.
+    const guardada =
+      /\(detectHumanHandoffRequest\(texto\) \|\|\s+[^;]*?matchesHandoffKeyword\(texto, \w+\.handoffKeywords\)\)*\s*&&\s+!ehRespostaDeRobo\(texto, /gu;
+    expect((FONTE.match(guardada) ?? []).length).toBe(2);
+    expect((FONTE.match(/matchesHandoffKeyword\(texto, /gu) ?? []).length).toBe(2);
+  });
 });

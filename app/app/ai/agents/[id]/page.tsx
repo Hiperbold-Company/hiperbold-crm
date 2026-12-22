@@ -236,6 +236,21 @@ export default async function AgentEditorPage({ params }: { params: Promise<{ id
     []) as unknown as MaterialDoAcervo[];
   const materiais = [...materiaisVivos, ...materiaisArquivadosMarcados];
 
+  // Funil marcado que saiu da lista viva: o arquivado volta para ser desmarcado
+  // (o excluído não tem linha; `FunisDoAgente` o mostra pelo id que sobra). Só
+  // consulta quando FALTA algum marcado.
+  const funisMarcadosForaDaLista = (base?.pipeline_ids ?? []).filter(
+    (pid) => !funis.some((f) => f.id === pid),
+  );
+  const funisArquivadosRes = funisMarcadosForaDaLista.length
+    ? await supabase
+        .from("crm_pipelines")
+        .select("id, name, slug, description, position, is_default")
+        .eq("organization_id", activeOrg.orgId)
+        .in("id", funisMarcadosForaDaLista)
+    : null;
+  const funisArquivadosMarcados = (funisArquivadosRes?.data ?? []) as unknown as FunilDaResposta[];
+
   const rd = marcaDasMetricas(await redesignNaRequisicao());
   const rdIa = marcaDaIa(await redesignNaRequisicao());
 
@@ -266,6 +281,7 @@ export default async function AgentEditorPage({ params }: { params: Promise<{ id
         modeloDoPlano={modeloDoPlano}
         channelSessions={channelSessions}
         funis={funis}
+        funisArquivadosMarcados={funisArquivadosMarcados}
         cobertura={cobertura}
         materiais={materiais}
         routerMembership={routerMembership}

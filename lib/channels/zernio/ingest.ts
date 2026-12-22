@@ -21,6 +21,9 @@ import { ehCanalDeConversa } from "@/lib/channels/canais-de-conversa";
  * chave é `(organization_id, external_id)` no INSERT da mensagem, com captura
  * do `23505`, exatamente como o canal por QR faz. Sem isso, uma retentativa
  * duplica a mensagem no inbox do cliente.
+ *
+ * Por isso a falha do banco LANÇA (`lancarFalhaDeIngestao`), e nunca volta como
+ * `ignored`: a rota pede a reentrega da passageira e registra a definitiva.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -44,11 +47,25 @@ import {
 import { consumirRespostaDoSuporteNoWhatsApp } from "@/lib/escalacao/resposta-whatsapp-ao-caso";
 import { ehAvisoAoAtendente } from "@/lib/automacoes/aviso-na-ingestao";
 
+import { ehFalhaTransitoria, lancarFalhaDeIngestao } from "@/lib/waha/falha-transitoria";
+
+import { ehEntradaTardia, METADATA_DA_ENTRADA_TARDIA, type Reprocessamento } from "../entrada-reprocessada";
 import { aplicarEfeitosPosEntrada } from "../pos-entrada";
+import { MOTIVO_TITULAR_APAGADO } from "../meta/titular-apagado";
+import {
+  aplicarEfeitosDaEntradaTardia,
+  conferirEfeitosDaRepetida,
+  marcarConversaTardia,
+  pausarPelaSaidaRetomada,
+} from "../refazer-efeitos";
+import { mensagemDeTitularApagado } from "../titular-na-retomada";
 
 import { completarLocalizacao, pedirNovaBuscaDoPino, pinoFicouSemCoordenadas } from "./localizacao";
 import { parseZernioInbound, type ZernioIdentity, type ZernioInboundMessage } from "./webhook";
 import { origemDaRedeSocial } from "@/lib/leads/nascimento-do-lead";
+
+/** O banco não reclamou e não devolveu a linha: sem código, a régua trata como passageira. */
+const SEM_ID = { message: "sem id" };
 
 export interface ZernioIngestResult {
   status: "ingested" | "duplicate" | "ignored" | "unknown_account";
@@ -102,6 +119,8 @@ export async function ingestZernioInbound(
      * quando o cliente escrever (`fn_service_inbound` reabre).
      */
     envioProprio?: { sentVia: "automation" | "system" };
+    /** Só o cron de reprocessamento passa isto. Ver `../entrada-reprocessada.ts`. */
+    reprocessamento?: Reprocessamento;
   },
 ): Promise<ZernioIngestResult> {
   const lida = input.socialMessage ?? parseZernioInbound(input.payload);
@@ -109,6 +128,8 @@ export async function ingestZernioInbound(
   // O pino do WhatsApp chega como "📍 Location", sem coordenadas: elas moram
   // só na API. Rede social não manda pino — a busca é só do WhatsApp.
   const msg = input.socialMessage ? lida : await completarLocalizacao(admin, input.organizationId, lida);
+
+  const tardia = ehEntradaTardia(input.reprocessamento, msg.sentAt);
 
   // Evento de DESFECHO: a mensagem já existe (ou nem é nossa). Só atualiza o
   // status — inserir aqui criaria uma segunda linha para a mesma mensagem, uma
@@ -177,6 +198,20 @@ export async function ingestZernioInbound(
     return { status: "ignored", reason: "numero_interno_de_aviso" };
   }
 
+  // Antes da thread: a conversa do contato apagado ainda existe, e a mensagem devolveria o texto e o número.
+  if (
+    input.reprocessamento &&
+    !input.socialMessage &&
+    (await mensagemDeTitularApagado(admin, {
+      organizationId: input.organizationId,
+      telefone: msg.identity.phone,
+      lid: msg.identity.bsuid,
+      enviadaEm: msg.sentAt ?? input.reprocessamento.recebidaEm,
+    }))
+  ) {
+    return { status: "ignored", reason: MOTIVO_TITULAR_APAGADO };
+  }
+
   // ─── A THREAD é a prova de identidade, e vem ANTES da âncora ─────────────
   //
   // O provider dá um id próprio à conversa. Se já existe uma com esse id, é a
@@ -216,7 +251,7 @@ export async function ingestZernioInbound(
         .update({ channel: input.socialMessage.platform })
         .eq("organization_id", input.organizationId)
         .eq("id", existente.id);
-      if (error) throw new Error("social_conversation_update_failed");
+      if (error) lancarFalhaDeIngestao("social_conversation_update_failed", error);
     }
     const respostaAutomaticaNaExistente = await ehSaudacaoDoApp(admin, input, msg, existente.id);
     const inseridaNaExistente = await insertMessage(admin, {
@@ -227,6 +262,7 @@ export async function ingestZernioInbound(
       msg,
       sentVia: input.envioProprio?.sentVia,
       respostaAutomatica: respostaAutomaticaNaExistente,
+      tardia,
     });
     // O telefone pode chegar agora e faltar no contato — vale gravar.
     //
@@ -253,7 +289,7 @@ export async function ingestZernioInbound(
       }
     }
     if (inseridaNaExistente !== "duplicate") {
-      if (!input.envioProprio) await marcarConversa(admin, input.organizationId, existente.id, msg);
+      if (!input.envioProprio) await marcarConversa(admin, input, existente.id, msg, tardia);
       if (msg.attachments[0]?.url) {
         await pedirPersistenciaDaMidia(
           admin,
@@ -274,14 +310,10 @@ export async function ingestZernioInbound(
         inseridaNaExistente,
       );
       if (input.socialMessage && msg.direction === "outbound" && !input.envioProprio) {
-        await pausarIaPorAtendimentoManual(admin, {
-          organizationId: input.organizationId,
-          conversationId: existente.id,
-          canal: "zernio",
-          ...(respostaAutomaticaNaExistente ? { somenteSeJaSilenciada: true } : {}),
-        });
+        await pausarPelaSaida(admin, input, msg, existente.id, respostaAutomaticaNaExistente);
       }
     }
+    if (inseridaNaExistente === "duplicate") await conferirRepetida(admin, input, msg);
     return inseridaNaExistente === "duplicate"
       ? { status: "duplicate", conversationId: existente.id }
       : { status: "ingested", conversationId: existente.id, messageId: inseridaNaExistente };
@@ -299,7 +331,6 @@ export async function ingestZernioInbound(
   const contactId = input.socialMessage
     ? await upsertSocialContact(admin, input.organizationId, identity, msg.identity.displayName)
     : await upsertContact(admin, input.organizationId, msg, identity);
-  if (!contactId) return { status: "ignored", reason: "contato_nao_resolvido" };
 
   const conversationId = await upsertConversation(admin, {
     organizationId: input.organizationId,
@@ -308,7 +339,6 @@ export async function ingestZernioInbound(
     providerConversationId: msg.conversationId,
     foraDaFilaDesde: input.envioProprio ? (msg.sentAt ?? new Date().toISOString()) : undefined,
   });
-  if (!conversationId) return { status: "ignored", reason: "conversa_nao_resolvida" };
   if (input.socialMessage) {
     // Mesma guarda do ramo acima: sem ela, rede nova = 23514 reentregue para
     // sempre. Ver `lib/channels/canais-de-conversa.ts`.
@@ -325,7 +355,7 @@ export async function ingestZernioInbound(
       .update({ channel: input.socialMessage.platform })
       .eq("organization_id", input.organizationId)
       .eq("id", conversationId);
-    if (error) throw new Error("social_conversation_update_failed");
+    if (error) lancarFalhaDeIngestao("social_conversation_update_failed", error);
   }
 
   const respostaAutomatica = await ehSaudacaoDoApp(admin, input, msg, conversationId);
@@ -337,11 +367,15 @@ export async function ingestZernioInbound(
     msg,
     sentVia: input.envioProprio?.sentVia,
     respostaAutomatica,
+    tardia,
   });
 
-  if (inserted === "duplicate") return { status: "duplicate", conversationId };
+  if (inserted === "duplicate") {
+    await conferirRepetida(admin, input, msg);
+    return { status: "duplicate", conversationId };
+  }
 
-  if (!input.envioProprio) await marcarConversa(admin, input.organizationId, conversationId, msg);
+  if (!input.envioProprio) await marcarConversa(admin, input, conversationId, msg, tardia);
   if (msg.attachments[0]?.url) {
     await pedirPersistenciaDaMidia(admin, input.organizationId, conversationId, inserted);
   }
@@ -354,16 +388,66 @@ export async function ingestZernioInbound(
   // outra plataforma na mesma conta). A IA para nesta conversa. O eco do nosso
   // próprio envio já saiu como `"duplicate"` acima. NÃO mexe na origem do lead.
   if (msg.direction === "outbound" && !input.envioProprio) {
-    await pausarIaPorAtendimentoManual(admin, {
-      organizationId: input.organizationId,
-      conversationId,
-      canal: "zernio",
-      // A saudação automática do app não é gente: não abre pausa nova (D-262).
-      ...(respostaAutomatica ? { somenteSeJaSilenciada: true } : {}),
-    });
+    await pausarPelaSaida(admin, input, msg, conversationId, respostaAutomatica);
   }
 
   return { status: "ingested", conversationId, messageId: inserted };
+}
+
+/** Quanto a hora do provedor e a da nossa linha podem divergir e ainda ser o mesmo envio. */
+const JANELA_DO_ECO_MS = 60_000;
+
+/**
+ * A saída retomada é o eco de um envio NOSSO que ficou sem o id do provedor (o banco caiu antes de
+ * gravá-lo)? Ao vivo o id repetido já a tira do caminho; aqui ela pareceria uma pessoa respondendo.
+ * Texto compara o corpo; mídia só tem a existência do envio de mídia. Erro de leitura = `false`:
+ * na dúvida a IA pausa.
+ */
+async function ehEcoNossoNaRetomada(
+  admin: SupabaseClient,
+  organizationId: string,
+  conversationId: string,
+  msg: ZernioInboundMessage,
+  em: string,
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from("messages")
+    .select("body, type")
+    .eq("organization_id", organizationId)
+    .eq("conversation_id", conversationId)
+    .eq("direction", "outbound")
+    .neq("sent_via", "external_device")
+    .is("external_id", null)
+    .gte("created_at", new Date(Date.parse(em) - JANELA_DO_ECO_MS).toISOString())
+    .lte("created_at", new Date(Date.parse(em) + JANELA_DO_ECO_MS).toISOString())
+    .limit(20);
+  if (error) return false;
+  const corpo = (msg.text ?? "").trim();
+  return ((data ?? []) as Array<{ body: string | null; type: string | null }>).some((nossa) =>
+    msg.attachments.length > 0 ? (nossa.type ?? "text") !== "text" : corpo !== "" && (nossa.body ?? "").trim() === corpo,
+  );
+}
+
+/** Pausa a IA. Mensagem retomada conta da hora em que foi escrita (`pausarPelaSaidaRetomada`). */
+async function pausarPelaSaida(
+  admin: SupabaseClient,
+  input: { organizationId: string; reprocessamento?: Reprocessamento },
+  msg: ZernioInboundMessage,
+  conversationId: string,
+  respostaAutomatica: boolean,
+): Promise<void> {
+  const pausa = {
+    organizationId: input.organizationId,
+    conversationId,
+    canal: "zernio",
+    // A saudação automática do app não é gente: não abre pausa nova (D-262).
+    ...(respostaAutomatica ? { somenteSeJaSilenciada: true } : {}),
+  };
+  if (input.reprocessamento) {
+    const em = msg.sentAt ?? input.reprocessamento.recebidaEm;
+    if (await ehEcoNossoNaRetomada(admin, input.organizationId, conversationId, msg, em)) return;
+    await pausarPelaSaidaRetomada(admin, { ...pausa, em });
+  } else await pausarIaPorAtendimentoManual(admin, pausa);
 }
 
 /**
@@ -388,6 +472,7 @@ async function efeitosDaEntrada(
     channelSessionId: string;
     requestId?: string;
     socialMessage?: Pick<SocialMessage, "platform">;
+    reprocessamento?: Reprocessamento;
   },
   msg: ZernioInboundMessage,
   contactId: string,
@@ -408,7 +493,7 @@ async function efeitosDaEntrada(
   // `lib/plataformas-de-anuncio/google/atribuicao.ts`. Best-effort, mesma postura.
   await extrairEEstamparAtribuicaoGoogle(admin, input.organizationId, contactId, msg.text);
 
-  await aplicarEfeitosPosEntrada(admin, {
+  const entrada = {
     organizationId: input.organizationId,
     contactId,
     conversationId,
@@ -422,6 +507,26 @@ async function efeitosDaEntrada(
     // A rede é o canal que os dois ramos acima já gravaram em
     // `conversations.channel`; sem ela o negócio nasce como WhatsApp.
     canal: input.socialMessage?.platform,
+  };
+  if (ehEntradaTardia(input.reprocessamento, msg.sentAt)) {
+    const carimbo = carimboDaConversa(input, conversationId, msg);
+    await aplicarEfeitosDaEntradaTardia(admin, { ...entrada, enviadaEm: carimbo.at, previa: carimbo.preview });
+    return;
+  }
+  await aplicarEfeitosPosEntrada(admin, entrada);
+}
+
+/** A reentrega de uma mensagem do cliente: os efeitos da primeira entrega rodaram? */
+async function conferirRepetida(
+  admin: SupabaseClient,
+  input: { organizationId: string; channelSessionId: string },
+  msg: ZernioInboundMessage,
+): Promise<void> {
+  if (msg.direction !== "inbound" || !msg.externalId) return;
+  await conferirEfeitosDaRepetida(admin, {
+    organizationId: input.organizationId,
+    channelSessionId: input.channelSessionId,
+    externalId: msg.externalId,
   });
 }
 
@@ -456,22 +561,34 @@ async function efeitosDaEntrada(
  */
 async function marcarConversa(
   admin: SupabaseClient,
-  organizationId: string,
+  input: { organizationId: string; reprocessamento?: Reprocessamento },
   conversationId: string,
   msg: ZernioInboundMessage,
+  tardia: boolean,
 ): Promise<void> {
-  await marcarConversaComMensagem(admin, {
-    organizationId,
+  const carimbo = carimboDaConversa(input, conversationId, msg);
+  // A entrada tardia é carimbada junto dos efeitos dela. A saída retomada, mesmo recente, vai só
+  // para a frente: não pode zerar as não lidas de quem escreveu depois.
+  if (input.reprocessamento && msg.direction === "outbound") await marcarConversaTardia(admin, carimbo);
+  else if (!tardia) await marcarConversaComMensagem(admin, carimbo);
+}
+
+function carimboDaConversa(
+  input: { organizationId: string; reprocessamento?: Reprocessamento },
+  conversationId: string,
+  msg: ZernioInboundMessage,
+): Parameters<typeof marcarConversaComMensagem>[1] {
+  return {
+    organizationId: input.organizationId,
     conversationId,
     direction: msg.direction,
     preview: (msg.text ?? "").slice(0, 200),
     // `sentAt` do provider quando existe: a ordem da lista e o cálculo da janela
     // têm que usar a hora em que o cliente ESCREVEU, não a hora em que o webhook
     // chegou — numa reentrega atrasada as duas diferem por horas.
-    at: msg.sentAt ?? new Date().toISOString(),
+    at: msg.sentAt ?? input.reprocessamento?.recebidaEm ?? new Date().toISOString(),
     canal: "zernio",
-  });
-
+  };
 }
 
 /**
@@ -517,13 +634,16 @@ async function conversaPelaThread(
   providerConversationId: string,
   channelSessionId: string,
 ): Promise<{ id: string; contact_id: string } | null> {
-  const { data } = await admin
+  const { data, error } = await admin
     .from("conversations")
     .select("id, contact_id")
     .eq("organization_id", organizationId)
     .eq("channel_session_id", channelSessionId)
     .eq("provider_conversation_id", providerConversationId)
     .maybeSingle();
+  // Seguir sem a resposta criaria um segundo contato para quem já tem conversa. Só a
+  // passageira: erro que se repete sempre (duas linhas com a mesma thread) segue pela âncora.
+  if (error && ehFalhaTransitoria(error)) lancarFalhaDeIngestao("conversa_da_thread_nao_lida", error);
   const row = data as { id: string; contact_id: string | null } | null;
   return row?.contact_id ? { id: row.id, contact_id: row.contact_id } : null;
 }
@@ -533,7 +653,7 @@ async function upsertContact(
   organizationId: string,
   msg: ZernioInboundMessage,
   identity: string,
-): Promise<string | null> {
+): Promise<string> {
   const kind = identity.startsWith("phone:") ? "phone" : "lid";
   const valor = identity.slice(identity.indexOf(":") + 1);
   const phoneBruto = kind === "phone" ? valor : msg.identity.phone;
@@ -559,9 +679,8 @@ async function upsertContact(
     p_chat_id: msg.conversationId,
     p_notify: msg.identity.displayName ?? msg.identity.username ?? null,
   });
-  if (error) return null;
-  const contactId = (data as string) ?? null;
-  if (!contactId) return null;
+  if (error || !data) lancarFalhaDeIngestao("contato_nao_resolvido", error ?? SEM_ID);
+  const contactId = data as string;
 
   // O telefone entra MESMO quando a âncora é o id opaco.
   //
@@ -622,7 +741,7 @@ async function upsertConversation(
      */
     foraDaFilaDesde?: string;
   },
-): Promise<string | null> {
+): Promise<string> {
   const { data, error } = input.foraDaFilaDesde
     ? await admin.rpc("fn_upsert_wa_conversation_importada" as never, {
         p_org: input.organizationId,
@@ -635,7 +754,7 @@ async function upsertConversation(
         p_contact: input.contactId,
         p_session: input.channelSessionId,
       });
-  if (error || !data) return null;
+  if (error || !data) lancarFalhaDeIngestao("conversa_nao_resolvida", error ?? SEM_ID);
   const conversationId = data as string;
 
   // A thread do provider, que é o motivo deste módulo existir.
@@ -696,6 +815,7 @@ async function insertMessage(
     sentVia?: "automation" | "system";
     /** A saída é a saudação automática do app (D-262): grava a marca. */
     respostaAutomatica?: boolean;
+    tardia?: boolean;
   },
 ): Promise<string | "duplicate"> {
   const { msg } = input;
@@ -758,6 +878,7 @@ async function insertMessage(
         ? { media_url: primeiro.url, media_mime: mimeDoAnexo(primeiro.type) }
         : {}),
       metadata: {
+        ...(input.tardia ? METADATA_DA_ENTRADA_TARDIA : {}),
         ...(msg.direction === "inbound" && msg.metadataExtra ? msg.metadataExtra : {}),
         ...(temAnexo
           ? { provider_attachments: msg.attachments }
@@ -778,7 +899,7 @@ async function insertMessage(
   // recebe 200, e tratar isto como falha faria a rota devolver 500 e ele
   // reenviar de novo, para sempre.
   if (error?.code === "23505") return "duplicate";
-  if (error || !data) throw new Error(`zernio_ingest_insert_failed: ${error?.message ?? "sem id"}`);
+  if (error || !data) lancarFalhaDeIngestao("zernio_ingest_insert_failed", error ?? SEM_ID);
 
   return (data as { id: string }).id;
 }
@@ -877,7 +998,7 @@ async function upsertSocialContact(
     .eq("social_identity", identity)
     .is("is_merged_into", null)
     .maybeSingle();
-  if (readError) throw new Error("social_contact_lookup_failed");
+  if (readError) lancarFalhaDeIngestao("social_contact_lookup_failed", readError);
   if (existing) return existing.id as string;
   // A tag de contato novo da organização (porte da 1.132.0, migration 1086): o
   // Instagram e o Messenger nascem aqui, fora de `fn_upsert_wa_contact`, então a
@@ -906,10 +1027,10 @@ async function upsertSocialContact(
       // mesclada com a mesma identidade tornaria "duas" alcançável.
       .is("is_merged_into", null)
       .single();
-    if (retryError || !winner) throw new Error("social_contact_race_failed");
+    if (retryError || !winner) lancarFalhaDeIngestao("social_contact_race_failed", retryError ?? SEM_ID);
     return winner.id as string;
   }
-  if (error || !data) throw new Error("social_contact_create_failed");
+  if (error || !data) lancarFalhaDeIngestao("social_contact_create_failed", error ?? SEM_ID);
   return data.id as string;
 }
 

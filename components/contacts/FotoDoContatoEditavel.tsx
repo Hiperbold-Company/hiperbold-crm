@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useT } from "@/hooks/i18n/useT";
 import { ApiError } from "@/lib/api/types";
 import { iniciaisDoNome } from "@/lib/ui/iniciais";
-import { Trash, UploadSimple } from "@/lib/ui/icons";
+import { ArrowsClockwise, Trash, UploadSimple } from "@/lib/ui/icons";
 
 /**
  * Foto de perfil do contato, com o caminho de troca pela equipe (oficial #5751,
@@ -52,6 +52,8 @@ export interface EstadoDaFoto {
   ocupado: boolean;
   enviar: (file: File) => Promise<void>;
   remover: () => Promise<void>;
+  /** Pede a foto do WhatsApp de novo, sem apagar a atual. */
+  atualizarDoWhatsapp: () => Promise<void>;
 }
 
 async function erroDaResposta(res: Response): Promise<ApiError> {
@@ -112,8 +114,23 @@ export function useFotoDoContato({ contactId, origem, versao, onMudou }: OpcoesD
     }
   }
 
+  async function atualizarDoWhatsapp() {
+    setOcupado(true);
+    try {
+      const res = await fetch(`/api/v1/contacts/${contactId}/avatar`, { method: "DELETE" });
+      if (!res.ok) throw await erroDaResposta(res);
+      toast.success(t("Atualização pedida. A foto do WhatsApp será buscada em breve."));
+      onMudou?.();
+    } catch (err) {
+      showApiError(err);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   return {
     src,
+    atualizarDoWhatsapp,
     semArquivo: src === null || srcSemArquivo === src,
     marcarSemArquivo: () => setSrcSemArquivo(src),
     manual: origem === "manual",
@@ -172,6 +189,18 @@ export function AcoesDaFoto({
             <UploadSimple size={14} weight="bold" aria-hidden />
             <span>{foto.manual ? t("Trocar imagem") : t("Enviar imagem")}</span>
           </Button>
+          {!foto.manual && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={foto.ocupado}
+              onClick={() => void foto.atualizarDoWhatsapp()}
+            >
+              <ArrowsClockwise size={14} weight="bold" aria-hidden />
+              <span>{t("Atualizar foto do WhatsApp")}</span>
+            </Button>
+          )}
           {foto.manual && (
             <Button type="button" size="sm" variant="ghost" disabled={foto.ocupado} onClick={() => void foto.remover()}>
               <Trash size={14} weight="bold" aria-hidden />

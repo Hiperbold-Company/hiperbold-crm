@@ -13,7 +13,13 @@ import type { createAdminClient } from "@/lib/supabase/admin";
 import {
   listContactsHandler,
   getContactHandler,
+  createContactHandler,
 } from "@/app/api/v1/contacts/_handler";
+import { ApiError } from "@/lib/api/types";
+import { ensureScope } from "@/lib/mcp/auth";
+import { encontrarContatoPorTelefone } from "@/lib/channels/contato-por-telefone";
+import { encontrarContatoPorEmail } from "@/lib/contacts/conflito-unico";
+import { PHONE_REGEX, type ContactCreate } from "@/lib/schemas/contacts";
 import type { McpToolDefinition } from "../types";
 import { CAMPOS_PROPONIVEIS, proporDadoDoContato } from "@/lib/contacts/proposta-de-dado";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
@@ -416,5 +422,210 @@ export const crmProposeContactField: McpToolDefinition<typeof propostaShape> = {
       campo: input.campo,
       aguardando: "confirmação de uma pessoa",
     };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// crm_create_contact — cadastrar SEM mensagem, SEM negócio e SEM conversa
+// (oficial #6080 e #6101)
+// ---------------------------------------------------------------------------
+
+/** O escopo fino que dá a uma chave de API o poder de CADASTRAR (tela de chaves: "Criar e editar contatos"). */
+export const ESCOPO_CONTATOS_ESCRITA = "contacts:write";
+
+const criacaoShape = {
+  name: z.string().trim().min(1).max(200).describe("Nome do cliente."),
+  phone_number: z
+    .string()
+    .regex(PHONE_REGEX)
+    .optional()
+    .describe("Telefone principal em formato internacional (+5511999998888)."),
+  email: z.string().trim().email().max(254).optional().describe("E-mail do cliente."),
+  source: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .optional()
+    .describe('De onde veio o cadastro (ex.: o nome do sistema de origem); omitido, fica "mcp".'),
+};
+
+type FichaExistente = {
+  id: string;
+  name: string | null;
+  email: string | null;
+  phone_number: string | null;
+  source: string | null;
+};
+
+/** A ficha do contato que já existia: o mínimo para a integração decidir. */
+function recorteDaFicha(contato: FichaExistente) {
+  return {
+    id: contato.id,
+    name: contato.name,
+    email: contato.email,
+    phone_number: contato.phone_number,
+    source: contato.source,
+  };
+}
+
+/**
+ * `crm_create_contact` — a integração cadastra um cliente.
+ *
+ * ⚠️ SÓ PARA INTEGRAÇÃO POR CHAVE DE API. Quatro barreiras, nesta ordem de
+ * alcance:
+ *  1. O turno do agente nunca a monta: ela está em `FERRAMENTAS_DO_HARNESS`
+ *     com `soDaIntegracao` (`ferramentas-do-harness.ts`) — o engine descarta, a
+ *     ponte `pickToolsFromMcp` pula e a tela mostra sem deixar marcar.
+ *  2. Com contato do turno (`ctx.contatoDoTurno`), cadastrar é cadastrar um
+ *     terceiro a partir da conversa: recusa.
+ *  3. Chave de agente de IA (`actor.type === "ai_agent"`) não cadastra.
+ *  4. O poder de GRAVAR vem do escopo fino `contacts:write` do token, que só a
+ *     porta MCP externa conhece (`ctx.tokenScopes`). Ausente = recusa.
+ *
+ * A EMPRESA vem de `ctx.organizationId` (o token resolvido em `lib/mcp/auth.ts`)
+ * e de nenhum argumento. A escrita é o `createContactHandler` da rota
+ * `POST /api/v1/contacts` — mesmo INSERT, mesmo 409 dos índices únicos, mesmo
+ * evento `contact.created` e mesma auditoria — pela porta `integracao`, que não
+ * abre conversa (`lib/contacts/conversa-ao-criar.ts`). Nenhum negócio é criado:
+ * o handler não cria negócio.
+ */
+export const crmCreateContact: McpToolDefinition<typeof criacaoShape> = {
+  name: "crm_create_contact",
+  description:
+    "Cadastra um cliente novo no CRM com nome e ao menos telefone ou e-mail. NÃO envia mensagem " +
+    "ao cliente, NÃO cria negócio e NÃO abre conversa: é só o cadastro. Se o telefone ou o " +
+    "e-mail já pertence a um contato desta empresa, nada é criado: retorna criado=false, " +
+    "motivo=ja_existe e o contato existente, para a integração decidir. Exige a permissão de " +
+    "cadastrar contatos (contacts:write) no token; sem ela, recusa.",
+  inputSchema: criacaoShape,
+  category: "write",
+  requiresRole: "agent",
+  requiresScope: "mcp:write",
+  // Nome, telefone e e-mail são dado pessoal: `mcp.tool_called` guarda só que
+  // foram informados. O cadastro gravado fica no próprio contato.
+  redigirParaAuditoria: (args) => {
+    const redigido: Record<string, unknown> = { ...args };
+    for (const campo of ["name", "phone_number", "email"]) {
+      if (campo in redigido) redigido[campo] = "[redigido]";
+    }
+    return redigido;
+  },
+  handler: async (input, ctx) => {
+    if (ctx.contatoDoTurno) {
+      return {
+        criado: false,
+        motivo: "fora_da_conversa",
+        mensagem:
+          "esta conversa é com outra pessoa — cadastrar um cliente novo a partir dela é " +
+          "cadastrar um terceiro; siga a conversa com quem está falando.",
+      };
+    }
+    if (ctx.actor.type === "ai_agent") {
+      return {
+        criado: false,
+        motivo: "so_para_integracao",
+        mensagem: "cadastrar cliente por aqui é só para integração com chave de API, nunca para o agente de IA.",
+      };
+    }
+    // Falta de permissão é recusa de AUTORIZAÇÃO (403), como a do `ensureScope` do
+    // servidor: lançar faz a auditoria gravar a chamada como falha.
+    ensureScope([...(ctx.tokenScopes ?? [])], ESCOPO_CONTATOS_ESCRITA);
+    if (!input.phone_number && !input.email) {
+      return {
+        criado: false,
+        motivo: "sem_identificacao",
+        mensagem:
+          "informe ao menos phone_number ou email — sem um dos dois o contato não pode ser " +
+          "cadastrado (a tela também exige um dos dois).",
+      };
+    }
+
+    const ctxDoHandler = {
+      organization_id: ctx.organizationId,
+      actor: ctx.actor,
+      requestId: ctx.requestId,
+    };
+
+    /** Só o id volta quando o token não tem permissão de LER contatos. */
+    const podeLerFicha = (ctx.tokenScopes ?? []).some((e) => e === "mcp:read" || e === "contacts:read");
+
+    /**
+     * O contato que já existe NESTA empresa.
+     *
+     * FALHA FECHADA no contato pessoal (#6101): o marcador é lido antes de tudo,
+     * pela empresa do token; pessoal, leitura que falhou ou linha que não veio
+     * recebem a MESMA resposta genérica, sem ficha e sem id — a resposta não
+     * pode revelar que o contato existe marcado como pessoal.
+     */
+    const jaExiste = async (contactId: string | null) => {
+      const resposta = {
+        criado: false,
+        motivo: "ja_existe",
+        mensagem:
+          "já existe um contato com este telefone ou e-mail nesta empresa — nada foi criado; " +
+          "use o contato devolvido, quando houver, para decidir o próximo passo.",
+      };
+      if (!contactId) return resposta;
+      const { data: marcador, error: erroDoMarcador } = await ctx.supabase
+        .from("contacts")
+        .select("id, is_personal")
+        .eq("organization_id", ctx.organizationId)
+        .eq("id", contactId)
+        .maybeSingle();
+      const linha = marcador as { id: string; is_personal: boolean | null } | null;
+      if (erroDoMarcador || !linha || linha.is_personal !== false) return resposta;
+      if (!podeLerFicha) return { ...resposta, contato: { id: contactId } };
+      try {
+        const ficha = await getContactHandler(ctx.supabase, ctxDoHandler, { contactId });
+        if (ficha.is_personal === true) return resposta;
+        return { ...resposta, contato: recorteDaFicha(ficha) };
+      } catch {
+        // A ficha não abriu (anonimizada, por exemplo), mas o marcador já provou
+        // que o contato não é pessoal: o id basta para a integração agir.
+        return { ...resposta, contato: { id: contactId } };
+      }
+    };
+
+    // DEDUPLICAÇÃO ANTES DA ESCRITA, pelas mesmas buscas da casa e sempre por
+    // `ctx.organizationId`: o telefone por TODAS as grafias (com e sem o nono
+    // dígito, e o número extra da ficha), que o índice único — exato — não
+    // enxerga; o e-mail pela coluna normalizada que o índice vigia. O índice
+    // continua sendo a trava final contra corrida (o 409 abaixo).
+    const porTelefone = input.phone_number
+      ? await encontrarContatoPorTelefone(ctx.supabase, ctx.organizationId, input.phone_number)
+      : null;
+    const existente =
+      porTelefone ??
+      (input.email ? await encontrarContatoPorEmail(ctx.supabase, ctx.organizationId, input.email) : null);
+    if (existente) return jaExiste(existente.id);
+
+    // O `source` ausente NÃO vira "manual": ninguém digitou este contato.
+    const alvo: ContactCreate = {
+      name: input.name,
+      ...(input.phone_number ? { phone_number: input.phone_number } : {}),
+      ...(input.email ? { email: input.email } : {}),
+      source: input.source ?? "mcp",
+    };
+
+    try {
+      const { contact } = await createContactHandler(ctx.supabase, ctxDoHandler, alvo, {
+        porta: "integracao",
+      });
+      return { criado: true, contato: recorteDaFicha(contact) };
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      // Corrida com outro cadastro: o índice único decidiu, e o handler traduziu
+      // o 23505 em 409 com o id relido NESTA empresa. Não é erro, é resposta.
+      if (e.status === 409 && e.code === "contact_exists") {
+        const id = typeof e.details?.contact_id === "string" ? e.details.contact_id : null;
+        return jaExiste(id);
+      }
+      return {
+        criado: false,
+        motivo: e.code,
+        mensagem: "não consegui cadastrar agora; o cadastro ficou como estava.",
+      };
+    }
   },
 };

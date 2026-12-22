@@ -55,7 +55,7 @@ vi.mock("@/hooks/notifications/useNotificationPermission", () => ({
 
 const pushClient = vi.hoisted(() => ({
   encerrarPushDesteAparelho: vi.fn(async () => {}),
-  syncPushSubscription: vi.fn(async () => ({ situacao: "ativo", motivo: "" })),
+  syncPushSubscription: vi.fn(async (): Promise<Record<string, string>> => ({ situacao: "ativo", motivo: "" })),
 }));
 /**
  * ⚠️ `importOriginal`, E NÃO UM OBJETO SÓ COM OS DOIS DUBLÊS.
@@ -228,6 +228,7 @@ describe("o interruptor do aparelho liga e desliga a inscrição deste navegador
     pushClient.syncPushSubscription.mockResolvedValueOnce({
       situacao: "recusado",
       motivo: "Campos inválidos.",
+      codigo: "validation_failed",
     });
     const container = montar();
 
@@ -244,8 +245,28 @@ describe("o interruptor do aparelho liga e desliga a inscrição deste navegador
     expect(container.innerHTML).not.toContain('data-testid="alerts-toggle"');
   });
 
+  it("serviço de push não aceito: oferece refazer a inscrição, que religa", async () => {
+    aparelhoDesligado();
+    pushClient.syncPushSubscription
+      .mockResolvedValueOnce({ situacao: "recusado", motivo: "frase", codigo: "push_service_unsupported" })
+      .mockResolvedValueOnce({ situacao: "ativo", motivo: "" });
+    const container = montar();
+
+    await clicar(container, APARELHO);
+    const refazer = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Refazer a inscrição deste aparelho"),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      refazer.click();
+    });
+
+    expect(pushClient.syncPushSubscription).toHaveBeenLastCalledWith({ refazer: true });
+    expect(container.querySelector('[data-testid="push-recusado"]')).toBeNull();
+    expect(container.innerHTML).toContain('data-testid="alerts-toggle"');
+  });
+
   // Sem rede, a causa dita é a rede — nunca "o servidor recusou".
-  it("sem rede: diz que não falou com o servidor, não que ele recusou, e o interruptor desliga", async () => {
+  it("sem rede: diz que não falou com o servidor, não que ele recusou, e o interruptor fica ligado", async () => {
     aparelhoDesligado();
     pushClient.syncPushSubscription.mockResolvedValueOnce({ situacao: "sem_rede", motivo: "" });
     const container = montar();
@@ -255,8 +276,7 @@ describe("o interruptor do aparelho liga e desliga a inscrição deste navegador
     expect(container.querySelector('[data-testid="push-recusado"]')).not.toBeNull();
     expect(container.textContent).toContain("Não consegui falar com o servidor");
     expect(container.textContent).not.toContain("O servidor recusou");
-    expect(container.innerHTML).toContain('data-testid="alerts-enable"');
-    expect(container.innerHTML).not.toContain('data-testid="alerts-toggle"');
+    expect(container.innerHTML).toContain('data-testid="alerts-toggle"');
   });
 
   /**

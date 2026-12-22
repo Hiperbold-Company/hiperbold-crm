@@ -229,8 +229,8 @@ export async function ultimaRespostaDaAutomacao(
  * contato escreveu DEPOIS que ela estacionou.
  *
  * A régua é o `created_at` do último `wait_started` do nó atual, e não
- * `updated_at`: `fn_followup_patch` não regrava `updated_at`, então com ele o
- * mesmo inbound antigo acordaria a execução em todo tick. Cada nova espera (a
+ * `updated_at`: essa coluna anda em qualquer gravação da inscrição (o claim do
+ * tick inclusive), e não só quando uma espera começa. Cada nova espera (a
  * nova tentativa depois de uma resposta inválida) grava um `wait_started` novo,
  * e o inbound que já foi lido deixa de acordá-la.
  *

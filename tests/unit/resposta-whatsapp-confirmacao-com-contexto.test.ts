@@ -52,6 +52,7 @@ function db(cenario: Cenario = {}) {
     destino_jid: null,
     resposta_whatsapp_habilitada: true,
     channel_session_id: SESSION,
+    ligado: true,
   };
   const rpc = vi.fn(async (..._args: unknown[]) => ({
     data: cenario.result ?? "accepted",
@@ -61,6 +62,7 @@ function db(cenario: Cenario = {}) {
     const builder: Record<string, unknown> = {};
     builder.select = () => builder;
     builder.eq = () => builder;
+    builder.insert = async () => ({ error: null });
     builder.update = () => builder;
     builder.maybeSingle = async () => {
       if (table === "config_aviso_de_caso") return { data: cfg, error: null };

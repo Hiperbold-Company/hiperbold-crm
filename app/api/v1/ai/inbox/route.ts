@@ -53,7 +53,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   const buscar = (severity?: (typeof GRAVIDADES)[number]) => {
     let query = admin
       .from("agent_inbox_items")
-      .select("id, kind, severity, title, body, ref_kind, ref_id, agent_id, contact_id, status, created_at")
+      .select("id, kind, severity, title, body, ref_kind, ref_id, agent_id, contact_id, negocios, status, created_at")
       .eq("organization_id", org.orgId)
       .or(visivel)
       .order("created_at", { ascending: false })
@@ -93,7 +93,15 @@ export async function GET(req: NextRequest): Promise<Response> {
     .limit(1);
   const oldestOpenAt = (maisAntigo?.[0] as { created_at?: string } | undefined)?.created_at ?? null;
 
-  const comDestino = await resolverDestinosDosAvisos(await createClient(), org.orgId, org.role, data);
+  // O idioma é o de QUEM LÊ: o título do aviso de negócio parado é montado aqui, com o nome lido ao
+  // vivo (o aviso guarda só o id, migration 1289).
+  const comDestino = await resolverDestinosDosAvisos(
+    await createClient(),
+    org.orgId,
+    org.role,
+    data,
+    authz.user.idioma,
+  );
   const comLink = await anexarLinkDePagamento(admin, org.orgId, org.role, comDestino);
   const items = await anexarAgenteEContato(admin, org.orgId, comLink);
   return ok({ items, open_count: openCount ?? 0, oldest_open_at: oldestOpenAt }, { requestId });

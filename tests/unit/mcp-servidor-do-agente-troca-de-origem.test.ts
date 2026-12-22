@@ -33,9 +33,11 @@ const ORGANIZACAO: Pick<Tables<"organizations">, "id" | "display_name" | "legal_
   legal_name: "Sorriso Odontologia Ltda",
 };
 
+const sessao = { mfaEmDivida: false };
 vi.mock("@/lib/auth/server", () => ({
   loadAuthUser: async () => ({ id: "u1", support: null }),
   resolveActiveOrg: async () => ({ orgId: ORG, role: "admin" }),
+  mfaEmDivida: async () => sessao.mfaEmDivida,
 }));
 vi.mock("@/lib/impersonate/support", () => ({ supportWriteError: () => null }));
 vi.mock("@/lib/instalacao/modulos", () => ({ moduloLigado: async () => true }));
@@ -77,6 +79,7 @@ function entrada(p: Partial<{ nome: string; endpoint: string; modo: string; oaut
 }
 
 beforeEach(() => {
+  sessao.mfaEmDivida = false;
   revogacoes.length = 0;
   registros.length = 0;
   const o = new URL(ANTIGO).origin;
@@ -131,6 +134,16 @@ describe("editar a origem dos tokens revoga os acessos com a configuração anti
     const r = await salvarServidorMcpDoAgente(AGENTE, SERVIDOR, entrada({ nome: "Casa Nova", oauthClientId: "cliente-antigo" }));
     expect(r.ok).toBe(true);
     expect(revogacoes).toEqual([]);
+  });
+});
+
+describe("segundo fator", () => {
+  it("quem tem fator e não o provou nesta sessão não mexe em servidor MCP", async () => {
+    sessao.mfaEmDivida = true;
+    const r = await salvarServidorMcpDoAgente(AGENTE, SERVIDOR, entrada({ endpoint: "https://mcp-novo.example.com/mcp" }));
+    expect(r).toEqual({ ok: false, error: "mfa_required" });
+    expect(revogacoes).toEqual([]);
+    expect(banco.tabelas.ai_agent_mcp_servers![0]!.endpoint).toBe(ANTIGO);
   });
 });
 

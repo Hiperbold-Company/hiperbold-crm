@@ -10,6 +10,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
+import { useCallbacksPorEnvio } from "@/hooks/inbox/callbacks-por-envio";
 import { apiClient } from "@/lib/api/client";
 import type { RecorrenciaDaAgendada, StatusDoEnvioDaSerie } from "@/lib/mensagens-agendadas/recorrencia";
 import type { ModeloDaAgendada, StatusDaAgendada } from "@/lib/mensagens-agendadas/regras";
@@ -76,7 +77,7 @@ export interface AgendarArgs {
 
 export function useAgendarMensagem() {
   const qc = useQueryClient();
-  return useMutation({
+  const agendamento = useMutation({
     mutationFn: async (args: AgendarArgs) =>
       (
         await apiClient.post<{ data: MensagemAgendada }>(
@@ -93,6 +94,7 @@ export function useAgendarMensagem() {
     onError: showApiError,
     onSuccess: (_d, args) => qc.invalidateQueries({ queryKey: chaveDasAgendadas(args.conversationId) }),
   });
+  return useCallbacksPorEnvio(agendamento);
 }
 
 export interface EditarArgs {

@@ -21,9 +21,10 @@
  * de substituir esta, não somar uma sobrecarga.
  *
  * ─── O que ele NÃO faz ───────────────────────────────────────────────────────
- * Não reescreve régua nenhuma. Contatos pessoais, canais desativados, a lista
- * de comandos da Fila e a de status terminais viajam como PARÂMETRO, então o
- * número sai igual por construção. O marcador (etiqueta) fica de fora: com
+ * Não reescreve régua nenhuma. Canais desativados, a lista de comandos da Fila e
+ * a de status terminais viajam como PARÂMETRO, então o número sai igual por
+ * construção. O contato pessoal a função exclui sozinha (migration 1290): a
+ * lista de ids era cortada, e o badge contava o pessoal além do corte. O marcador (etiqueta) fica de fora: com
  * etiqueta escolhida a rota segue pelo caminho antigo, para não duplicar a
  * régua do marcador em SQL.
  */
@@ -48,7 +49,6 @@ export interface FiltrosDaPassada {
   /** O conjunto de comandos que a aba Fila pede (`comandosDaFila`). */
   comandos: readonly string[];
   desativados: readonly string[];
-  pessoais: readonly string[];
 }
 
 /** Os mesmos seis números da resposta. */
@@ -85,7 +85,6 @@ export function parametrosDaPassada(filtros: FiltrosDaPassada): Record<string, u
     p_comandos: [...filtros.comandos],
     p_terminais: [...CONVERSATION_TERMINAL_STATUSES],
     p_desativados: [...filtros.desativados],
-    p_pessoais: [...filtros.pessoais],
   };
 }
 

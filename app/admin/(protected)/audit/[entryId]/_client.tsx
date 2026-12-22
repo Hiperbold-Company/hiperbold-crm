@@ -147,7 +147,6 @@ export function AuditDetailClient({ entryId }: AuditDetailClientProps) {
             <Row
               label="User Agent"
               value={entry.actor_user_agent ?? "—"}
-              truncate
             />
           </div>
         </div>
@@ -217,18 +216,16 @@ function Row({
   label,
   value,
   mono,
-  truncate,
 }: {
   label: string;
   value: string;
   mono?: boolean;
-  truncate?: boolean;
 }) {
   return (
     <div className="flex gap-2">
       <span className="w-28 shrink-0 text-muted-foreground">{label}</span>
       <span
-        className={`flex-1 break-all ${mono ? "font-mono" : ""} ${truncate ? "truncate" : ""}`}
+        className={`flex-1 break-all ${mono ? "font-mono" : ""}`}
         title={value}
       >
         {value}

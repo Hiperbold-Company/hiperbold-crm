@@ -41,6 +41,19 @@ describe("a ponte de volta", () => {
     expect(html).toContain("Central de Teste");
   });
 
+  it("com JavaScript não mostra nada: texto e link vivem só no `<noscript>`", async () => {
+    const html = await respostaDePonte("/app", "Central de Teste", "Abrindo…").text();
+    const corpo = html.match(/<body>(.*)<\/body>/)![1]!;
+    const visivel = corpo
+      .replace(/<noscript>.*?<\/noscript>/g, "")
+      .replace(/<script>.*?<\/script>/g, "")
+      .replace(/<[^>]+>/g, "")
+      .trim();
+    expect(visivel).toBe("");
+    expect(corpo).toMatch(/<noscript><p>Abrindo…<\/p><a href="\/app">Continuar no Central de Teste<\/a><\/noscript>/);
+    expect(html).toContain('<meta name="color-scheme" content="light dark">');
+  });
+
   it("escapa marca, mensagem e destino — nada de fora entra como HTML", async () => {
     const res = respostaDePonte(
       '/app/a"><img src=x onerror=1>',

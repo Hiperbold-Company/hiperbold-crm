@@ -44,6 +44,7 @@
 
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { FalhaTransitoriaDeIngestao } from "@/lib/channels/falha-da-ingestao";
 import { decryptWebhookSecret } from "@/lib/webhooks/secrets";
 
 /** O que a instalação tem em vigor. Campo nulo = não configurado nessa fonte. */
@@ -122,32 +123,34 @@ interface LinhaDoApp {
   verify_token_encrypted: string | null;
 }
 
-/** Nunca lança: devolve `null` quando não há linha utilizável. */
+/**
+ * Clone sem a tabela ou a coluna: não há credencial no banco para ler, o `.env` é o certo e pode ir
+ * ao memo. Qualquer outro erro só diz que não deu para ler AGORA.
+ */
+export function faltaOSchema(erro: { code?: string | null }): boolean {
+  return ["42P01", "42703", "PGRST204", "PGRST205"].includes(erro.code ?? "");
+}
+
+/** `null` quando não há linha; LANÇA quando não deu para ler. */
 async function linhaDoBanco(): Promise<LinhaDoApp | null> {
-  try {
-    const { data, error } = await createAdminClient()
-      .from("platform_meta_app")
-      .select("app_secret_encrypted, verify_token_encrypted")
-      .eq("id", 1)
-      // Fora da deduplicação de `fetch` do Next dentro de um render: sem o `signal`,
-      // uma 2ª leitura do MESMO render, feita depois de uma escrita ter invalidado o
-      // memo, recebe a resposta de ANTES dela e a memoiza. O porquê inteiro está em
-      // `lerLinha` de `lib/branding/instalacao.ts` (#1218). Nunca é abortado.
-      .abortSignal(new AbortController().signal)
-      .maybeSingle();
-    // Clone que ainda não aplicou a 0257 devolve 42P01 aqui. Isso NÃO é erro
-    // desta instalação — é o piso de rollback funcionando, e o `.env` assume.
-    if (error) {
-      logger.info("[meta.app] sem credencial no banco; vale o .env", { codigo: error.code });
-      return null;
-    }
-    return (data as LinhaDoApp | null) ?? null;
-  } catch (err) {
-    logger.warn("[meta.app] leitura do banco falhou; vale o .env", {
-      error: err instanceof Error ? err.message : String(err),
-    });
+  const { data, error } = await createAdminClient()
+    .from("platform_meta_app")
+    .select("app_secret_encrypted, verify_token_encrypted")
+    .eq("id", 1)
+    // Fora da deduplicação de `fetch` do Next dentro de um render: sem o `signal`,
+    // uma 2ª leitura do MESMO render, feita depois de uma escrita ter invalidado o
+    // memo, recebe a resposta de ANTES dela e a memoiza. O porquê inteiro está em
+    // `lerLinha` de `lib/branding/instalacao.ts` (#1218). Nunca é abortado.
+    .abortSignal(new AbortController().signal)
+    .maybeSingle();
+  // Clone que ainda não aplicou a 0257 devolve 42P01 aqui. Isso NÃO é erro
+  // desta instalação — é o piso de rollback funcionando, e o `.env` assume.
+  if (error && faltaOSchema(error)) {
+    logger.info("[meta.app] sem credencial no banco; vale o .env", { codigo: error.code });
     return null;
   }
+  if (error) throw new FalhaTransitoriaDeIngestao("app_da_meta", error);
+  return (data as LinhaDoApp | null) ?? null;
 }
 
 /**
@@ -164,8 +167,8 @@ async function parDoBanco(linha: LinhaDoApp | null): Promise<AppDaMetaEmVigor | 
   if (!segredoCifrado || !tokenCifrado) return null;
 
   const admin = createAdminClient();
-  const appSecret = texto(await decryptWebhookSecret(admin, segredoCifrado));
-  const verifyToken = texto(await decryptWebhookSecret(admin, tokenCifrado));
+  const appSecret = texto(await decryptWebhookSecret(admin, segredoCifrado, { lancarSePassageira: true }));
+  const verifyToken = texto(await decryptWebhookSecret(admin, tokenCifrado, { lancarSePassageira: true }));
   if (!appSecret || !verifyToken) {
     // Chave mestra trocada, linha corrompida, cifra indisponível. NÃO mistura
     // com o `.env`: cai inteiro para ele.
@@ -176,13 +179,18 @@ async function parDoBanco(linha: LinhaDoApp | null): Promise<AppDaMetaEmVigor | 
 }
 
 /**
- * A configuração em vigor — banco primeiro, `.env` como piso. Nunca lança.
+ * A configuração em vigor — banco primeiro, `.env` como piso. Não lança, salvo
+ * com `lancarSePassageira`.
+ *
+ * `lancarSePassageira`: para o webhook. Quando o banco não respondeu, o par do
+ * `.env` pode ser outro (ou nenhum), e a entrega legítima morreria em 401: ali é
+ * melhor pedir a reentrega. O resultado de uma leitura que falhou nunca vai ao memo.
  *
  * Devolve os dois campos possivelmente nulos (instalação sem app configurado):
  * é o estado real de um deploy novo, e quem chama decide — a rota responde 403
  * no handshake e 401 na entrega, que é o desfecho de hoje.
  */
-export async function appDaMeta(): Promise<AppDaMetaEmVigor> {
+export async function appDaMeta(opcoes: { lancarSePassageira?: boolean } = {}): Promise<AppDaMetaEmVigor> {
   const memo = globalThis.__memoDoAppDaMeta;
   if (memo && memo.expiraEm > Date.now()) return memo.valor;
 
@@ -193,7 +201,17 @@ export async function appDaMeta(): Promise<AppDaMetaEmVigor> {
   // e morrendo em 401, por até TTL_MS inteiros, atrás de um toast verde. Mesma
   // guarda, e mesmo comentário alongado, de `marcaDaInstalacao` (#2795).
   const geracao = globalThis.__geracaoDoAppDaMeta ?? 0;
-  const valor = (await parDoBanco(await linhaDoBanco())) ?? appDaMetaDoAmbiente();
+  let doBanco: AppDaMetaEmVigor | null;
+  try {
+    doBanco = await parDoBanco(await linhaDoBanco());
+  } catch (err) {
+    logger.warn("[meta.app] leitura do banco falhou; vale o .env nesta leitura", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    if (opcoes.lancarSePassageira) throw err;
+    return appDaMetaDoAmbiente();
+  }
+  const valor = doBanco ?? appDaMetaDoAmbiente();
   // Só memoiza quem não perdeu uma escrita no meio do caminho — a leitura em
   // voo devolve o valor velho a quem a chamou, mas não o reinstala no memo.
   if ((globalThis.__geracaoDoAppDaMeta ?? 0) === geracao) {

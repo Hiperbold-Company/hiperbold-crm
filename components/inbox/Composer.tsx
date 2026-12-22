@@ -2,13 +2,16 @@
 import { useT } from "@/hooks/i18n/useT";
 import {
   forwardRef,
+  useCallback,
   useImperativeHandle,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ClipboardEvent,
   type DragEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import { ArrowRight, DotsThree, PaperPlaneTilt } from "@/lib/ui/icons";
 import { Button } from "@/components/ui/button";
@@ -37,6 +40,20 @@ import { useSendMessage } from "@/hooks/inbox/useSendMessage";
 import { useUploadMedia, type DestinoDoUpload } from "@/hooks/inbox/useUploadMedia";
 import { useRascunhoAssistido } from "@/hooks/inbox/useRascunhoAssistido";
 import { imagemDoClipboard } from "@/lib/inbox/clipboard-image";
+import { recusaDeAnexoGrande } from "@/lib/messaging/media/types";
+import {
+  entregarFalha,
+  novoEnvio,
+  ouvirFalhas,
+  recompor,
+  type EnvioFalho,
+} from "@/components/inbox/composer/envios-falhos";
+import {
+  LARGURA_DA_FRASE_AGENDADA,
+  LARGURA_DA_FRASE_COMUM,
+  rotuloDoPlaceholder,
+  useLarguraUtilDoCampo,
+} from "@/components/inbox/composer/rotulo-do-placeholder";
 import {
   interpolateTemplate,
   motivoDoCuringaLiteral,
@@ -118,6 +135,17 @@ function avisoDeRascunhoIndisponivel(motivo: MotivoDeRecusa, t: (texto: string) 
     default:
       return t("O texto sugerido não foi encontrado. A conversa abriu sem ele.");
   }
+}
+
+/**
+ * Campo e envio descem JUNTOS quando não cabem ao lado dos ícones (tablet, visual
+ * antigo). 8.25rem = campo de 80px + vão de 8 + botão de 44; o `flex-wrap` é para
+ * o gravador aberto, mais largo que o botão. No redesign os dois seguem filhos
+ * diretos da caixa, porque o CSS dele mira `caixa > enviar`.
+ */
+function CampoEEnvio({ solto, children }: { solto: boolean; children: ReactNode }) {
+  if (solto) return <>{children}</>;
+  return <div className="flex min-w-0 grow basis-[8.25rem] flex-wrap items-end gap-2">{children}</div>;
 }
 
 interface Props {
@@ -265,7 +293,16 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   }
   const anexos = anexosOferecidos(provider);
   const ofereceAnexo = anexos.imagem || anexos.video || anexos.documento || anexos.contato;
-  const [text, setText] = useState(rascunhoGuardado?.texto ?? initialDraft);
+  const [text, setTextoNaTela] = useState(rascunhoGuardado?.texto ?? initialDraft);
+  /**
+   * Espelho SÍNCRONO do campo: várias falhas podem chegar antes de o React
+   * redesenhar, e a restauração precisa do texto que já vale.
+   */
+  const textoAtual = useRef(text);
+  const setText = useCallback((valor: string | ((atual: string) => string)) => {
+    textoAtual.current = typeof valor === "function" ? valor(textoAtual.current) : valor;
+    setTextoNaTela(textoAtual.current);
+  }, []);
   // O aviso some no primeiro ENVIO: depois do clique o rascunho foi usado, e
   // deixar a faixa prometendo texto que já saiu seria mentira de tela.
   const [rascunhoUsado, setRascunhoUsado] = useState(rascunhoGuardado?.sugestaoUsada ?? false);
@@ -391,6 +428,56 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     onDraftChange?.(text, mode);
   }, [text, mode, onDraftChange]);
   const taRef = useRef<HTMLTextAreaElement | null>(null);
+  // O campo também vai para o estado: a medida do rótulo refaz quando ele remonta.
+  const [campo, setCampo] = useState<HTMLTextAreaElement | null>(null);
+  const amarrarCampo = useCallback((no: HTMLTextAreaElement | null) => {
+    taRef.current = no;
+    setCampo(no);
+  }, []);
+  const larguraUtilDoCampo = useLarguraUtilDoCampo(campo);
+  /**
+   * Os callbacks de um envio rodam mesmo depois que este compositor saiu da tela
+   * (ver `useCallbacksPorEnvio`): o que mexe no pai ou segue enviando confere.
+   */
+  const montado = useRef(true);
+  const citacaoAtual = useRef(respondendo);
+  const agendaAtual = useRef(agendaAqui);
+  useLayoutEffect(() => {
+    montado.current = true;
+    return () => {
+      montado.current = false;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    citacaoAtual.current = respondendo;
+    agendaAtual.current = agendaAqui;
+  });
+  /** Devolve ao campo o texto de um envio que falhou. */
+  const receberFalha = useRef<(falha: EnvioFalho) => void>(() => {});
+  useLayoutEffect(() => {
+    receberFalha.current = (falha) => {
+      const volta = recompor(conversationId, textoAtual.current, falha);
+      setText(volta.texto);
+      if (falha.nota) {
+        // Texto de nota interna nunca volta para o campo que fala com o cliente.
+        setMode("note");
+        setMencoes((atual) =>
+          podarMencoes(volta.texto, [
+            ...volta.mencoes,
+            ...atual.filter((m) => !volta.mencoesAnteriores.includes(m)),
+          ]),
+        );
+      }
+      // Um agendamento volta com o horário: sem ele o Enter mandaria na hora.
+      const { agenda: horario } = falha;
+      if (horario) setAgenda((a) => (a?.conversationId === conversationId ? a : { conversationId, ...horario }));
+      requestAnimationFrame(() => autoresize());
+    };
+  });
+  useLayoutEffect(
+    () => ouvirFalhas(conversationId, (falha) => receberFalha.current(falha)),
+    [conversationId],
+  );
   const send = useSendMessage();
   const upload = useUploadMedia();
   const createNote = useCreateNote();
@@ -558,6 +645,11 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
    */
   function escolherArquivos(files: File[]) {
     if (!files.length) return;
+    // Recusado na escolha, antes de qualquer byte subir.
+    if (files.some((file) => recusaDeAnexoGrande(file.size))) {
+      toast.error(t("O arquivo excede o limite de 50 MB."));
+      return;
+    }
     setPendingFiles(files);
     setLegendaInicial(null);
     setPendingEm(mode);
@@ -630,12 +722,10 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     setText("");
     requestAnimationFrame(() => autoresize());
 
-    // Se a pessoa já começou a próxima resposta, preserve os dois textos.
-    const restaurar = (current: string) => (current ? `${legivel}\n${current}` : legivel);
-    const restoreOnError = () => {
-      setText(restaurar);
-      requestAnimationFrame(() => autoresize());
-    };
+    // A falha devolve o texto à conversa DESTE envio, aberta ou não.
+    const ordem = novoEnvio(conversationId);
+    const devolver = (extra: Partial<EnvioFalho> = {}) =>
+      entregarFalha(conversationId, { ordem, texto: legivel, mencoes: [], nota: false, ...extra });
     // As escolhas DESTA nota, guardadas no envio: o campo segue editável
     // durante o envio, e a 1ª tecla poda `mencoes` contra um texto que já não
     // tem o `@Nome` enviado. Sem isto, o retry voltava sem o id e saía como
@@ -646,22 +736,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       createNote.mutate(
         { conversation_id: conversationId, body: corpo },
         {
-          onError: () => {
-            restoreOnError();
-            // Na FRENTE das atuais: o texto enviado volta antes do novo, e o
-            // `embutirMencoes` pareia ocorrência e escolha por ordem.
-            const restaurado = restaurar(taRef.current?.value ?? "");
-            setMencoes((atual) =>
-              podarMencoes(restaurado, [
-                // Sem `inicio`: o texto restaurado passou pelas edições feitas
-                // DURANTE o envio, e a posição guardada não acompanha esse
-                // texto. Sem posição a poda volta a decidir por presença e a
-                // ordem é a de escolha — o contrato de antes da #2463.
-                ...mencoesEnviadas.map(({ id, nome }) => ({ id, nome })),
-                ...atual.filter((m) => !mencoesEnviadas.includes(m)),
-              ]),
-            );
-          },
+          onError: () => devolver({ nota: true, mencoes: mencoesEnviadas }),
           // Só depois de gravar, e só as escolhas DESTA nota — a lista pode já
           // ter a menção da PRÓXIMA, escolhida enquanto esta ainda estava no ar
           // (`mencoesEnviadas`): zerar tudo apagava a escolha dela, e a nota
@@ -685,11 +760,13 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         },
         {
           onSuccess: () => {
-            tirarAgendamento();
+            // Só o horário que foi enviado: o escolhido depois fica.
+            if (agendaAtual.current === agendaAqui) tirarAgendamento();
             toast.success(t("Mensagem agendada."));
             requestAnimationFrame(() => autoresize());
           },
-          onError: restoreOnError,
+          onError: () =>
+            devolver({ agenda: { quando: agendaAqui.quando, repeticao: agendaAqui.repeticao } }),
         },
       );
       return;
@@ -704,8 +781,11 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       {
         onSuccess: () => {
           // A citação vale para UMA mensagem. Mantê-la depois do envio faria a
-          // próxima frase sair citando algo que o atendente já respondeu.
-          onCancelarResposta?.();
+          // próxima frase sair citando algo que o atendente já respondeu. Só a
+          // citação ENVIADA: a escolhida enquanto esta saía continua.
+          if (montado.current && respondendo && citacaoAtual.current === respondendo) {
+            onCancelarResposta?.();
+          }
           consumirRascunhoEnviado();
           // #3732: a trava da conversa que continua cai quando o envio volta a
           // ser aceito (o número mudou, ou alguém mexeu na conversa).
@@ -719,7 +799,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         // atendente", a faixa diz PARA ONDE IR e trava a caixa — a frase
         // sozinha mandava transferir uma conversa que já é de quem está aqui.
         onError: (erro) => {
-          restoreOnError();
+          devolver();
           const aviso = erro instanceof ApiError ? avisoDaContinua(erro.code, erro.details) : null;
           if (aviso) setContinua({ conversationId, ...aviso });
         },
@@ -929,6 +1009,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         // `legendaInicial` é o que faz o diálogo repor a legenda VAZIA quando
         // a fila encolhe.
         const proximo = () => {
+          // Fora da tela a fila não segue: o rascunho guardado ainda a tem.
+          if (!montado.current) return;
           setPendingFiles((fila) => fila.slice(1));
           setLegendaInicial(null);
           enviarAnexos(caption, indice + 1);
@@ -1407,7 +1489,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             usuarioId={usuarioId}
           />
         )}
-        <div data-rd-chat={rd("caixa")} className="flex flex-wrap items-end gap-2 sm:flex-nowrap">
+        <div data-rd-chat={rd("caixa")} className="flex flex-wrap items-end gap-2">
           {/* O "+" existe nos DOIS modos desde a F3 da #1863: em "Nota interna"
               ele abre o mesmo menu, com as DUAS primeiras opções — foto/vídeo e
               documento — porque a nota passou a aceitar anexo. A terceira
@@ -1519,8 +1601,9 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
               <DotsThree size={20} weight="bold" aria-hidden />
             </button>
           )}
+          <CampoEEnvio solto={redesignLigado}>
           <textarea
-            ref={taRef}
+            ref={amarrarCampo}
             value={text}
             onChange={(e) => {
               setText(e.target.value);
@@ -1563,9 +1646,12 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             placeholder={
               mode === "note"
                 ? t("Escreva uma nota interna… (só o time vê)")
-                : agendando
-                  ? t("Escreva a mensagem agendada…")
-                  : t("Escreva uma mensagem…")
+                : rotuloDoPlaceholder(
+                    agendando ? t("Escreva a mensagem agendada…") : t("Escreva uma mensagem…"),
+                    t("Mensagem…"),
+                    larguraUtilDoCampo,
+                    agendando ? LARGURA_DA_FRASE_AGENDADA : LARGURA_DA_FRASE_COMUM,
+                  )
             }
             title={
               mode === "note"
@@ -1576,7 +1662,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
               // 16px abaixo do `md`: o Safari do iPhone AMPLIA a página ao focar
               // campo com fonte menor, e a conversa sai do quadro. 44px de alvo
               // até o `lg`, como o resto dos botões de toque.
-              "max-h-40 min-h-11 min-w-0 flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-base md:text-sm lg:min-h-9",
+              "max-h-40 min-h-11 min-w-20 flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-base md:text-sm lg:min-h-9",
               "placeholder:text-muted-foreground focus:ring-1 focus:ring-ring focus:outline-hidden",
             )}
             disabled={mode === "note" ? isDisabled : respostaBarrada}
@@ -1612,6 +1698,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           ) : (
             active && anexos.voz && <AudioRecorder conversationId={conversationId} disabled={respostaBarrada} />
           )}
+          </CampoEEnvio>
         </div>
       </div>
       <AttachmentPreviewDialog

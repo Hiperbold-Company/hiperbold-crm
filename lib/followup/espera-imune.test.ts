@@ -136,6 +136,40 @@ describe("processNode — wait imune projeta `dormente`", () => {
 
     expect(r).toEqual({ kind: "advance", next_node_id: "a1", next_eval_at: NOW });
   });
+
+  it("a resposta que chega antes do 1º tick não pula a espera: ela começa dormente", () => {
+    // Entre o avanço para o `wait` e o tick que grava `dormente` a inscrição
+    // ainda está `active`, e a reatividade consegue gravar o `inbound_woke`.
+    const r = processNode({
+      node: noWait(true),
+      edges: [arestaSempre],
+      enrollment: enrollment(),
+      lead: lead(),
+      clock,
+      waitElapsed: false,
+      wokeEarly: true,
+    } as never);
+
+    expect(r).toEqual({
+      kind: "wait",
+      next_eval_at: new Date(NOW.getTime() + VINTE_E_OITO_DIAS),
+      wake_status: "dormente",
+    });
+  });
+
+  it("controle: sem a flag, a mesma resposta corta a espera", () => {
+    const r = processNode({
+      node: noWait(false),
+      edges: [arestaSempre],
+      enrollment: enrollment(),
+      lead: lead(),
+      clock,
+      waitElapsed: false,
+      wokeEarly: true,
+    } as never);
+
+    expect(r).toEqual({ kind: "advance", next_node_id: "a1", next_eval_at: NOW });
+  });
 });
 
 describe("validatePublish — immune_wait_too_short", () => {

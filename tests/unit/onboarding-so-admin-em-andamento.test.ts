@@ -296,3 +296,35 @@ describe("D-090: as demais actions do onboarding também são de admin em andame
     await expect(finishOnboarding()).rejects.toThrow("NEXT_REDIRECT:/app/inbox");
   });
 });
+
+describe("a recusa que volta em texto diz o motivo, não 'sua sessão expirou'", () => {
+  const SESSAO = "Sua sessão expirou. Entre de novo.";
+  async function recusas(): Promise<string[]> {
+    const { salvarChaveDaIa } = await import("@/app/actions/onboarding/chaveDaIa");
+    const { aplicarQuadro } = await import("@/app/actions/onboarding/montarQuadro");
+    const respostas = [await salvarChaveDaIa(new FormData()), await aplicarQuadro(new FormData())];
+    return respostas.map((r) => (r && !r.ok ? r.erro : "passou"));
+  }
+
+  it("segundo fator em dívida", async () => {
+    h.mfaEmDivida = true;
+    expect(await recusas()).toEqual(Array(2).fill("Confirme a verificação em duas etapas."));
+  });
+
+  it("papel insuficiente", async () => {
+    h.papel = "agent";
+    expect(await recusas()).toEqual(Array(2).fill("Só um administrador conduz o onboarding."));
+  });
+
+  it("onboarding já concluído", async () => {
+    h.onboardedAt = "2026-09-01T10:00:00Z";
+    expect(await recusas()).toEqual(Array(2).fill("O onboarding desta organização já foi concluído."));
+  });
+
+  it("pagamento pendente diz o motivo; sessão vencida e erro do banco ficam com a frase padrão", async () => {
+    const { recusaEmTexto } = await import("@/app/actions/onboarding/_shared");
+    expect(recusaEmTexto(new OnboardingError("payment_required", "Confirme o pagamento."), SESSAO)).toBe("Confirme o pagamento.");
+    expect(recusaEmTexto(new OnboardingError("auth_required", "Auth required."), SESSAO)).toBe(SESSAO);
+    expect(recusaEmTexto(new OnboardingError("db_error", "relation x"), SESSAO)).toBe(SESSAO);
+  });
+});
