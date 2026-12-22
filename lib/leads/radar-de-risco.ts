@@ -184,7 +184,7 @@ export async function carregaRadarDeRisco(
   let consultaDeLeads = admin
     .from("crm_leads")
     .select(
-      "id, title, contact_id, owner_user_id, owner_kind, owner_agent_id, stage_id, last_activity_at, created_at, pipeline_id, value_cents, currency",
+      "id, title, contact_id, owner_user_id, owner_kind, owner_agent_id, stage_id, last_activity_at, created_at, pipeline_id, value_cents, valor_pelas_vendas, currency",
     )
     .eq("organization_id", organizationId)
     .eq("status", "open")
@@ -328,7 +328,8 @@ export async function carregaRadarDeRisco(
       conversation_id: conv?.id ?? null,
       pipeline_id: l.pipeline_id,
       agenda: protection,
-      value_cents: l.value_cents ?? null,
+      // O que já foi vendido (migration 1305) não é valor em risco.
+      value_cents: l.valor_pelas_vendas ? null : (l.value_cents ?? null),
       currency: l.currency ?? null,
     });
   }

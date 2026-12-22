@@ -14,6 +14,8 @@
  *     ganho (`app/api/v1/leads/[id]/win/route.ts`, `lib/leads/stage-editing.ts`).
  *     Por isso o filtro é `status==='won'` e a data mostrada é `closed_at` — um
  *     negócio em andamento ou perdido NÃO é compra, e não entra.
+ *     A VENDA REGISTRADA no negócio também é compra, uma por venda e no dia dela,
+ *     mesmo com o negócio aberto (`crm_ganhos`, migration 1306).
  *  2. **Todos os funis.** A lista não filtra por funil: o cliente compra em mais
  *     de um, e a pergunta é sobre o cliente, não sobre o quadro onde ele estava.
  *     A ordenação é pela data do ganho, do mais recente para o mais antigo.
@@ -34,6 +36,10 @@ export interface CampoDaCompra {
 /** Uma compra — um negócio ganho do contato, como a seção o mostra. */
 export interface CompraDoContato {
   id: string;
+  /** O negócio da compra. Numa recompra, várias compras têm o mesmo. */
+  lead_id: string;
+  /** Preenchido quando a compra é uma venda registrada no negócio (migration 1305). */
+  venda_id: string | null;
   pipeline_id: string;
   title: string;
   /** O valor ÚNICO que o cliente pagou (setup, matrícula, implantação). */
@@ -57,6 +63,9 @@ export interface CompraDoContato {
 /** A linha crua do `crm_leads` (com o embed do funil) que a rota devolve. */
 export interface LeadGanhoRow {
   id: string;
+  /** Vindos de `crm_ganhos`; ausentes, a linha é o próprio negócio ganho. */
+  lead_id?: string | null;
+  venda_id?: string | null;
   pipeline_id: string;
   title: string;
   status: string;
@@ -166,6 +175,8 @@ export function montarCompras(
     }
     return {
       id: row.id,
+      lead_id: row.lead_id ?? row.id,
+      venda_id: row.venda_id ?? null,
       pipeline_id: row.pipeline_id,
       title: row.title,
       value_cents: row.value_cents,

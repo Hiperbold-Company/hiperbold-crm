@@ -76,6 +76,7 @@ vi.mock("@/hooks/leads/useContatosRelacionados", () => ({
 
 vi.mock("./ContatoDoNegocio", () => ({ ContatoDoNegocio: () => <div data-peca="contato" /> }));
 vi.mock("./LeadFieldsForm", () => ({ LeadFieldsForm: () => <div data-peca="campos" /> }));
+vi.mock("./VendasDoNegocio", () => ({ VendasDoNegocio: () => null }));
 vi.mock("./TarefasDoNegocio", () => ({ TarefasDoNegocio: () => <div data-peca="tarefas" /> }));
 vi.mock("./PropostasDoNegocio", () => ({ PropostasDoNegocio: () => null }));
 vi.mock("./ConversaNoDossie", () => ({ ConversaNoDossie: () => null }));
@@ -155,14 +156,15 @@ describe("a ordem das seções do dossiê (#3181)", () => {
     montarDossie();
 
     // "Origem" (só leitura) entre o Histórico e os campos: contexto antes do que se preenche.
-    expect(ordemDasSecoes()).toEqual(["contato", "linha-do-tempo", "origem", "dados-do-negocio"]);
+    // "Vendas" logo antes dos campos: com venda, é ela que diz o Valor do negócio.
+    expect(ordemDasSecoes()).toEqual(["contato", "linha-do-tempo", "origem", "vendas", "dados-do-negocio"]);
 
     // A mesma ordem pelo TEXTO que o atendente lê, e não só pelos ids: o id
     // poderia estar certo com o título trocado de lugar. O seletor pega o
     // primeiro `<span>` do cabeçalho — o segundo é o sinal `+`/`−`, que é
     // `aria-hidden` mas continua no `textContent` do `<h3>`.
     const titulos = ordemDasSecoes().map((id) => secao(id).querySelector("h3 button span")?.textContent);
-    expect(titulos).toEqual(["Contato", "Histórico", "Origem", "Dados do negócio"]);
+    expect(titulos).toEqual(["Contato", "Histórico", "Origem", "Vendas", "Dados do negócio"]);
 
     // E a linha do tempo vem ANTES dos campos do negócio: o fork desfez a
     // inversão do #3181 a pedido do Filipe (09/11/2026).

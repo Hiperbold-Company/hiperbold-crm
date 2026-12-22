@@ -117,6 +117,8 @@ export interface DesempenhoAtendimento {
 
 export interface NegocioDaLista {
   id: string;
+  /** Preenchido quando a linha de "ganhos" é uma venda registrada no negócio. */
+  venda_id?: string | null;
   titulo: string;
   contato: string | null;
   tags: string[];

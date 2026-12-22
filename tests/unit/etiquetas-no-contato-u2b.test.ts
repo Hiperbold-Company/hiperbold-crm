@@ -249,6 +249,19 @@ function pedidoDaAutomacao(acao: Record<string, unknown>) {
   } as never;
 }
 
+describe("automação visual — alterar o valor de um negócio com vendas registradas (1305)", () => {
+  it("o valor é pulado e dito no histórico; os outros campos da ação são gravados", async () => {
+    const b = montar();
+    const linha = b.tabelas.crm_leads!.find((l) => l.id === LEAD)!;
+    Object.assign(linha, { value_cents: 10_000, valor_pelas_vendas: true, title: "Antes" });
+    const alterar = (key: string, value: string) =>
+      ({ target: { scope: "lead", key }, op: "set", value }) as never;
+    const r = await executarOperacoes(contextoDasOperacoes(b), [alterar("title", "Depois"), alterar("value_cents", "500")]);
+    expect(r).toMatchObject({ ok: true, detalhe: { pulados: ["value_cents"] } });
+    expect(linha).toMatchObject({ title: "Depois", value_cents: 10_000 });
+  });
+});
+
 describe("automação visual — add_tags / remove_tags com alvo negócio (o bloqueador)", () => {
   it("add_tags num negócio com contato: só a tag da regra entra no contato; nenhuma do contato sai", async () => {
     const b = montar({ contato: ["vip", "cliente"] });

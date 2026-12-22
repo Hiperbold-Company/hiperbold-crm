@@ -38,11 +38,18 @@ const FUNIL = {
   },
 };
 
+/** As compras saem da view `crm_ganhos` (1306); os campos e o funil, do negócio. */
+const GANHO = {
+  id: "l1", lead_id: "l1", title: "Viagem", status: "won", value_cents: 1000, currency: "BRL",
+  closed_at: "2026-10-01T10:00:00Z", pipeline_id: "p1", conta_venda: true,
+};
+
 function monta(membro: unknown) {
   deps.client.mockResolvedValue(
     cliente({
       contacts: certo({ organization_id: "org" }),
       organizations: certo({ interface_settings: { preset: "completa", compras_campos: ["cpf", "hotel"] } }),
+      crm_ganhos: certo([GANHO]),
       crm_leads: certo([
         {
           id: "l1",
@@ -99,6 +106,7 @@ describe("GET /api/v1/contacts/:id/compras — campo restrito (1015)", () => {
       cliente({
         contacts: certo({ organization_id: "org" }),
         organizations: certo({ interface_settings: { preset: "completa", compras_campos: ["cpf"] } }),
+        crm_ganhos: certo([GANHO]),
         crm_leads: certo([
           { id: "l1", title: "V", status: "won", value_cents: 1, currency: "BRL", closed_at: "2026-10-01T10:00:00Z", pipeline_id: "p1", custom_fields: { cpf: "111.222.333-44" }, crm_pipelines: FUNIL },
         ]),

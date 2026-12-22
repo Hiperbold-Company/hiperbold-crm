@@ -91,7 +91,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     const { data, error, count } = await supabase
       .from("crm_leads")
       .select(
-        "lost_reason, lost_from_stage_id, value_cents, currency, pipeline_id",
+        "lost_reason, lost_from_stage_id, value_cents, valor_pelas_vendas, currency, pipeline_id",
         pagina === 0 ? { count: "exact" } : undefined,
       )
       .eq("organization_id", activeOrg.orgId)

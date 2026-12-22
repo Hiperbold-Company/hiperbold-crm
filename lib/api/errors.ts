@@ -325,6 +325,13 @@ export const ApiErrorCodes = {
   // informou um motivo digitar outra vez.
   lost_reason_required: "lost_reason_required",
   lost_reason_invalid: "lost_reason_invalid",
+  // As três recusas de quem tem venda registrada (migration 1305):
+  // 422, editar o valor à mão: ele é a soma das vendas. O caminho é registrar ou excluir uma venda.
+  valor_pelas_vendas: "valor_pelas_vendas",
+  // 403, excluir o negócio sem ser gerente: a exclusão apagaria receita registrada.
+  negocio_com_venda_registrada: "negocio_com_venda_registrada",
+  // 409, excluir sozinho o valor do fechamento: ele sai com a última venda registrada.
+  venda_do_fechamento: "venda_do_fechamento",
   // 422, a fronteira do funil (P-01): a etapa é de outro funil, e o caminho para
   // levar o negócio até lá é o clone, não o arrasto.
   pipeline_immutable_use_clone: "pipeline_immutable_use_clone",

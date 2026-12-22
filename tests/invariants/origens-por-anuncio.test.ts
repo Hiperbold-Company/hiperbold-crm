@@ -115,6 +115,20 @@ describe("fn_desempenho_origens por anúncio", () => {
     expect(soma("por_anuncio")).toBe(130000);
     expect(soma("por_anuncio")).toBe(soma("por_source"));
   });
+
+  // Por último: muda os números que os casos de cima leem.
+  it("venda registrada em negócio aberto conta no anúncio dele, e duas vendas não passam a taxa de 100%", () => {
+    sql(`insert into public.crm_lead_vendas (organization_id, lead_id, valor_cents, data) values
+      ('${ORG}', '${id("7777", 3)}', 4000, '2026-12-15'), ('${ORG}', '${id("7777", 3)}', 1500, '2026-12-16'),
+      ('${ORG}', '${id("7777", 3)}', 9900, '2026-11-20');`);
+    const j = origens();
+    const linha = (j.por_anuncio as Array<Record<string, unknown>>).find((o) => o.chave === "carrossel");
+    expect(linha).toMatchObject({ total: 1, ganhos: 2, valor_ganho_cents: 5500, taxa_de_ganho: 1 });
+    const soma = (k: string) =>
+      (j[k] as Array<Record<string, number>>).reduce((s, l) => s + (l.valor_ganho_cents ?? 0), 0);
+    expect(soma("por_anuncio")).toBe(135500);
+    expect(soma("por_source")).toBe(135500);
+  });
 });
 
 describe("bucket da foto do perfil", () => {

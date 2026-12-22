@@ -45,6 +45,7 @@ vi.mock("@/hooks/kanban/useUpdateLead", () => ({
   useLoseLead: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
+const SEM_NEGOCIO = () => undefined;
 // Funil SEM etapa de perda: a barra não tem onde marcar perdido.
 const STAGES = [{ id: "s1", name: "Novo" }] as never;
 // Funil COM etapa de perda: é sobre ela que o lote fecha os selecionados.
@@ -71,6 +72,7 @@ describe("BulkActionBar — D10, aviso agregado ao excluir em lote", () => {
         stages={STAGES}
         pipelineId="p-1"
         tagsExistentes={[]}
+        leadDe={SEM_NEGOCIO}
         onClear={vi.fn()}
       />,
     );
@@ -88,6 +90,7 @@ describe("BulkActionBar — D10, aviso agregado ao excluir em lote", () => {
         stages={STAGES}
         pipelineId="p-1"
         tagsExistentes={[]}
+        leadDe={SEM_NEGOCIO}
         onClear={vi.fn()}
       />,
     );
@@ -108,6 +111,7 @@ describe("BulkActionBar — D10, aviso agregado ao excluir em lote", () => {
         stages={STAGES}
         pipelineId="p-1"
         tagsExistentes={[]}
+        leadDe={SEM_NEGOCIO}
         onClear={onClear}
       />,
     );
@@ -140,6 +144,7 @@ describe("BulkActionBar — F2 (#2484): perdido em lote", () => {
         stages={stages}
         pipelineId="p-1"
         tagsExistentes={[]}
+        leadDe={SEM_NEGOCIO}
         onClear={onClear}
       />,
     );
@@ -211,6 +216,7 @@ describe("BulkActionBar — o card é o NEGÓCIO do funil (#3811)", () => {
         stages={STAGES}
         pipelineId="p-1"
         tagsExistentes={[]}
+        leadDe={SEM_NEGOCIO}
         onClear={vi.fn()}
         vocabulary={null}
       />,
@@ -224,7 +230,7 @@ describe("BulkActionBar — o card é o NEGÓCIO do funil (#3811)", () => {
 
   it("sem vocabulário: '1 Negócio selecionado', nunca o nome da pessoa", () => {
     render(
-      <BulkActionBar selectedIds={["lead-1"]} stages={STAGES} pipelineId="p-1" tagsExistentes={[]} onClear={vi.fn()} />,
+      <BulkActionBar selectedIds={["lead-1"]} stages={STAGES} pipelineId="p-1" tagsExistentes={[]} leadDe={SEM_NEGOCIO} onClear={vi.fn()} />,
     );
     expect(screen.getByText(/^1 Negócio selecionado$/)).toBeInTheDocument();
   });
@@ -237,6 +243,7 @@ describe("BulkActionBar — o card é o NEGÓCIO do funil (#3811)", () => {
         stages={STAGES}
         pipelineId="p-1"
         tagsExistentes={[]}
+        leadDe={SEM_NEGOCIO}
         onClear={vi.fn()}
         vocabulary={{ lead: "Cliente", deal: "Pedido" }}
       />,
@@ -257,7 +264,7 @@ describe("BulkActionBar — levar os selecionados para outro funil", () => {
   it("com permissão de mover, «Outro funil…» abre a janela com os selecionados", async () => {
     const user = userEvent.setup();
     render(
-      <BulkActionBar selectedIds={["l1", "l2"]} stages={STAGES} pipelineId="p-1" tagsExistentes={[]} onClear={vi.fn()} />,
+      <BulkActionBar selectedIds={["l1", "l2"]} stages={STAGES} pipelineId="p-1" tagsExistentes={[]} leadDe={SEM_NEGOCIO} onClear={vi.fn()} />,
     );
     await user.click(screen.getByRole("button", { name: "Mover para…" }));
     await user.click(await screen.findByTestId("lote-outro-funil"));
@@ -267,9 +274,90 @@ describe("BulkActionBar — levar os selecionados para outro funil", () => {
   it("sem a permissão `negocios.mover` (o viewer nunca tem), nem o menu aparece", () => {
     permissao.mover = false;
     render(
-      <BulkActionBar selectedIds={["l1"]} stages={STAGES} pipelineId="p-1" tagsExistentes={[]} onClear={vi.fn()} />,
+      <BulkActionBar selectedIds={["l1"]} stages={STAGES} pipelineId="p-1" tagsExistentes={[]} leadDe={SEM_NEGOCIO} onClear={vi.fn()} />,
     );
     expect(screen.queryByRole("button", { name: "Mover para…" })).toBeNull();
     expect(screen.queryByTestId("lote-outro-funil")).toBeNull();
+  });
+});
+
+describe("BulkActionBar — negócios com vendas registradas (migration 1305)", () => {
+  const STAGES_DE_FIM = [
+    { id: "s1", name: "Novo" },
+    { id: "s-ganho", name: "Fechado", is_won: true },
+    { id: "s-perdido", name: "Perdido", is_lost: true },
+  ] as never;
+  const negocio = (id: string, value_cents: number, valor_digitado_cents: number | null) => ({
+    id, title: `Negócio ${id}`, status: "open", currency: "BRL", value_cents, valor_digitado_cents,
+    valor_pelas_vendas: valor_digitado_cents !== null,
+  });
+  const NEGOCIOS = [negocio("a", 50_000, 300_000), negocio("b", 1_000, null), negocio("c", 7_000, 7_000)];
+
+  function montar(ids: string[]) {
+    render(
+      <BulkActionBar
+        selectedIds={ids}
+        stages={STAGES_DE_FIM}
+        pipelineId="p-1"
+        tagsExistentes={[]}
+        leadDe={(id) => NEGOCIOS.find((n) => n.id === id) as never}
+        onClear={vi.fn()}
+      />,
+    );
+    return userEvent.setup();
+  }
+
+  beforeEach(() => {
+    permissao.mover = true;
+    bulkMutate.mockReset();
+    bulkMutateAsync.mockReset();
+  });
+
+  it("perder: diz quantos têm vendas e que elas continuam contando", async () => {
+    const user = montar(["a", "b", "c"]);
+    await user.click(screen.getByRole("button", { name: "Marcar como perdido…" }));
+    const aviso = await screen.findByTestId("perder-com-vendas");
+    expect(aviso).toHaveTextContent("vendas registradas: 2.");
+    expect(aviso).toHaveTextContent("continuam contando na meta e nos relatórios");
+    expect(aviso).toHaveTextContent("seção Vendas");
+  });
+
+  it("perder sem venda nenhuma: sem aviso", async () => {
+    const user = montar(["b"]);
+    await user.click(screen.getByRole("button", { name: "Marcar como perdido…" }));
+    await screen.findByRole("dialog");
+    expect(screen.queryByTestId("perder-com-vendas")).toBeNull();
+  });
+
+  const moverPara = async (user: ReturnType<typeof userEvent.setup>, etapa: string) => {
+    await user.click(screen.getByRole("button", { name: /Mover para/ }));
+    await user.click(await screen.findByRole("menuitem", { name: etapa }));
+  };
+
+  it("ganhar: nomeia o que diverge e só move depois de confirmar; Cancelar não move", async () => {
+    const user = montar(["a", "b", "c"]);
+    await moverPara(user, "Fechado");
+    const linhas = await screen.findAllByTestId("ganhar-com-vendas-valores");
+    expect(linhas.map((l) => l.textContent!.replace(/\s/g, " "))).toEqual([
+      "Negócio a · Vendas registradas: R$ 500,00; valor do negócio era R$ 3.000,00",
+    ]);
+    expect(bulkMutate).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(bulkMutate).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(screen.queryByTestId("ganhar-com-vendas")).toBeNull());
+    await moverPara(user, "Fechado");
+    await user.click(await screen.findByRole("button", { name: "Marcar como ganho" }));
+    expect(bulkMutate).toHaveBeenCalledTimes(1);
+    expect(bulkMutate.mock.calls[0]![0]).toEqual({
+      action: "move", lead_ids: ["a", "b", "c"], params: { stage_id: "s-ganho" },
+    });
+  });
+
+  it("ganhar sem divergência move direto", async () => {
+    const user = montar(["b", "c"]);
+    await moverPara(user, "Fechado");
+    expect(screen.queryByTestId("ganhar-com-vendas")).toBeNull();
+    expect(bulkMutate).toHaveBeenCalledTimes(1);
   });
 });

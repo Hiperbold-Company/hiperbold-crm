@@ -173,7 +173,7 @@ export async function entradasDeHoje(
   }
 }
 
-/** Os negócios GANHOS hoje, desde a meia-noite da organização, que `escopo` enxerga. */
+/** Os negócios GANHOS e as vendas registradas de hoje (`crm_ganhos`), desde a meia-noite da organização, que `escopo` enxerga. */
 export async function ganhosDeHoje(
   admin: SupabaseClient,
   orgId: string,
@@ -183,10 +183,10 @@ export async function ganhosDeHoje(
 ): Promise<ResumoDoDia | null> {
   try {
     let consulta = admin
-      .from("crm_leads")
+      .from("crm_ganhos")
       .select("value_cents, currency")
       .eq("organization_id", orgId)
-      .eq("status", "won")
+      .eq("conta_venda", true)
       .gte("closed_at", desde.toISOString());
     if (escopo) {
       consulta = escopo.semDono

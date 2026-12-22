@@ -18,6 +18,7 @@ import { podeCriar } from "@/lib/billing/planos/pode-criar";
 import { bloqueioValeParaOrganizacao } from "@/lib/billing/planos/bloqueio-vale";
 import { recusaDoPlano, STATUS_RECUSA_DO_PLANO } from "@/lib/billing/planos/recusa-do-plano";
 import { requireRole } from "@/lib/auth/require-role";
+import { roleAtLeast } from "@/lib/auth/types";
 import { conferirPermissao } from "@/lib/permissoes/servidor";
 import { RECUSA_DE_TROCA_DE_FUNIL } from "@/lib/leads/clonar-para-funil";
 import { resolveOwnerPatch } from "@/lib/leads/owner-patch";
@@ -162,7 +163,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   const { data: scoped } = await supabase
     .from("crm_leads")
     .select(
-      "id, organization_id, tags, stage_id, pipeline_id, contact_id, lost_reason, custom_fields, won_reason, status, owner_user_id, owner_agent_id",
+      "id, organization_id, tags, stage_id, pipeline_id, contact_id, lost_reason, custom_fields, won_reason, status, owner_user_id, owner_agent_id, value_cents, currency, valor_pelas_vendas",
     )
     .eq("organization_id", organizationId)
     .in("id", input.lead_ids);
@@ -182,6 +183,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   let updatedCount = 0;
 
   const recusadasPorTeto: Array<{ contact_id: string; lead_ids: string[]; tags: string[] }> = [];
+  /** As vendas registradas que a exclusão levou: vão para a auditoria. */
   const nowIso = new Date().toISOString();
 
   switch (input.action) {
@@ -774,12 +776,28 @@ export async function POST(req: NextRequest): Promise<Response> {
       break;
     }
     case "delete": {
+      // Negócio com venda registrada é receita da empresa: excluir é do gerente para cima. O banco também
+      // recusa (gatilho da 1305), para a venda registrada entre esta leitura e o DELETE.
+      const recusaPorVenda = (leadIds: string[]) =>
+        fail(
+          "negocio_com_venda_registrada",
+          t("Este negócio tem venda registrada. Só um gerente pode excluí-lo."),
+          403,
+          { requestId, details: { lead_ids: leadIds } },
+        );
+      const comVenda = visible.filter((linha) => linha.valor_pelas_vendas);
+      if (comVenda.length > 0 && !roleAtLeast(authz.org.role, "manager")) {
+        return recusaPorVenda(comVenda.map((l) => l.id));
+      }
+      // As vendas que vão junto entram na auditoria pelo mesmo gatilho (`lead.deleted_with_sales`), que vale
+      // também para quem apaga pela REST: repeti-las aqui duplicaria a linha.
       // crm_leads has no `is_archived` column → real DELETE.
       const { data, error } = await supabase
         .from("crm_leads")
         .delete()
         .in("id", visibleIds)
         .select("id");
+      if (error?.code === "42501") return recusaPorVenda(visibleIds);
       if (error) return falhaInterna("internal_error", error, { requestId });
       updatedCount = data?.length ?? 0;
       break;

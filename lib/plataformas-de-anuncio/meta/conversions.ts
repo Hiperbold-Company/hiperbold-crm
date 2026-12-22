@@ -64,6 +64,7 @@ import { VERSAO_PADRAO_DA_GRAPH } from "@/lib/graph-version";
 import { logger } from "@/lib/logger";
 
 import { baseDaGraphDeAnuncio } from "./graph-base";
+import { IDADE_MAXIMA_NA_META_MS } from "./idade-maxima";
 import type {
   ConversaoOffline,
   CredencialDeConversao,
@@ -80,8 +81,7 @@ import type {
  */
 const VERSAO_DA_API = VERSAO_PADRAO_DA_GRAPH;
 
-/** O teto da plataforma. Evento mais velho que isto é recusado. */
-const IDADE_MAXIMA_MS = 7 * 24 * 60 * 60 * 1000;
+const IDADE_MAXIMA_MS = IDADE_MAXIMA_NA_META_MS;
 
 const TEMPO_LIMITE_MS = 10_000;
 

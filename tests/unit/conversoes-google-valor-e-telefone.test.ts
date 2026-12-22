@@ -110,6 +110,8 @@ beforeEach(() => {
       };
       return q;
     },
+    // A conta do que falta enviar à Meta (1311): sem venda registrada, é o valor do negócio.
+    rpc: async () => ({ data: { valor_cents: lead.value_cents, aguardar: false }, error: null }),
   });
 });
 

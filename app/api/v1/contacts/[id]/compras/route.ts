@@ -6,7 +6,7 @@
  * só, num lugar só, serve aos dois — e a régua de "o que é compra" (negócio GANHO,
  * em todos os funis) fica escrita uma vez, em `lib/leads/compras-do-contato.ts`.
  *
- * UMA consulta por contato, como o caminho medido pede: `status='won'`, de TODOS
+ * As compras saem de `crm_ganhos` (negócio Ganho + venda registrada), de TODOS
  * os funis (a lista não filtra por funil nem por arquivado — o histórico de compra
  * do cliente não desaparece porque o quadro saiu da vista), ordenada pela data do
  * ganho. Os campos escolhidos pela organização vêm da preferência que JÁ existe
@@ -24,9 +24,11 @@ import { camposDeCompraDaInterface } from "@/lib/navigation/interface";
 
 export const dynamic = "force-dynamic";
 
-/** O embed do funil alimenta os RÓTULOS dos campos escolhidos (título da coluna). */
+/** As compras: negócio Ganho e venda registrada (`crm_ganhos`, migration 1306). */
 const COMPRA_COLS =
-  "id, title, status, value_cents, recurring_value_cents, recurring_period, recurring_months, currency, closed_at, pipeline_id, custom_fields, crm_pipelines(settings)";
+  "id, lead_id, venda_id, title, status, value_cents, recurring_value_cents, recurring_period, recurring_months, currency, closed_at, pipeline_id";
+/** Do negócio de cada compra. O embed do funil alimenta os RÓTULOS dos campos escolhidos. */
+const NEGOCIO_COLS = "id, custom_fields, crm_pipelines(settings)";
 
 /** A janela da lista: o suficiente para o histórico do atendimento, sem paginar. */
 const LIMITE = 20;
@@ -66,11 +68,11 @@ export async function GET(
   const chaves = camposDeCompraDaInterface(org?.interface_settings);
 
   const { data, error } = await supabase
-    .from("crm_leads")
+    .from("crm_ganhos")
     .select(COMPRA_COLS)
     .eq("contact_id", contactId)
     .eq("organization_id", contactScope.organization_id)
-    .eq("status", "won")
+    .eq("conta_venda", true)
     .not("closed_at", "is", null)
     .order("closed_at", { ascending: false })
     .limit(LIMITE);
@@ -83,6 +85,24 @@ export async function GET(
   // papel é o do usuário na organização do CONTATO (a mesma que filtra a leitura); sem papel
   // legível, o leitor é o que não vê.
   let linhas = (data ?? []) as unknown as LeadGanhoRow[];
+  // A view não carrega embed: campos e funil vêm do negócio, na mesma RLS.
+  if (linhas.length > 0) {
+    const { data: negocios, error: erroDosNegocios } = await supabase
+      .from("crm_leads")
+      .select(NEGOCIO_COLS)
+      .eq("organization_id", contactScope.organization_id)
+      .in("id", [...new Set(linhas.map((l) => l.lead_id ?? l.id))]);
+    if (erroDosNegocios) return falhaInterna("internal_error", erroDosNegocios, { requestId });
+    const porId = new Map(
+      ((negocios ?? []) as unknown as Array<Pick<LeadGanhoRow, "id" | "custom_fields" | "crm_pipelines">>).map(
+        (n) => [n.id, n],
+      ),
+    );
+    linhas = linhas.map((l) => {
+      const negocio = porId.get(l.lead_id ?? l.id);
+      return { ...l, custom_fields: negocio?.custom_fields ?? null, crm_pipelines: negocio?.crm_pipelines };
+    });
+  }
   if (chaves.length > 0 && linhas.length > 0) {
     const { data: membro } = await supabase
       .from("user_organizations")

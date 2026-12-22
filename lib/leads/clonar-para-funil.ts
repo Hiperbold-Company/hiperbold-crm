@@ -34,6 +34,9 @@ export interface OrigemParaClonar {
   description?: string | null;
   contact_id?: string | null;
   value_cents?: number | null;
+  /** Com vendas registradas, `value_cents` é a soma delas; o valor do contrato é o de antes delas. */
+  valor_pelas_vendas?: boolean | null;
+  valor_digitado_cents?: number | null;
   /** O recorrente viaja com o valor único (fatia 1 da #3602). */
   recurring_value_cents?: number | null;
   recurring_period?: "monthly" | null;
@@ -46,6 +49,18 @@ export interface OrigemParaClonar {
   source?: string | null;
   custom_fields?: Record<string, unknown> | null;
   source_metadata?: Record<string, unknown> | null;
+}
+
+/**
+ * O valor que um negócio NOVO herda da origem. As vendas registradas ficam na origem: o novo leva o que
+ * ainda FALTA vender (o valor de antes das vendas menos a soma delas), nunca negativo.
+ */
+export function valorParaNegocioNovo(
+  origem: Pick<OrigemParaClonar, "value_cents" | "valor_pelas_vendas" | "valor_digitado_cents">,
+): number | null {
+  if (!origem.valor_pelas_vendas) return origem.value_cents ?? null;
+  if (origem.valor_digitado_cents == null) return null;
+  return Math.max(0, origem.valor_digitado_cents - (origem.value_cents ?? 0));
 }
 
 /** As colunas de `crm_stages` que a escolha da etapa destino precisa. */
@@ -264,7 +279,7 @@ export function montaPayloadDoClone(
     title: origem.title,
     description: origem.description ?? null,
     contact_id: origem.contact_id ?? null,
-    value_cents: origem.value_cents ?? null,
+    value_cents: valorParaNegocioNovo(origem),
     // O RECORRENTE vai junto (fatia 1 da #3602): trocar de funil é o caminho
     // que a P-01 manda usar, e levar só o setup deixaria metade do contrato no
     // funil antigo sem que ninguém visse a mensalidade sumir. O

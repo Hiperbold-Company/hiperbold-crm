@@ -10,6 +10,7 @@ import { chaveDoQuadro, useBoard } from "@/hooks/kanban/useBoard";
 import { useMoveCard, type MoveArgs, type RecusaDeCampos, type RetomadaPendente } from "@/hooks/kanban/useMoveCard";
 import { useRenameStage } from "@/hooks/kanban/useRenameStage";
 import { CamposObrigatoriosDialog } from "./CamposObrigatoriosDialog";
+import { GanharComVendasDialog, ganhoDiverge } from "./GanharComVendasDialog";
 import { LoseLeadDialog } from "./LoseLeadDialog";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useAtRiskLeads } from "@/hooks/leads/useAtRiskLeads";
@@ -142,6 +143,7 @@ export function KanbanBoard({
   const [recusaDeCampos, setRecusaDeCampos] = useState<RecusaDeCampos | null>(null);
   const [retomada, setRetomada] = useState<RetomadaPendente | null>(null);
   const [perdaPendente, setPerdaPendente] = useState<MoveArgs | null>(null);
+  const [ganhoPendente, setGanhoPendente] = useState<{ args: MoveArgs; lead: Lead } | null>(null);
   const moveCard = useMoveCard(pipelineId, {
     onCamposFaltando: setRecusaDeCampos,
     onRetomada: setRetomada,
@@ -280,6 +282,11 @@ export function KanbanBoard({
         lead && (lead.status === "lost" || lead.stage_id === args.stageId) ? lead.lost_reason : null;
       if (!decideMotivoDaPerda({ etapaDeDestino: etapa, motivoAtual }).ok) {
         setPerdaPendente(args);
+        return;
+      }
+      // Etapa de ganho com as vendas registradas diferentes do valor do negócio: mostra antes de mover.
+      if (etapa?.is_won && lead && ganhoDiverge(lead)) {
+        setGanhoPendente({ args, lead });
         return;
       }
       moveCard.mutate(args);
@@ -511,10 +518,20 @@ export function KanbanBoard({
         }}
         pipelineId={pipelineId}
         submitting={moveCard.isPending}
+        comVendas={data?.leads.find((l) => l.id === perdaPendente?.leadId)?.valor_pelas_vendas ? 1 : 0}
         onConfirm={(lostReason, lostReasonDetail) => {
           if (!perdaPendente) return;
           setPerdaPendente(null);
           moveCard.mutate({ ...perdaPendente, lostReason, lostReasonDetail });
+        }}
+      />
+      <GanharComVendasDialog
+        leads={ganhoPendente ? [ganhoPendente.lead] : []}
+        onOpenChange={(aberto) => {
+          if (!aberto) setGanhoPendente(null);
+        }}
+        onConfirm={() => {
+          if (ganhoPendente) moveCard.mutate(ganhoPendente.args);
         }}
       />
       {retomada && (

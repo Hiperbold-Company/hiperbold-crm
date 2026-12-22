@@ -94,7 +94,7 @@ export function UltimasCompras({
             </div>
             {compra.closed_at && (
               <div className="mt-0.5 text-muted-foreground" data-testid="compra-data">
-                {t("Ganho em {data}").replace(
+                {(compra.venda_id ? t("Venda em {data}") : t("Ganho em {data}")).replace(
                   "{data}",
                   format(new Date(compra.closed_at), "dd/MM/yyyy", { locale: localeDaData }),
                 )}
@@ -111,7 +111,7 @@ export function UltimasCompras({
               </dl>
             )}
             <Button asChild size="sm" variant="ghost" className="mt-1 h-7 px-2 text-xs">
-              <Link href={`/app/leads/${compra.id}`} data-testid={`compra-abrir-${compra.id}`}>
+              <Link href={`/app/leads/${compra.lead_id}`} data-testid={`compra-abrir-${compra.id}`}>
                 {t("Abrir negócio")}
                 <ArrowRight size={12} className="ml-1" weight="regular" aria-hidden />
               </Link>

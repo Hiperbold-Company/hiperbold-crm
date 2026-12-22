@@ -178,11 +178,12 @@ export async function lerVendaAnterior(
   contactId: string,
 ): Promise<VendaAnterior | null> {
   const { data, error } = await db
-    .from("crm_leads")
-    .select("id,pipeline_id,closed_at,updated_at,value_cents,currency")
+    // Negócio Ganho OU venda registrada, em qualquer etapa (migration 1306).
+    .from("crm_ganhos")
+    .select("lead_id,pipeline_id,closed_at,updated_at,value_cents,currency")
     .eq("organization_id", organizationId)
     .eq("contact_id", contactId)
-    .eq("status", "won")
+    .eq("conta_venda", true)
     // Ganho sem `closed_at` (linha antiga, importada) não pode vencer a venda de
     // ontem: os nulos vão para o fim, e a data de atualização desempata.
     .order("closed_at", { ascending: false, nullsFirst: false })
@@ -201,7 +202,7 @@ export async function lerVendaAnterior(
   if (!data) return null;
 
   const venda = data as {
-    id: string;
+    lead_id: string;
     pipeline_id: string;
     closed_at: string | null;
     value_cents: number | null;
@@ -209,7 +210,7 @@ export async function lerVendaAnterior(
   };
 
   return {
-    leadId: venda.id,
+    leadId: venda.lead_id,
     pipelineId: venda.pipeline_id,
     pipelineNome: await nomeDoFunil(db, organizationId, venda.pipeline_id),
     fechadaEm: venda.closed_at,

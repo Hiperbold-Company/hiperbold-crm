@@ -22,7 +22,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { logger } from "@/lib/logger";
-import type { NomeDoEvento, PlataformaDeAnuncio } from "@/lib/plataformas-de-anuncio/types";
+import type { ChaveDeEnvio, PlataformaDeAnuncio } from "@/lib/plataformas-de-anuncio/types";
 
 export type StatusDeEnvio = "sent" | "skipped" | "error";
 
@@ -30,7 +30,7 @@ export interface RegistroDeEnvio {
   organizationId: string;
   leadId: string;
   plataforma: PlataformaDeAnuncio;
-  evento: NomeDoEvento;
+  evento: ChaveDeEnvio;
   status: StatusDeEnvio;
   /** Slug estável. A tela traduz; o banco guarda o slug. */
   motivo: string | null;
@@ -51,7 +51,7 @@ export async function lerRegistro(
   admin: SupabaseClient,
   organizationId: string,
   leadId: string,
-  evento: NomeDoEvento,
+  evento: ChaveDeEnvio,
 ) {
   const { data, error } = await admin
     .from("ad_conversion_dispatches")
@@ -80,7 +80,7 @@ export async function jaFoiEnviada(
   admin: SupabaseClient,
   organizationId: string,
   leadId: string,
-  evento: NomeDoEvento,
+  evento: ChaveDeEnvio,
 ): Promise<boolean> {
   return (await lerRegistro(admin, organizationId, leadId, evento))?.status === "sent";
 }

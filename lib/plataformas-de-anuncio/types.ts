@@ -56,6 +56,9 @@ export type PlataformaDeAnuncio = "meta_ads" | "google_ads";
 export type NomeDoEvento =
   "Purchase" | "LeadSubmitted" | "QualifiedLead" | `Etapa:${string}` | `MetaEtapa:${string}`;
 
+/** A chave no livro-razão: o evento ou, na venda registrada (1311), uma compra por venda. */
+export type ChaveDeEnvio = NomeDoEvento | `Venda:${string}`;
+
 /**
  * Uma conversão pronta para sair — no formato da CASA, não no da plataforma.
  *

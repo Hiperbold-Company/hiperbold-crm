@@ -55,6 +55,8 @@ export interface LeadDaPrevisao {
   stage_id: string | null;
   status: string;
   value_cents: number | null;
+  /** O valor é a soma de vendas já registradas (migration 1305): é receita, não previsão. */
+  valor_pelas_vendas?: boolean | null;
   currency: string | null;
   /** Coluna `date` do Postgres: `"YYYY-MM-DD"` ou `null`. */
   expected_close_date: string | null;
@@ -186,7 +188,7 @@ export function previsao(
     if (lead.status !== "open") continue;
 
     const moeda = moedaDe(lead);
-    const bruto = Math.max(0, lead.value_cents ?? 0);
+    const bruto = lead.valor_pelas_vendas ? 0 : Math.max(0, lead.value_cents ?? 0);
     const prob = probabilidadeDoLead(
       lead,
       lead.stage_id ? porId.get(lead.stage_id) : undefined,
@@ -296,7 +298,7 @@ export async function carregarPrevisao(
     lerNegociosDoFunil<LeadDaPrevisao>(() =>
       supabase
         .from("crm_leads")
-        .select(`id, stage_id, status, value_cents, currency, expected_close_date, ${COLUNA_DO_CURSOR}`)
+        .select(`id, stage_id, status, value_cents, valor_pelas_vendas, currency, expected_close_date, ${COLUNA_DO_CURSOR}`)
         .eq("organization_id", organizationId)
         .eq("pipeline_id", pipelineId)
         .eq("status", "open"),

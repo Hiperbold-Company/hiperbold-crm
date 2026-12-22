@@ -51,6 +51,12 @@ export interface Lead {
    */
   value_cents: number | null;
   /**
+   * O valor é a soma das vendas registradas no negócio (migration 1305): não se digita.
+   */
+  valor_pelas_vendas?: boolean;
+  /** O valor de antes da primeira venda; nulo sem vendas. */
+  valor_digitado_cents?: number | null;
+  /**
    * A MENSALIDADE (fatia 1 da #3602), separada do valor único de propósito.
    * Somar os dois num número só é o defeito que a issue descreve: ninguém
    * sabe quanto entra todo mês e o contrato perde o tamanho real.

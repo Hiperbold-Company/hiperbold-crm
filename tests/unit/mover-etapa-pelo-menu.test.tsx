@@ -110,6 +110,7 @@ const ETAPAS = [
   etapa("s-1", "Entrada", 0),
   etapa("s-2", "Contato", 1),
   etapa("s-3", "Perdido", 2, { is_lost: true }),
+  etapa("s-4", "Ganho", 3, { is_won: true }),
 ];
 const MOVIDO = lead("l-1", "s-1", 1000);
 const VISIVEL_NO_CONTATO = lead("l-2", "s-2", 1000);
@@ -175,6 +176,74 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe("Ganho num negócio com vendas registradas (1305)", () => {
+  const vendido = (valor: number) =>
+    lead("l-5", "s-1", 3000, {
+      currency: "BRL", value_cents: 50_000, valor_pelas_vendas: true, valor_digitado_cents: valor,
+    });
+  const ganhosEnviados = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/win"));
+
+  it("Marcar como ganho mostra os dois números quando diferem, e só marca ao confirmar", async () => {
+    const user = userEvent.setup();
+    const alvo = vendido(1_000_000);
+    montar([alvo]);
+    await abrirMenuDoMovido(user, alvo);
+    await user.click(screen.getByRole("menuitem", { name: "Marcar como ganho" }));
+    expect((await screen.findByTestId("ganhar-com-vendas-valores")).textContent!.replace(/\s/g, " ")).toBe(
+      "Vendas registradas: R$ 500,00; valor do negócio era R$ 10.000,00",
+    );
+    expect(ganhosEnviados()).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Marcar como ganho" }));
+    await waitFor(() => expect(ganhosEnviados()).toHaveLength(1));
+  });
+
+  it("levar para a etapa de ganho pede a mesma confirmação; Cancelar não move", async () => {
+    const user = userEvent.setup();
+    const alvo = vendido(1_000_000);
+    montar([alvo]);
+    await abrirMenuDoMovido(user, alvo);
+    await user.click(screen.getByRole("menuitem", { name: "Ganho" }));
+    await screen.findByTestId("ganhar-com-vendas");
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.queryByTestId("ganhar-com-vendas")).toBeNull());
+    expect(movesEnviados()).toHaveLength(0);
+    await abrirMenuDoMovido(user, alvo);
+    await user.click(screen.getByRole("menuitem", { name: "Ganho" }));
+    await user.click(await screen.findByRole("button", { name: "Marcar como ganho" }));
+    await waitFor(() => expect(movesEnviados()).toHaveLength(1));
+  });
+
+  it("iguais: marca direto, como sempre", async () => {
+    const user = userEvent.setup();
+    const alvo = vendido(50_000);
+    montar([alvo]);
+    await abrirMenuDoMovido(user, alvo);
+    await user.click(screen.getByRole("menuitem", { name: "Marcar como ganho" }));
+    await waitFor(() => expect(ganhosEnviados()).toHaveLength(1));
+    expect(screen.queryByTestId("ganhar-com-vendas")).toBeNull();
+  });
+
+  it.each(["Marcar como perdido", "Perdido"])("%s avisa que as vendas continuam contando", async (item) => {
+    const user = userEvent.setup();
+    const alvo = vendido(50_000);
+    montar([alvo]);
+    await abrirMenuDoMovido(user, alvo);
+    await user.click(screen.getByRole("menuitem", { name: item }));
+    expect(await screen.findByTestId("perder-com-vendas")).toHaveTextContent(
+      "Este negócio tem vendas registradas. Elas continuam contando na meta e nos relatórios.",
+    );
+  });
+
+  it("perder um negócio sem vendas não mostra o aviso", async () => {
+    const user = userEvent.setup();
+    montar();
+    await abrirMenuDoMovido(user);
+    await user.click(screen.getByRole("menuitem", { name: "Marcar como perdido" }));
+    await screen.findByRole("dialog", { name: "Marcar como perdido" });
+    expect(screen.queryByTestId("perder-com-vendas")).toBeNull();
+  });
 });
 
 describe("Mover para… no menu do card", () => {

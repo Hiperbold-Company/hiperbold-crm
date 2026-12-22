@@ -499,6 +499,19 @@ export function LgpdExportPdf({ data, unsignedWarning }: Props): React.ReactElem
           </View>
         ) : null}
 
+        {/* Vendas registradas nos negócios */}
+        {data.lead_sales?.length ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Vendas registradas</Text>
+            {data.lead_sales.map((v) => (
+              <View key={v.id} style={styles.itemBlock}>
+                <Text>{fmtMoney(v.valor_cents, v.currency)}</Text>
+                <Text style={styles.small}>Venda em {v.data.split("-").reverse().join("/")}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+
         {/* Orders */}
         {data.orders.length > 0 ? (
           <View style={styles.section}>

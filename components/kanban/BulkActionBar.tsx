@@ -28,6 +28,8 @@ import { ROLE_RANK } from "@/lib/auth/types";
 import { useBulkAction } from "@/hooks/kanban/useBulkAction";
 import { resolveVocabulary } from "@/lib/kanban/vocabulary";
 import type { PipelineVocabulary, Stage } from "@/lib/kanban/types";
+import type { Lead } from "@/lib/types/leads";
+import { GanharComVendasDialog, ganhoDiverge } from "./GanharComVendasDialog";
 import { LoseLeadDialog } from "./LoseLeadDialog";
 import { LevarLoteParaOutroFunilDialog } from "./LevarLoteParaOutroFunilDialog";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
@@ -53,8 +55,11 @@ interface BulkActionBarProps {
    */
   tagsExistentes: string[];
   onClear: () => void;
-  /** O título do card — o resultado de "levar para outro funil" nomeia quem ficou. */
-  tituloDe?: (leadId: string) => string | undefined;
+  /**
+   * O negócio do card. Dá o nome de quem ficou em "levar para outro funil" e diz quais têm vendas
+   * registradas, para os avisos de Ganho e Perdido. OBRIGATÓRIA pelo mesmo motivo de `tagsExistentes`.
+   */
+  leadDe: (leadId: string) => Lead | undefined;
 }
 
 export function BulkActionBar({
@@ -64,7 +69,7 @@ export function BulkActionBar({
   vocabulary,
   tagsExistentes,
   onClear,
-  tituloDe,
+  leadDe,
 }: BulkActionBarProps) {
   const [outroFunilOpen, setOutroFunilOpen] = useState(false);
   const t = useT();
@@ -78,6 +83,8 @@ export function BulkActionBar({
   // A etapa de PERDA escolhida em "Mover para…": a janela do motivo abre ANTES,
   // e só a confirmação dela move o lote (ver `runMove`).
   const [perdaPendente, setPerdaPendente] = useState<string | null>(null);
+  // A etapa de GANHO, quando algum selecionado tem vendas que somam outro valor: mostra antes de mover.
+  const [ganhoPendente, setGanhoPendente] = useState<string | null>(null);
   const [loseOpen, setLoseOpen] = useState(false);
   const [tagInput, setTagInput] = useState("");
   // D10: só olha propostas quando a confirmação de excluir abre, e no máximo
@@ -146,6 +153,9 @@ export function BulkActionBar({
       ? `1 ${t(vocab.deal)} ${t("selecionado")}`
       : `${selectedIds.length} ${t("selecionados")}`;
 
+  const selecionados = selectedIds.flatMap((id) => leadDe(id) ?? []);
+  const comVendas = selecionados.filter((l) => l.valor_pelas_vendas).length;
+
   const runMove = (stageId: string) => {
     // Mover para a etapa de perda FECHA os negócios como perdidos, e o banco
     // recusa perda sem motivo (CHECK `crm_leads_lost_reason_required`). Sem a
@@ -155,6 +165,14 @@ export function BulkActionBar({
       setPerdaPendente(stageId);
       return;
     }
+    if (stages.find((s) => s.id === stageId)?.is_won && selecionados.some(ganhoDiverge)) {
+      setGanhoPendente(stageId);
+      return;
+    }
+    moverPara(stageId);
+  };
+
+  const moverPara = (stageId: string) => {
     bulk.mutate(
       {
         action: "move",
@@ -417,6 +435,17 @@ export function BulkActionBar({
         </Button>
       </div>
 
+      <GanharComVendasDialog
+        leads={ganhoPendente !== null ? selecionados.filter(ganhoDiverge) : []}
+        emLote={selectedIds.length > 1}
+        onOpenChange={(aberto) => {
+          if (!aberto) setGanhoPendente(null);
+        }}
+        onConfirm={() => {
+          if (ganhoPendente !== null) moverPara(ganhoPendente);
+        }}
+      />
+
       {/* Montada só quando há perda a confirmar: a janela lê os motivos do funil. */}
       {perdaPendente !== null && (
         <LoseLeadDialog
@@ -426,6 +455,7 @@ export function BulkActionBar({
           }}
           pipelineId={pipelineId}
           quantidade={selectedIds.length}
+          comVendas={comVendas}
           submitting={bulk.isPending}
           onConfirm={runLoseMove}
         />
@@ -468,6 +498,7 @@ export function BulkActionBar({
           onOpenChange={setLoseOpen}
           pipelineId={pipelineId}
           quantidade={selectedIds.length}
+          comVendas={comVendas}
           onConfirm={runLose}
           submitting={bulk.isPending}
         />
@@ -480,7 +511,7 @@ export function BulkActionBar({
           onOpenChange={setOutroFunilOpen}
           pipelineId={pipelineId}
           leadIds={selectedIds}
-          tituloDe={tituloDe}
+          tituloDe={(id) => leadDe(id)?.title}
           onConcluido={onClear}
         />
       )}

@@ -290,7 +290,7 @@ function TabelaDeNegocios({ query, tipo, titulo }: { query: string; tipo: TipoDa
             </TableHeader>
             <TableBody className="max-md:block">
               {lista.negocios.map((n) => (
-                <TableRow key={n.id} className="max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-1 max-md:py-2">
+                <TableRow key={n.venda_id ?? n.id} className="max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-1 max-md:py-2">
                   <TableCell className="max-w-64 max-md:col-span-2 max-md:max-w-none max-md:min-w-0 max-md:p-0">
                     <a href={`/app/leads/${n.id}`} className="block truncate font-medium hover:underline">
                       {n.contato ?? n.titulo}
@@ -312,9 +312,9 @@ function TabelaDeNegocios({ query, tipo, titulo }: { query: string; tipo: TipoDa
                   <TableCell data-rotulo={t("Atendente")} className={`truncate max-md:min-w-0 ${CELULA_ROTULADA}`}>{n.owner_name ?? (n.owner_user_id ? n.owner_user_id.slice(0, 8) : t("Sem responsável"))}</TableCell>
                   <TableCell className="min-w-36 max-md:col-span-2 max-md:min-w-0 max-md:p-0">
                     <span className="block truncate text-sm">
-                      {n.status === "won" ? t("Ganho") : n.status === "lost" ? t("Perdido") : (n.etapa ?? "—")}
+                      {n.venda_id ? t("Venda registrada") : n.status === "won" ? t("Ganho") : n.status === "lost" ? t("Perdido") : (n.etapa ?? "—")}
                     </span>
-                    {n.status === "open" && n.progresso != null ? (
+                    {n.status === "open" && !n.venda_id && n.progresso != null ? (
                       <span className="mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-muted">
                         <span
                           className="block h-full rounded-full bg-primary"

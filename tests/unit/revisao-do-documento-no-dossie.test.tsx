@@ -67,6 +67,7 @@ vi.mock("@/components/kanban/ScoreSlot", () => ({ ScoreSlot: () => null }));
 vi.mock("@/components/kanban/OwnerBadge", () => ({ OwnerBadge: () => null }));
 vi.mock("@/components/kanban/LeadTimeline", () => ({ LeadTimeline: () => null }));
 // O formulário é a peça vizinha: o objeto aqui é a REVISÃO estar no card.
+vi.mock("@/components/kanban/VendasDoNegocio", () => ({ VendasDoNegocio: () => null }));
 vi.mock("@/components/kanban/LeadFieldsForm", () => ({ LeadFieldsForm: () => null }));
 
 window.HTMLElement.prototype.scrollIntoView ??= () => undefined;
