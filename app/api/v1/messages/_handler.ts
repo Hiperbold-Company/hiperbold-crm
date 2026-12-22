@@ -94,7 +94,14 @@ import {
   vereditoDoNumero,
 } from "@/lib/channels/numero-do-atendente";
 import { emitirFalhaDeEntrega } from "@/lib/messaging/falha-de-entrega";
+import {
+  MARCA_DE_ADIAMENTO,
+  MARCA_DE_VETO,
+  marcaQueOReplayLeva,
+  semMarcaDeEspera,
+} from "@/lib/messaging/linha-em-espera";
 import { previaDaMensagem } from "@/lib/messaging/previa-da-mensagem";
+import { telefoneDoDestino } from "@/lib/messaging/telefone-do-destino";
 import { aplicarAssinatura, configAssinatura, linhaDeAssinatura } from "@/lib/messaging/assinatura";
 import { nomeDoAgenteDeIA } from "@/lib/messaging/nome-do-agente-de-ia";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
@@ -472,6 +479,56 @@ function extendBotSilence(current: string | null, now: string): string | undefin
   const candidate = new Date(new Date(now).getTime() + HUMAN_REPLY_SILENCE_MS);
   if (current && new Date(current) >= candidate) return undefined;
   return candidate.toISOString();
+}
+
+/**
+ * A TRAVA do replay, o mesmo protocolo do vigia (`redriveQueued`): tirar a marca
+ * de espera num UPDATE condicionado a ela É o claim (`lib/messaging/linha-em-espera.ts`).
+ * `cliente` é o de escrita: a sessão não altera `messages` (migration 1269), e por
+ * ela o UPDATE leria zero linhas e nenhum replay sairia.
+ */
+async function travarLinhaQueEspera(cliente: SB, m: Message, requestId: string): Promise<Message | null> {
+  const marca = marcaQueOReplayLeva(m.metadata);
+  if (marca === null) return null;
+  const { data, error } = await cliente
+    .from("messages")
+    .update({ metadata: semMarcaDeEspera(m.metadata) })
+    .eq("organization_id", m.organization_id)
+    .eq("id", m.id)
+    .eq("status", "queued")
+    .is("external_id", null)
+    .not(`metadata->>${marca}`, "is", null)
+    .select(MSG_COLS)
+    .maybeSingle();
+  // A marca ficou: a linha segue de quem a levar depois. O erro é o que o agente lê
+  // como transitório.
+  if (error)
+    throw new ApiError(500, "internal_error", undefined, requestId, "Não foi possível travar a mensagem para o reenvio.");
+  return (data as unknown as Message | null) ?? null;
+}
+
+/**
+ * Marca a linha que parou antes do canal. Falhar aqui não derruba nada: sem a marca
+ * ela não é reenviada e aparece na Central de avisos.
+ */
+async function marcarNaoEnviada(cliente: SB, m: Message, marca: string, requestId: string): Promise<void> {
+  const { error } = await cliente
+    .from("messages")
+    .update({ metadata: { ...((m.metadata ?? {}) as Record<string, unknown>), [marca]: true } })
+    .eq("organization_id", m.organization_id)
+    .eq("id", m.id)
+    .eq("status", "queued")
+    .is("external_id", null)
+    .select("id")
+    .maybeSingle();
+  if (error) {
+    logger.warn("messages.send.marca_de_espera_nao_gravada", {
+      message_id: m.id,
+      marca,
+      request_id: requestId,
+      motivo: error.message,
+    });
+  }
 }
 
 /**
@@ -1307,6 +1364,14 @@ export async function sendMessageHandler(
       )
     )
       return created as unknown as Message;
+    // Ainda `queued`: o replay TRAVA a linha antes de mandar. Quem não consegue
+    // devolve sem mandar, porque o primeiro envio (ou o vigia) pode estar no canal
+    // com ela, ou ela já saiu e não foi marcada.
+    if (!ctx.linhaJaTravada) {
+      const travada = await travarLinhaQueEspera(escrita, created as unknown as Message, ctx.requestId);
+      if (!travada) return created as unknown as Message;
+      created = travada as unknown as typeof created;
+    }
   }
   if (insErr || !created) {
     throw new ApiError(
@@ -1386,7 +1451,14 @@ export async function sendMessageHandler(
   const acessoAtual = !releituraDoModoDeTesteAlcanca(origemDaMensagem(ctx.actor)) ? null : await decidirPreGoLiveDoCanalViaSupabase(supabase, {
     organizationId: ctx.organization_id,
     channelSessionId: c.channel_session_id,
-    contactPhoneNumber: c.contacts?.phone_number ?? "",
+    // Ficha com telefone extra: a lista vale para o número que RECEBE.
+    contactPhoneNumber:
+      (ultimoRecebidoChatId
+        ? telefoneDoDestino(ultimoRecebidoChatId, {
+            phoneNumber: c.contacts?.phone_number,
+            waLid: c.contacts?.wa_lid,
+          })
+        : c.contacts?.phone_number) ?? "",
   }).catch(() => ({ permite: false, motivo: "pre_go_live_indisponivel" }));
   if (acessoAtual && !acessoAtual.permite) {
     const { data: updated, error } = await escrita.from("messages").update({
@@ -1477,6 +1549,7 @@ export async function sendMessageHandler(
       .maybeSingle();
     if (updated) message = updated as unknown as Message;
   } else {
+    let aceitaPeloCanal = false;
     try {
       // O `guardServiceEffect` de cada corte relê, pelo pg, a fronteira e a operação do
       // escopo de execução. Quando o ctx carrega EXATAMENTE essas mesmas, reler
@@ -1685,6 +1758,7 @@ export async function sendMessageHandler(
         }));
       }
 
+      aceitaPeloCanal = true;
       // The provider has accepted the send. Preserve its receipt even if authority
       // changed after the final beforeSend cut; recognition is not another send.
       if (ctx.meetingDelivery) {
@@ -1825,6 +1899,13 @@ export async function sendMessageHandler(
           .maybeSingle();
         throw err;
       }
+      // Os dois cortes abaixo acontecem ANTES do canal: a linha não saiu, e a marca
+      // diz isso a quem a encontrar depois. O adiamento volta pelo replay deste
+      // mesmo envio; o veto não volta. Depois do aceite do canal, nenhuma marca.
+      if (!aceitaPeloCanal && err instanceof AgendaDeferredError)
+        await marcarNaoEnviada(escrita, message, MARCA_DE_ADIAMENTO, ctx.requestId);
+      if (!aceitaPeloCanal && err instanceof StaleServiceBoundaryError)
+        await marcarNaoEnviada(escrita, message, MARCA_DE_VETO, ctx.requestId);
       if (err instanceof StaleServiceBoundaryError || err instanceof AgendaDeferredError || err instanceof ApprovedReplyReceiptPersistenceError) throw err;
       const msg = err instanceof Error ? err.message : adapter.codes.unknownError;
       // `storage_sign_failed` fica literal: é falha do NOSSO Storage, não do
@@ -1900,7 +1981,6 @@ export async function sendMessageHandler(
     last_message_at: string;
     last_message_preview: string;
     unread_count_for_assignee: number;
-    bot_silenced_until?: string;
     awaiting_since?: string | null;
   } = {
     last_outbound_at: now,
@@ -1936,6 +2016,8 @@ export async function sendMessageHandler(
   }
   // Dono que respondeu e cuja conversa vai a `'infinity'` (ver abaixo).
   let silencioDoDono: string | null = null;
+  // Prazo curto de quem respondeu sem ser o dono (escrita própria, abaixo).
+  let silencioDeQuemRespondeu: string | null = null;
   if (ctx.actor.type === "user" || ctx.onBehalfOf) {
     const remetenteUserId = ctx.actor.type === "user" ? ctx.actor.id : ctx.onBehalfOf?.userId;
     const ehResponsavel = Boolean(
@@ -1963,8 +2045,7 @@ export async function sendMessageHandler(
       // Quem não é o dono (colega comentando, conversa sem responsável): a janela
       // deslizante de 5 minutos de sempre. Não assume a conversa por ninguém nem
       // cala a IA para sempre por uma resposta pontual.
-      const silenceUntil = extendBotSilence(c.bot_silenced_until, now);
-      if (silenceUntil) conversationUpdate.bot_silenced_until = silenceUntil;
+      silencioDeQuemRespondeu = extendBotSilence(c.bot_silenced_until, now) ?? null;
     }
   }
 
@@ -1988,6 +2069,24 @@ export async function sendMessageHandler(
       // precisa do silêncio (a devolução limpa `assigned_to_user_id`, então a
       // condição de dono basta contra a corrida).
       .eq("assigned_to_user_id", silencioDoDono);
+  }
+  // O PRAZO CURTO SÓ ESTENDE. `c` foi lida antes do envio: entre as duas, alguém
+  // pode ter assumido a conversa (`'infinity'`), e gravar cinco minutos por cima
+  // devolveria a IA no meio do atendimento. A condição vai na escrita.
+  if (silencioDeQuemRespondeu) {
+    const { error: erroDoSilencio } = await supabase
+      .from("conversations")
+      .update({ bot_silenced_until: silencioDeQuemRespondeu })
+      .eq("id", c.id)
+      .eq("organization_id", ctx.organization_id)
+      .or(`bot_silenced_until.is.null,bot_silenced_until.lt."${silencioDeQuemRespondeu}"`);
+    if (erroDoSilencio) {
+      logger.warn("messages.send.silencio_nao_gravado", {
+        conversation_id: c.id,
+        organization_id: ctx.organization_id,
+        motivo: erroDoSilencio.message,
+      });
+    }
   }
 
   // Envio pelo CRM não passa por `fn_mark_conversation_message` — carimba o

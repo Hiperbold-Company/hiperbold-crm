@@ -52,7 +52,8 @@ describe("sendMessageHandler — unread zera ao responder", () => {
       { conversation_id: CONV, type: "text", body: "oi" } as SendMessageInput,
     );
 
-    expect(capturas.patches.conversations?.at(-1)).toMatchObject({
+    // O prazo curto de silêncio da IA sai numa escrita própria, depois desta.
+    expect(capturas.patches.conversations?.[0]).toMatchObject({
       unread_count_for_assignee: 0,
       last_outbound_at: expect.any(String),
     });
@@ -101,7 +102,7 @@ describe("sendMessageHandler — unread zera ao responder", () => {
     // passa na frente de quem espera de verdade na Fila e infla a média que os
     // outros clientes ouvem. Este caso vermelhece se qualquer uma das duas sair.
     expect(capturas.selects.conversations?.at(-1)).toContain("last_inbound_at");
-    expect(capturas.patches.conversations?.at(-1)).toMatchObject({
+    expect(capturas.patches.conversations?.[0]).toMatchObject({
       awaiting_since: ULTIMO_INBOUND,
     });
   });

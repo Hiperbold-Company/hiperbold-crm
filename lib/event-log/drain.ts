@@ -229,6 +229,10 @@ export async function drainEventLog(
           .from("event_log")
           .select("id, organization_id, event_type, attempts")
           .eq("status", "processing")
+          // Só os tipos que ESTE dreno atende. O `processing` de um tipo de consumidor
+          // dedicado (o despacho da IA) pode ser um tick vivo, e tem reaper próprio:
+          // recolhê-lo daqui gastava tentativa e, na última, marcava `dead` com aviso.
+          .in("event_type", handledTypes)
           .lt("updated_at", limiteDePresos);
 
   // ─── E A VOLTA CONTA COMO TENTATIVA ────────────────────────────────────────
@@ -283,6 +287,9 @@ export async function drainEventLog(
       })
       .eq("id", preso.id)
       .eq("status", "processing")
+      // A idade de novo: entre a leitura dos presos e aqui, outro dreno pode ter
+      // devolvido e reclamado a linha, e tomá-la dele rodaria o handler em dobro.
+      .lt("updated_at", limiteDePresos)
       .select("id");
     if (!tocado?.length) continue;
     reclamados += 1;
@@ -385,9 +392,28 @@ export async function drainEventLog(
       .eq("id", row.id)
       .eq("status", "pending")
       .or(`next_attempt_at.is.null,next_attempt_at.lte.${nowIso}`)
-      .select("id, consumed_by, attempts");
-    const reclamada = claimed?.[0] as Partial<Pick<EventRow, "consumed_by" | "attempts">> | undefined;
+      .select("id, consumed_by, attempts, updated_at");
+    const reclamada = claimed?.[0] as
+      | (Partial<Pick<EventRow, "consumed_by" | "attempts">> & { updated_at?: string })
+      | undefined;
     if (!reclamada) continue;
+    // A FICHA DO CLAIM: o `updated_at` que ele gravou identifica ESTA posse. O desfecho só
+    // entra se a linha ainda é dela: um handler mais longo que a janela do reaper gravava
+    // por cima de quem reclamou depois (`done` voltava a `pending`, e a ação se repetia).
+    const ficha = reclamada.updated_at;
+    const gravarSeAindaForMeu = async (patch: Record<string, unknown>): Promise<boolean> => {
+      let alvo = admin.from("event_log").update(patch).eq("id", row.id).eq("status", "processing");
+      if (ficha) alvo = alvo.eq("updated_at", ficha);
+      const { data: gravado, error: erroDaGravacao } = await alvo.select("id");
+      if (!erroDaGravacao && gravado?.length) return true;
+      logger[erroDaGravacao ? "error" : "warn"](
+        erroDaGravacao
+          ? "[event-log.drain] desfecho do evento não gravado"
+          : "[event-log.drain] o evento mudou de dono durante o handler — desfecho descartado",
+        { event_id: row.id, event_type: row.event_type, error: erroDaGravacao?.message },
+      );
+      return false;
+    };
     // ponytail: as duas colunas são NOT NULL e o `select` as pede, então no banco
     // sempre voltam; o `??` só cobre dublês de teste que devolvem `{ id }`.
     row.consumed_by = reclamada.consumed_by ?? row.consumed_by;
@@ -420,17 +446,15 @@ export async function drainEventLog(
         summary.pulados?.push(
           ...pulados.map((r) => `${row.event_type}/${r.consumer_key}: ${r.detail}`),
         );
-      await admin
-        .from("event_log")
-        .update({
-          status: faltaAlguem ? "pending" : "done",
-          consumed_by: consumedBy,
-          updated_at: new Date().toISOString(),
-          ...(pulados.length
-            ? { last_error: pulados.map((r) => `${r.consumer_key}: ${r.detail}`).join("; ") }
-            : {}),
-        })
-        .eq("id", row.id);
+      const gravou = await gravarSeAindaForMeu({
+        status: faltaAlguem ? "pending" : "done",
+        consumed_by: consumedBy,
+        updated_at: new Date().toISOString(),
+        ...(pulados.length
+          ? { last_error: pulados.map((r) => `${r.consumer_key}: ${r.detail}`).join("; ") }
+          : {}),
+      });
+      if (!gravou) continue;
       if (!faltaAlguem) summary.done += 1;
       else if (falhas.length) summary.retried += 1;
       else summary.deixados_ao_worker = (summary.deixados_ao_worker ?? 0) + 1;
@@ -447,23 +471,20 @@ export async function drainEventLog(
       // retry_at é opcional no HandlerResult — sem ele, aplica o mesmo backoff
       // do branch de erro pra não busy-loop reprocessando a cada tick.
       const retryAt = retry.retry_at ?? backoffAt(row.attempts + 1);
-      await admin
-        .from("event_log")
-        .update({
-          status: "pending",
-          consumed_by: consumedBy,
-          next_attempt_at: retryAt,
-          updated_at: new Date().toISOString(),
-          ...(errors.length
-            ? {
-                last_error: errors
-                  .map((e) => `${e.consumer_key}: ${e.detail ?? "error"}`)
-                  .join("; "),
-              }
-            : {}),
-        })
-        .eq("id", row.id);
-      summary.retried += 1;
+      const gravou = await gravarSeAindaForMeu({
+        status: "pending",
+        consumed_by: consumedBy,
+        next_attempt_at: retryAt,
+        updated_at: new Date().toISOString(),
+        ...(errors.length
+          ? {
+              last_error: errors
+                .map((e) => `${e.consumer_key}: ${e.detail ?? "error"}`)
+                .join("; "),
+            }
+          : {}),
+      });
+      if (gravou) summary.retried += 1;
     } else if (errors.length) {
       const attempts = row.attempts + 1;
       // ─── CONFIGURAÇÃO QUE FALTA NÃO PAGA A ESCADA DE 2^n (#5862) ───────────
@@ -486,17 +507,15 @@ export async function drainEventLog(
       const permanente = errors.length > 0 && errors.every((e) => e.permanent === true);
       const dead = permanente || attempts >= MAX_ATTEMPTS;
       const motivo = errors.map((e) => `${e.consumer_key}: ${e.detail ?? "error"}`).join("; ");
-      await admin
-        .from("event_log")
-        .update({
-          status: dead ? "dead" : "pending",
-          attempts,
-          consumed_by: consumedBy,
-          last_error: motivo,
-          next_attempt_at: dead ? null : backoffAt(attempts),
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", row.id);
+      const gravou = await gravarSeAindaForMeu({
+        status: dead ? "dead" : "pending",
+        attempts,
+        consumed_by: consumedBy,
+        last_error: motivo,
+        next_attempt_at: dead ? null : backoffAt(attempts),
+        updated_at: new Date().toISOString(),
+      });
+      if (!gravou) continue;
       if (dead) await avisarEventoMorto(admin, row, motivo);
       summary[dead ? "dead" : "failed"] += 1;
     } else {
@@ -521,18 +540,15 @@ export async function drainEventLog(
         summary.pulados?.push(
           ...pulados.map((r) => `${row.event_type}/${r.consumer_key}: ${r.detail}`),
         );
-      await admin
-        .from("event_log")
-        .update({
-          status: "done",
-          consumed_by: consumedBy,
-          updated_at: new Date().toISOString(),
-          ...(pulados.length
-            ? { last_error: pulados.map((r) => `${r.consumer_key}: ${r.detail}`).join("; ") }
-            : {}),
-        })
-        .eq("id", row.id);
-      summary.done += 1;
+      const gravou = await gravarSeAindaForMeu({
+        status: "done",
+        consumed_by: consumedBy,
+        updated_at: new Date().toISOString(),
+        ...(pulados.length
+          ? { last_error: pulados.map((r) => `${r.consumer_key}: ${r.detail}`).join("; ") }
+          : {}),
+      });
+      if (gravou) summary.done += 1;
     }
   }
   return summary;

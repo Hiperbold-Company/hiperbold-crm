@@ -67,7 +67,8 @@ function criarAdmin() {
               };
             }
             estado.updates.push(patch ?? {});
-            return { data: null, error: null };
+            // O desfecho volta com a linha: zero linhas é "perdi a posse do evento".
+            return { data: [{ id: "ev" }], error: null };
           }
         }
         return { data: null, error: null };

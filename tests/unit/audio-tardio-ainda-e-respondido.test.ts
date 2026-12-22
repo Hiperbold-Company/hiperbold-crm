@@ -219,11 +219,12 @@ function adminFalso(estado: {
   conversa: unknown;
   audioEm?: string;
   novas?: Array<{ id: string }>;
-  /** `false` = o UPDATE condicionado a `resolvido_em` nulo não casa linha (outro fechou antes). */
+  /** `false` = a marca já não vale o que foi lido (outro fechou antes). */
   casouNaAtualizacao?: boolean;
 }) {
   const escritas: Array<{ tabela: string; patch: Record<string, unknown> }> = [];
   const rpcs: Array<{ nome: string; args: Record<string, unknown> }> = [];
+  const trocas: Array<Record<string, unknown>> = [];
 
   const construtor = (tabela: string, resolver: (chamadas: Array<[string, unknown[]]>) => unknown) => {
     const chamadas: Array<[string, unknown[]]> = [];
@@ -249,14 +250,11 @@ function adminFalso(estado: {
 
   return {
     escritas,
+    trocas,
     rpcs,
     from(tabela: string) {
       if (tabela === "conversations") {
-        return construtor(tabela, (chamadas) =>
-          estado.casouNaAtualizacao === false && chamadas.some(([m]) => m === "update")
-            ? { data: [], error: null }
-            : { data: estado.conversa, error: null },
-        );
+        return construtor(tabela, () => ({ data: estado.conversa, error: null }));
       }
       // messages: três perguntas diferentes — resposta humana (`in sent_via`),
       // o áudio (`select created_at`) e as inbound mais novas (`select id` +
@@ -269,6 +267,11 @@ function adminFalso(estado: {
       });
     },
     rpc(nome: string, args: Record<string, unknown>) {
+      if (nome === "fn_conversa_gravar_chave_do_metadata") {
+        // Migration 1274: troca UMA chave, e só se ela ainda vale o que foi lido.
+        trocas.push(args);
+        return Promise.resolve({ data: estado.casouNaAtualizacao !== false, error: null });
+      }
       rpcs.push({ nome, args });
       return Promise.resolve({ data: null, error: null });
     },
@@ -317,13 +320,18 @@ describe("reação do worker quando a transcrição fica pronta depois do teto",
     expect((admin.rpcs[0]!.args.p_metadata as Record<string, unknown>).motivo).toBe(
       MOTIVO_DO_TURNO_TARDIO,
     );
-    const patch = admin.escritas.find((e) => e.tabela === "conversations")!;
-    expect(
-      ((patch.patch.metadata as Record<string, unknown>)[CHAVE_DA_RESPOSTA_SEM_TEXTO] as Record<
-        string,
-        unknown
-      >).resolvido_em,
-    ).toBe("2026-11-02T15:24:04.000Z");
+    // Só a chave dela, comparada com a marca LIDA: o resto do metadata não vai na escrita.
+    expect(admin.escritas.filter((e) => e.tabela === "conversations")).toEqual([]);
+    const lida = marcaSemTexto()[CHAVE_DA_RESPOSTA_SEM_TEXTO] as Record<string, unknown>;
+    expect(admin.trocas).toEqual([
+      {
+        p_organization_id: "org1",
+        p_conversation_id: "conv1",
+        p_chave: CHAVE_DA_RESPOSTA_SEM_TEXTO,
+        p_valor: { ...lida, resolvido_em: "2026-11-02T15:24:04.000Z" },
+        p_atual: lida,
+      },
+    ]);
   });
 
   it("segunda conclusão da mesma derivação não reenfileira de novo", async () => {

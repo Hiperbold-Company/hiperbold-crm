@@ -27,7 +27,10 @@
  *     numa conversa que ninguém tem motivo para reabrir;
  *   - **não reenvia nada.** Reenviar exigiria saber POR QUE não foi, e o envio
  *     em dobro é pior que o não-envio: o cliente recebe a mesma mensagem duas
- *     vezes. Retry é decisão de quem lê o aviso.
+ *     vezes. Retry é decisão de quem lê o aviso;
+ *   - avisa também a `queued` ESQUECIDA (`avisarEsperaEsquecida`): a que segue
+ *     na fila há mais de 15 min com a conexão de pé. Ela não é marcada nem
+ *     reenviada, só deixa de ser invisível.
  *
  * Auth: mesmo contrato dos demais crons (Bearer INTERNAL_CRON_SECRET|
  * INTERNAL_SECRET, fail-closed).
@@ -49,6 +52,9 @@ import {
 import { createAdminClient } from "@/lib/supabase/admin";
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import { recursoOcioso } from "@/lib/cron/piso-ocioso";
+import { idiomaDoAviso, preencher } from "@/lib/i18n/idioma-do-aviso";
+import { traduzir } from "@/lib/i18n/dicionario";
+import { esperaTemDono } from "@/lib/messaging/linha-em-espera";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +64,35 @@ export const dynamic = "force-dynamic";
  * que a paciência de quem está olhando a tela.
  */
 export const STUCK_AFTER_MS = 5 * 60 * 1000;
+
+/**
+ * Quanto uma `queued` pode esperar antes de virar aviso. Mais folgado que o de
+ * `sending`: esperar é legítimo enquanto a conexão está caída, e só vira
+ * problema quando ela volta e a mensagem fica.
+ */
+const ESPERA_ESQUECIDA_MS = 15 * 60 * 1000;
+
+/**
+ * Passado isto a mensagem sai do radar: nada tira a linha de `queued`, então sem
+ * teto a primeira rodada depois de atualizar acusaria todo o histórico.
+ */
+const ESPERA_TETO_MS = 24 * 60 * 60 * 1000;
+
+// Título FIXO, sem a contagem: a repetição é barrada pelo título, e um título com
+// número abriria um segundo aviso quando 1 virasse 2.
+const TITULO_DA_ESPERA = "Mensagens ficaram esperando e não saíram";
+
+interface EsperaRow {
+  id: string;
+  organization_id: string;
+  conversation_id: string;
+  created_at: string;
+  metadata: Record<string, unknown> | null;
+  channel_sessions: { status: string | null } | null;
+}
+
+const vencimentoDaEspera = (m: EsperaRow): number =>
+  new Date(m.created_at).getTime() + ESPERA_ESQUECIDA_MS;
 
 /** Teto por invocação — a rodada seguinte pega o resto. */
 const SCAN_LIMIT = 500;
@@ -76,6 +111,127 @@ export interface RecoverResult {
   scanned: number;
   failed: number;
   organizations: number;
+  /** Mensagens na fila com a conexão de pé que viraram aviso nesta rodada. */
+  esperando: number;
+}
+
+/**
+ * AS QUE FICARAM NA FILA COM A CONEXÃO DE PÉ.
+ *
+ * Duas populações, e nenhuma aparece como erro na tela (`queued` parece "indo"):
+ *
+ *   1. com `queued_reason`: o envio parou antes do canal (conexão caída). Só o
+ *      canal de QR que o vigia alcança a reenvia sozinho; nos outros canais ela
+ *      fica para sempre;
+ *   2. sem motivo: o processo caiu entre gravar a linha e marcar `sent`. Pode ter
+ *      saído, e por isso nenhum caminho a reenvia. Sem este aviso ela seria um
+ *      não envio invisível.
+ *
+ * Fica de fora a que tem dono (`esperaTemDono`): adiada pela agenda, que volta
+ * pelo job dela, ou vetada antes do canal, que não era para sair.
+ *
+ * O AVISO NÃO VOLTA SOZINHO: a linha segue `queued` depois de o operador fechar o
+ * aviso. Quem o reabre é mensagem que VENCEU depois do último aviso.
+ */
+async function avisarEsperaEsquecida(
+  admin: ReturnType<typeof createAdminClient>,
+  now: Date,
+  requestId: string,
+): Promise<number> {
+  // Da mais nova para a mais velha: com mais linhas que o limite, é a mais nova
+  // que decide se o aviso reabre.
+  const { data, error } = await admin
+    .from("messages")
+    .select(
+      "id, organization_id, conversation_id, created_at, metadata, channel_sessions:channel_session_id(status)",
+    )
+    .eq("direction", "outbound")
+    .eq("status", "queued")
+    .lt("created_at", new Date(now.getTime() - ESPERA_ESQUECIDA_MS).toISOString())
+    .gte("created_at", new Date(now.getTime() - ESPERA_TETO_MS).toISOString())
+    .order("created_at", { ascending: false })
+    .limit(SCAN_LIMIT);
+  if (error) {
+    logger.warn("[recover-stuck-messages] varredura de espera falhou", { error: error.message, requestId });
+    return 0;
+  }
+
+  // Com a conexão caída, esperar é o certo, e avisar repetiria o alerta de queda.
+  const porOrg = new Map<string, EsperaRow[]>();
+  for (const m of (data ?? []) as unknown as EsperaRow[]) {
+    if (m.channel_sessions?.status !== "WORKING" || esperaTemDono(m.metadata)) continue;
+    porOrg.set(m.organization_id, [...(porOrg.get(m.organization_id) ?? []), m]);
+  }
+
+  let avisadas = 0;
+  for (const [orgId, linhas] of porOrg) {
+    const idioma = await idiomaDoAviso(admin, orgId);
+    const titulo = traduzir(TITULO_DA_ESPERA, idioma);
+    const { data: ultimo, error: lerErr } = await admin
+      .from("agent_inbox_items")
+      .select("status, created_at")
+      .eq("organization_id", orgId)
+      .eq("kind", "message_send_stuck")
+      .eq("title", titulo)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (lerErr) {
+      // Sem saber se já há aviso, abrir arriscaria duplicar um crítico a cada
+      // rodada. A seguinte pergunta de novo.
+      logger.warn("[recover-stuck-messages] leitura do aviso de espera falhou", {
+        error: lerErr.message,
+        organization_id: orgId,
+        requestId,
+      });
+      continue;
+    }
+    const jaCoberta =
+      ultimo && new Date(ultimo.created_at).getTime() >= Math.max(...linhas.map(vencimentoDaEspera));
+    if (ultimo?.status === "open" || jaCoberta) continue;
+
+    const n = linhas.length;
+    const podeTerSaido = linhas.some((m) => typeof m.metadata?.queued_reason !== "string");
+    const partes = [
+      n === 1
+        ? traduzir("Uma mensagem segue aguardando envio, e a conexão já está de pé.", idioma)
+        : preencher(
+            traduzir("{n} mensagens seguem aguardando envio, e a conexão já está de pé.", idioma),
+            { n },
+          ),
+      traduzir(
+        "Abra a conversa para decidir o que fazer. Nada foi reenviado automaticamente: o texto pode não fazer mais sentido depois de tanto tempo.",
+        idioma,
+      ),
+      ...(podeTerSaido
+        ? [
+            traduzir(
+              "Antes de escrever de novo, confira no aplicativo do canal se a mensagem não chegou ao cliente.",
+              idioma,
+            ),
+          ]
+        : []),
+    ];
+    const { error: insErr } = await admin.from("agent_inbox_items").insert({
+      organization_id: orgId,
+      kind: "message_send_stuck",
+      severity: "critical",
+      title: titulo,
+      body: partes.join(" "),
+      ref_kind: "conversation",
+      ref_id: linhas[0]?.conversation_id ?? null,
+    });
+    if (insErr) {
+      logger.error("[recover-stuck-messages] aviso de espera esquecida falhou", {
+        error: insErr.message,
+        organization_id: orgId,
+        requestId,
+      });
+      continue;
+    }
+    avisadas += n;
+  }
+  return avisadas;
 }
 
 /**
@@ -105,7 +261,10 @@ export async function recoverStuckMessages(
   if (error) throw new Error(`query_failed: ${error.message}`);
 
   const stuck = (data ?? []) as StuckMessage[];
-  if (stuck.length === 0) return { scanned: 0, failed: 0, organizations: 0 };
+  // Antes da saída antecipada: o caso comum é não haver `sending` preso e haver
+  // mensagem esquecida na fila.
+  const esperando = await avisarEsperaEsquecida(admin, now, requestId);
+  if (stuck.length === 0) return { scanned: 0, failed: 0, organizations: 0, esperando };
 
   const porOrg = new Map<string, StuckMessage[]>();
   for (const m of stuck) porOrg.set(m.organization_id, [...(porOrg.get(m.organization_id) ?? []), m]);
@@ -207,7 +366,7 @@ export async function recoverStuckMessages(
     }
   }
 
-  return { scanned: stuck.length, failed: marcadas, organizations: orgsComAviso.length };
+  return { scanned: stuck.length, failed: marcadas, organizations: orgsComAviso.length, esperando };
 }
 
 /**
@@ -222,7 +381,7 @@ export async function recoverStuckMessages(
 const PASSOS_DEPOIS_DO_PORTAO = [
   "let result",
   "try",
-  "if (result.failed > 0)",
+  "if (result.failed > 0 || result.esperando > 0)",
   "return",
 ] as const;
 void PASSOS_DEPOIS_DO_PORTAO;
@@ -234,7 +393,7 @@ async function handle(req: NextRequest): Promise<Response> {
     return fail("forbidden", "Cron secret missing or invalid.", 403, { requestId });
   }
 
-  // O PISO OCIOSO (#3731): Sem mensagem `sending` antiga não há envio travado para marcar.
+  // O PISO OCIOSO (#3731): Sem `sending` nem `queued` antiga não há envio travado.
   // A saída vem antes de qualquer consulta da rodada, e o portão responde de um
   // retrato em memória (`lib/cron/piso-ocioso.ts`): esta rota ia ao PostgREST a
   // cada batida só para descobrir que a fila está vazia.
@@ -249,9 +408,9 @@ async function handle(req: NextRequest): Promise<Response> {
     return fail("internal_error", "Failed to recover stuck messages.", 500, { requestId });
   }
 
-  // Varredura que não marcou nada não é mutação e não ocupa linha de auditoria
+  // Varredura que não marcou nem avisou nada não é mutação e não ocupa linha de auditoria
   // (mesmo critério do snooze-watcher e do followup-flow-worker).
-  if (result.failed > 0) {
+  if (result.failed > 0 || result.esperando > 0) {
     void audit({
       action: "message.recover_stuck_run",
       organizationId: null,

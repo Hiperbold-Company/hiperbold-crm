@@ -166,6 +166,8 @@ function makeAdmin(
         return Promise.resolve({ data: "conv-1", error: null });
       if (fn === "fn_conversation_assign")
         return Promise.resolve({ data: [{ id: "conv-1" }], error: null });
+      if (fn === "fn_conversa_marcar_retomada")
+        return Promise.resolve({ data: { marca: { em: "x", por: "automatica" }, anterior: null }, error: null });
       // A escrita da devolução (migration 1267): o id da conversa é o recibo.
       if (fn === "fn_conversa_devolvida_ao_agente")
         return Promise.resolve({ data: (args as { p_conversation_id?: string }).p_conversation_id ?? null, error: null });

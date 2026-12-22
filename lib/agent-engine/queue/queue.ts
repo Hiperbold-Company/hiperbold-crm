@@ -137,6 +137,20 @@ export const CANAL_DO_JOB_SQL = `coalesce(
              and c.id::text = j.payload #>> '{service_boundary,conversation_id}'))`;
 
 /**
+ * A RÉGUA ÚNICA DO JOB RETIDO. A trava de canal guarda o `run_after` original no payload
+ * e põe `'infinity'` na coluna; só a liberação mexe no horário dele. Quem busca, estende
+ * ou cronometra a fila lê a marca daqui: com a condição só em uma das pontas, uma
+ * retenção caindo entre a busca da rajada e o UPDATE deixava horário FINITO num job
+ * retido, e o worker girava a fila 4×/s até o canal voltar.
+ */
+export const MARCADOR_DE_RETENCAO = 'held_run_after';
+
+/** Predicado SQL do job livre. `alias` é o nome da tabela na consulta (`''` sem alias). */
+export function jobNaoRetidoSql(alias = ''): string {
+  return `not (${alias === '' ? 'payload' : `${alias}.payload`} ? '${MARCADOR_DE_RETENCAO}')`;
+}
+
+/**
  * O watchdog retém em lotes; o claim precisa respeitar a trava também entre
  * dois ticks. Go-live segura só o retorno que o negócio inicia. Canal fora do
  * ar e os demais holds de saúde seguram tanto retorno quanto resposta.
@@ -163,7 +177,7 @@ const CLAIM_SQL = `
     select j.id, ${CANAL_DO_JOB_SQL} as canal
     from job_queue j
     where j.status = 'pending'
-      and not (j.payload ? 'held_run_after')
+      and ${jobNaoRetidoSql('j')}
       and not ${JOB_SEM_HOLD_DE_CANAL_SQL}
     order by j.priority, j.run_after, j.id
     limit $1
@@ -238,6 +252,11 @@ const CLAIM_SQL = `
  * um `QUEUE_POLL_INTERVAL_MS`**. Medido: 1.300 estados de fronteira em fuzz
  * diferencial contra o `claimJobs` real, zero casos de job escondido.
  *
+ * O job RETIDO fica fora do `min()`: vale `'infinity'` mesmo que uma escrita antiga
+ * tenha deixado horário finito na coluna. Quando SÓ há retidos, a resposta é o teto de
+ * 1 dia e não `null`: `null` é "fila vazia" e põe o laço no recuo, e a liberação não
+ * acorda a soneca. O `min()` agrega a COLUNA, nunca um `case`, para seguir no índice.
+ *
  * Três armadilhas, todas com caso em tests/invariants/queue-relogio.test.ts:
  *   - o `case when` é OBRIGATÓRIO: `greatest(NULL, 0)` no Postgres devolve 0, não
  *     NULL — sem ele a fila VAZIA se disfarçaria de "job vencido" e o loop
@@ -254,10 +273,8 @@ const CLAIM_SQL = `
  *     Guardado por `tests/unit/aritmetica-de-timestamp-infinito.test.ts`;
  *   - o `::int` faz o pg devolver `number`; sem ele viria `string` de `numeric`.
  */
-export async function faltaParaOProximoJob(pool: Pool): Promise<number | null> {
-  const { rows } = await pool.query<{ falta_ms: number | null }>(
-    `select case
-              when min(run_after) is null then null
+export const SQL_FALTA_PARA_O_PROXIMO_JOB = `select case
+              when falta is null then null
               -- O clamp é do TIMESTAMP, não do resultado — e a ordem é o
               -- conserto. Ver o parágrafo do 'infinity' no cabeçalho: em
               -- Postgres 15 a SUBTRAÇÃO estoura antes de qualquer least()
@@ -265,14 +282,21 @@ export async function faltaParaOProximoJob(pool: Pool): Promise<number | null> {
               -- protege só quem já está no 17.
               else greatest(
                      extract(epoch from (
-                       least(min(run_after), now() + interval '1 day') - now()
+                       least(falta, now() + interval '1 day') - now()
                      )) * 1000,
                      0
                    )::int
             end as falta_ms
-       from job_queue
-      where status = 'pending'`,
-  );
+       from (select coalesce(
+                      (select min(run_after) from job_queue
+                        where status = 'pending' and ${jobNaoRetidoSql()}),
+                      -- Sem job livre, o que sobra pendente é retido: vale o teto.
+                      case when exists (select 1 from job_queue where status = 'pending')
+                           then 'infinity'::timestamptz end
+                    ) as falta) relogio`;
+
+export async function faltaParaOProximoJob(pool: Pool): Promise<number | null> {
+  const { rows } = await pool.query<{ falta_ms: number | null }>(SQL_FALTA_PARA_O_PROXIMO_JOB);
   return rows[0]?.falta_ms ?? null;
 }
 

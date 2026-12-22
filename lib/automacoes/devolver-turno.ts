@@ -14,8 +14,9 @@
  * sozinha — senão seriam duas respostas:
  *  - o despacho daquela mensagem não está pendente nem em processamento (se
  *    está, o drain vai processá-lo agora, com a execução já terminada);
- *  - não há turno da IA (`job_queue` `inbound_turn`) do contato desde o início
- *    da espera: houve turno, a IA já está na conversa.
+ *  - não há turno da IA (`job_queue` `inbound_turn`) NESTA conversa desde o início
+ *    da espera: houve turno, a IA já está na conversa. Turno do mesmo contato em
+ *    outro número é outra conversa e não conta.
  *
  * Filtra `organization_id` em toda leitura (client de service role). Falha em
  * qualquer passo: não emite (o pior caso é o de antes desta função).
@@ -116,6 +117,8 @@ async function pedirTurnoDeNovo(
       .eq("organization_id", org)
       .eq("conversation_id", c.id)
       .eq("direction", "inbound")
+      // Reação e aviso do canal não têm despacho: o turno é da mensagem que ele escreveu.
+      .not("type", "in", "(reaction,system)")
       .order("sent_at", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(1)
@@ -140,16 +143,19 @@ async function pedirTurnoDeNovo(
       return "despacho_em_curso";
     }
 
-    // 4. A IA já teve turno com o contato desde o início da espera.
-    const { count, error: e5 } = await admin
+    // 4. A IA já teve turno NESTA conversa desde o início da espera. A conversa mora no
+    // payload; turno sem ela conta como desta — na dúvida, não se responde duas vezes.
+    const { data: turnos, error: e5 } = await admin
       .from("job_queue")
-      .select("id", { count: "exact", head: true })
+      .select("conversation_id:payload->>conversation_id")
       .eq("organization_id", org)
       .eq("contact_id", c.contact_id)
       .eq("kind", "inbound_turn")
-      .gte("created_at", desde);
-    if (e5 || count === null) return "falhou";
-    if (count > 0) return "ia_ja_atendeu";
+      .gte("created_at", desde)
+      .or(`payload->>conversation_id.is.null,payload->>conversation_id.eq.${c.id}`)
+      .limit(1);
+    if (e5 || !turnos) return "falhou";
+    if (turnos.length > 0) return "ia_ja_atendeu";
 
     const { error: e6 } = await admin.rpc(
       "emit_event" as never,
