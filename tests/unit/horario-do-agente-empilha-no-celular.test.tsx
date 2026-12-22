@@ -33,4 +33,14 @@ describe("horário de funcionamento no celular", () => {
     expect(classes).toContain("@min-[24rem]:grid-cols-3");
     expect(grade.closest(".\\@container")).not.toBeNull();
   });
+
+  it("cada dia da grade vira bloco de duas linhas no celular, com campos de 44 px", () => {
+    render(<TriggerEditor value={COM_HORARIO} onChange={() => {}} />);
+    const campos = screen.getByLabelText("Segunda: início").parentElement!;
+    const classes = campos.className.split(/\s+/);
+    // Celular: os campos ocupam a linha de baixo inteira; caixa larga: lado a lado.
+    expect(classes).toContain("w-full");
+    expect(classes).toContain("@min-[32rem]:w-auto");
+    expect(screen.getByLabelText("Segunda: início").className.split(/\s+/)).toContain("h-11");
+  });
 });

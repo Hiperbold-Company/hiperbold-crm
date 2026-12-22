@@ -28,7 +28,13 @@ export type PecaDoAgente =
   | "consulta-ajuda"
   // Selos do seletor de modelo (faixa de custo e "Recomendado"), `SeloDeCusto.tsx`.
   | "selo"
-  | "selo-recomendado";
+  | "selo-recomendado"
+  // Grade de horário do gatilho (item 161): a caixa, cada dia, a observação
+  // ("termina terça, 08:00") e o resumo de uma linha. O aviso da conexão reusa "aviso".
+  | "horario"
+  | "horario-dia"
+  | "horario-obs"
+  | "horario-resumo";
 
 export type MarcaDoAgente = (peca: PecaDoAgente) => PecaDoAgente | undefined;
 
