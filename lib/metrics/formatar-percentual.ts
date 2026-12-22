@@ -8,11 +8,12 @@
 export function formatarPercentual(
   valor: number,
   tag: string,
-  opcoes: { casas?: number; comSinal?: boolean } = {},
+  opcoes: { casas?: number; casasFixas?: boolean; comSinal?: boolean } = {},
 ): string {
   const casas = opcoes.casas ?? 1;
   const n = new Intl.NumberFormat(tag, {
     maximumFractionDigits: casas,
+    ...(opcoes.casasFixas ? { minimumFractionDigits: casas } : {}),
     ...(opcoes.comSinal ? { signDisplay: "exceptZero" as const } : {}),
   }).format(valor);
   return `${n}%`;

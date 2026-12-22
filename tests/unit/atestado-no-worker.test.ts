@@ -98,8 +98,9 @@ const h = vi.hoisted(() => {
           maybeSingle: async () => resposta(),
           single: async () => resposta(),
           // `await admin.from(...).update(...).eq(...).eq(...)` — a cadeia é thenable.
+          // O update sob guarda de estado (`.select("id")`) devolve a linha que gravou.
           then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) =>
-            Promise.resolve({ data: null, error: null }).then(res, rej),
+            Promise.resolve({ data: [{ id: PEDIDO }], error: null }).then(res, rej),
         };
         return cadeia;
       },
@@ -316,15 +317,18 @@ describe("a guarda do país governa o atestado e a leitura do contato — os DOI
     expect(result.art12_notice).toBe("sent");
   });
 
-  it("Brasil (não avisa): NENHUMA leitura de contato, NENHUM upload e nenhum `atestado` no resultado", async () => {
+  it("Brasil (não avisa): NENHUMA leitura de dado do contato, NENHUM upload e nenhum `atestado` no resultado", async () => {
     h.estado.pais = "BR";
 
     const resultado = await processLgpdRedact(evento());
 
     expect(resultado.status).toBe("ok");
-    // Nenhuma leitura da tabela de contatos: o único consumidor que restou era o
-    // endereço do aviso, e no Brasil ele não existe.
-    expect(h.estado.eventos.filter((e) => e.startsWith("select:contacts"))).toEqual([]);
+    // Nenhuma leitura de dado do contato: o único consumidor que restou era o
+    // endereço do aviso, e no Brasil ele não existe. A única consulta à tabela é a
+    // que segue a fusão (`fichaPrincipal`), e ela lê só ids.
+    expect(h.estado.eventos.filter((e) => e.startsWith("select:contacts"))).toEqual([
+      "select:contacts:id, is_merged_into",
+    ]);
     expect(h.estado.uploads).toEqual([]);
     // Ausência de CHAVE, não de valor: é o que mantém o Brasil igual à main.
     const result = resultadoGravado();
@@ -402,7 +406,7 @@ describe("a evidência do ato é capturada onde ela existe: na requisição", ()
     // sentidos está em `atestado-evidencia-so-onde-ha-papel.test.ts`.
     expect(rotaAprovar).toContain("exclusaoForaDoBrasil(request.request_type, perfil.codigo)");
     expect(rotaAprovar).toContain("user_id: authUser.id,");
-    expect(rotaAprovar).toContain("execucao: evidenciaDaExecucao,");
+    expect(rotaAprovar).toContain("execucao: evidenciaDaExecucao");
     // O IP é dado de pessoa identificável: entra no pedido, e NÃO na trilha.
     expect(rotaAprovar).not.toContain("ip: ipDoCliente(req.headers)\n    },\n    metadata");
   });

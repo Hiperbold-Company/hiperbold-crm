@@ -707,6 +707,11 @@ const schema = z.object({
    * D-074). Mesma razão das irmãs para `z.string()`. Padrão e piso 90.
    */
   BILLING_TRIGGER_ALARM_RETENTION_DAYS: z.string().optional().default(""),
+  /**
+   * O conteúdo pessoal dos eventos internos já processados (`event_log`,
+   * migration 1299). A linha fica; só o conteúdo sai. Padrão 90, piso 14.
+   */
+  EVENT_CONTENT_RETENTION_DAYS: z.string().optional().default(""),
 
   // LGPD export (S-08.04)
   LGPD_SIGNING_KEY: z.string().optional().default(""),

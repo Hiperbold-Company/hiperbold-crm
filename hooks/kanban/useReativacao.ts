@@ -1,8 +1,21 @@
 "use client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 import { apiClient } from "@/lib/api/client";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
+import { useT } from "@/hooks/i18n/useT";
+
+interface RespostaDaDecisao {
+  data: {
+    status: string;
+    envio_agendado: boolean;
+    /** O que acontece depois da aprovação, já no idioma de quem clicou. */
+    mensagem: string | null;
+    conversation_id: string | null;
+  };
+}
 
 interface DecidirArgs {
   leadId: string;
@@ -28,16 +41,29 @@ interface DecidirArgs {
  */
 export function useDecidirReativacao(pipelineId: string) {
   const qc = useQueryClient();
+  const router = useRouter();
+  const t = useT();
   const queryKey = ["board", pipelineId] as const;
 
   return useMutation({
     mutationFn: async ({ leadId, decision, proposalId }: DecidirArgs) => {
-      return apiClient.post<{ data: { status: string; envio_agendado: boolean } }>(
+      return apiClient.post<RespostaDaDecisao>(
         `/api/v1/leads/${leadId}/reactivation`,
         { decision, proposal_id: proposalId },
       );
     },
-    onSuccess: () => {
+    onSuccess: ({ data }) => {
+      // Aprovar não é o mesmo que enviar: quando a IA não vai escrever, a pessoa
+      // precisa saber agora, com o caminho para escrever ela mesma.
+      if (data.mensagem) {
+        const conversa = data.conversation_id;
+        (data.envio_agendado ? toast.success : toast.warning)(data.mensagem, {
+          duration: data.envio_agendado ? 6_000 : 15_000,
+          ...(conversa
+            ? { action: { label: t("Abrir conversa"), onClick: () => router.push(`/app/inbox?id=${conversa}`) } }
+            : {}),
+        });
+      }
       void qc.invalidateQueries({ queryKey });
       // ⚠️ AS DUAS QUERIES, e a segunda foi esquecida na primeira versão: o
       // board vem de `["board", pipelineId]` e a lista de propostas vem de

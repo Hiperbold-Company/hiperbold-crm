@@ -407,10 +407,10 @@ describe("podarHistorico — o laço de lotes", () => {
     };
     const r = await podarHistorico(db, {});
 
-    // 21 drenos: 19 pelo rpc (o 15º é o aviso de agendamento, 0753; o 16º é o
+    // 22 drenos: 20 pelo rpc (o 15º é o aviso de agendamento, 0753; o 16º é o
     // traço do turno, 0778; o 17º são os alarmes de gatilho, 1009; o 18º, as reservas do intervalo, 1060;
-    // o 19º, os lotes do histórico do app, 1090) + a mídia + a décima poda (o DELETE do admin).
-    expect(r.falhas).toHaveLength(21);
+    // o 19º, os lotes do histórico do app, 1090; o 20º, o conteúdo dos eventos processados, 1299) + a mídia + a décima poda (o DELETE do admin).
+    expect(r.falhas).toHaveLength(22);
     expect(r.falhas.some((f) => f.includes("conversation_drafts"))).toBe(true);
     expect(r.falhas.some((f) => f.includes("fn_enfileirar_midia_vencida"))).toBe(true);
     expect(r.jobs_apagados).toBe(0);
@@ -464,8 +464,8 @@ describe("podarHistorico — o laço de lotes", () => {
     };
     const r = await podarHistorico(db, {});
 
-    // Só os 19 drenos do rpc falham nesta rodada (mídia e rascunhos vão bem).
-    expect(r.falhas).toHaveLength(19);
+    // Só os 20 drenos do rpc falham nesta rodada (mídia e rascunhos vão bem).
+    expect(r.falhas).toHaveLength(20);
     for (const f of r.falhas) expect(f.length).toBeLessThanOrEqual(300);
   });
 
@@ -711,6 +711,10 @@ describe("houveEfeito — as duas direções", () => {
     lotes_lotes_do_historico: 0,
     lotes_do_historico_tem_resto: false,
     retencao_lotes_do_historico_dias: 30,
+    conteudo_de_eventos_esvaziado: 0,
+    lotes_conteudo_de_eventos: 0,
+    conteudo_de_eventos_tem_resto: false,
+    retencao_conteudo_de_eventos_dias: 90,
     avisos: [] as string[],
     falhas: [] as string[],
   };

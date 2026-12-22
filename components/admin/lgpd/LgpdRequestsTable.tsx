@@ -23,7 +23,7 @@ import type {
   AdminLgpdStatus,
   AdminLgpdRequestType,
 } from "@/hooks/useAdminLGPDRequests";
-import { contagemDoPrazo } from "@/lib/lgpd/contagem-do-prazo";
+import { contagemDoPrazo, TERMINAIS } from "@/lib/lgpd/contagem-do-prazo";
 import { useT } from "@/hooks/i18n/useT";
 import { useRedesign } from "@/lib/redesign/contexto";
 import { iniciaisDe, PlataformaVazio } from "@/components/redesign/PlataformaTela";
@@ -61,6 +61,7 @@ const STATUS_LABELS: Record<AdminLgpdStatus, string> = {
   completed: "Concluído",
   failed: "Falhou",
   pending_review: "Revisão",
+  refused: "Recusado",
 };
 
 const STATUS_VARIANT: Record<
@@ -72,6 +73,7 @@ const STATUS_VARIANT: Record<
   completed: "outline",
   failed: "destructive",
   pending_review: "secondary",
+  refused: "outline",
 };
 
 const RISK_VARIANT: Record<
@@ -227,9 +229,14 @@ export function LgpdRequestsTable({
                   {contagemDoPrazo(row.due_at, row.status, t)}
                 </TableCell>
                 <TableCell>
-                  <Badge variant={RISK_VARIANT[row.risk_level]} className="text-2xs">
-                    {t(RISK_LABELS[row.risk_level])}
-                  </Badge>
+                  {/* Pedido encerrado não tem prazo em curso. */}
+                  {TERMINAIS.has(row.status) ? (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  ) : (
+                    <Badge variant={RISK_VARIANT[row.risk_level]} className="text-2xs">
+                      {t(RISK_LABELS[row.risk_level])}
+                    </Badge>
+                  )}
                 </TableCell>
                 <TableCell>
                   {ligado ? (

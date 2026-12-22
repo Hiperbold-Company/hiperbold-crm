@@ -6,6 +6,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { canonicalPhoneBR } from "@/lib/channels/phone-variants";
 import { cnpjValido, cpfValido, somenteDigitos } from "@/lib/documentos/cpf-cnpj";
+import { lerIdentificadoresGoogle } from "@/lib/plataformas-de-anuncio/google/identificadores";
+import { normalizarMetadadosGoogle } from "@/lib/plataformas-de-anuncio/google/metadados-da-campanha";
 import type {
   AtribuicaoDeAnuncio,
   PlataformaDeAnuncio,
@@ -66,8 +68,8 @@ export const CHAVES_DE_PLATAFORMA = new Set([
  * Lista NOMEADA e FECHADA, como `CHAVES_DE_PLATAFORMA`: um formulário próprio
  * pode ter um campo legítimo chamado `campaign` ou `origem`, e não é trabalho
  * deste módulo adivinhar. Só o que é conhecidamente identificador de anúncio cai
- * aqui. Os identificadores só-iOS (`gbraid`/`wbraid`) ficam de fora enquanto um
- * formulário real não os mandar.
+ * aqui. Os identificadores só-iOS (`gbraid`/`wbraid`) entram também: é o que o
+ * Google manda no clique de iPhone, sem `gclid`.
  *
  * ─── Uma lista só, três mapeadores (issue #3149) ───────────────────────────
  *
@@ -82,10 +84,35 @@ export const CHAVES_DE_ANUNCIO: ReadonlySet<string> = new Set([
   "fbc",
   "fbp",
   "gclid",
+  "gbraid",
+  "wbraid",
   "ad_id",
   "adset_id",
   "campaign_id",
+  // IDs do Google Ads: inequívocos, ao contrário do `campaign_id` (a Meta também usa).
+  "google_campaign_id",
+  "google_adgroup_id",
+  "google_ad_id",
+  "google_customer_id",
 ]);
+
+const CHAVES_DE_CLIQUE_GOOGLE = ["gclid", "gbraid", "wbraid"] as const;
+
+/**
+ * O valor que segue para `source_metadata` quando a chave é de anúncio; `null`
+ * quando não é, ou quando o valor não serve: macro não resolvida (`{gclid}`) no
+ * clique do Google, ID de campanha fora do formato numérico. O clique vai como
+ * veio (o `gbraid` diferencia maiúsculas de minúsculas).
+ */
+export function valorDaChaveDeAnuncio(chave: string, valor: string): string | null {
+  const k = chave.trim().toLowerCase();
+  if (!CHAVES_DE_ANUNCIO.has(k)) return null;
+  const clique = CHAVES_DE_CLIQUE_GOOGLE.find((c) => c === k);
+  if (clique) return lerIdentificadoresGoogle({ [clique]: valor })?.[clique] ?? null;
+  if (!k.startsWith("google_")) return valor;
+  const lido: Record<string, string | undefined> = normalizarMetadadosGoogle({ [k]: valor });
+  return lido[k] ?? null;
+}
 
 export interface MappedLead {
   name: string | null;
@@ -350,8 +377,11 @@ export function mapInboundPayload(
     // a pessoa CHEGOU, não o que ela respondeu: vão para `source_metadata`, onde
     // viram a atribuição do contato, e não aparecem no card como campo
     // preenchido. `CHAVES_DE_ANUNCIO` é a lista da issue #2317.
-    if (chave.startsWith("utm_") || CHAVES_DE_ANUNCIO.has(chave)) source_metadata[chave] = str;
-    else custom_fields[key] = str;
+    if (chave.startsWith("utm_")) source_metadata[chave] = str;
+    else if (CHAVES_DE_ANUNCIO.has(chave)) {
+      const valorDeAnuncio = valorDaChaveDeAnuncio(chave, str);
+      if (valorDeAnuncio !== null) source_metadata[chave] = valorDeAnuncio;
+    } else custom_fields[key] = str;
   }
 
   return {
@@ -401,14 +431,15 @@ function chaveDeAnuncio(valor: unknown): string | null {
  * de um mapeador, é justamente o que não se faz aqui: divergiria da regra de
  * `fbclid`/`fbc`/`gclid` na primeira mudança.
  *
- * O payload traz o CLIQUE (`fbclid`/`fbc` da Meta, `gclid` do Google) e, quando
+ * O payload traz o CLIQUE (`fbclid`/`fbc` da Meta, `gclid`/`gbraid`/`wbraid` do
+ * Google) e, quando
  * o formulário é montado para isso, os ids da peça (`ad_id`, `adset_id`,
  * `campaign_id`). Devolve o formato AGNÓSTICO que `estamparAtribuicaoDoContato`
  * grava — a guarda de primeiro toque fica no banco, e NÃO há uma segunda cópia
  * dela aqui.
  *
- * A plataforma é decidida pelo clique presente: `fbclid`/`fbc` → Meta, `gclid` →
- * Google. Um payload com os dois é ambíguo — uma landing page que recebe as duas
+ * A plataforma é decidida pelo clique presente: `fbclid`/`fbc` → Meta,
+ * `gclid`/`gbraid`/`wbraid` → Google. Um payload com os dois é ambíguo — uma landing page que recebe as duas
  * redes — e a precedência é a do título da issue: Meta antes de Google.
  * Declarada, e não deixada à ordem das chaves no objeto.
  *
@@ -427,18 +458,30 @@ export function extrairAtribuicaoDoInbound(
     const k = key.trim().toLowerCase();
     if (!CHAVES_DE_ANUNCIO.has(k)) continue;
     const v = chaveDeAnuncio(value);
-    if (v !== null) chaves[k] = v;
+    if (v === null) continue;
+    const validado = valorDaChaveDeAnuncio(k, v);
+    if (validado !== null) chaves[k] = validado;
   }
 
   const fbclid = chaves.fbclid ?? null;
   const fbc = chaves.fbc ?? null;
-  const gclid = chaves.gclid ?? null;
+  // Os três identificadores do Google já passaram, um a um, por `valorDaChaveDeAnuncio`.
+  const idsGoogle = lerIdentificadoresGoogle(chaves);
   const plataforma: PlataformaDeAnuncio | null =
-    fbclid || fbc ? "meta_ads" : gclid ? "google_ads" : null;
+    fbclid || fbc ? "meta_ads" : idsGoogle ? "google_ads" : null;
   if (!plataforma) return null;
 
-  const sourceId = plataforma === "meta_ads" ? (fbclid ?? fbc) : gclid;
+  const sourceId =
+    plataforma === "meta_ads"
+      ? (fbclid ?? fbc)
+      : (idsGoogle?.gclid ?? idsGoogle?.gbraid ?? idsGoogle?.wbraid ?? null);
   if (!sourceId) return null;
+
+  // Com identificador só-iOS o conjunto precisa ir explícito: sem ele o envio
+  // leria `ad_source_id` como `gclid`. Só `gclid` mantém a forma de antes.
+  const bruto: Record<string, unknown> = { ...chaves };
+  if (plataforma === "google_ads" && (idsGoogle?.gbraid || idsGoogle?.wbraid))
+    bruto.click_identifiers = idsGoogle;
 
   return {
     plataforma,
@@ -463,7 +506,7 @@ export function extrairAtribuicaoDoInbound(
           },
         }
       : {}),
-    bruto: chaves,
+    bruto,
   };
 }
 

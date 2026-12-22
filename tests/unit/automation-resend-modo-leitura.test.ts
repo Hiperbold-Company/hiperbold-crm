@@ -75,7 +75,7 @@ function adminStub(opts: { modo: string | null; modoLeitura: boolean }) {
 }
 
 /** Client de sessão dublado: run/rule/event, só o caminho feliz (fora do modo leitura). */
-function supabaseSessaoStub() {
+function supabaseSessaoStub(metadata: Record<string, unknown> = {}) {
   return {
     from: (tabela: string) => {
       if (tabela === "automation_rule_runs") {
@@ -118,7 +118,7 @@ function supabaseSessaoStub() {
           select: () => ({
             eq: () => ({
               eq: () => ({
-                maybeSingle: async () => ({ data: { id: EVENT_ID, organization_id: ORG_ID }, error: null }),
+                maybeSingle: async () => ({ data: { id: EVENT_ID, organization_id: ORG_ID, metadata }, error: null }),
               }),
             }),
           }),
@@ -209,5 +209,20 @@ describe("POST .../resend: modo leitura (achado 5, F4)", () => {
     expect(res.status).toBe(201);
     expect(vi.mocked(executeCallWebhook)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(audit)).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("POST .../resend: conteúdo do evento já apagado pelo prazo de guarda (1299)", () => {
+  it("recusa com 409 em vez de mandar o webhook incompleto", async () => {
+    vi.mocked(createAdminClient).mockReturnValue(adminStub({ modo: "avisar", modoLeitura: false }) as never);
+    vi.mocked(createClient).mockResolvedValue(
+      supabaseSessaoStub({ conteudo_esvaziado_em: "2026-12-21T00:00:00Z" }) as never,
+    );
+
+    const res = await POST(pedido(), ctx());
+
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("event_content_expired");
+    expect(vi.mocked(executeCallWebhook)).not.toHaveBeenCalled();
   });
 });

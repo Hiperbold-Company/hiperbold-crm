@@ -38,6 +38,8 @@ export type ActivityType =
   | "reactivation_accepted"
   | "reactivation_dismissed"
   | "reactivation_expired"
+  /** Aprovada, mas o negócio fechou ou mudou de contato antes de a mensagem sair. */
+  | "reactivation_not_sent"
   | "followup_scheduled"
   // DECISÃO 22 — a agenda na timeline do lead. `appointment_completed` e
   // `appointment_no_show` são o PAR que a DECISÃO 17 exige: sem os dois,
@@ -299,6 +301,7 @@ export const ACTIVITY_LABELS: Record<ActivityType, string> = {
   reactivation_accepted: "Retomada de contato aprovada",
   reactivation_dismissed: "Retomada de contato descartada",
   reactivation_expired: "Sugestão de retomada venceu sem decisão",
+  reactivation_not_sent: "Retomada não enviada",
   // O RETORNO É O ANTI-MORTE (invariante 4): marcar e desmarcar são os dois
   // acontecimentos que decidem se a demanda continua viva. Sem as duas linhas,
   // o negócio some do radar (ou volta a ele) e a timeline não sabe explicar por

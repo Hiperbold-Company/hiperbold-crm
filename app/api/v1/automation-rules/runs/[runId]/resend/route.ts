@@ -31,6 +31,7 @@ import {
 import type { ActionCtx, ActionResultDetail } from "@/lib/automation/types";
 import type { EventRow } from "@/lib/event-log/dispatcher";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { conteudoDoEventoEsvaziado } from "@/lib/retencao/politica";
 import { contaEmModoLeitura } from "@/lib/billing/assinatura/modo-leitura";
 import { CODIGO_RECUSA_DO_PLANO, STATUS_RECUSA_DO_PLANO } from "@/lib/billing/planos/recusa-do-plano";
 
@@ -110,6 +111,14 @@ export async function POST(_req: NextRequest, ctx: RouteCtx): Promise<Response> 
   if (eventErr) return falhaInterna("internal_error", eventErr, { requestId });
   if (!eventRow) {
     return fail("event_gone", t("O evento original deste run foi removido."), 409, { requestId });
+  }
+  if (conteudoDoEventoEsvaziado(eventRow)) {
+    return fail(
+      "event_content_expired",
+      t("O conteúdo do evento original já foi apagado pelo prazo de guarda. Reenviar agora mandaria o evento incompleto."),
+      409,
+      { requestId },
+    );
   }
 
   const typedEvent = eventRow as unknown as EventRow;

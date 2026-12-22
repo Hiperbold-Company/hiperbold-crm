@@ -9,6 +9,10 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { instanteDe, partesNoFuso } from "@/lib/agenda/fuso";
+import { fusoDaOrganizacao } from "@/lib/propostas/data-no-fuso";
+import { FUSO_PADRAO } from "@/lib/tempo/fusos";
+
 import { listarRegrasGoogle, type RegraDeConversaoGoogle } from "./regras-google";
 
 export const PERIODOS = ["hoje", "24h", "7d", "30d", "tudo"] as const;
@@ -66,14 +70,21 @@ export function situacaoDaLinha(status: string, motivo: string | null): Situacao
   return "nao_enviado";
 }
 
-/** O início do período, ou null para "tudo". */
-export function inicioDoPeriodo(periodo: Periodo, agora: Date = new Date()): string | null {
+/**
+ * O início do período, ou null para "tudo". "Hoje" começa na meia-noite da
+ * ORGANIZAÇÃO (`fuso`): o contêiner roda em UTC, e a meia-noite dele é 21h de
+ * ontem em Brasília.
+ */
+export function inicioDoPeriodo(
+  periodo: Periodo,
+  agora: Date = new Date(),
+  fuso: string = FUSO_PADRAO,
+): string | null {
   const h = 60 * 60 * 1000;
   switch (periodo) {
     case "hoje": {
-      const d = new Date(agora);
-      d.setHours(0, 0, 0, 0);
-      return d.toISOString();
+      const { ano, mes, dia } = partesNoFuso(agora, fuso);
+      return instanteDe({ ano, mes, dia }, fuso).toISOString();
     }
     case "24h":
       return new Date(agora.getTime() - 24 * h).toISOString();
@@ -123,7 +134,9 @@ export async function lerHistorico(
 
   q = q.eq("crm_leads.organization_id", organizationId);
 
-  const inicio = inicioDoPeriodo(filtros.periodo, agora);
+  const fuso =
+    filtros.periodo === "hoje" ? await fusoDaOrganizacao(admin, organizationId) : undefined;
+  const inicio = inicioDoPeriodo(filtros.periodo, agora, fuso);
   if (inicio) q = q.gte("attempted_at", inicio);
   if (filtros.evento) q = q.eq("event_name", filtros.evento);
   if (filtros.plataforma) q = q.eq("platform", filtros.plataforma);

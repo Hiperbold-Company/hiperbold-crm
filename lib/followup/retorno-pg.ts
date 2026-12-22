@@ -60,7 +60,7 @@ function paraRetorno(row: LinhaDeCron, contactIdPadrao: string): RetornoAgendado
   };
 }
 
-export function criaRetornoDbPg(db: pg.Pool): RetornoDb {
+export function criaRetornoDbPg(db: pg.Pool | pg.PoolClient): RetornoDb {
   return {
     async buscaRetornoVivo(orgId, contactId) {
       const { rows } = await db.query<LinhaDeCron>(
