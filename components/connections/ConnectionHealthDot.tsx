@@ -6,6 +6,7 @@ import {
   type ConnectionHealth,
 } from "@/hooks/channels/useChannelSessions";
 import { useT } from "@/hooks/i18n/useT";
+import { useDepoisDeMontar } from "@/hooks/ui/useDepoisDeMontar";
 
 const DOT_COLOR: Record<ConnectionHealth, string> = {
   connected: "bg-success",
@@ -34,6 +35,9 @@ export function ConnectionHealthDot({ className }: { className?: string }) {
   // ambiente de canal caído, e dizer "nenhuma" a quem tem número ligado é o
   // mesmo engano da Central de Conexões — o operador conclui que perdeu tudo.
   const health = isError ? "unknown" : deriveOverallHealth(data);
+  // Antes de montar não há dado: a bolinha diria "nenhuma conexão" a quem tem.
+  const depoisDeMontar = useDepoisDeMontar();
+  if (!depoisDeMontar) return null;
   return (
     <span
       className={cn(

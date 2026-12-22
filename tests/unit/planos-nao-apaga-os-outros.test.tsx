@@ -96,4 +96,26 @@ describe("Tarefas › Planos não grava uma lista que a tela não leu", () => {
     const [, corpo] = vi.mocked(apiClient.patch).mock.calls[0]!;
     expect((corpo as { planos: Array<{ id: string }> }).planos.map((p) => p.id)).toEqual(["b"]);
   });
+
+  it("excluir dois em sequência não traz o primeiro de volta", async () => {
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce({
+        data: { planos: [plano("a", "Plano A"), plano("b", "Plano B"), plano("c", "Plano C")] },
+      } as never)
+      // A releitura depois de salvar não volta a tempo.
+      .mockReturnValue(new Promise(() => undefined) as never);
+    vi.mocked(apiClient.patch).mockImplementation((async (_url: string, corpo: unknown) => ({
+      data: corpo,
+    })) as never);
+    montar();
+
+    await screen.findByText("Plano A");
+    fireEvent.click(screen.getAllByRole("button", { name: "Excluir" })[0]!);
+    await waitFor(() => expect(screen.queryByText("Plano A")).toBeNull());
+    fireEvent.click(screen.getAllByRole("button", { name: "Excluir" })[0]!);
+
+    await waitFor(() => expect(apiClient.patch).toHaveBeenCalledTimes(2));
+    const [, corpo] = vi.mocked(apiClient.patch).mock.calls[1]!;
+    expect((corpo as { planos: Array<{ id: string }> }).planos.map((p) => p.id)).toEqual(["c"]);
+  });
 });

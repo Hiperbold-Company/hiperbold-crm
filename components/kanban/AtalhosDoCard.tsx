@@ -7,7 +7,7 @@ import { useContact } from "@/hooks/contacts/useContact";
 import { useT } from "@/hooks/i18n/useT";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import {
-  atalhosParaExibir,
+  itensDoAtalho,
   type DadosDoAtalho,
   type IconeDeAtalho,
 } from "@/lib/leads/atalhos-do-card";
@@ -31,18 +31,16 @@ import {
  * ─── O que esta tela NÃO faz ────────────────────────────────────────────────
  *
  * Não valida esquema e não decide nada sobre segurança: quem faz isso é
- * `atalhosParaExibir` (`lib/leads/atalhos-do-card.ts`), a MESMA régua que a
+ * `itensDoAtalho` (`lib/leads/atalhos-do-card.ts`), a MESMA régua que a
  * gravação usa. Aqui só se desenha o que voltou de lá — e o que voltou de lá já
  * passou pela allowlist de esquema, pela codificação de cada valor e pela
  * resolução de todos os marcadores.
  *
- * ─── Sem dado, sem botão ────────────────────────────────────────────────────
+ * ─── Sem dado, o botão FICA, desabilitado e explicado ───────────────────────
  *
- * Botão desabilitado seria pior que botão nenhum: a faixa mostraria um "Ligar"
- * cinza para quem não tem telefone, e o operador clicaria nele procurando o
- * motivo. A issue é explícita — sem o dado, o botão NÃO aparece — e é por isso
- * que a lista é filtrada antes de qualquer renderização: quando nenhum atalho
- * sobra, o componente devolve `null` e a faixa não existe.
+ * A issue pede "falta o campo X": botão que some faz o operador concluir que o
+ * atalho nunca foi configurado. Não existe `<a href>` sem todos os marcadores
+ * resolvidos; sem atalho configurado a faixa não existe.
  *
  * ─── O contato só é buscado quando há atalho ────────────────────────────────
  *
@@ -91,7 +89,7 @@ export function AtalhosDoNegocio({ atalhos, lead, contactId }: Props) {
 
 function ComContato({ atalhos, lead, contactId }: Props) {
   const t = useT();
-  const { data } = useContact(contactId ?? "");
+  const { data, isLoading } = useContact(contactId ?? "");
   const contato = data?.data ?? null;
 
   const dados = useMemo<DadosDoAtalho>(
@@ -113,8 +111,9 @@ function ComContato({ atalhos, lead, contactId }: Props) {
     [contato, lead],
   );
 
-  const visiveis = useMemo(() => atalhosParaExibir(atalhos, dados), [atalhos, dados]);
-  if (visiveis.length === 0) return null;
+  const visiveis = useMemo(() => itensDoAtalho(atalhos, dados), [atalhos, dados]);
+  // Antes de o contato chegar, "falta o telefone" seria mentira.
+  if ((contactId && isLoading) || visiveis.length === 0) return null;
 
   return (
     <ul
@@ -122,8 +121,39 @@ function ComContato({ atalhos, lead, contactId }: Props) {
       aria-label={t("Atalhos do negócio")}
       data-testid="atalhos-do-negocio"
     >
-      {visiveis.map((atalho) => {
+      {visiveis.map((atalho, i) => {
         const Icone = ICONE_DO_ATALHO[atalho.icone];
+        if (!atalho.disponivel) {
+          const motivo =
+            atalho.motivo === "endereco"
+              ? t("O endereço deste atalho não é aceito.")
+              : atalho.motivo === "invalido"
+                ? atalho.invalidos
+                    .map((m) =>
+                      m === "telefone"
+                        ? t("O telefone cadastrado tem menos de 8 dígitos.")
+                        : t("O e-mail cadastrado não é válido."),
+                    )
+                    .join(" ")
+                : atalho.motivo === "numero"
+                  ? t("O número fica com menos de 8 dígitos.")
+                  : t("Falta o campo {campos}").replace("{campos}", atalho.faltando.join(", "));
+          return (
+            <li key={`${i}-${atalho.rotulo}`}>
+              <button
+                type="button"
+                disabled
+                title={motivo}
+                data-atalho-indisponivel={atalho.icone}
+                className="inline-flex max-w-full cursor-not-allowed items-center gap-1 rounded-md border border-dashed border-border px-2 py-1 text-xs text-text-muted opacity-70"
+              >
+                <Icone size={12} weight="regular" aria-hidden className="shrink-0" />
+                <span className="truncate">{atalho.rotulo}</span>
+                <span className="truncate text-[11px]">{motivo}</span>
+              </button>
+            </li>
+          );
+        }
         return (
           <li key={`${atalho.rotulo}-${atalho.href}`}>
             <a

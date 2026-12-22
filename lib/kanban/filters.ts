@@ -1,4 +1,6 @@
 import type { Lead } from "@/lib/types/leads";
+import type { CustomFieldDef } from "@/lib/schemas/settings";
+import { escopoDoCampo } from "@/lib/leads/campos-do-funil";
 import {
   dentroDoFiltroDeData,
   filtroDeDataFromParams,
@@ -210,6 +212,8 @@ export function filtersToParams(f: LeadFilters): string {
  */
 export interface ContextoDosFiltros {
   categoriaDo?: (motivo: string) => string | undefined;
+  /** Campos do funil (`settings.fields`): a busca inclui os de texto do negócio. */
+  camposDoFunil?: readonly CustomFieldDef[];
   /** Fuso IANA DA ORGANIZAÇÃO: é nele que "hoje" e "este mês" são contados. */
   timezone?: string | null;
   /** "Agora" injetável, para o teste não depender do relógio. */
@@ -220,6 +224,34 @@ export interface ContextoDosFiltros {
    * em vez de tratar todo mundo como zero e esvaziar o quadro por um instante.
    */
   eventosManuais?: ReadonlyMap<string, number>;
+}
+
+/**
+ * O que a busca lê dos campos do funil, um texto por valor: `text`/`textarea`
+ * pelo valor e `select`/`multiselect` pelo RÓTULO da opção (é o que a tela
+ * mostra). Número, data, arquivo e campo do contato ficam fora.
+ */
+function textoDosCamposDoFunil(
+  customFields: Record<string, unknown> | null | undefined,
+  campos: readonly CustomFieldDef[],
+): string[] {
+  if (!customFields) return [];
+  return campos.flatMap((campo) => {
+    if (escopoDoCampo(campo) !== "negocio") return [];
+    const valor = customFields[campo.key];
+    if (campo.type === "text" || campo.type === "textarea") {
+      return typeof valor === "string" ? [valor] : [];
+    }
+    if (campo.type !== "select" && campo.type !== "multiselect") return [];
+    const guardados = Array.isArray(valor) ? valor : [valor];
+    return guardados.flatMap((g) => campo.options?.find((o) => o.value === g)?.label ?? []);
+  });
+}
+
+/** Os dígitos de um valor com forma de telefone; "" no resto, para número solto em texto não casar. */
+function digitosDeTelefone(valor: string): string {
+  const limpo = valor.replace(/[\s()+.-]/g, "");
+  return /^\d{8,}$/.test(limpo) ? limpo : "";
 }
 
 export function applyFilters(
@@ -292,12 +324,19 @@ export function applyFilters(
     // no contato ou na conversa sem casar card nenhum. O E/OU mora em
     // `passaMarcador`, lá em cima.
     if (!passaMarcador(l)) return false;
-    if (
-      search &&
-      !`${l.title} ${l.description ?? ""} ${l.contact_phone ?? ""}`.toLowerCase().includes(search) &&
-      !(buscaDeTelefone && (l.contact_phone ?? "").replace(/\D/g, "").includes(buscaDeTelefone))
-    )
-      return false;
+    if (search) {
+      const dosCampos = textoDosCamposDoFunil(l.custom_fields, contexto?.camposDoFunil ?? []);
+      if (
+        !`${l.title} ${l.description ?? ""} ${l.contact_phone ?? ""}`.toLowerCase().includes(search) &&
+        !(buscaDeTelefone && (l.contact_phone ?? "").replace(/\D/g, "").includes(buscaDeTelefone)) &&
+        !dosCampos.some(
+          (valor) =>
+            valor.toLowerCase().includes(search) ||
+            (buscaDeTelefone && digitosDeTelefone(valor).includes(buscaDeTelefone)),
+        )
+      )
+        return false;
+    }
     // O LIMITE DE VALOR SÓ SE COMPARA COM A MOEDA EM QUE FOI ESCRITO (#1531).
     // Um negócio de 5.000,00 € não "passa" nem "reprova" um mínimo de
     // 1.000,00 R$: responder exigiria converter, e converter é o que a issue

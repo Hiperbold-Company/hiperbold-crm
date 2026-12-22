@@ -503,7 +503,8 @@ export async function listLeadsHandler(
   // antes do limite, para cursor e `has_more` descreverem o conjunto visível.
   const pessoais = await idsDeContatosPessoais(supabase, ctx.organization_id);
   if (pessoais.length > 0) {
-    query = query.not("contact_id", "in", `(${pessoais.join(",")})`);
+    // `NULL not in (...)` é NULL: sem o `is.null`, negócio sem contato sumiria.
+    query = query.or(`contact_id.is.null,contact_id.not.in.(${pessoais.join(",")})`);
   }
   // #1537 — perda por motivo e por categoria. A categoria NÃO é coluna: ela
   // sai do `settings.lost_reasons` do funil, então o caminho é achar os rótulos
@@ -644,7 +645,7 @@ export async function countLeadsHandler(
     if (q.owner_user_id) query = query.eq("owner_user_id", q.owner_user_id);
     if (q.contact_id) query = query.eq("contact_id", q.contact_id);
     if (pessoais.length > 0) {
-      query = query.not("contact_id", "in", `(${pessoais.join(",")})`);
+      query = query.or(`contact_id.is.null,contact_id.not.in.(${pessoais.join(",")})`);
     }
     return query;
   };
