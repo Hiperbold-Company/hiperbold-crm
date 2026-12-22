@@ -145,7 +145,8 @@ export type FatoDeGatilho =
   | FatoDeAgendamento
   | FatoDeAniversario
   | FatoDeLigacaoPerdida
-  | FatoDeCaso;
+  | FatoDeCaso
+  | FatoDeCasoEncerrado;
 
 function texto(v: unknown): string | null {
   return typeof v === "string" && v.length > 0 ? v : null;
