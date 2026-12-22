@@ -21,6 +21,9 @@ import { ehCanalDeConversa } from "@/lib/channels/canais-de-conversa";
  * chave é `(organization_id, external_id)` no INSERT da mensagem, com captura
  * do `23505`, exatamente como o canal por QR faz. Sem isso, uma retentativa
  * duplica a mensagem no inbox do cliente.
+ *
+ * Por isso a falha do banco LANÇA (`lancarFalhaDeIngestao`), e nunca volta como
+ * `ignored`: a rota pede a reentrega da passageira e registra a definitiva.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -44,11 +47,16 @@ import {
 import { consumirRespostaDoSuporteNoWhatsApp } from "@/lib/escalacao/resposta-whatsapp-ao-caso";
 import { ehAvisoAoAtendente } from "@/lib/automacoes/aviso-na-ingestao";
 
+import { ehFalhaTransitoria, lancarFalhaDeIngestao } from "@/lib/waha/falha-transitoria";
+
 import { aplicarEfeitosPosEntrada } from "../pos-entrada";
 
 import { completarLocalizacao, pedirNovaBuscaDoPino, pinoFicouSemCoordenadas } from "./localizacao";
 import { parseZernioInbound, type ZernioIdentity, type ZernioInboundMessage } from "./webhook";
 import { origemDaRedeSocial } from "@/lib/leads/nascimento-do-lead";
+
+/** O banco não reclamou e não devolveu a linha: sem código, a régua trata como passageira. */
+const SEM_ID = { message: "sem id" };
 
 export interface ZernioIngestResult {
   status: "ingested" | "duplicate" | "ignored" | "unknown_account";
@@ -216,7 +224,7 @@ export async function ingestZernioInbound(
         .update({ channel: input.socialMessage.platform })
         .eq("organization_id", input.organizationId)
         .eq("id", existente.id);
-      if (error) throw new Error("social_conversation_update_failed");
+      if (error) lancarFalhaDeIngestao("social_conversation_update_failed", error);
     }
     const respostaAutomaticaNaExistente = await ehSaudacaoDoApp(admin, input, msg, existente.id);
     const inseridaNaExistente = await insertMessage(admin, {
@@ -299,7 +307,6 @@ export async function ingestZernioInbound(
   const contactId = input.socialMessage
     ? await upsertSocialContact(admin, input.organizationId, identity, msg.identity.displayName)
     : await upsertContact(admin, input.organizationId, msg, identity);
-  if (!contactId) return { status: "ignored", reason: "contato_nao_resolvido" };
 
   const conversationId = await upsertConversation(admin, {
     organizationId: input.organizationId,
@@ -308,7 +315,6 @@ export async function ingestZernioInbound(
     providerConversationId: msg.conversationId,
     foraDaFilaDesde: input.envioProprio ? (msg.sentAt ?? new Date().toISOString()) : undefined,
   });
-  if (!conversationId) return { status: "ignored", reason: "conversa_nao_resolvida" };
   if (input.socialMessage) {
     // Mesma guarda do ramo acima: sem ela, rede nova = 23514 reentregue para
     // sempre. Ver `lib/channels/canais-de-conversa.ts`.
@@ -325,7 +331,7 @@ export async function ingestZernioInbound(
       .update({ channel: input.socialMessage.platform })
       .eq("organization_id", input.organizationId)
       .eq("id", conversationId);
-    if (error) throw new Error("social_conversation_update_failed");
+    if (error) lancarFalhaDeIngestao("social_conversation_update_failed", error);
   }
 
   const respostaAutomatica = await ehSaudacaoDoApp(admin, input, msg, conversationId);
@@ -517,13 +523,16 @@ async function conversaPelaThread(
   providerConversationId: string,
   channelSessionId: string,
 ): Promise<{ id: string; contact_id: string } | null> {
-  const { data } = await admin
+  const { data, error } = await admin
     .from("conversations")
     .select("id, contact_id")
     .eq("organization_id", organizationId)
     .eq("channel_session_id", channelSessionId)
     .eq("provider_conversation_id", providerConversationId)
     .maybeSingle();
+  // Seguir sem a resposta criaria um segundo contato para quem já tem conversa. Só a
+  // passageira: erro que se repete sempre (duas linhas com a mesma thread) segue pela âncora.
+  if (error && ehFalhaTransitoria(error)) lancarFalhaDeIngestao("conversa_da_thread_nao_lida", error);
   const row = data as { id: string; contact_id: string | null } | null;
   return row?.contact_id ? { id: row.id, contact_id: row.contact_id } : null;
 }
@@ -533,7 +542,7 @@ async function upsertContact(
   organizationId: string,
   msg: ZernioInboundMessage,
   identity: string,
-): Promise<string | null> {
+): Promise<string> {
   const kind = identity.startsWith("phone:") ? "phone" : "lid";
   const valor = identity.slice(identity.indexOf(":") + 1);
   const phoneBruto = kind === "phone" ? valor : msg.identity.phone;
@@ -559,9 +568,8 @@ async function upsertContact(
     p_chat_id: msg.conversationId,
     p_notify: msg.identity.displayName ?? msg.identity.username ?? null,
   });
-  if (error) return null;
-  const contactId = (data as string) ?? null;
-  if (!contactId) return null;
+  if (error || !data) lancarFalhaDeIngestao("contato_nao_resolvido", error ?? SEM_ID);
+  const contactId = data as string;
 
   // O telefone entra MESMO quando a âncora é o id opaco.
   //
@@ -622,7 +630,7 @@ async function upsertConversation(
      */
     foraDaFilaDesde?: string;
   },
-): Promise<string | null> {
+): Promise<string> {
   const { data, error } = input.foraDaFilaDesde
     ? await admin.rpc("fn_upsert_wa_conversation_importada" as never, {
         p_org: input.organizationId,
@@ -635,7 +643,7 @@ async function upsertConversation(
         p_contact: input.contactId,
         p_session: input.channelSessionId,
       });
-  if (error || !data) return null;
+  if (error || !data) lancarFalhaDeIngestao("conversa_nao_resolvida", error ?? SEM_ID);
   const conversationId = data as string;
 
   // A thread do provider, que é o motivo deste módulo existir.
@@ -778,7 +786,7 @@ async function insertMessage(
   // recebe 200, e tratar isto como falha faria a rota devolver 500 e ele
   // reenviar de novo, para sempre.
   if (error?.code === "23505") return "duplicate";
-  if (error || !data) throw new Error(`zernio_ingest_insert_failed: ${error?.message ?? "sem id"}`);
+  if (error || !data) lancarFalhaDeIngestao("zernio_ingest_insert_failed", error ?? SEM_ID);
 
   return (data as { id: string }).id;
 }
@@ -877,7 +885,7 @@ async function upsertSocialContact(
     .eq("social_identity", identity)
     .is("is_merged_into", null)
     .maybeSingle();
-  if (readError) throw new Error("social_contact_lookup_failed");
+  if (readError) lancarFalhaDeIngestao("social_contact_lookup_failed", readError);
   if (existing) return existing.id as string;
   // A tag de contato novo da organização (porte da 1.132.0, migration 1086): o
   // Instagram e o Messenger nascem aqui, fora de `fn_upsert_wa_contact`, então a
@@ -906,10 +914,10 @@ async function upsertSocialContact(
       // mesclada com a mesma identidade tornaria "duas" alcançável.
       .is("is_merged_into", null)
       .single();
-    if (retryError || !winner) throw new Error("social_contact_race_failed");
+    if (retryError || !winner) lancarFalhaDeIngestao("social_contact_race_failed", retryError ?? SEM_ID);
     return winner.id as string;
   }
-  if (error || !data) throw new Error("social_contact_create_failed");
+  if (error || !data) lancarFalhaDeIngestao("social_contact_create_failed", error ?? SEM_ID);
   return data.id as string;
 }
 

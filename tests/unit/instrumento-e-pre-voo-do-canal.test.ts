@@ -175,9 +175,10 @@ describe("a rota chama o arquivo nos dois lados", () => {
     // conferência de assinatura, o que acrescentou dois desfechos que antes
     // saíam sem arquivo nenhum: assinatura inválida e evento de outra conta.
     // A propriedade que este caso quer ficou MAIS satisfeita; o que envelheceu
-    // foi o número guardado aqui.
+    // foi o número guardado aqui. São 6 desde que a exceção se divide em duas:
+    // a definitiva (200) e a que pede reentrega (503).
     const fechamentos = [...ROTA.matchAll(/await fecharArquivoDoWebhook\(/g)];
-    expect(fechamentos.length, "algum desfecho deixa a linha eternamente 'received'").toBe(5);
+    expect(fechamentos.length, "algum desfecho deixa a linha eternamente 'received'").toBe(6);
   });
 });
 

@@ -150,17 +150,16 @@ describe("a rota — o desfecho que a Meta enxerga", () => {
     vi.unstubAllEnvs();
   });
 
-  it("`entry` torto bem assinado: 400 com o campo, e NADA é ingerido", async () => {
-    // Antes era 500 (exceção não capturada) e a Meta reentregava para sempre.
+  it("`entry` torto bem assinado: 200 sem reentrega, e NADA é ingerido", async () => {
+    // Já foi 500 e depois 400: nos dois a Meta reentregava um corpo que nunca melhora.
+    // O corpo arquivado é provado em `webhook-meta-pede-reentrega.test.ts`.
     vi.stubEnv("META_APP_SECRET", APP_SECRET);
     ingeridos.length = 0;
 
     const res = await POST(pedido({ object: "whatsapp_business_account", entry: 3 }), ctx);
 
-    expect(res.status).toBe(400);
-    expect(await res.json()).toMatchObject({
-      error: { code: "validation_failed", details: { campos: ["entry"] } },
-    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ received: 0, outcomes: ["recusado:payload_invalido"] });
     expect(ingeridos).toHaveLength(0);
     vi.unstubAllEnvs();
   });

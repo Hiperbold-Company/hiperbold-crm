@@ -42,7 +42,7 @@ import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptWebhookSecret } from "@/lib/webhooks/secrets";
 
-import { processarEntradaDoCanal } from "../../_entrada-do-canal";
+import { processarEntradaDoCanal, TEXTO_DA_REENTREGA } from "../../_entrada-do-canal";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -69,7 +69,7 @@ export async function POST(
   // mesma lista que o resto do repositório usa para rotear envio, ver
   // `lib/channels/session-ref.ts`): a rota pede o conjunto genérico, nunca
   // nomeia qual coluna é de qual canal.
-  const { data } = await queryTolerantToMissingArchived(
+  const { data, error } = await queryTolerantToMissingArchived(
     () =>
       admin
         .from("channel_sessions")
@@ -87,6 +87,12 @@ export async function POST(
         .eq("webhook_path_token", token)
         .maybeSingle(),
   );
+
+  // Não conseguir LER não é "não existe": com 404 o provedor risca a entrega, e a mensagem some.
+  if (error) {
+    logger.error("[webhook-canal] conexão não lida", { request_id: requestId, detalhe: error.message });
+    return fail("upstream_unavailable", TEXTO_DA_REENTREGA, 503, { requestId });
+  }
 
   const linha = data as {
     id: string;
