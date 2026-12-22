@@ -1,10 +1,12 @@
 "use client";
+import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/types";
 
 /** As ações em lote da Inbox — o mesmo discriminante da rota (#2484, F1). */
 export type AcaoEmLote =
@@ -44,7 +46,22 @@ interface BulkArgs {
 }
 
 /**
- * A camada de lote da Inbox: UMA chamada para N conversas (#2484, fatia F1).
+ * Conversas por chamada. A rota faz um item por vez, qualquer que seja a ação (na devolução à
+ * IA, 23 consultas por conversa): 100 numa chamada só arriscam passar do prazo da tela, que
+ * diria "erro" com o servidor ainda trabalhando.
+ */
+const CONVERSAS_POR_CHAMADA = 20;
+
+/** Quanto do lote já foi: a barra mostra "20 de 100". */
+export interface ProgressoDoLote {
+  enviadas: number;
+  total: number;
+}
+
+/**
+ * A camada de lote da Inbox: N conversas em pedaços, um depois do outro, e UM relatório
+ * somado no fim (#2484, fatia F1). Pedaço que falha vira recusa das conversas dele, e os
+ * seguintes continuam; se nenhum passou, é erro da chamada, como com um pedaço só.
  *
  * A rota é uma só (`POST /api/v1/conversations/bulk`); o hook espelha o
  * discriminante dela. Nada de permissão, organização ou auditoria aqui — cada
@@ -59,14 +76,48 @@ export function useBulkConversations() {
   const qc = useQueryClient();
   const t = useT();
 
-  return useMutation({
+  const [progresso, setProgresso] = useState<ProgressoDoLote | null>(null);
+
+  const enviar = (args: BulkArgs, ids: string[]) =>
+    apiClient.post<{ data: RelatorioDoLote }>("/api/v1/conversations/bulk", {
+      action: args.action,
+      ids,
+      ...(args.to_user_id ? { to_user_id: args.to_user_id } : {}),
+      ...(args.reason ? { reason: args.reason } : {}),
+    });
+
+  const enviarEmPedacos = async (args: BulkArgs): Promise<{ data: RelatorioDoLote }> => {
+    const total = args.ids.length;
+    const resultados: ResultadoDoItem[] = [];
+    let ultima: RelatorioDoLote | null = null;
+    let primeiroErro: unknown;
+    try {
+      for (let i = 0; i < total; i += CONVERSAS_POR_CHAMADA) {
+        setProgresso({ enviadas: i, total });
+        const ids = args.ids.slice(i, i + CONVERSAS_POR_CHAMADA);
+        try {
+          ultima = (await enviar(args, ids)).data;
+          resultados.push(...ultima.resultados);
+        } catch (err) {
+          primeiroErro ??= err;
+          const motivo =
+            err instanceof ApiError
+              ? err.message
+              : t("Sem resposta do servidor. Confira a conexão e tente de novo.");
+          resultados.push(...ids.map((id) => ({ id, feito: false, motivo })));
+        }
+      }
+    } finally {
+      setProgresso(null);
+    }
+    if (ultima === null) throw primeiroErro;
+    const feitos = resultados.filter((x) => x.feito).length;
+    return { data: { ...ultima, total, feitos, recusados: total - feitos, resultados } };
+  };
+
+  const lote = useMutation({
     mutationFn: (args: BulkArgs) =>
-      apiClient.post<{ data: RelatorioDoLote }>("/api/v1/conversations/bulk", {
-        action: args.action,
-        ids: args.ids,
-        ...(args.to_user_id ? { to_user_id: args.to_user_id } : {}),
-        ...(args.reason ? { reason: args.reason } : {}),
-      }),
+      args.ids.length > CONVERSAS_POR_CHAMADA ? enviarEmPedacos(args) : enviar(args, args.ids),
     onError: (err) => {
       // 403/422 da CHAMADA (sem permissão, acima do teto): o lote nem começou.
       showApiError(err);
@@ -103,8 +154,13 @@ export function useBulkConversations() {
       const feitos = `${r.feitos} ${participio(r.feitos)}`;
       const recusas = `${recusados.length} ${recusados.length === 1 ? t("recusada") : t("recusadas")}`;
       toast.warning(`${feitos}, ${recusas}.`, {
-        description: recusados.map((x) => x.motivo ?? x.codigo ?? t("Recusada.")).join(" · "),
+        // Cada motivo uma vez: um pedaço que falhou repetiria o mesmo texto 20 vezes.
+        description: [...new Set(recusados.map((x) => x.motivo ?? x.codigo ?? t("Recusada.")))].join(" · "),
       });
     },
   });
+
+  // Uma ação avulsa no meio (marcar como lida pelo teclado) troca o `isPending` da mutação
+  // pelo dela: o lote em pedaços segue contando como pendente até acabar.
+  return { ...lote, isPending: lote.isPending || progresso !== null, progresso };
 }

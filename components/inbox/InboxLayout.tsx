@@ -1152,6 +1152,7 @@ export function InboxLayout({
           <BarraDeAcoesEmLote
             quantidade={selecao.quantidade}
             pendente={lote.isPending}
+            progresso={lote.progresso}
             onFechar={() => rodarLote("close")}
             onArquivar={() => rodarLote("archive")}
             onMarcarComoLida={() => rodarLote("mark-read")}

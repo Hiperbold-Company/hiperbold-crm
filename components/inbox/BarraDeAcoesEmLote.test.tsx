@@ -54,6 +54,14 @@ describe("BarraDeAcoesEmLote", () => {
     expect(screen.queryByTestId("barra-de-acoes-em-lote")).toBeNull();
   });
 
+  it("lote grande em andamento: mostra quanto já foi, com as ações bloqueadas", () => {
+    render(<BarraDeAcoesEmLote quantidade={100} pendente progresso={{ enviadas: 20, total: 100 }} {...mao()} />);
+    expect(screen.getByText("20 de 100")).toBeInTheDocument();
+    expect(screen.queryByText("100 conversas selecionadas")).toBeNull();
+    expect(screen.getByRole("button", { name: "Mais ações" })).toBeDisabled();
+    expect(screen.getByTestId("lote-fechar")).toBeDisabled();
+  });
+
   it("com 3 selecionadas, a barra aparece e Fechar delega", async () => {
     const user = userEvent.setup();
     const h = mao();
