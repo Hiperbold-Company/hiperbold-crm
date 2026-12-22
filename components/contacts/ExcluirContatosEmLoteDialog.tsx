@@ -1,5 +1,6 @@
 "use client";
 
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useEffect, useState } from "react";
 
 import {
@@ -34,6 +35,7 @@ export function ExcluirContatosEmLoteDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
   const rd = useMarcaDoRedesign();
   const [digitado, setDigitado] = useState("");
   const exigeDigitar = quantidade > LIMITE_SEM_DIGITAR;
@@ -43,7 +45,7 @@ export function ExcluirContatosEmLoteDialog({
     if (!open) setDigitado("");
   }, [open]);
 
-  const numero = quantidade.toLocaleString("pt-BR");
+  const numero = quantidade.toLocaleString(tagDoIdioma);
   return (
     <AlertDialog open={open} onOpenChange={(v) => (pendente ? undefined : onOpenChange(v))}>
       <AlertDialogContent data-rd-contatos={rd("dialogo-excluir")}>

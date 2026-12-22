@@ -150,7 +150,7 @@ function AuditTrailInline({ entries }: { entries: AuditEntry[] }) {
             <div className={`pb-3 min-w-0 flex-1 ${isLast ? "pb-0" : ""}`}>
               <p className="text-sm font-mono font-medium truncate">{entry.action}</p>
               <p className="text-xs text-muted-foreground">
-                {format(new Date(entry.created_at), "dd/MM/yyyy HH:mm:ss", { locale: localeDaData })}
+                {format(new Date(entry.created_at), "P HH:mm:ss", { locale: localeDaData })}
                 {entry.actor_user_id && (
                   <span className="ml-2 opacity-60">
                     {t("por")} {entry.actor_user_id.slice(0, 8)}…
@@ -275,7 +275,7 @@ export function LgpdRequestAdminDetail({ id }: Props) {
 
         <p className="text-sm text-muted-foreground">
           {t("Recebido em")}{" "}
-          {format(new Date(request.received_at), `dd/MM/yyyy '${t("às")}' HH:mm`, { locale: localeDaData })}
+          {format(new Date(request.received_at), `P '${t("às")}' HH:mm`, { locale: localeDaData })}
           {request.due_at && (
             <>
               {" · "}
@@ -323,20 +323,20 @@ export function LgpdRequestAdminDetail({ id }: Props) {
             <Row label={t("Tentativas")} value={String(request.attempts)} />
             {tenant && (
               <>
-                <Row label="Tenant" value={tenant.display_name} />
-                <Row label="Slug" value={tenant.slug} />
+                <Row label={t("Empresa")} value={tenant.display_name} />
+                <Row label={t("Identificador")} value={tenant.slug} />
               </>
             )}
             {request.contact_id && (
-              <Row label="Contact ID" value={request.contact_id} mono />
+              <Row label={t("ID do contato")} value={request.contact_id} mono />
             )}
             {request.external_customer_id && (
-              <Row label="External customer ID" value={request.external_customer_id} />
+              <Row label={t("ID externo do cliente")} value={request.external_customer_id} />
             )}
             {request.completed_at && (
               <Row
                 label={t("Concluído em")}
-                value={format(new Date(request.completed_at), "dd/MM/yyyy HH:mm", {
+                value={format(new Date(request.completed_at), "P HH:mm", {
                   locale: localeDaData,
                 })}
               />

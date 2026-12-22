@@ -85,7 +85,7 @@ export function GuiaDoColdCall({ aoFechar }: { aoFechar: () => void }) {
           data-testid="status-do-canal-de-voz"
         >
           {t("Canal de voz")}:{" "}
-          <strong className={conectado ? "text-accent" : "text-warning"}>
+          <strong className={conectado ? "text-accent" : "text-warning-fg"}>
             {conectado ? t("conectado") : t("aguardando o número ser conectado")}
           </strong>
         </p>

@@ -6,6 +6,7 @@
  * abre (`<details>`) com o que se procura no gerenciador da plataforma: o ID
  * do evento (o mesmo em todas as tentativas), o protocolo e a ação.
  */
+import { tagDeIdioma } from "@/lib/i18n/datas";
 import { formatCentsBRL } from "@/lib/money";
 import {
   PERIODOS,
@@ -232,7 +233,7 @@ export function HistoricoDeEnvios({
                       <dd>
                         {l.valorCentavos === null
                           ? t("sem valor")
-                          : formatCentsBRL(l.valorCentavos)}
+                          : formatCentsBRL(l.valorCentavos, tagDeIdioma(idioma))}
                       </dd>
                       {l.ocorridoEm && (
                         <>

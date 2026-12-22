@@ -67,16 +67,16 @@ export function ListaDePedidosDeReembolso({ pedidos }: { pedidos: PedidoDeReembo
               {p.detalhe && <span className="block max-w-xs text-xs text-text-muted">{p.detalhe}</span>}
             </TableCell>
             <TableCell>
-              {formatCentsBRL(p.amountCents)}
+              {formatCentsBRL(p.amountCents, tagDoIdioma)}
               {p.pacote && (
                 <span className="block text-xs text-text-muted" data-testid={`reembolso-pacote-${p.id}`}>
                   {t("Pacote de tokens")}
-                  {p.pacote.tokensDoPacote !== null && <>: {p.pacote.tokensDoPacote.toLocaleString("pt-BR")}</>}
+                  {p.pacote.tokensDoPacote !== null && <>: {p.pacote.tokensDoPacote.toLocaleString(tagDoIdioma)}</>}
                   {p.pacote.consumidoAvulso !== null && p.pacote.creditadoAvulso !== null ? (
                     <>
                       {" · "}
-                      {t("consumido")} {p.pacote.consumidoAvulso.toLocaleString("pt-BR")} {t("de")}{" "}
-                      {p.pacote.creditadoAvulso.toLocaleString("pt-BR")}
+                      {t("consumido")} {p.pacote.consumidoAvulso.toLocaleString(tagDoIdioma)} {t("de")}{" "}
+                      {p.pacote.creditadoAvulso.toLocaleString(tagDoIdioma)}
                     </>
                   ) : (
                     <> · {t("consumo indisponível")}</>

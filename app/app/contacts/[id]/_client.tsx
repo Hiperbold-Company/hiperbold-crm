@@ -358,7 +358,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
           <span>
             {t("Contato anonimizado (LGPD)")}
             {contact.anonymized_at &&
-              ` em ${format(new Date(contact.anonymized_at), "dd/MM/yyyy", { locale: localeDaData })}`}
+              ` em ${format(new Date(contact.anonymized_at), "P", { locale: localeDaData })}`}
             {t(" — edição bloqueada.")}
           </span>
         </div>
@@ -981,7 +981,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                   <dt className="text-xs uppercase text-muted-foreground">{t("Última atividade")}</dt>
                   <dd className="mt-1">
                     {contact.last_activity_at
-                      ? format(new Date(contact.last_activity_at), "dd/MM/yyyy HH:mm", {
+                      ? format(new Date(contact.last_activity_at), "P HH:mm", {
                           locale: localeDaData,
                         })
                       : "—"}
@@ -990,7 +990,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                 <div>
                   <dt className="text-xs uppercase text-muted-foreground">{t("Criado em")}</dt>
                   <dd className="mt-1">
-                    {format(new Date(contact.created_at), "dd/MM/yyyy", { locale: localeDaData })}
+                    {format(new Date(contact.created_at), "P", { locale: localeDaData })}
                   </dd>
                 </div>
                 {/*
@@ -1005,7 +1005,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                       {t("Cliente desde")}
                     </dt>
                     <dd className="mt-1">
-                      {format(new Date(contact.first_service_at), "dd/MM/yyyy", {
+                      {format(new Date(contact.first_service_at), "P", {
                         locale: localeDaData,
                       })}
                     </dd>
@@ -1131,7 +1131,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                 <p className="text-sm text-muted-foreground">
                   {t("Este contato já foi anonimizado")}
                   {contact.anonymized_at &&
-                    ` em ${format(new Date(contact.anonymized_at), "dd/MM/yyyy HH:mm", { locale: localeDaData })}`}
+                    ` em ${format(new Date(contact.anonymized_at), "P HH:mm", { locale: localeDaData })}`}
                   .
                 </p>
               ) : (

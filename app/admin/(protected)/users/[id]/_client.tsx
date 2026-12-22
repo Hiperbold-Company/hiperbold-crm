@@ -1,5 +1,6 @@
 "use client";
 
+import { padraoDiaEMes } from "@/lib/i18n/datas";
 import type { Locale } from "date-fns";
 
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
@@ -64,7 +65,7 @@ function relativeDate(iso: string | null, locale: Locale): string {
 function absoluteDate(iso: string | null, locale: Locale): string {
   if (!iso) return "—";
   try {
-    return format(new Date(iso), "dd/MM/yyyy HH:mm", { locale: locale });
+    return format(new Date(iso), "P HH:mm", { locale: locale });
   } catch {
     return iso;
   }
@@ -260,7 +261,7 @@ export function UserDetailClient({ id }: UserDetailClientProps) {
                         {entry.action}
                       </span>
                       <span className="text-muted-foreground">
-                        {format(new Date(entry.created_at), "dd/MM HH:mm:ss", {
+                        {format(new Date(entry.created_at), `${padraoDiaEMes(localeDaData)} HH:mm:ss`, {
                           locale: localeDaData,
                         })}
                       </span>

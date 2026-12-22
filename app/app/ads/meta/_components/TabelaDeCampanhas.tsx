@@ -1,5 +1,6 @@
 "use client";
 
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useMemo, useState } from "react";
 
 import {
@@ -67,10 +68,11 @@ const TOM_DO_ESTADO: Record<string, string> = {
 const TRACO = "—";
 
 function Numero({ valor, casas = 0 }: { valor: number | null; casas?: number }) {
+  const tagDoIdioma = useTagDeIdioma();
   if (valor === null) return <span className="text-muted-foreground">{TRACO}</span>;
   return (
     <>
-      {valor.toLocaleString("pt-BR", {
+      {valor.toLocaleString(tagDoIdioma, {
         minimumFractionDigits: casas,
         maximumFractionDigits: casas,
       })}
@@ -94,6 +96,7 @@ function Percentual({
    */
   titulo?: string;
 }) {
+  const tagDoIdioma = useTagDeIdioma();
   if (valor === null)
     return (
       <span className="text-muted-foreground" title={titulo}>
@@ -102,7 +105,7 @@ function Percentual({
     );
   return (
     <>
-      {valor.toLocaleString("pt-BR", {
+      {valor.toLocaleString(tagDoIdioma, {
         minimumFractionDigits: casas,
         maximumFractionDigits: casas,
       })}
@@ -134,6 +137,7 @@ interface Props {
 
 export function TabelaDeCampanhas({ linhas, moeda, avisos }: Props) {
   const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
 
   /**
    * A ordenação é ESCOLHA DE LEITURA, não dado: mora no componente e não
@@ -160,7 +164,7 @@ export function TabelaDeCampanhas({ linhas, moeda, avisos }: Props) {
     if (valor === null) return <span className="text-muted-foreground">{TRACO}</span>;
     return (
       <>
-        {valor.toLocaleString("pt-BR", {
+        {valor.toLocaleString(tagDoIdioma, {
           style: "currency",
           currency: moeda,
           minimumFractionDigits: casas,

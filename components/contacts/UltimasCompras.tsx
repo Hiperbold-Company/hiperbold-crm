@@ -4,7 +4,7 @@ import { format } from "date-fns";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
-import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
+import { useLocaleDeData, useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { useUltimasCompras } from "@/hooks/contacts/useUltimasCompras";
 import type { CompraDoContato } from "@/lib/leads/compras-do-contato";
@@ -35,6 +35,7 @@ export function UltimasCompras({
   onTentarDeNovo?: () => void;
 }) {
   const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
   const localeDaData = useLocaleDeData();
 
   // Leitura que FALHA não vira "sem compras" — é o defeito que o painel inteiro
@@ -84,7 +85,7 @@ export function UltimasCompras({
                 {compra.title}
               </span>
               <span className="shrink-0 tabular-nums text-muted-foreground" data-testid="compra-valor">
-                {formatMoney(compra.value_cents, compra.currency)}
+                {formatMoney(compra.value_cents, compra.currency, tagDoIdioma)}
                 {recorrente && (
                   <span data-testid="compra-recorrente" className="ml-1">
                     + {recorrente}
@@ -96,7 +97,7 @@ export function UltimasCompras({
               <div className="mt-0.5 text-muted-foreground" data-testid="compra-data">
                 {(compra.venda_id ? t("Venda em {data}") : t("Ganho em {data}")).replace(
                   "{data}",
-                  format(new Date(compra.closed_at), "dd/MM/yyyy", { locale: localeDaData }),
+                  format(new Date(compra.closed_at), "P", { locale: localeDaData }),
                 )}
               </div>
             )}
@@ -142,11 +143,11 @@ export function UltimasComprasDoContato({ contactId }: { contactId: string }) {
   );
 }
 
-function formatMoney(cents: number | null, currency: string | null): string {
+function formatMoney(cents: number | null, currency: string | null, tag: string): string {
   if (cents == null) return "—";
   const cur = currency ?? "BRL";
   try {
-    return new Intl.NumberFormat("pt-BR", { style: "currency", currency: cur }).format(cents / 100);
+    return new Intl.NumberFormat(tag, { style: "currency", currency: cur }).format(cents / 100);
   } catch {
     return `${(cents / 100).toFixed(2)} ${cur}`;
   }

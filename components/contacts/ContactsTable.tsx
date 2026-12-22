@@ -104,7 +104,7 @@ function formatUltimaAtividade(iso: string, locale: Locale, now = new Date()): s
   if (isToday(d) || isYesterday(d)) {
     return formatRelative(d, now, { locale: locale });
   }
-  return format(d, "dd/MM/yyyy", { locale: locale });
+  return format(d, "P", { locale: locale });
 }
 
 function SortableHead({
@@ -541,7 +541,7 @@ export function ContactsTable({
                 case "entrou_no_crm":
                   return (
                     <TableCell key={id} className="text-muted-foreground text-sm max-md:hidden">
-                      {format(new Date(c.created_at), "dd/MM/yyyy", { locale: localeDaData })}
+                      {format(new Date(c.created_at), "P", { locale: localeDaData })}
                     </TableCell>
                   );
                 case "origem":
@@ -553,7 +553,7 @@ export function ContactsTable({
                 case "aniversario":
                   return (
                     <TableCell key={id} className="text-muted-foreground text-sm max-md:hidden">
-                      {c.birthdate ? format(new Date(`${c.birthdate}T12:00:00`), "dd/MM/yyyy", { locale: localeDaData }) : "—"}
+                      {c.birthdate ? format(new Date(`${c.birthdate}T12:00:00`), "P", { locale: localeDaData }) : "—"}
                     </TableCell>
                   );
                 case "ultima_mensagem":

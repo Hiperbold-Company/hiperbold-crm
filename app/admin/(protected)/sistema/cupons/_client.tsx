@@ -81,7 +81,7 @@ export function ListaDeCupons({ cupons, planos }: { cupons: CupomListado[]; plan
               <span className="font-mono text-sm font-medium">{c.codigo}</span>
               {c.descricao && <span className="block text-xs text-text-muted">{c.descricao}</span>}
             </TableCell>
-            <TableCell>{c.tipo === "percentual" ? `${c.valor}%` : formatCentsBRL(c.valor)}</TableCell>
+            <TableCell>{c.tipo === "percentual" ? `${c.valor}%` : formatCentsBRL(c.valor, tagDoIdioma)}</TableCell>
             <TableCell>{c.planos.length === 0 ? t("Todos") : c.planos.map(nomeDoPlano).join(", ")}</TableCell>
             <TableCell>
               {c.ciclos.length === 0

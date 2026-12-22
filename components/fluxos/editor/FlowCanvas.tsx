@@ -321,7 +321,7 @@ function FlowCanvasInner({ flowId, initialData }: Props) {
       // a regra legada de etapa dos follow-ups.
       const config =
         type === "action"
-          ? configPadraoDaAcao(triggerKind)
+          ? configPadraoDaAcao(triggerKind, t)
           : type === "condition" && surface === "automacao"
             ? { combinator: "and" as const, checks: [regraDeAutomacaoEmBranco()] }
             : visual.defaultConfig(t);

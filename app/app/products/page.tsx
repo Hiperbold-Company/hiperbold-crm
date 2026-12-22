@@ -106,7 +106,7 @@ export default async function ProdutosPage({
     }
     // Erro do banco não vira "nenhum produto cadastrado": a tela de erro do app
     // diz que algo falhou, em vez de afirmar que o catálogo está vazio.
-    if (error) throw new Error(`Não consegui ler o catálogo: ${error.message}`);
+    if (error) throw new Error(t("Não consegui ler o catálogo: {erro}").replace("{erro}", () => error.message));
     produtos = (data ?? []) as unknown as Produto[];
     total = count ?? produtos.length;
   }
@@ -139,7 +139,9 @@ export default async function ProdutosPage({
       .select("url,formato,ultima_leitura_em,ultimo_resumo,falhas_seguidas,ultimo_erro")
       .eq("organization_id", activeOrg.orgId)
       .maybeSingle();
-    if (erroDaFonte) throw new Error(`Não consegui ler a fonte do catálogo: ${erroDaFonte.message}`);
+    if (erroDaFonte) {
+      throw new Error(t("Não consegui ler a fonte do catálogo: {erro}").replace("{erro}", () => erroDaFonte.message));
+    }
     const idioma = tagDeIdioma(user.idioma);
     const fonte = linha
       ? fonteDoFeedNaTela(linha, {

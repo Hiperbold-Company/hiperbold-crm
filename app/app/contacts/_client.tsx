@@ -1,4 +1,5 @@
 "use client";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -83,6 +84,7 @@ const COLUNAS_DO_V49 = ["nome", "telefone", "email", "tags", "origem", "ultima_a
 
 export function ContactsListClient() {
   const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
   const rd = useMarcaDoRedesign();
   const ligado = useRedesign();
   const clientesLigado = useActiveOrg()?.cliente_pela_agenda === true;
@@ -326,16 +328,16 @@ export function ContactsListClient() {
       toast.success(
         r.excluidos === 1
           ? t("1 contato excluído.")
-          : `${r.excluidos.toLocaleString("pt-BR")} ${t("contatos excluídos.")}`,
+          : `${r.excluidos.toLocaleString(tagDoIdioma)} ${t("contatos excluídos.")}`,
       );
       if (r.ignorados > 0) {
         toast.warning(
-          `${r.ignorados.toLocaleString("pt-BR")} ${t("não foram excluídos: anonimizados ou já mesclados.")}`,
+          `${r.ignorados.toLocaleString(tagDoIdioma)} ${t("não foram excluídos: anonimizados ou já mesclados.")}`,
         );
       }
       if (r.bloqueados > 0) {
         toast.warning(
-          `${r.bloqueados.toLocaleString("pt-BR")} ${t("não foram excluídos: têm negócio em aberto ou compromisso na agenda.")}`,
+          `${r.bloqueados.toLocaleString(tagDoIdioma)} ${t("não foram excluídos: têm negócio em aberto ou compromisso na agenda.")}`,
         );
       }
       limparSelecao();
@@ -368,7 +370,7 @@ export function ContactsListClient() {
       );
       setColunasDaExportacao(null);
       toast.success(
-        `${r.linhas.toLocaleString("pt-BR")} ${r.linhas === 1 ? t("contato exportado") : t("contatos exportados")} (${r.arquivo}).`,
+        `${r.linhas.toLocaleString(tagDoIdioma)} ${r.linhas === 1 ? t("contato exportado") : t("contatos exportados")} (${r.arquivo}).`,
       );
     } catch (err) {
       toast.error(t(err instanceof Error ? err.message : "Não foi possível exportar os contatos."));
@@ -842,7 +844,7 @@ export function ContactsListClient() {
         >
           {todosDoFiltro ? (
             <>
-              {t("Todos os")} <strong>{totalDoFiltro.toLocaleString("pt-BR")}</strong>{" "}
+              {t("Todos os")} <strong>{totalDoFiltro.toLocaleString(tagDoIdioma)}</strong>{" "}
               {t("contatos do filtro estão selecionados.")}{" "}
               <button type="button" className="font-medium text-accent underline" onClick={limparSelecao}>
                 {t("Limpar seleção")}
@@ -858,7 +860,7 @@ export function ContactsListClient() {
                 className="font-medium text-accent underline"
                 onClick={() => setTodosDoFiltro(true)}
               >
-                {t("Selecionar todos os")} {totalDoFiltro.toLocaleString("pt-BR")} {t("contatos do filtro")}
+                {t("Selecionar todos os")} {totalDoFiltro.toLocaleString(tagDoIdioma)} {t("contatos do filtro")}
               </button>
             </>
           )}
@@ -974,7 +976,7 @@ export function ContactsListClient() {
                   ? t("Página {n} de {total} · {contatos} contatos")
                       .replace("{n}", String(pagina + 1))
                       .replace("{total}", String(Math.max(1, Math.ceil(totalDoFiltro / limit))))
-                      .replace("{contatos}", totalDoFiltro.toLocaleString("pt-BR"))
+                      .replace("{contatos}", totalDoFiltro.toLocaleString(tagDoIdioma))
                   : t("Página {n}").replace("{n}", String(pagina + 1))}
               </p>
               <Button
@@ -1001,7 +1003,7 @@ export function ContactsListClient() {
           <div className="flex flex-col items-center gap-2 sm:flex-row sm:justify-between" data-rd-contatos={rd("rodape")}>
             <p className="text-sm text-muted-foreground">
               {totalDoFiltro !== undefined && totalDoFiltro > allContacts.length
-                ? `${allContacts.length.toLocaleString("pt-BR")} ${t("de")} ${totalDoFiltro.toLocaleString("pt-BR")} ${t("contatos")}`
+                ? `${allContacts.length.toLocaleString(tagDoIdioma)} ${t("de")} ${totalDoFiltro.toLocaleString(tagDoIdioma)} ${t("contatos")}`
                 : `${allContacts.length} ${allContacts.length === 1 ? t("contato") : t("contatos")}`}
               {q.hasNextPage ? ` ${t("carregados — há mais resultados")}` : ""}
             </p>

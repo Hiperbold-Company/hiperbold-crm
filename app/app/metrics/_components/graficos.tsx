@@ -95,7 +95,7 @@ export function CartaoKpi({
       {detalhe ? <span className="text-xs text-muted-foreground tabular-nums">{detalhe}</span> : null}
       {variacao && rd("kpi") ? (
         <span
-          className={cn("text-xs font-semibold tabular-nums", variacao.bom ? "text-success" : "text-destructive")}
+          className={cn("text-xs font-semibold tabular-nums", variacao.bom ? "text-success-fg" : "text-destructive")}
           data-rd-metricas="kpi-variacao"
         >
           {variacao.texto}

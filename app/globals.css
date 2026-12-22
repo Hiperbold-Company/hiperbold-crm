@@ -9927,7 +9927,7 @@
   font-variant-numeric: tabular-nums;
 }
 [data-redesign="ligado"] [data-rd-faturamento="kpi-variacao"][data-bom="true"] {
-  color: var(--color-success);
+  color: var(--color-success-fg);
 }
 [data-redesign="ligado"] [data-rd-faturamento="kpi-variacao"][data-bom="false"] {
   color: var(--color-error);
@@ -10248,7 +10248,7 @@
 }
 [data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-aviso"] {
   font-weight: 600;
-  color: var(--color-warning);
+  color: var(--color-warning-fg);
 }
 [data-redesign="ligado"] [data-rd-ajustes="plano-detalhes"] > summary {
   cursor: pointer;
@@ -10877,7 +10877,7 @@
   font-size: 11px;
   font-weight: 600;
   background: var(--color-warning-bg);
-  color: var(--color-warning);
+  color: var(--color-warning-fg);
   white-space: nowrap;
 }
 [data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] h2,

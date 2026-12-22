@@ -1,4 +1,5 @@
 "use client";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useState } from "react";
 import {
   Select,
@@ -24,6 +25,7 @@ const RANGE_OPTIONS: { value: UsageRange; label: string }[] = [
 
 export function UsageClient() {
   const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
   const ligado = useRedesign();
   const [range, setRange] = useState<UsageRange>("30d");
   const [busca, setBusca] = useState("");
@@ -50,9 +52,9 @@ export function UsageClient() {
         kpis={
           usageData
             ? [
-                { rotulo: t("Mensagens"), valor: soma((e) => e.messages_count).toLocaleString("pt-BR") },
-                { rotulo: t("Conversas"), valor: soma((e) => e.conversations_count).toLocaleString("pt-BR") },
-                { rotulo: t("Custo AI"), valor: formatCentsUSD(soma((e) => e.ai_cost_cents)) },
+                { rotulo: t("Mensagens"), valor: soma((e) => e.messages_count).toLocaleString(tagDoIdioma) },
+                { rotulo: t("Conversas"), valor: soma((e) => e.conversations_count).toLocaleString(tagDoIdioma) },
+                { rotulo: t("Custo AI"), valor: formatCentsUSD(soma((e) => e.ai_cost_cents), tagDoIdioma) },
               ]
             : []
         }

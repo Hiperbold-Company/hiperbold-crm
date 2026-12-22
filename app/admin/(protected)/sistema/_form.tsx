@@ -443,7 +443,7 @@ export function FormularioDeCadastroDePacotes({
                   <TableCell className="font-mono text-xs">{p.codigo}</TableCell>
                   <TableCell>{p.nome}</TableCell>
                   <TableCell className="tabular-nums">{p.tokens.toLocaleString(tagDoIdioma)}</TableCell>
-                  <TableCell>{p.preco_cents !== null ? formatCentsBRL(p.preco_cents) : t("a combinar")}</TableCell>
+                  <TableCell>{p.preco_cents !== null ? formatCentsBRL(p.preco_cents, tagDoIdioma) : t("a combinar")}</TableCell>
                   <TableCell>
                     <Badge variant={p.ativo ? "success" : "neutral"}>{p.ativo ? t("Ativo") : t("Inativo")}</Badge>
                   </TableCell>

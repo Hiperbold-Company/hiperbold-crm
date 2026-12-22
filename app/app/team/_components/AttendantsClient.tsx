@@ -817,7 +817,7 @@ export function AttendantsClient({ canManage, organizationTimezone, setoresLigad
                           max={1000}
                           defaultValue={capacity}
                           className="h-8 w-20"
-                          aria-label={`Capacidade de ${a.name}`}
+                          aria-label={t("Capacidade de {nome}").replace("{nome}", () => a.name)}
                           onBlur={(e) => {
                             const next = Number(e.target.value);
                             if (Number.isInteger(next) && next >= 1 && next !== capacity) {
@@ -843,7 +843,7 @@ export function AttendantsClient({ canManage, organizationTimezone, setoresLigad
                             variant="ghost"
                             size="icon"
                             className="md:h-7 md:w-7 lg:w-auto lg:px-2"
-                            aria-label={`Editar horário de ${a.name}`}
+                            aria-label={t("Editar horário de {nome}").replace("{nome}", () => a.name)}
                             onClick={() => setScheduleFor(a)}
                           >
                             {/* Rótulo visível (item opcional da #2312): achar o
@@ -872,7 +872,7 @@ export function AttendantsClient({ canManage, organizationTimezone, setoresLigad
                       >
                         <Switch
                           checked={!!a.availability?.is_available}
-                          aria-label={`Disponibilidade de ${a.name}`}
+                          aria-label={t("Disponibilidade de {nome}").replace("{nome}", () => a.name)}
                           onCheckedChange={(v) =>
                             patch.mutate({ userId: a.userId, patch: { is_available: v } })
                           }

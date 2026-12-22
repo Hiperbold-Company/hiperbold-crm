@@ -1,6 +1,8 @@
 "use client";
 import * as React from "react";
 import { encode } from "gpt-tokenizer";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
+import { useT } from "@/hooks/i18n/useT";
 
 interface Props {
   text: string;
@@ -9,6 +11,8 @@ interface Props {
 }
 
 export function TokenCounter({ text, contextWindow, className }: Props) {
+  const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
   const [count, setCount] = React.useState<number | null>(null);
 
   React.useEffect(() => {
@@ -42,10 +46,10 @@ export function TokenCounter({ text, contextWindow, className }: Props) {
 
   return (
     <span className={`${tone} ${className ?? ""}`} aria-live="polite">
-      ~{count.toLocaleString("pt-BR")} tokens
-      {contextWindow ? ` / ${contextWindow.toLocaleString("pt-BR")}` : ""}
-      {warn && !danger ? " · próximo do limite" : ""}
-      {danger ? " · acima do limite" : ""}
+      ~{count.toLocaleString(tagDoIdioma)} tokens
+      {contextWindow ? ` / ${contextWindow.toLocaleString(tagDoIdioma)}` : ""}
+      {warn && !danger ? ` · ${t("próximo do limite")}` : ""}
+      {danger ? ` · ${t("acima do limite")}` : ""}
     </span>
   );
 }

@@ -34,7 +34,7 @@ export function categoriaV49(tarefa: Tarefa, agora: Date = new Date()): Categori
 const ESTILO_DA_PRIORIDADE: Record<PrioridadeDaTarefa, string> = {
   low: "bg-[var(--color-surface-elevated)] text-[var(--color-text-muted)]",
   medium: "bg-[var(--color-accent-soft)] text-[var(--color-accent)]",
-  high: "bg-[var(--color-warning-bg)] text-[var(--color-warning)]",
+  high: "bg-[var(--color-warning-bg)] text-[var(--color-warning-fg)]",
   urgent: "bg-[var(--color-error-bg)] text-[var(--color-error)]",
 };
 
