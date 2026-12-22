@@ -16,6 +16,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { carregarCampanha } from "@/lib/campanhas/acoes";
 import { ehEditavel, ehTerminal } from "@/lib/campanhas/maquina-de-estados";
 import { gravarPool, lerPoolExtra } from "@/lib/campanhas/pool-de-numeros";
+import { erroDaJanela, MENSAGEM_DA_JANELA_INVALIDA } from "@/lib/campanhas/janela";
 import { decidirConteudo, decidirVelocidade, lerModoDoCanal } from "@/lib/campanhas/conteudo-do-canal";
 import { variaveisDaCampanhaSchema } from "@/lib/campanhas/modelo";
 import { editarCampanhaSchema } from "@/lib/campanhas/schemas";
@@ -152,6 +153,16 @@ export async function PATCH(
       422,
       { requestId },
     );
+  }
+
+  // A janela vale pelo PAR final: o que veio, combinado com o que está gravado.
+  // Quem não mexe em horário não é recusado por causa dele.
+  if (entrada.janela_inicio_hora !== undefined || entrada.janela_fim_hora !== undefined) {
+    const erro = erroDaJanela(
+      entrada.janela_inicio_hora !== undefined ? entrada.janela_inicio_hora : campanha.janela_inicio_hora,
+      entrada.janela_fim_hora !== undefined ? entrada.janela_fim_hora : campanha.janela_fim_hora,
+    );
+    if (erro) return fail("validation_failed", t(erro), 422, { requestId });
   }
 
   const mudanca: Record<string, unknown> = { updated_by: authz.user.id };
@@ -421,6 +432,10 @@ export async function PATCH(
     escrita = imagemAtual === null ? escrita.is("media_storage_path", null) : escrita.eq("media_storage_path", imagemAtual);
   }
   const { data, error } = await escrita.select(COLUNAS).maybeSingle();
+  // Duas edições em corrida, cada uma com uma ponta, ainda encostam no CHECK.
+  if (error?.message?.includes("campaigns_janela_check")) {
+    return fail("validation_failed", t(MENSAGEM_DA_JANELA_INVALIDA), 422, { requestId });
+  }
   if (error) return falhaInterna("internal_error", error, { requestId });
   if (!data && mexeNaImagem) {
     return fail(

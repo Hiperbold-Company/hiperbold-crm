@@ -13,6 +13,7 @@
  */
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 
+import { erroDaJanela } from "@/lib/campanhas/janela";
 import { PreviaDoModelo } from "@/components/channels/PreviaDoModelo";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -24,7 +25,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { legendaPassaDoTeto, TETO_DA_LEGENDA } from "@/lib/campanhas/imagem";
 import { DESCRICAO_DA_VARIAVEL, VARIAVEIS_DA_CAMPANHA } from "@/lib/campanhas/renderizador";
 
-import { janelaInvalida, legendaComTeto, legendaDosCampos, type CamposDaCampanha } from "./camposDaCampanha";
+import { legendaComTeto, legendaDosCampos, type CamposDaCampanha } from "./camposDaCampanha";
 import { ImagemDaCampanha } from "./ImagemDaCampanha";
 import { IntervaloDaCampanha } from "./IntervaloDaCampanha";
 import { ModeloDaCampanha, previaDoModeloComImagem } from "./ModeloDaCampanha";
@@ -596,6 +597,10 @@ export function CamposDeTeto({ campos, setCampos }: PropsDosCampos) {
 export function CamposDeJanela({ campos, setCampos }: PropsDosCampos) {
   const t = useT();
   const mudar = mudador(setCampos);
+  const erro = erroDaJanela(campos.janelaInicio, campos.janelaFim);
+  // Com uma ponta só, o campo marcado é o vazio; fora de ordem, o do fim.
+  const inicioErrado = erro !== null && campos.janelaInicio === "";
+  const fimErrado = erro !== null && !inicioErrado;
   return (
     <>
       <div className="space-y-2">
@@ -606,6 +611,8 @@ export function CamposDeJanela({ campos, setCampos }: PropsDosCampos) {
           min={0}
           max={23}
           value={campos.janelaInicio}
+          aria-invalid={inicioErrado || undefined}
+          aria-describedby={inicioErrado ? "janela-erro" : undefined}
           onChange={(e) => mudar("janelaInicio", e.target.value)}
         />
       </div>
@@ -617,13 +624,13 @@ export function CamposDeJanela({ campos, setCampos }: PropsDosCampos) {
           min={1}
           max={24}
           value={campos.janelaFim}
-          aria-invalid={janelaInvalida(campos) || undefined}
-          aria-describedby={janelaInvalida(campos) ? "janela-erro" : undefined}
+          aria-invalid={fimErrado || undefined}
+          aria-describedby={fimErrado ? "janela-erro" : undefined}
           onChange={(e) => mudar("janelaFim", e.target.value)}
         />
-        {janelaInvalida(campos) && (
+        {erro && (
           <p id="janela-erro" role="alert" className="text-sm text-error-fg">
-            {t("A janela precisa terminar depois de começar.")}
+            {t(erro)}
           </p>
         )}
       </div>

@@ -32,6 +32,7 @@ import {
   decodificarCursor,
   listarCampanhasSchema,
 } from "@/lib/campanhas/schemas";
+import { MENSAGEM_DA_JANELA_INVALIDA, MENSAGEM_DA_MEIA_JANELA } from "@/lib/campanhas/janela";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -105,7 +106,11 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   const parsed = criarCampanhaSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return fail("validation_failed", t("Dados inválidos."), 422, {
+    // A recusa da janela já vem com a frase da tela; o resto segue genérico.
+    const daJanela = parsed.error.issues.find(
+      (i) => i.message === MENSAGEM_DA_MEIA_JANELA || i.message === MENSAGEM_DA_JANELA_INVALIDA,
+    );
+    return fail("validation_failed", t(daJanela?.message ?? "Dados inválidos."), 422, {
       requestId,
       details: parsed.error.flatten().fieldErrors as Record<string, unknown>,
     });
