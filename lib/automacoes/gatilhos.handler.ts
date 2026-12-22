@@ -54,6 +54,7 @@ export const EVENTOS_DOS_GATILHOS = [
   "contact.birthday",
   "message.received",
   "ai.case_opened",
+  "ai.case_closed",
   EVENTO_LIGACAO_PERDIDA,
   EVENTO_COMENTARIO_RECEBIDO,
   ...Object.keys(EVENTOS_DE_AGENDAMENTO_NO_LOG),
@@ -153,6 +154,7 @@ async function contatoDoFato(db: GatilhosDb, orgId: string, fato: FatoDeGatilho)
     case "appointment":
       return db.contatoDoAgendamento(orgId, fato.appointment_id);
     case "case_opened":
+    case "case_closed":
       if (fato.conversation_id) return db.contatoDaConversa(orgId, fato.conversation_id);
       return fato.contact_id;
     // `entity_id` do contato e o `contact_id` que o gatilho do banco põe na

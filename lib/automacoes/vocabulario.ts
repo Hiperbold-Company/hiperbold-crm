@@ -8,6 +8,7 @@
  * português, e é assim que o servidor as chama (histórico em
  * `eventos-legiveis.ts`, validação de publicação).
  */
+import { DESFECHO_FINAL_DO_CASO } from "@/lib/escalacao/desfecho";
 import type { NovaConditionCheck, QuestionValidation } from "@/lib/followup/graph-schema";
 import { rotuloDoMotivoDePerda } from "@/lib/schemas/leads";
 
@@ -105,6 +106,7 @@ export const GATILHOS_DA_AUTOMACAO: Record<AutomacaoTriggerKind, string> = {
   date_field: "Data de um campo do negócio",
   no_reply: "Contato sem resposta",
   case_opened: "Caso aberto na Central",
+  case_closed: "Caso encerrado na Central",
   missed_call: "Ligação recebida não atendida",
   started_by_automation: "Iniciada por outra automação",
   instagram_comment: "Comentário no Instagram",
@@ -567,6 +569,7 @@ export const MAPAS_DA_AUTOMACAO: ReadonlyArray<Record<string, string>> = [
   MODOS_DA_PALAVRA_CHAVE_ROTULOS,
   MODOS_DO_COMENTARIO_ROTULOS,
   EVENTOS_DE_AGENDAMENTO_ROTULOS,
+  DESFECHO_FINAL_DO_CASO,
   REGRAS_NOVAS,
   VIAS_DA_ETAPA,
   POLITICAS_DE_REENTRADA,

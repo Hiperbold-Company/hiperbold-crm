@@ -4,7 +4,8 @@ import { Bell, Play, Clock, GitBranch, Brain, ChatCircle, ChatsCircle, ArrowsClo
 import { fraseDaAcao, fraseDaOperacao, GATILHOS_DA_AUTOMACAO, type NomesDaAutomacao } from "@/lib/automacoes/vocabulario";
 import type { FollowupFlowSurface } from "@/lib/followup/api-schemas";
 import { configHttpEmBranco } from "@/lib/automacoes/http";
-import { PERCENTUAL_PADRAO_DO_SORTEIO, ramosDoSorteioConfig } from "@/lib/automacoes/schemas";
+import { DESFECHO_FINAL_DO_CASO } from "@/lib/escalacao/desfecho";
+import { DESFECHOS_DO_CASO, PERCENTUAL_PADRAO_DO_SORTEIO, ramosDoSorteioConfig, type AutomacaoTrigger } from "@/lib/automacoes/schemas";
 import type { FlowNode, NodeType } from "@/lib/followup/graph-schema";
 import { RESULTADOS_DO_FIM } from "@/lib/followup/vocabulario";
 import { NOS_DA_SUPERFICIE } from "@/lib/followup/validate-publish";
@@ -339,6 +340,16 @@ function intervalo(minMs: number, maxMs: number, t: (texto: string) => string): 
   return mesmaUnidade ? `${de.valor}–${tempo(maxMs, t)}` : `${de.valor} ${de.unidade}–${ate.valor} ${ate.unidade}`;
 }
 
+/** O gatilho no cartão do Início. O de caso encerrado diz o desfecho quando não são todos. */
+function resumoDoGatilho(g: AutomacaoTrigger, t: (texto: string) => string): string {
+  if (g.kind !== "case_closed" || !Array.isArray(g.outcomes)) return t(GATILHOS_DA_AUTOMACAO[g.kind]);
+  const [unico] = g.outcomes;
+  if (g.outcomes.length === 1 && unico) return `${t("Caso encerrado")} · ${t(DESFECHO_FINAL_DO_CASO[unico])}`;
+  if (g.outcomes.length > 0 && g.outcomes.length < DESFECHOS_DO_CASO.length)
+    return t("Caso encerrado · {n} desfechos").replace("{n}", String(g.outcomes.length));
+  return t("Caso encerrado");
+}
+
 /**
  * One-line summary of a node's config — shown as the card subtitle. Takes the
  * RF node's own `type`/`data.config` pair (not a reconstructed `FlowNode`)
@@ -362,8 +373,8 @@ export function describeNodeConfig(
   switch (type) {
     case "trigger": {
       // Na automação o Início carrega os gatilhos: o card diz quais.
-      const gatilhos = (config as { triggers?: Array<{ kind: keyof typeof GATILHOS_DA_AUTOMACAO }> }).triggers;
-      if (gatilhos && gatilhos.length > 0) return gatilhos.map((g) => t(GATILHOS_DA_AUTOMACAO[g.kind])).join(" · ");
+      const gatilhos = (config as { triggers?: AutomacaoTrigger[] }).triggers;
+      if (gatilhos && gatilhos.length > 0) return gatilhos.map((g) => resumoDoGatilho(g, t)).join(" · ");
       return t("Início do fluxo");
     }
     case "wait": {
