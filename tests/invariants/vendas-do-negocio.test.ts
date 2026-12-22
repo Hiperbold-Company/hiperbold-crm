@@ -125,7 +125,7 @@ beforeAll(() => {
     ASSINATURAS.fn_desempenho_negocios,
   );
   instalaAntiga(
-    "20261218120000_1262_origens_pelo_ultimo_toque.sql",
+    "20261222122700_1300_vendas_por_anuncio_e_foto_do_perfil.sql",
     "fn_desempenho_origens",
     ASSINATURAS.fn_desempenho_origens,
   );
