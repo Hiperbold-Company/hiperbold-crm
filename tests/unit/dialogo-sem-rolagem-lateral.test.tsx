@@ -36,4 +36,19 @@ describe("largura de diálogo e gaveta", () => {
     );
     expect(screen.getByRole("dialog")).toHaveClass("overflow-x-hidden", "[&>*]:min-w-0");
   });
+
+  it("a trava da gaveta sobrevive às classes que o Inbox passa para a Ficha", () => {
+    render(
+      <Sheet open>
+        <SheetContent
+          side="right"
+          className="w-[min(22rem,90vw)] overflow-y-auto p-0"
+          aria-describedby={undefined}
+        >
+          <SheetTitle>Ficha do contato</SheetTitle>
+        </SheetContent>
+      </Sheet>,
+    );
+    expect(screen.getByRole("dialog")).toHaveClass("overflow-x-hidden", "overflow-y-auto");
+  });
 });

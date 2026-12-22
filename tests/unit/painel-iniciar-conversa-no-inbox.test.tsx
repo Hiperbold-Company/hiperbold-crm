@@ -156,6 +156,21 @@ afterEach(() => {
 });
 
 describe("Painel Iniciar conversa no Inbox (#2813)", () => {
+  it("título de modelo comprido encolhe o seletor em vez de sair da janela no celular", async () => {
+    getMock.mockImplementation(async (caminho: string) =>
+      caminho.startsWith("/api/v1/message-templates")
+        ? { data: [{ id: "m1", title: "Boas-vindas com um título bem comprido", body: "Oi!" }] }
+        : { data: [] },
+    );
+    montar();
+    fireEvent.click(screen.getByRole("button", { name: "Iniciar conversa" }));
+
+    const seletor = await screen.findByRole("combobox", { name: "Usar modelo de mensagem" });
+    // Sem `min-w-0` o mínimo do seletor é o título inteiro, numa linha só.
+    expect(seletor).toHaveClass("min-w-0");
+    expect(screen.getByText("Primeira mensagem")).toHaveClass("shrink-0");
+  });
+
   it("passo 1: telefone novo em formato brasileiro vira E.164, cria o contato e abre a conversa", async () => {
     lerCanaisE([canal({ id: "canal-numero", display_name: "Peças", phone_number: "+5511999990001" })], []);
 
