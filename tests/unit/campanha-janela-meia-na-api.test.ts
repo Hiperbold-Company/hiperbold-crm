@@ -162,3 +162,18 @@ describe("edição", () => {
     expect(await mensagem(res)).toBe(ORDEM);
   });
 });
+
+describe("PATCH /api/v1/settings/campanhas", () => {
+  it.each([
+    [{ janela_inicio_hora: 8, janela_fim_hora: null }, MEIA],
+    [{ janela_inicio_hora: null, janela_fim_hora: 18 }, MEIA],
+    [{ janela_inicio_hora: 18, janela_fim_hora: 8 }, ORDEM],
+  ])("o padrão da organização também só aceita a janela inteira: %j", async (janela, frase) => {
+    const { PATCH } = await import("@/app/api/v1/settings/campanhas/route");
+    const res = await PATCH(
+      new NextRequest("http://x/api/v1/settings/campanhas", { method: "PATCH", body: JSON.stringify(janela) }),
+    );
+    expect(res.status).toBe(422);
+    expect((await res.json()).error.message).toBe(frase);
+  });
+});
