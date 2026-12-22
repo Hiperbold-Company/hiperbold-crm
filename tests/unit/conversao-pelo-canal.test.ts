@@ -95,6 +95,16 @@ describe("o envio pelo canal (o adapter)", () => {
     });
   });
 
+  it("200 sem resposta legível é incerto: repete, não recusa", async () => {
+    const f = vi.spyOn(globalThis, "fetch");
+    for (const corpo of ["<html>ok</html>", "", "{}"]) {
+      f.mockResolvedValueOnce(new Response(corpo, { status: 200 }));
+      const r = await zernioReportConversion(VENDA);
+      expect(r).toMatchObject({ outcome: "retry" });
+      expect(r).not.toHaveProperty("notReceived");
+    }
+  });
+
   it("429 e 5xx esperam; o Retry-After manda", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(resposta({}, 429, { "retry-after": "30" }));
     expect(await zernioReportConversion(VENDA)).toMatchObject({ outcome: "retry", retryInMs: 30_000 });

@@ -51,6 +51,7 @@ export type Database = {
           currency: string | null;
           detail: string | null;
           envio_iniciado_em: string | null;
+          envio_token: string | null;
           event_id: string | null;
           event_name: string;
           event_occurred_at: string | null;
@@ -76,6 +77,7 @@ export type Database = {
           currency?: string | null;
           detail?: string | null;
           envio_iniciado_em?: string | null;
+          envio_token?: string | null;
           event_id?: string | null;
           event_name: string;
           event_occurred_at?: string | null;
@@ -100,6 +102,7 @@ export type Database = {
           currency?: string | null;
           detail?: string | null;
           envio_iniciado_em?: string | null;
+          envio_token?: string | null;
           event_id?: string | null;
           event_name?: string;
           event_occurred_at?: string | null;
@@ -20228,6 +20231,7 @@ export type Database = {
           p_repetido: boolean;
           p_soltar: boolean;
           p_status: string;
+          p_token: string;
         };
         Returns: undefined;
       };

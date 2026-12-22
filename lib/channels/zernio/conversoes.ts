@@ -107,6 +107,11 @@ export async function zernioReportConversion(
     return { outcome: "rejected", detail: resumo(`zernio_${res.status} ${detalhe}`) };
   }
 
+  // Aceito sem dizer o que recebeu (corpo cortado, resposta de proxy): não se sabe se chegou. O mesmo evento repete.
+  if (typeof json?.eventsReceived !== "number" && !json?.eventsFailed) {
+    return { outcome: "retry", detail: `zernio_${res.status}: resposta sem confirmação` };
+  }
+
   const rastro = json?.traceId ? ` (trace ${json.traceId})` : "";
   if ((json?.eventsFailed ?? 0) > 0 || (json?.eventsReceived ?? 0) < 1) {
     return { outcome: "rejected", detail: resumo(`${motivoDaFalha(json?.failures)}${rastro}`) };

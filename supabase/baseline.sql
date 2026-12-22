@@ -127567,11 +127567,33 @@ grant execute on function public.fn_followup_patch(uuid,uuid,bigint,jsonb) to se
 -- Preenchida logo antes de o evento sair; apagada quando se sabe que ele não chegou (recusa, teste, limite de
 -- chamadas). Enquanto estiver aqui, ou com `status = 'sent'`, o valor conta como recebido pela Meta. Resposta
 -- incerta (rede, tempo esgotado, 5xx) mantém a reserva: a repetição leva o mesmo id, valor, moeda e data.
-alter table public.ad_conversion_dispatches add column if not exists envio_iniciado_em timestamptz;
+-- A repetição tem prazo: a Meta só reconhece o mesmo id por 48 horas, e depois disso contaria de novo. Passadas
+-- 47, a parte é encerrada (`envio_sem_confirmacao`): conta como recebida e não se repete, nem pelo botão.
+-- `envio_token` muda a cada tentativa: só quem fez a última pode soltar a reserva.
+alter table public.ad_conversion_dispatches
+  add column if not exists envio_iniciado_em timestamptz,
+  add column if not exists envio_token uuid;
 comment on column public.ad_conversion_dispatches.envio_iniciado_em is
   'Compra da Meta que saiu e ainda não tem resposta certa: conta como recebida (1311). Nulo = nada saiu, ou não chegou.';
 
 drop function if exists public.fn_valor_a_enviar_da_compra(uuid, uuid, uuid);
+drop function if exists public.fn_concluir_compra_meta(uuid, uuid, text, text, text, text, boolean, boolean);
+
+-- O primeiro instante gravado vence (última definição: 0402), menos na compra da Meta sem reserva: ali nada
+-- saiu, e a data que vale é a do Ganho de agora.
+create or replace function public.fn_preservar_conversao_enviada()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if old.status = 'sent' and new.status <> 'sent' then return old; end if;
+  if not (new.platform = 'meta_ads' and new.event_name ~ '^Purchase(:[0-9]+)?$' and old.envio_iniciado_em is null) then
+    new.event_occurred_at := coalesce(old.event_occurred_at, new.event_occurred_at);
+  end if;
+  new.google_action_id := coalesce(old.google_action_id, new.google_action_id);
+  return new;
+end;
+$$;
+revoke execute on function public.fn_preservar_conversao_enviada() from public, anon, authenticated;
+grant execute on function public.fn_preservar_conversao_enviada() to service_role;
 
 -- ---- o pedido na fila ----
 -- O pedido da venda aponta para a VENDA, não para o negócio: o worker de uma versão anterior a esta procura
@@ -127712,6 +127734,8 @@ declare
   v_recebido bigint;
   v_valor bigint;
   v_acao text := 'enviar';
+  v_token uuid := gen_random_uuid();
+  v_prazo timestamptz := now() - interval '47 hours';
 begin
   select * into v_lead from public.crm_leads
    where id = p_lead and organization_id = p_org for no key update;
@@ -127720,6 +127744,12 @@ begin
   end if;
   v_total := nullif(greatest(v_lead.value_cents, 0), 0);
   v_moeda := upper(coalesce(v_lead.currency, 'BRL'));
+
+  -- Sem resposta e fora do prazo de repetir: encerrada.
+  update public.ad_conversion_dispatches
+     set status = 'skipped', reason = 'envio_sem_confirmacao'
+   where organization_id = p_org and lead_id = p_lead and status <> 'sent' and envio_iniciado_em <= v_prazo
+     and reason is distinct from 'envio_sem_confirmacao' and reason is distinct from 'venda_excluida_envio_incerto';
 
   if p_venda is not null then
     v_evento := 'Venda:' || p_venda;
@@ -127738,11 +127768,15 @@ begin
        where id = v_linha.id;
       return jsonb_build_object('acao', 'venda_excluida');
     end if;
+    if v_linha.envio_iniciado_em <= v_prazo then
+      return jsonb_build_object('acao', 'envio_sem_confirmacao');
+    end if;
     -- `vendida_em` é o meio-dia do dia da venda: a de hoje, registrada de manhã, cairia no futuro.
     v_quando := least(v_venda.vendida_em, v_venda.created_at);
   else
     select * into v_linha from public.ad_conversion_dispatches
      where organization_id = p_org and lead_id = p_lead and status <> 'sent'
+       and (envio_iniciado_em is null or envio_iniciado_em > v_prazo)
        and (event_name = 'Purchase' or event_name ~ '^Purchase:[0-9]+$')
      order by envio_iniciado_em is null, length(event_name), event_name limit 1;
     if v_linha.id is null then
@@ -127753,7 +127787,8 @@ begin
     v_evento := coalesce(v_linha.event_name, case when v_partes = 0 then 'Purchase' else 'Purchase:' || (v_partes + 1) end);
     v_evento_id := p_lead || ':' || v_evento;
     v_quando := v_lead.closed_at;
-    if v_lead.status <> 'won' then
+    -- Reaberto com o envio sem resposta: primeiro se resolve o que saiu.
+    if v_lead.status <> 'won' and v_linha.envio_iniciado_em is null then
       return jsonb_build_object('acao', 'nao_e_ganho');
     end if;
     if v_total is null and p_valor_conversa > 0 then
@@ -127767,10 +127802,11 @@ begin
   if v_linha.envio_iniciado_em is not null then
     if p_reservar then
       update public.ad_conversion_dispatches
-         set status = 'skipped', reason = 'nova_tentativa_agendada', attempted_at = clock_timestamp()
+         set status = 'skipped', reason = 'nova_tentativa_agendada', attempted_at = clock_timestamp(),
+             envio_token = v_token
        where id = v_linha.id;
     end if;
-    return jsonb_build_object('acao', 'enviar', 'repetir', true, 'evento', v_evento, 'evento_id', v_linha.event_id,
+    return jsonb_build_object('acao', 'enviar', 'repetir', true, 'token', v_token, 'evento', v_evento, 'evento_id', v_linha.event_id,
       'valor_cents', v_linha.value_cents, 'moeda', v_linha.currency, 'ocorrido_em', v_linha.event_occurred_at);
   end if;
 
@@ -127809,19 +127845,19 @@ begin
   if p_reservar or v_acao <> 'enviar' then
     insert into public.ad_conversion_dispatches as d
       (organization_id, lead_id, platform, event_name, status, reason, event_id, value_cents, currency,
-       event_occurred_at, attempted_at, envio_iniciado_em)
+       event_occurred_at, attempted_at, envio_iniciado_em, envio_token)
     values (p_org, p_lead, 'meta_ads', v_evento, 'skipped',
             case when v_acao = 'enviar' then 'nova_tentativa_agendada' else v_acao end,
             v_evento_id, v_valor, v_moeda, v_quando, clock_timestamp(),
-            case when v_acao = 'enviar' then clock_timestamp() end)
+            case when v_acao = 'enviar' then clock_timestamp() end, case when v_acao = 'enviar' then v_token end)
     on conflict (organization_id, lead_id, event_name) do update
       set platform = excluded.platform, status = excluded.status, reason = excluded.reason, detail = null,
           event_id = excluded.event_id, value_cents = excluded.value_cents, currency = excluded.currency,
           event_occurred_at = excluded.event_occurred_at, attempted_at = excluded.attempted_at,
-          envio_iniciado_em = excluded.envio_iniciado_em
+          envio_iniciado_em = excluded.envio_iniciado_em, envio_token = excluded.envio_token
       where d.status <> 'sent';
   end if;
-  return jsonb_build_object('acao', v_acao, 'repetir', false, 'evento', v_evento, 'evento_id', v_evento_id,
+  return jsonb_build_object('acao', v_acao, 'repetir', false, 'token', v_token, 'evento', v_evento, 'evento_id', v_evento_id,
     'valor_cents', v_valor, 'moeda', v_moeda, 'ocorrido_em', v_quando, 'da_conversa', v_conversa,
     'parcial', v_acao = 'enviar' and p_venda is not null and v_valor < v_venda.valor_cents);
 end;
@@ -127831,12 +127867,13 @@ revoke execute on function public.fn_reservar_compra_meta(uuid, uuid, uuid, bool
 grant execute on function public.fn_reservar_compra_meta(uuid, uuid, uuid, boolean, bigint, text) to service_role;
 
 -- ---- o desfecho do envio reservado ----
--- `p_soltar`: a Meta com certeza não recebeu. O valor volta a faltar, e quem tinha ficado de fora por causa
--- dele volta à fila. `p_repetido`: a repetição foi aceita com o valor antigo; se o negócio mudou no
+-- `p_soltar`: a Meta com certeza não recebeu. O valor volta a faltar: quem tinha ficado de fora por causa dele
+-- volta à fila, e a venda que não foi chama o Ganho. A recusa do próprio Ganho não o chama de novo: seria um laço.
+-- `p_token`: o da reserva. O aceite vale de qualquer tentativa (o evento é o mesmo); a falha, só da última. `p_repetido`: a repetição foi aceita com o valor antigo; se o negócio mudou no
 -- intervalo, o Ganho confere a diferença.
 create or replace function public.fn_concluir_compra_meta(
   p_org uuid, p_lead uuid, p_evento text, p_status text, p_motivo text, p_detalhe text,
-  p_soltar boolean, p_repetido boolean)
+  p_soltar boolean, p_repetido boolean, p_token uuid)
 returns void
 language plpgsql
 security definer
@@ -127860,8 +127897,10 @@ begin
                        else 'venda_excluida_envio_incerto' end,
          detail = p_detalhe,
          envio_iniciado_em = case when p_soltar then null else d.envio_iniciado_em end,
+         envio_token = case when p_soltar then null else d.envio_token end,
          attempted_at = clock_timestamp()
-   where d.organization_id = p_org and d.lead_id = p_lead and d.event_name = p_evento and d.status <> 'sent';
+   where d.organization_id = p_org and d.lead_id = p_lead and d.event_name = p_evento and d.status <> 'sent'
+     and (p_status = 'sent' or d.envio_token = p_token);
   if not found then
     return;
   end if;
@@ -127875,6 +127914,9 @@ begin
     loop
       perform public.fn_enfileirar_compra_meta(p_org, p_lead, v_evento);
     end loop;
+    if v_ganho and p_evento like 'Venda:%' then
+      perform public.fn_enfileirar_compra_meta(p_org, p_lead, 'Purchase');
+    end if;
   elsif p_repetido and p_status = 'sent' and v_ganho and exists (
     select 1 from public.ad_conversion_dispatches d
      where d.organization_id = p_org and d.lead_id = p_lead and d.platform = 'meta_ads'
@@ -127885,8 +127927,8 @@ begin
 end;
 $$;
 
-revoke execute on function public.fn_concluir_compra_meta(uuid, uuid, text, text, text, text, boolean, boolean) from public, anon, authenticated;
-grant execute on function public.fn_concluir_compra_meta(uuid, uuid, text, text, text, text, boolean, boolean) to service_role;
+revoke execute on function public.fn_concluir_compra_meta(uuid, uuid, text, text, text, text, boolean, boolean, uuid) from public, anon, authenticated;
+grant execute on function public.fn_concluir_compra_meta(uuid, uuid, text, text, text, text, boolean, boolean, uuid) to service_role;
 
 -- ---- o reenvio pela tela alcança a venda e as outras partes do Ganho (última definição: 0803) ----
 create or replace function public.fn_solicitar_reenvio_conversao(p_org uuid, p_lead uuid, p_event text)
@@ -127905,6 +127947,8 @@ begin
   select * into v_linha from public.ad_conversion_dispatches
     where organization_id = p_org and lead_id = p_lead and event_name = p_event for update;
   if not found or v_linha.status = 'sent' then return false; end if;
+  -- Sem resposta há mais de 47 horas: repetir contaria em dobro.
+  if v_linha.envio_iniciado_em <= now() - interval '47 hours' then return false; end if;
   if p_event = 'LeadSubmitted' then
     if v_linha.platform <> 'meta_ads' or v_linha.event_occurred_at is null
        or v_linha.event_id is distinct from p_lead::text || ':LeadSubmitted'
@@ -127921,7 +127965,7 @@ begin
   elsif p_event !~ '^Purchase' and (v_linha.event_occurred_at is null or v_linha.google_action_id is null) then
     return false;
   end if;
-  if p_event ~ '^Purchase' and v_linha.remote_request_id is null and not exists (
+  if p_event ~ '^Purchase' and v_linha.remote_request_id is null and v_linha.envio_iniciado_em is null and not exists (
     select 1 from public.crm_leads where id = p_lead and organization_id = p_org and status = 'won'
   ) then return false; end if;
   if exists (select 1 from public.event_log where organization_id = p_org

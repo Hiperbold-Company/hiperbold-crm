@@ -23,6 +23,8 @@ export interface CompraReservada {
   ocorridoEm: string | null;
   /** O evento já saiu uma vez sem resposta certa: este é o mesmo, com o mesmo id e o mesmo valor. */
   repetir: boolean;
+  /** Desta tentativa: só a última pode soltar a reserva. */
+  token: string;
   daConversa: boolean;
   /** A venda leva menos que o próprio valor. */
   parcial: boolean;
@@ -57,6 +59,7 @@ export async function reservarCompra(
     moeda: String(r.moeda ?? "BRL"),
     ocorridoEm: typeof r.ocorrido_em === "string" ? r.ocorrido_em : null,
     repetir: r.repetir === true,
+    token: String(r.token),
     daConversa: r.da_conversa === true,
     parcial: r.parcial === true,
   };
@@ -84,6 +87,7 @@ export async function concluirCompra(
     p_detalhe: desfecho.detalhe,
     p_soltar: desfecho.soltar,
     p_repetido: compra.repetir,
+    p_token: compra.token,
   });
   if (error) throw new Error("Não foi possível persistir o resultado da conversão.");
 }
