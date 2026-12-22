@@ -28,6 +28,7 @@ if (!container) {
 }
 const URL_DO_BANCO = `postgresql://postgres:postgres@127.0.0.1:${Number(process.env.TEST_DB_PORT ?? 54329)}/postgres`;
 process.env.SUPABASE_DB_URL = URL_DO_BANCO;
+process.env.OPENROUTER_API_KEY = "fake";
 process.env.NEXT_PUBLIC_SUPABASE_URL ??= "https://placeholder.supabase.co";
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??= "placeholder-anon";
 process.env.SUPABASE_SERVICE_ROLE_KEY ??= "placeholder-service";
@@ -67,6 +68,8 @@ let m: {
   logger: typeof ObsLogger;
 };
 let enviados: string[] = [];
+/** Global da instalação: volta ao que era no fim do arquivo. */
+let modoDeCobranca = "desligado";
 
 interface Caso {
   contato: string;
@@ -120,6 +123,66 @@ async function decidir(c: Caso, decision: "accept" | "dismiss" = "accept") {
   return corpo.data!;
 }
 
+/** A recusa com erro: o status e o texto que a tela mostra. */
+async function decidirComErro(c: Caso) {
+  const res = await m.POST(
+    new NextRequest("http://local/x", {
+      method: "POST",
+      body: JSON.stringify({ decision: "accept", proposal_id: c.proposta }),
+    }),
+    { params: Promise.resolve({ id: c.negocio }) },
+  );
+  return { status: res.status, corpo: JSON.stringify(await res.json()) };
+}
+
+async function outroNegocio(c: Caso): Promise<Caso> {
+  const negocio = crypto.randomUUID();
+  const proposta = crypto.randomUUID();
+  await pool.query(
+    `insert into crm_leads (id, organization_id, pipeline_id, stage_id, contact_id, title, status)
+     values ($1,$2,$3,$4,$5,'Outro negócio','open')`,
+    [negocio, ORG, FUNIL, ETAPA, c.contato],
+  );
+  await pool.query(
+    `insert into crm_lead_reactivations (id, lead_id, organization_id, expires_at) values ($1,$2,$3, now() + interval '2 days')`,
+    [proposta, negocio, ORG],
+  );
+  return { ...c, negocio, proposta };
+}
+
+const conversa = async (c: Caso) =>
+  (
+    await pool.query<{
+      status: string;
+      assigned_to_user_id: string | null;
+      active_ai_agent_id: string | null;
+      last_handoff_at: Date | null;
+    }>(`select status, assigned_to_user_id, active_ai_agent_id, last_handoff_at from conversations where id = $1`, [c.conversa])
+  ).rows[0]!;
+const statusDaProposta = async (c: Caso) =>
+  (await pool.query<{ status: string }>(`select status from crm_lead_reactivations where id = $1`, [c.proposta])).rows[0]!.status;
+
+/** O teto de gasto da empresa, atingido. */
+async function estourarTeto() {
+  await pool.query(
+    `insert into ai_budgets (organization_id, monthly_limit_cents, enforcement_mode, enforcement_effective_at)
+     values ($1, 100, 'bloquear', now() - interval '1 day')
+     on conflict (organization_id) do update set monthly_limit_cents = 100, enforcement_mode = 'bloquear',
+       enforcement_effective_at = now() - interval '1 day'`,
+    [ORG],
+  );
+  await pool.query(`insert into llm_calls (organization_id, purpose, provider, model, cost_cents) values ($1,'agent_turn','openrouter','x',500)`, [ORG]);
+  await pool.query(
+    `insert into agent_inbox_items (organization_id, kind, severity, title, body) values ($1,'budget_warning','warn','aviso','aviso')
+     on conflict do nothing`,
+    [ORG],
+  );
+}
+async function soltarTeto() {
+  await pool.query(`update ai_budgets set enforcement_mode = 'off' where organization_id = $1`, [ORG]);
+  await pool.query(`delete from llm_calls where organization_id = $1 and cost_cents = 500`, [ORG]);
+}
+
 const crons = async (contato: string) =>
   (await pool.query<{ payload: Record<string, unknown> }>(`select payload from cron_jobs where contact_id = $1`, [contato])).rows;
 const avisos = async (contato: string) =>
@@ -135,6 +198,8 @@ async function rodarFila(contato: string): Promise<string> {
   const [job] = await m.queue.claimJobs(pool, { workerId: "retomada", maxConcurrency: 1 });
   expect(job?.contact_id).toBe(contato);
   let mandou = false;
+  // Um texto por cliente: o antibanimento veta o terceiro idêntico no mesmo número.
+  const texto = `Oi! Ainda posso ajudar com o pedido ${contato.slice(0, 8)}?`;
   const uso = {
     inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
     outputTokens: { total: 1, text: 1, reasoning: 0 },
@@ -164,7 +229,7 @@ async function rodarFila(contato: string): Promise<string> {
         mandou = true;
         return {
           content: [
-            { type: "tool-call", toolCallId: "c1", toolName: "send_message", input: JSON.stringify({ body: "Oi! Ainda posso ajudar?" }) },
+            { type: "tool-call", toolCallId: "c1", toolName: "send_message", input: JSON.stringify({ body: texto }) },
           ],
           finishReason: { unified: "tool-calls", raw: undefined },
           usage: uso,
@@ -203,8 +268,9 @@ async function rodarFila(contato: string): Promise<string> {
     await m.fronteira.withServiceJob(pool, job!, () => handler(job!, pool, { workerId: "retomada" }));
     await m.queue.completeJob(pool, job!.id, "retomada");
   } catch (err) {
-    const stale = (err as Error).message === "service_boundary_stale";
-    if (!stale) throw err;
+    // A régua de `terminal` do worker: fronteira velha ou veto permanente.
+    const terminal = (err as Error).message === "service_boundary_stale" || (err as { terminal?: unknown }).terminal === true;
+    if (!terminal) throw err;
     await m.dispor.disporJobAposFalha(pool, job!, "retomada", err, true, log);
   }
   return job!.id;
@@ -221,6 +287,8 @@ const statusDo = async (job: string) =>
 
 beforeAll(async () => {
   mocks.banco = pgComoSupabase(pool);
+  const { rows: cobranca } = await pool.query<{ modo: string }>(`select modo from billing_settings where id = 1`);
+  modoDeCobranca = cobranca[0]?.modo ?? modoDeCobranca;
   m = {
     POST: (await import("@/app/api/v1/leads/[id]/reactivation/route")).POST,
     followup: await import("@/lib/agent-engine/agent/followup-turn"),
@@ -238,6 +306,10 @@ beforeAll(async () => {
     `insert into organizations (id, slug, legal_name, display_name) values
        ($1,'retomada-a','Retomada A','Retomada A'), ($2,'retomada-b','Retomada B','Retomada B') on conflict do nothing`,
     [ORG, OUTRA_ORG],
+  );
+  await pool.query(
+    `insert into user_organizations (organization_id, user_id, role) values ($1,$2,'agent') on conflict do nothing`,
+    [ORG, USUARIO],
   );
   await pool.query(
     `insert into channel_sessions (id, organization_id, waha_session_name, status, webhook_secret_encrypted)
@@ -268,6 +340,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await pool.query("delete from platform_config where chave = 'MODELOS_DA_INSTALACAO'");
+  await pool.query(`update billing_settings set modo = $1 where id = 1`, [modoDeCobranca]);
   await pool.end();
 });
 
@@ -276,6 +349,9 @@ beforeEach(async () => {
   mocks.audit.mockClear();
   await pool.query(`update job_queue set status = 'done' where status in ('pending','running')`);
   await pool.query(`update cron_jobs set enabled = false`);
+  await pool.query(`update channel_sessions set metadata = '{}', phone_number = null where id = $1`, [CANAL]);
+  await pool.query(`update billing_settings set modo = 'desligado' where id = 1`);
+  await soltarTeto();
   await pool.query(`update ai_agents set published_version_id = $1, paused_at = null, operation_mode = 'automatic' where id = $2`, [VERSAO, AGENTE]);
 });
 
@@ -303,16 +379,63 @@ describe("a retomada aprovada sai, com a fronteira do atendimento capturada na a
     expect(r).toMatchObject({ motivo: null, conversation_id: c.conversa });
   });
 
-  it("atendimento encerrado com dono antigo: reabre, solta o dono e a mensagem sai", async () => {
+  it("atendimento encerrado sem dono, com distribuição automática ligada: reabre para a IA e ninguém é sorteado", async () => {
     const c = await novoCaso();
+    const controle = await novoCaso();
     await pool.query(
-      `update conversations set status = 'closed', assignee_kind = 'user', assigned_to_user_id = $2 where id = $1`,
-      [c.conversa, USUARIO],
+      `insert into channel_routing_policies (organization_id, channel_session_id, distribution_mode, default_assignee_user_id)
+       values ($1,$2,'round_robin',$3)`,
+      [ORG, CANAL, USUARIO],
     );
-    expect(await decidir(c)).toMatchObject({ envio_agendado: true, conversation_id: c.conversa });
+    await pool.query(
+      `insert into attendant_availability (organization_id, user_id, is_available, capacity, schedule)
+       values ($1,$2,true,50,'{}')
+       on conflict (organization_id, user_id) do update set is_available = true, capacity = 50, schedule = '{}'`,
+      [ORG, USUARIO],
+    );
+    try {
+      await pool.query(`update conversations set active_ai_agent_id = $2 where id = $1`, [c.conversa, AGENTE]);
+      await pool.query(`update conversations set status = 'closed' where id = any($1)`, [[c.conversa, controle.conversa]]);
+      await pool.query(`update event_log set status = 'done' where event_type = 'conversation.routing_requested'`);
+      expect(await decidir(c)).toMatchObject({ envio_agendado: true, conversation_id: c.conversa });
+      // O controle reabre pelo caminho comum: prova que a distribuição está mesmo ligada.
+      await pool.query(`select public.fn_service_status($1,$2,'open')`, [ORG, controle.conversa]);
+      const { runRoutingWorker } = await import("@/lib/routing/worker");
+      const resumo = await runRoutingWorker({ now: new Date(Date.now() + 1000) });
+      expect(resumo.errors).toEqual([]);
+      expect((await conversa(controle)).assigned_to_user_id, JSON.stringify(resumo)).toBe(USUARIO);
+      expect(await conversa(c)).toMatchObject({ status: "ai_handling", assigned_to_user_id: null, active_ai_agent_id: AGENTE });
+      await disparar();
+      await rodarFila(c.contato);
+      expect(enviados).toHaveLength(1);
+      // Nem depois do turno: nenhum pedido ficou para a próxima rodada.
+      const pedidos = await pool.query(
+        `select 1 from event_log where entity_id = $1 and event_type = 'conversation.routing_requested' and status in ('pending','processing')`,
+        [c.conversa],
+      );
+      expect(pedidos.rows).toEqual([]);
+      await runRoutingWorker({ now: new Date(Date.now() + 2000) });
+      expect((await conversa(c)).assigned_to_user_id).toBeNull();
+    } finally {
+      await pool.query(`delete from channel_routing_policies where organization_id = $1`, [ORG]);
+    }
+  });
+
+  it("dois negócios do mesmo contato: uma mensagem só, em sequência ou ao mesmo tempo", async () => {
+    const c = await novoCaso();
+    const outro = await outroNegocio(c);
+    expect((await decidir(c)).envio_agendado).toBe(true);
+    // Com o cron já disparado, quem segura é o job que ainda está na fila.
     await disparar();
+    expect(await decidir(outro)).toMatchObject({ envio_agendado: false, motivo: "retorno_ja_agendado" });
+    expect(await crons(c.contato)).toHaveLength(1);
     await rodarFila(c.contato);
     expect(enviados).toHaveLength(1);
+
+    const d = await novoCaso();
+    const juntos = await Promise.all([d, await outroNegocio(d), await outroNegocio(d)].map((x) => decidir(x)));
+    expect(juntos.filter((r) => r.envio_agendado)).toHaveLength(1);
+    expect(await crons(d.contato)).toHaveLength(1);
   });
 
   it("a recusa não agenda nem escreve nada na tela", async () => {
@@ -339,6 +462,51 @@ describe("o que não vai sair é dito na hora, e nada é agendado", () => {
     ["contato anonimizado", "contato_anonimizado", (c) => pool.query(`update contacts set is_anonymized = true, anonymized_at = now() where id = $1`, [c.contato])],
     ["só atendimento humano", "conversa_com_a_equipe", (c) => pool.query(`update contacts set force_human = true where id = $1`, [c.contato])],
     [
+      "atendimento encerrado de um colega, em número fechado pela lista de teste",
+      "conversa_com_a_equipe",
+      async (c) => {
+        await fecharNumero();
+        await pool.query(
+          `update conversations set status = 'closed', assignee_kind = 'user', assigned_to_user_id = $2, assigned_to_user_name = 'Rosana' where id = $1`,
+          [c.conversa, USUARIO],
+        );
+      },
+    ],
+    ["fora da lista de teste", "ia_nao_atende_o_contato", fecharNumero],
+    [
+      "sem autorização",
+      "ia_nao_atende_o_contato",
+      () => pool.query(`update channel_sessions set metadata = '{"ai_gate":"allowlist"}' where id = $1`, [CANAL]),
+    ],
+    [
+      "o cliente é um número da própria instalação",
+      "ia_nao_atende_o_contato",
+      (c) =>
+        pool.query(
+          `update channel_sessions set phone_number = (select phone_number from contacts where id = $2) where id = $1`,
+          [CANAL, c.contato],
+        ),
+    ],
+    ["teto de gasto atingido", "sem_saldo_de_ia", estourarTeto],
+    [
+      "carteira de tokens vazia",
+      "sem_saldo_de_ia",
+      async () => {
+        await pool.query(`update billing_settings set modo = 'bloquear' where id = 1`);
+        await pool.query(
+          `insert into billing_contracts (organization_id, plan_id, status, bloqueio_a_partir_de)
+           select $1, id, 'ativa', now() - interval '1 day' from billing_plans limit 1
+           on conflict (organization_id) do update set bloqueio_a_partir_de = now() - interval '1 day'`,
+          [ORG],
+        );
+        await pool.query(
+          `insert into billing_plan_adjustments (organization_id, limits) values ($1, '{"tokens_ia_mes": 0}')
+           on conflict (organization_id) do update set limits = '{"tokens_ia_mes": 0}'`,
+          [ORG],
+        );
+      },
+    ],
+    [
       "retorno já agendado",
       "retorno_ja_agendado",
       (c) =>
@@ -348,21 +516,73 @@ describe("o que não vai sair é dito na hora, e nada é agendado", () => {
         ),
     ],
   ];
+  /** Só a lista de teste passa, e o cliente não está nela. */
+  function fecharNumero() {
+    return pool.query(`update channel_sessions set metadata = '{"ai_gate":"allowlist","ai_gate_mode":"pre_go_live"}' where id = $1`, [CANAL]);
+  }
+
   it.each(casos)("%s", async (_nome, motivo, preparar) => {
     const c = await novoCaso();
     await preparar(c);
     const antes = (await crons(c.contato)).length;
+    const conversaAntes = await conversa(c);
     const r = await decidir(c);
     expect(r).toMatchObject({ status: "accepted", envio_agendado: false, motivo });
     expect(r.mensagem).toMatch(/^Aprovada/);
     expect(r.conversation_id).toBe(motivo === "contato_anonimizado" ? null : c.conversa);
     expect(await crons(c.contato)).toHaveLength(antes);
+    expect(await conversa(c)).toEqual(conversaAntes);
     expect(mocks.audit).toHaveBeenCalledWith(
       expect.objectContaining({
         action: "lead.reactivation_accepted",
         metadata: expect.objectContaining({ envio_agendado: false, motivo }),
       }),
     );
+  });
+
+  it("diz o nome de quem atende", async () => {
+    const c = await novoCaso();
+    await pool.query(
+      `update conversations set assignee_kind = 'user', assigned_to_user_id = $2, assigned_to_user_name = 'Rosana' where id = $1`,
+      [c.conversa, USUARIO],
+    );
+    expect((await decidir(c)).mensagem).toContain("está com Rosana");
+  });
+
+  it("proposta vencida que o relógio ainda não encerrou: recusa com o motivo", async () => {
+    const c = await novoCaso();
+    await pool.query(
+      `update crm_lead_reactivations set proposed_at = now() - interval '3 days', expires_at = now() - interval '1 minute' where id = $1`,
+      [c.proposta],
+    );
+    const r = await decidirComErro(c);
+    expect(r.status).toBe(409);
+    expect(r.corpo).toContain("encerrada pelo prazo");
+    expect(await statusDaProposta(c)).toBe("pending");
+    expect(await crons(c.contato)).toEqual([]);
+  });
+
+  it.each([
+    ["o agendamento falha", "cron_jobs", "insert"],
+    ["o registro da decisão falha", "crm_lead_activities", "insert"],
+  ])("%s: a proposta volta a esperar, e nada fica para sair", async (_nome, tabela, evento) => {
+    const c = await novoCaso();
+    await pool.query(`update conversations set status = 'closed' where id = $1`, [c.conversa]);
+    await pool.query(
+      `create or replace function public.t1310_falha() returns trigger language plpgsql as $$ begin raise exception 'falha de teste'; end $$`,
+    );
+    await pool.query(`create trigger t1310_falha before ${evento} on public.${tabela} for each row execute function public.t1310_falha()`);
+    try {
+      expect((await decidirComErro(c)).status).toBe(500);
+    } finally {
+      await pool.query(`drop trigger t1310_falha on public.${tabela}`);
+      await pool.query(`drop function public.t1310_falha()`);
+    }
+    expect(await statusDaProposta(c)).toBe("pending");
+    expect((await disparar()).fired).toBe(0);
+    if (tabela === "cron_jobs") expect((await conversa(c)).status).toBe("closed");
+    // E a pessoa consegue aprovar de novo.
+    expect((await decidir(c)).envio_agendado).toBe(true);
   });
 
   it("sem conversa: não cria uma para poder agendar", async () => {
@@ -405,6 +625,19 @@ describe("a falha depois da aprovação aparece na Central", () => {
     await pool.query(`update conversations set assignee_kind = 'user', assigned_to_user_id = $2 where id = $1`, [c.conversa, USUARIO]);
     await rodarFila(c.contato);
     expect(enviados).toEqual([]);
+    expect(await avisos(c.contato)).toEqual([
+      { title: "A retomada aprovada não foi enviada", ref_kind: "conversation", ref_id: c.conversa },
+    ]);
+  });
+
+  it("o saldo acaba entre a aprovação e o turno: nada é escrito ao cliente nem passado a uma pessoa", async () => {
+    const c = await novoCaso();
+    expect((await decidir(c)).envio_agendado).toBe(true);
+    await disparar();
+    await estourarTeto();
+    await rodarFila(c.contato);
+    expect(enviados).toEqual([]);
+    expect(await conversa(c)).toMatchObject({ assigned_to_user_id: null, last_handoff_at: null });
     expect(await avisos(c.contato)).toEqual([
       { title: "A retomada aprovada não foi enviada", ref_kind: "conversation", ref_id: c.conversa },
     ]);

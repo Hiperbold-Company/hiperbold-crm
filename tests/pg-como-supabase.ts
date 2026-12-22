@@ -559,6 +559,7 @@ class AtualizacaoPg<T> implements PromiseLike<RespostaFalsa<unknown>> {
   }
 
   lte(coluna: string, valor: unknown): this { this.filtros.push(["<=", coluna, valor]); return this; }
+  gt(coluna: string, valor: unknown): this { this.filtros.push([">", coluna, valor]); return this; }
   or(expressao: string): this { this.ou = ouTemporal(expressao); return this; }
 
   /**

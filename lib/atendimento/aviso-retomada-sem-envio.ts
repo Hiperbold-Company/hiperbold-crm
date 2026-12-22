@@ -47,6 +47,9 @@ export async function avisarRetomadaSemEnvio(
         : `select exists (
              select 1 from job_queue
               where organization_id = $1 and id = $2 and contact_id = $3 and status = 'failed'
+           ) and not exists (
+             select 1 from send_ledger l
+              where l.organization_id = $1 and l.job_id = $2 and l.status in ('accepted','queued','requested')
            ) as nao_saiu`,
       [job.organization_id, job.id, job.contact_id],
     );

@@ -64,12 +64,12 @@ describe("aprovar a retomada responde na tela", () => {
       status: "accepted",
       envio_agendado: true,
       motivo: null,
-      mensagem: "Aprovada. A IA vai escrever ao cliente no próximo horário de envio permitido.",
+      mensagem: "Aprovada. A IA vai tentar escrever ao cliente no próximo horário de envio permitido. Se não sair, avisamos na Central.",
       conversation_id: "conv-1",
     };
     abrir();
     fireEvent.click(screen.getByRole("button", { name: "Retomar contato com este negócio" }));
-    const aviso = await screen.findByText(/A IA vai escrever ao cliente/);
+    const aviso = await screen.findByText(/A IA vai tentar escrever ao cliente/);
     expect(aviso.closest("[data-sonner-toast]")?.getAttribute("data-type")).toBe("success");
   });
 

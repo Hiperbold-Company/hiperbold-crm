@@ -1184,6 +1184,12 @@ export async function comHandoffSeOrcamentoAcabar<T>(
      * ele existir: o motivo do desvio é justamente não haver mais orçamento.
      */
     avisarLead: () => Promise<DesfechoDoAviso>;
+    /**
+     * Retomada aprovada por uma pessoa (`source: 'reactivation'`): o cliente
+     * está parado há semanas e não perguntou nada, então não há vácuo a cobrir.
+     * O saldo que acaba aqui só avisa a equipe (`aviso-retomada-sem-envio.ts`).
+     */
+    retomadaAprovada?: boolean;
     log: Logger;
   },
   chamada: () => Promise<T>,
@@ -1192,6 +1198,10 @@ export async function comHandoffSeOrcamentoAcabar<T>(
     return await chamada();
   } catch (err) {
     if (!(err instanceof LlmBudgetExceededError)) throw err;
+    if (ctx.retomadaAprovada === true) {
+      ctx.log.warn('retomada interrompida por falta de saldo de IA: nada foi escrito ao cliente');
+      throw err;
+    }
     // Subclasses (fase F3, decisão 7 e fase F4, decisão 6): mesma escolta,
     // textos próprios; ver o cabeçalho de HANDOFF_REASON_CARTEIRA/
     // HANDOFF_REASON_ASSINATURA sobre por que só `reason` (e os textos abaixo)
@@ -2504,6 +2514,7 @@ export async function runAgentTurn(
               ...(deps.sleep !== undefined ? { sleep: deps.sleep } : {}),
             },
           ),
+        retomadaAprovada: job.kind === 'followup_turn' && job.payload.source === 'reactivation',
         log: logDaEscolta,
       },
       () => executarTurnoDoAgente(deps, job, pool, ctx, input),

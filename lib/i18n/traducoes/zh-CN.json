@@ -8396,7 +8396,6 @@
   "O modelo do aviso ao atendente não existe nesta conexão, não está aprovado ou tem variável que não é texto. Escolha outro modelo.": "客服通知的模板在此连接中不存在、未获批准，或包含非文本变量。请选择其他模板。",
   "Preencha todas as variáveis do modelo do aviso ao atendente.": "请填写客服通知模板的所有变量。",
   "Aprovada. A IA vai preparar uma sugestão de mensagem para a equipe revisar na conversa.": "已批准。AI 将准备一条建议消息，供团队在会话中审核。",
-  "Aprovada. A IA vai escrever ao cliente no próximo horário de envio permitido.": "已批准。AI 将在下一个允许发送的时间给客户发消息。",
   "Aprovada, mas nenhuma mensagem vai sair: este negócio não tem contato.": "已批准，但不会发送消息：此商机没有联系人。",
   "Aprovada. Ainda não há conversa com este cliente, então comece você a conversa.": "已批准。目前还没有与该客户的会话，请由您发起。",
   "Aprovada. A IA não escreve em grupos, então escreva você no grupo.": "已批准。AI 不会在群组中发消息，请由您在群里发送。",
@@ -8412,5 +8411,9 @@
   "Aprovada. Este cliente já tem um retorno agendado, então nenhuma outra mensagem foi criada.": "已批准。该客户已有预定的跟进，因此未创建其他消息。",
   "Aprovada, mas não foi possível agendar a mensagem. Escreva você ao cliente.": "已批准，但无法安排消息。请由您联系客户。",
   "A retomada aprovada não foi enviada": "已批准的重新联系未发送",
-  "A equipe aprovou retomar o contato com este cliente, mas a IA não enviou a mensagem. Abra a conversa e escreva você ao cliente.": "团队已批准重新联系该客户，但 AI 未发送消息。请打开会话并由您联系客户。"
+  "A equipe aprovou retomar o contato com este cliente, mas a IA não enviou a mensagem. Abra a conversa e escreva você ao cliente.": "团队已批准重新联系该客户，但 AI 未发送消息。请打开会话并由您联系客户。",
+  "Aprovada. A IA vai tentar escrever ao cliente no próximo horário de envio permitido. Se não sair, avisamos na Central.": "已批准。AI 将在下一个允许发送的时间尝试给客户发消息。如果未发出，我们会在通知中心提醒您。",
+  "Aprovada, mas a IA não pode escrever: o saldo ou o limite de gasto com IA da empresa acabou. Escreva você ao cliente.": "已批准，但 AI 无法发消息：公司的 AI 余额或支出上限已用完。请由您联系客户。",
+  "Aprovada. A conversa está com {nome} e a IA não escreve nela. Combine com {nome} quem escreve ao cliente.": "已批准。该会话由 {nome} 负责，AI 不会在其中发消息。请与 {nome} 商定由谁联系客户。",
+  "Não foi possível agendar a mensagem. A sugestão continua no negócio para você tentar de novo.": "无法安排消息。建议仍保留在该商机中，您可以重试。"
 }

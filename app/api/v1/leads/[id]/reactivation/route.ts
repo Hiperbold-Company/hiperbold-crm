@@ -29,12 +29,13 @@ import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
 import {
   agendarRetomada,
+  cancelarRetomada,
+  desfazerAceite,
   mensagemDaRetomada,
   verificarEnvioDaRetomada,
   type VerificacaoDaRetomada,
 } from "@/lib/leads/envio-da-retomada";
 import { logger } from "@/lib/logger";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -73,7 +74,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
 
   // O UPDATE condicional É a trava: `status = 'pending'` no WHERE. Ler-e-depois-
   // escrever deixaria a janela em que o watcher vence a proposta no meio.
-  const { data: decidida, error } = await supabase
+  // Aceitar exige o prazo de pé: o vencimento é um cron, e entre o prazo e a
+  // rodada dele a proposta vencida ainda está `pending`.
+  let decidir = supabase
     .from("crm_lead_reactivations")
     .update({
       status: decision === "accept" ? "accepted" : "dismissed",
@@ -83,9 +86,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     .eq("id", proposal_id)
     .eq("lead_id", leadId)
     .eq("organization_id", orgId)
-    .eq("status", "pending")
-    .select("id, expires_at")
-    .maybeSingle();
+    .eq("status", "pending");
+  if (decision === "accept") decidir = decidir.gt("expires_at", new Date().toISOString());
+  const { data: decidida, error } = await decidir.select("id, expires_at").maybeSingle();
 
   if (error) return falhaInterna("internal_error", error, { requestId });
   if (!decidida) {
@@ -111,7 +114,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       // antes do prazo com o negócio aberto = ele fechou e reabriu, ou voltou a
       // andar: não dá para dizer "o negócio fechou" a quem o vê aberto.
       let motivo = t("decidida");
-      if (proposta.status === "expired") {
+      if (proposta.status === "pending") {
+        motivo = t("encerrada pelo prazo");
+      } else if (proposta.status === "expired") {
         const peloPrazo =
           !proposta.decided_at ||
           !proposta.expires_at ||
@@ -149,18 +154,42 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     .maybeSingle();
   const contactId = (lead as { contact_id: string | null } | null)?.contact_id ?? null;
 
-  // A mensagem vai sair? Perguntado ANTES de agendar: a aprovação já está
-  // gravada, então daqui em diante nada lança — falha vira motivo na tela.
+  // Aceite e agendamento andam juntos: sem um, o outro é desfeito.
+  const voltaAEsperar = () =>
+    desfazerAceite(getRequestPool(), { organizationId: orgId, leadId, proposalId: proposal_id, userId });
+  let retornoId: string | null = null;
   let envio: VerificacaoDaRetomada | null = null;
   if (decision === "accept") {
     try {
-      const { llmCfg, log } = requestTurnDeps();
+      const pool = getRequestPool();
+      const { llmCfg, log, knobs } = requestTurnDeps();
       envio = await verificarEnvioDaRetomada(
-        { pool: getRequestPool(), llmCfg, log },
+        { pool, llmCfg, log, tetoDeTurnosPorHora: knobs.maxAiTurnsPerContactPerHour },
         { organizationId: orgId, contactId },
       );
+      // `cron_jobs` + `followup_turn` é como toda mensagem agendada sai deste
+      // produto, com a fronteira do atendimento capturada agora: sem ela o
+      // worker recusa o turno.
+      if (envio.envia && contactId) {
+        const agendamento = await agendarRetomada(pool, {
+          organizationId: orgId,
+          contactId,
+          conversationId: envio.conversationId,
+          proposalId: proposal_id,
+        });
+        if (agendamento.agendada) retornoId = agendamento.retorno.id;
+        else envio = { envia: false, conversationId: envio.conversationId, ...agendamento };
+      }
     } catch (err) {
       registraFalhaDoEnvio(err, { orgId, leadId, requestId });
+      if (await voltaAEsperar()) {
+        return fail(
+          "internal_error",
+          t("Não foi possível agendar a mensagem. A sugestão continua no negócio para você tentar de novo."),
+          500,
+          { requestId },
+        );
+      }
       envio = { envia: false, motivo: "falha", conversationId: null };
     }
   }
@@ -194,40 +223,30 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       erro: atividade.error,
       requestId,
     });
-    return fail(
-      "activity_write_failed",
-      t("A decisão não pôde ser registrada. Nada foi enviado ao cliente."),
-      500,
-      { requestId },
-    );
+    // Só diz "nada foi enviado" se o agendamento foi mesmo retirado. Já
+    // disparado, a mensagem segue e a falha do registro fica no aviso acima.
+    const parado = !retornoId || (await cancelarRetomada(getRequestPool(), orgId, retornoId).catch(() => false));
+    if (parado) {
+      if (decision === "accept") await voltaAEsperar();
+      return fail(
+        "activity_write_failed",
+        t("A decisão não pôde ser registrada. Nada foi enviado ao cliente."),
+        500,
+        { requestId },
+      );
+    }
   }
 
-  // ── O ENVIO, pelo caminho que JÁ EXISTE ─────────────────────────────────
-  //
-  // `cron_jobs` + `followup_turn` é como toda mensagem agendada sai deste
-  // produto, com a fronteira do atendimento capturada agora: sem ela o worker
-  // recusa o turno. Vem DEPOIS da atividade porque a falha dela responde "nada
-  // foi enviado ao cliente".
-  if (envio?.envia && contactId) {
-    try {
-      const retorno = await agendarRetomada(createAdminClient(), {
-        organizationId: orgId,
-        contactId,
-        proposalId: proposal_id,
-      });
-      await audit({
-        action: "followup.scheduled",
-        actorUserId: userId,
-        organizationId: orgId,
-        resourceType: "cron_job",
-        resourceId: retorno.id,
-        requestId,
-        metadata: { via: "reactivation", contact_id: contactId, lead_id: leadId, proposal_id },
-      });
-    } catch (err) {
-      registraFalhaDoEnvio(err, { orgId, leadId, requestId });
-      envio = { envia: false, motivo: "falha", conversationId: envio.conversationId };
-    }
+  if (retornoId) {
+    await audit({
+      action: "followup.scheduled",
+      actorUserId: userId,
+      organizationId: orgId,
+      resourceType: "cron_job",
+      resourceId: retornoId,
+      requestId,
+      metadata: { via: "reactivation", contact_id: contactId, lead_id: leadId, proposal_id },
+    });
   }
 
   await audit({
