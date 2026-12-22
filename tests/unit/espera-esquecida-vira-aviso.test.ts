@@ -167,6 +167,17 @@ describe("a espera esquecida vira aviso", () => {
     expect(avisos(chamadas)).toEqual([]);
   });
 
+  it("fora do horário de envio do canal: não avisa; aberto o horário há mais de 15 min, avisa", async () => {
+    const segurada = (ate: string) =>
+      esperando({ metadata: { queued_reason: "channel_session_not_working", aguarda_janela_ate: ate } });
+    const fechado = clientDuble([segurada(minutosAtras(-60))]);
+    expect((await recoverStuckMessages(fechado.client as never, AGORA, "req-j1")).esperando).toBe(0);
+    expect(avisos(fechado.chamadas)).toEqual([]);
+
+    const aberto = clientDuble([segurada(minutosAtras(16))]);
+    expect((await recoverStuckMessages(aberto.client as never, AGORA, "req-j2")).esperando).toBe(1);
+  });
+
   it("sem motivo (pode ter saído) também avisa, e pede para conferir antes de escrever de novo", async () => {
     const semMotivo = clientDuble([esperando({ metadata: {} })]);
     expect((await recoverStuckMessages(semMotivo.client as never, AGORA, "req-4")).esperando).toBe(1);

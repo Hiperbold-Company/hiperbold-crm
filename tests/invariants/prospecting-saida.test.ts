@@ -176,6 +176,8 @@ describe("saída configurável — uma vez por mensagem, do envio à entrega (ba
         redriveMinAgeMs: 0,
         redriveBatchSize: 50,
         redriveSpacingMs: 1,
+        // Dentro do horário de envio, a qualquer hora que a suíte rode.
+        agora: () => new Date("2026-12-21T15:00:00Z"),
       },
       log,
     );

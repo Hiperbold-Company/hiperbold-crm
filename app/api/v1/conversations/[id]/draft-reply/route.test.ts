@@ -13,6 +13,8 @@ const deps = vi.hoisted(() => ({
   pool: vi.fn(),
   listar: vi.fn(),
   maybeSingle: vi.fn(),
+  gerar: vi.fn(),
+  limite: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: deps.requireRole }));
@@ -20,7 +22,8 @@ vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: async () => n
 vi.mock("@/lib/supabase/server", () => ({ createClient: deps.createClient }));
 vi.mock("@/lib/agent-engine/db/request-pool", () => ({ getRequestPool: deps.pool }));
 vi.mock("@/lib/agent-engine/agent/request-deps", () => ({ requestTurnDeps: () => ({}) }));
-vi.mock("@/lib/agent-engine/agent/reply-drafts", () => ({ generateReplyDraft: vi.fn() }));
+vi.mock("@/lib/agent-engine/agent/reply-drafts", () => ({ generateReplyDraft: deps.gerar }));
+vi.mock("@/lib/ai/dispatcher/rate-limit", () => ({ checkRateLimit: deps.limite }));
 vi.mock("@/lib/agent-engine/agent/sugestoes-da-conversa", () => ({
   listarSugestoesDaConversa: deps.listar,
 }));
@@ -30,7 +33,7 @@ vi.mock("@/lib/logger", () => ({
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("@/lib/i18n/dicionario", () => ({ traduzir: (texto: string) => texto }));
 
-import { GET } from "./route";
+import { GET, POST } from "./route";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const CONVERSA = "22222222-2222-4222-8222-222222222222";
@@ -95,5 +98,33 @@ describe("GET /api/v1/conversations/[id]/draft-reply", () => {
 
     expect(res.status).toBe(404);
     expect(deps.listar).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/v1/conversations/[id]/draft-reply — limite por pessoa", () => {
+  const post = () =>
+    POST(new NextRequest(`http://localhost/api/v1/conversations/${CONVERSA}/draft-reply`, { method: "POST" }), ctx());
+
+  it("acima do limite responde 429 com Retry-After e não chama o modelo", async () => {
+    conversaNoBanco(true);
+    deps.limite.mockResolvedValue({ allowed: false, count: 21, limit: 20 });
+
+    const res = await post();
+
+    expect(res!.status).toBe(429);
+    expect(res!.headers.get("Retry-After")).toBe("60");
+    expect((await res!.json()).error.code).toBe("rate_limited");
+    expect(deps.gerar).not.toHaveBeenCalled();
+  });
+
+  it("dentro do limite gera a sugestão, contando por pessoa", async () => {
+    conversaNoBanco(true);
+    deps.limite.mockResolvedValue({ allowed: true, count: 1, limit: 20 });
+    deps.gerar.mockResolvedValue({ kind: "ready" });
+
+    await post();
+
+    expect(deps.gerar).toHaveBeenCalledTimes(1);
+    expect(deps.limite.mock.calls[0]![0]).toContain("user-1");
   });
 });

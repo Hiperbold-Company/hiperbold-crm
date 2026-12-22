@@ -54,7 +54,7 @@ import { autorizaCron } from "@/lib/auth/cron-auth";
 import { recursoOcioso } from "@/lib/cron/piso-ocioso";
 import { idiomaDoAviso, preencher } from "@/lib/i18n/idioma-do-aviso";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { esperaTemDono } from "@/lib/messaging/linha-em-espera";
+import { esperaTemDono, seguradaPelaJanelaAte } from "@/lib/messaging/linha-em-espera";
 
 export const dynamic = "force-dynamic";
 
@@ -91,8 +91,9 @@ interface EsperaRow {
   channel_sessions: { status: string | null } | null;
 }
 
+/** O prazo conta da abertura do horário de envio, quando é ele que segura a linha. */
 const vencimentoDaEspera = (m: EsperaRow): number =>
-  new Date(m.created_at).getTime() + ESPERA_ESQUECIDA_MS;
+  Math.max(new Date(m.created_at).getTime(), seguradaPelaJanelaAte(m.metadata)) + ESPERA_ESQUECIDA_MS;
 
 /** Teto por invocação — a rodada seguinte pega o resto. */
 const SCAN_LIMIT = 500;
@@ -160,6 +161,8 @@ async function avisarEsperaEsquecida(
   const porOrg = new Map<string, EsperaRow[]>();
   for (const m of (data ?? []) as unknown as EsperaRow[]) {
     if (m.channel_sessions?.status !== "WORKING" || esperaTemDono(m.metadata)) continue;
+    // Fora do horário de envio do canal, esperar também é o certo.
+    if (vencimentoDaEspera(m) > now.getTime()) continue;
     porOrg.set(m.organization_id, [...(porOrg.get(m.organization_id) ?? []), m]);
   }
 

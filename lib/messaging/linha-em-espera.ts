@@ -11,6 +11,8 @@
  * - `adiado_sem_envio`: a agenda adiou o envio. Só o replay a leva, porque só ele
  *   confere a agenda de novo;
  * - `vetado_sem_envio`: o atendimento mudou de dono antes do canal. Ninguém leva.
+ * `aguarda_janela_ate` não é marca de parada: acompanha a `queued_reason` e diz até
+ * quando o vigia segura a linha porque o horário de envio do canal está fechado.
  *
  * TIRAR a marca num UPDATE condicionado a ela é a trava: quem tira envia, quem lê
  * zero linhas não.
@@ -18,6 +20,14 @@
 export const MARCA_DE_ESPERA = "queued_reason";
 export const MARCA_DE_ADIAMENTO = "adiado_sem_envio";
 export const MARCA_DE_VETO = "vetado_sem_envio";
+export const MARCA_DE_JANELA = "aguarda_janela_ate";
+
+/** Até quando (ms) a janela do canal segura a linha; 0 quando nada a segura. */
+export function seguradaPelaJanelaAte(metadata: unknown): number {
+  const ate = ((metadata ?? {}) as Record<string, unknown>)[MARCA_DE_JANELA];
+  const ms = typeof ate === "string" ? Date.parse(ate) : NaN;
+  return Number.isFinite(ms) ? ms : 0;
+}
 
 /** A marca que um replay do mesmo envio pode levar, ou `null` quando não há. */
 export function marcaQueOReplayLeva(metadata: unknown): string | null {
@@ -31,7 +41,7 @@ export function marcaQueOReplayLeva(metadata: unknown): string | null {
 export function semMarcaDeEspera(metadata: unknown): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries((metadata ?? {}) as Record<string, unknown>).filter(
-      ([k]) => k !== MARCA_DE_ESPERA && k !== MARCA_DE_ADIAMENTO && k !== MARCA_DE_VETO,
+      ([k]) => k !== MARCA_DE_ESPERA && k !== MARCA_DE_ADIAMENTO && k !== MARCA_DE_VETO && k !== MARCA_DE_JANELA,
     ),
   );
 }

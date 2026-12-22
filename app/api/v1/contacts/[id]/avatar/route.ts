@@ -402,6 +402,16 @@ export async function DELETE(
     if (erroPedido) {
       return fail("internal_error", t("Erro ao pedir a foto do WhatsApp."), 500, { requestId });
     }
+    // `era_manual: false`: ninguém apagou imagem da equipe; a foto atual saiu para ser trocada.
+    await audit({
+      action: "contacts.avatar_removed",
+      ...atorDoAudit(authz),
+      organizationId: orgId,
+      resourceType: "contact",
+      resourceId: id,
+      requestId,
+      metadata: { via: authz.via, era_manual: false },
+    });
     return ok({ avatar_source: atual.avatar_source ?? ORIGEM_WHATSAPP, removida: false }, { requestId });
   }
 

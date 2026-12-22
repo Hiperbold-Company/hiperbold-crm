@@ -11,8 +11,12 @@ import { motivoDaFalha } from "@/lib/agent-engine/agent/sugestao-de-resposta";
 import { logger } from "@/lib/logger";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { traduzir } from "@/lib/i18n/dicionario";
 export const dynamic = "force-dynamic";
+/** Cada sugestão é uma chamada de modelo. Quem lê as conversas não chega a isto por minuto. */
+const TETO_POR_USUARIO = 20;
+const JANELA_SEGUNDOS = 60;
 type Ctx = { params: Promise<{ id: string }> };
 async function context(ctx: Ctx, requestId: string) {
   const auth = await requireRole("agent", { requestId, resource: "conversations" });
@@ -47,6 +51,16 @@ export async function POST(_req: NextRequest, ctx: Ctx) {
   const requestId = randomUUID(),
     c = await context(ctx, requestId);
   if ("response" in c) return c.response;
+  const teto = await checkRateLimit(`sugestao-resposta:${c.auth.user.id}`, TETO_POR_USUARIO, JANELA_SEGUNDOS);
+  if (!teto.allowed)
+    return fail("rate_limited", c.t("Muitas tentativas seguidas. Tente em um minuto."), 429, {
+      requestId,
+      headers: {
+        "Retry-After": String(JANELA_SEGUNDOS),
+        "X-RateLimit-Limit": String(teto.limit),
+        "X-RateLimit-Remaining": String(Math.max(0, teto.limit - teto.count)),
+      },
+    });
   const {
     contact_id: contactId,
     channel_session_id: channelId,

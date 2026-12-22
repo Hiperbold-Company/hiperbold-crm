@@ -2,6 +2,10 @@ import type pg from "pg";
 import type { JobRow } from "../queue/queue";
 import { claimOfJob } from "../queue/claim";
 import { reconcileAcceptedSend } from "../edge/crm/send-ledger";
+import { avisarNaoEnviada } from "../edge/crm/session-reconciler";
+import { fraseDaFalhaDeCanal } from "@/lib/channels/frases-de-falha";
+import { MARCA_DE_ADIAMENTO, MARCA_DE_ESPERA } from "@/lib/messaging/linha-em-espera";
+import type { Logger } from "../obs/logger";
 import { createRuntimeSendChannel, type RuntimeSendChannel } from "@/lib/channels/runtime";
 import { runBeforeSend } from "../guardrails/before-send";
 import { deriveLgpdFromContact, type LgpdContactFields } from "../guardrails/lgpd/legal-basis";
@@ -12,6 +16,34 @@ import { StaleServiceBoundaryError } from "@/lib/atendimento/fronteira";
 import { withServiceJob } from "@/lib/atendimento/fronteira-server";
 import type { InboundTurnDeps } from "./inbound-turn";
 import { ehOperante } from "@/lib/organizacao/operante";
+
+/** Quanto a linha sem marca pode ficar intocada: acima de um envio lento, abaixo do aviso de espera esquecida. */
+const LIMITE_SEM_CONFIRMACAO_MIN = 10;
+
+/**
+ * A linha `queued` SEM marca de espera pode ter saído (`linha-em-espera.ts`): nenhum replay
+ * a manda, e o job voltava para a fila de minuto em minuto, para sempre. Parada há mais que
+ * o limite, ela vira falha com aviso na Central, e quem decide reescrever é a equipe.
+ * `updated_at`, e não a criação: tirar a marca (o claim do vigia) o renova.
+ */
+async function encerrarSemConfirmacao(pool: pg.Pool, job: JobRow, log: Logger): Promise<boolean> {
+  const motivo = fraseDaFalhaDeCanal("send_timeout") ?? "";
+  const { rows } = await pool.query<{ id: string; organization_id: string; conversation_id: string; locale: string | null }>(
+    `update messages m set status='failed', error_code='send_timeout', error_message=$3
+       from send_ledger l join organizations o on o.id=l.organization_id
+      where l.organization_id=$1 and l.job_id=$2 and l.seq=1
+        and m.organization_id=l.organization_id and m.id=l.id
+        and m.status='queued' and m.external_id is null
+        and m.metadata->>'${MARCA_DE_ESPERA}' is null and m.metadata->>'${MARCA_DE_ADIAMENTO}' is null
+        and m.updated_at < now() - make_interval(mins => $4)
+      returning m.id, m.organization_id, m.conversation_id, o.locale`,
+    [job.organization_id, job.id, motivo, LIMITE_SEM_CONFIRMACAO_MIN],
+  );
+  if (!rows[0]) return false;
+  await avisarNaoEnviada(pool, rows[0], motivo, log);
+  return true;
+}
+
 export function createApprovedReplyHandler(
   deps: Pick<InboundTurnDeps, "crmCfg" | "log" | "sleep"> & {
     channel?: (pool: pg.Pool) => RuntimeSendChannel;
@@ -163,7 +195,8 @@ export function createApprovedReplyHandler(
             await settle("sent");
             break;
           case "queued":
-            await settle("queued", "channel_unavailable");
+            if (await encerrarSemConfirmacao(pool, job, deps.log)) await settle("failed", "send_timeout");
+            else await settle("queued", "channel_unavailable");
             break;
           case "blocked":
             await settle("failed", "blocked");
