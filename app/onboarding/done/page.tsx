@@ -5,6 +5,7 @@ import { resumoDoOnboarding } from "@/lib/onboarding/passos";
 import { createClient } from "@/lib/supabase/server";
 import { contextoDoOnboarding, exigirPlanoPagoParaSeguir } from "@/lib/onboarding/contexto";
 import { oQueMaisExiste } from "@/lib/onboarding/o-que-mais-existe";
+import { convidarParaRespostas } from "@/lib/onboarding/respostas-prontas";
 import { DoneClient } from "./_client";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +38,7 @@ export default async function DonePage() {
     .not("published_version_id", "is", null)
     .limit(1);
   const noAr = (publicados ?? []).length > 0;
+  const convite = activeOrg.role === "admin" && convidarParaRespostas(state);
 
-  return <DoneClient itens={itens} pecas={oQueMaisExiste()} noAr={noAr} />;
+  return <DoneClient itens={itens} pecas={oQueMaisExiste()} noAr={noAr} convite={convite} />;
 }

@@ -12,6 +12,12 @@ import { ApiError } from "@/lib/api/types";
 import type { BloqueioDoBotao } from "@/lib/billing/planos/estado-do-bloqueio";
 import { randomId } from "@/lib/random-id";
 import { CircleNotch, Plus } from "@/lib/ui/icons";
+import {
+  ACEITE_NAO_REGISTRADO,
+  ACEITE_OBRIGATORIO,
+  type AceiteRegistrado,
+} from "@/lib/instalacao/aceite-do-risco-no-qr";
+import { AceiteDoRisco, RiscoAceitoPor, useAceiteDoRisco } from "./AceiteDoRisco";
 import { AvisoDeLimiteDeConexoes } from "./AvisoDeLimiteDeConexoes";
 import { PareamentoPorSessao } from "./PareamentoPorSessao";
 
@@ -38,10 +44,13 @@ function errMsg(err: unknown, padrao: string, t: (texto: string) => string): str
 export function CanalPorSessaoClient({
   bloqueio,
   aoMudar,
+  aoPreferirOficial,
 }: {
   bloqueio?: BloqueioDoBotao;
   /** Uma conexão foi criada ou conectou: quem monta refaz a grade. */
   aoMudar: () => void;
+  /** "Prefiro a API oficial", no aviso de risco. */
+  aoPreferirOficial?: () => void;
 }) {
   const t = useT();
   const rd = useMarcaDosDialogos();
@@ -50,18 +59,29 @@ export function CanalPorSessaoClient({
   const [sessao, setSessao] = useState<string | null>(null);
   const chave = useRef<string | null>(null);
 
-  async function conectar() {
+  const { exigido, reler } = useAceiteDoRisco();
+  const [aceite, setAceite] = useState<AceiteRegistrado | null>(null);
+  const [aceiteFalhou, setAceiteFalhou] = useState(false);
+
+  async function conectar(aceitou = false) {
     setCriando(true);
+    setAceiteFalhou(false);
     try {
-      const res = await apiClient.post<{ data: { id: string } }>(
+      const res = await apiClient.post<{ data: { id: string; aceite?: AceiteRegistrado | null } }>(
         "/api/v1/channel-sessions",
-        {},
+        aceitou ? { aceite_do_risco: true } : {},
         { idempotencyKey: (chave.current ??= randomId()), timeoutMs: 120_000 },
       );
       chave.current = null;
+      setAceite(res.data.aceite ?? null);
       setSessao(res.data.id);
       aoMudar();
     } catch (err) {
+      if (err instanceof ApiError && err.code === ACEITE_NAO_REGISTRADO) {
+        setAceiteFalhou(true);
+        return;
+      }
+      if (err instanceof ApiError && err.code === ACEITE_OBRIGATORIO) await reler();
       toast.error(errMsg(err, t("Não foi possível iniciar a conexão."), t));
       aoMudar();
     } finally {
@@ -86,6 +106,7 @@ export function CanalPorSessaoClient({
             aoMudar();
           }}
         />
+        {aceite ? <RiscoAceitoPor aceite={aceite} /> : null}
       </div>
     );
   }
@@ -95,7 +116,19 @@ export function CanalPorSessaoClient({
       <p className="text-sm text-muted-foreground" data-rd-dialogos={rd("nota")}>
         {t("Novos canais começam em modo de teste, sem respostas automáticas até você autorizar números ou liberar o público.")}
       </p>
-      {podeConectar ? (
+      {podeConectar && exigido ? (
+        <>
+          <AceiteDoRisco
+            texto={exigido.texto}
+            ocupado={criando}
+            desabilitado={Boolean(bloqueio?.desabilitado)}
+            falhou={aceiteFalhou}
+            aoContinuar={() => void conectar(true)}
+            aoPreferirOficial={aoPreferirOficial}
+          />
+          {bloqueio?.desabilitado ? <AvisoDeLimiteDeConexoes motivo={bloqueio.motivo} /> : null}
+        </>
+      ) : podeConectar ? (
         <div data-rd-dialogos={rd("acoes")}>
           <Button
             onClick={() => void conectar()}

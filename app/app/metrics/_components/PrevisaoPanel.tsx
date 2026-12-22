@@ -1,8 +1,14 @@
 "use client";
 
+import Link from "next/link";
+
 import { useT } from "@/hooks/i18n/useT";
 import { usePrevisaoFunil } from "@/hooks/metrics/usePrevisaoFunil";
+import type { Balde } from "@/lib/leads/previsao";
+import { rotuloPorQuantidade } from "@/lib/metrics/meta-do-mes";
 import { formatValorDoNegocio } from "@/lib/money";
+import { useMarcaDasMetricas } from "@/lib/redesign/metricas";
+import { CalendarX } from "@/lib/ui/icons";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 /**
@@ -16,14 +22,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
  * 2. **"Sem data" e "sem probabilidade" aparecem.** São o que falta calibrar,
  *    não zero: somá-los em silêncio faria a promessa sumir com o valor que não
  *    foi contado.
+ * 3. **O vencido é recorte da tabela, não soma nova.** O bloco diz isso por
+ *    escrito, porque o mesmo valor já está nos meses.
  */
 export function PrevisaoPanel() {
   const t = useT();
+  const rd = useMarcaDasMetricas();
   const { data, isLoading, isError } = usePrevisaoFunil();
 
   if (isLoading) {
     return (
-      <Card>
+      <Card data-rd-metricas={rd("previsao")}>
         <CardHeader>
           <CardTitle className="text-sm font-semibold">{t("Previsão")}</CardTitle>
         </CardHeader>
@@ -36,7 +45,7 @@ export function PrevisaoPanel() {
 
   if (isError || !data) {
     return (
-      <Card>
+      <Card data-rd-metricas={rd("previsao")}>
         <CardHeader>
           <CardTitle className="text-sm font-semibold">{t("Previsão")}</CardTitle>
         </CardHeader>
@@ -52,8 +61,24 @@ export function PrevisaoPanel() {
     data.sem_data.length === 0 &&
     data.sem_probabilidade.length === 0;
 
+  // O código da moeda só vai na frente quando há mais de uma: com uma só, o
+  // símbolo do valor já diz.
+  const moedas = new Set(
+    [...data.meses, ...data.sem_data, ...data.sem_probabilidade].map((b) => b.moeda),
+  );
+  const linha = (chave: string, balde: Balde, comPonderado: boolean) => (
+    <p key={`${chave}-${balde.moeda}`} data-rd-metricas={rd("previsao-linha")} className="text-sm tabular-nums">
+      {moedas.size > 1 ? `${balde.moeda}: ` : ""}
+      {comPonderado
+        ? `${formatValorDoNegocio(balde.ponderado_cents, balde.moeda)} ${t("ponderado")} · `
+        : ""}
+      {t("bruto")} {formatValorDoNegocio(balde.bruto_cents, balde.moeda)} · {balde.n}{" "}
+      {rotuloPorQuantidade(balde.n, t("negócio"), t("negócios"))}
+    </p>
+  );
+
   return (
-    <Card>
+    <Card data-rd-metricas={rd("previsao")}>
       <CardHeader>
         <CardTitle className="text-sm font-semibold">{t("Previsão")}</CardTitle>
         <p className="text-xs text-muted-foreground">
@@ -102,18 +127,40 @@ export function PrevisaoPanel() {
           </div>
         )}
 
+        {data.vencidos.length > 0 && (
+          <div
+            data-testid="previsao-vencidos"
+            data-rd-metricas={rd("previsao-aviso")}
+            className="flex gap-2 rounded-md border-l-[3px] border-warning bg-warning-bg px-3 py-2.5 text-warning-fg"
+          >
+            <CalendarX size={16} className="mt-0.5 shrink-0" aria-hidden />
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-col gap-x-3 md:flex-row md:items-baseline md:justify-between">
+                <p className="text-xs font-medium text-text">{t("Data prevista já passou")}</p>
+                {/* O mesmo filtro "Apenas atrasados" do quadro (`lib/kanban/filters.ts`). */}
+                <Link
+                  href={`/app/pipelines/${data.pipeline_id}?overdue=1`}
+                  className="order-last inline-flex items-center text-xs text-accent hover:underline max-md:min-h-11 md:order-none"
+                >
+                  {t("Ver no funil")}
+                </Link>
+              </div>
+              <p className="text-xs text-text-muted">
+                {t(
+                  "Estes negócios já estão somados nos meses acima. Atualize a data ou a etapa para a previsão ficar certa.",
+                )}
+              </p>
+              {data.vencidos.map((balde) => linha("vencidos", balde, true))}
+            </div>
+          </div>
+        )}
+
         {data.sem_data.length > 0 && (
           <div className="text-sm">
             <p className="text-xs font-medium text-muted-foreground">
               {t("Sem data prevista — entram, mas sem mês no cronograma")}
             </p>
-            {data.sem_data.map((balde) => (
-              <p key={`sem-data-${balde.moeda}`} className="tabular-nums">
-                {balde.moeda}: {formatValorDoNegocio(balde.ponderado_cents, balde.moeda)} ·{" "}
-                {t("bruto")} {formatValorDoNegocio(balde.bruto_cents, balde.moeda)} · {balde.n}{" "}
-                {t("negócios")}
-              </p>
-            ))}
+            {data.sem_data.map((balde) => linha("sem-data", balde, true))}
           </div>
         )}
 
@@ -122,12 +169,7 @@ export function PrevisaoPanel() {
             <p className="text-xs font-medium text-muted-foreground">
               {t("Sem chance definida na etapa — falta calibrar")}
             </p>
-            {data.sem_probabilidade.map((balde) => (
-              <p key={`sem-prob-${balde.moeda}`} className="tabular-nums">
-                {balde.moeda}: {formatValorDoNegocio(balde.bruto_cents, balde.moeda)} · {balde.n}{" "}
-                {t("negócios")}
-              </p>
-            ))}
+            {data.sem_probabilidade.map((balde) => linha("sem-prob", balde, false))}
           </div>
         )}
       </CardContent>

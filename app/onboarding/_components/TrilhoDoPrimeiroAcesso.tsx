@@ -55,6 +55,8 @@ export function BarraDoPrimeiroAcesso({ passos }: { passos: PassoVisivel[] }) {
 export function TrilhoDoPrimeiroAcesso({ passos }: { passos: PassoVisivel[] }) {
   const t = useT();
   const idx = usePassoAtual(passos);
+  // Convite da tela final, não passo: fica sem o trilho numerado.
+  if ((usePathname() ?? "").startsWith("/onboarding/respostas")) return null;
   return (
     <nav aria-label={t("Seu primeiro acesso")} data-rd-entrar="trilho">
       <p data-rd-entrar="trilho-titulo">{t("Seu primeiro acesso")}</p>

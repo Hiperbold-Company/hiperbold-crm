@@ -218,10 +218,17 @@ export function CriarConexao({
             aoMudar={aoMudar}
             // Servidor e token da instância são termos de quem instala, não de quem atende.
             servidorProprio={adminDaPlataforma}
+            aoPreferirOficial={() => setEscolhido("whatsapp_oficial")}
           />
         );
       case "whatsapp_qr_sessao":
-        return <CanalPorSessaoClient bloqueio={bloqueio} aoMudar={aoMudar} />;
+        return (
+          <CanalPorSessaoClient
+            bloqueio={bloqueio}
+            aoMudar={aoMudar}
+            aoPreferirOficial={() => setEscolhido("whatsapp_oficial")}
+          />
+        );
       case "instagram":
         return <RedesSociaisClient bloqueio={bloqueio} plataformas={["instagram"]} semContas />;
       case "messenger":

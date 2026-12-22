@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useTransition } from "react";
 import { toast } from "sonner";
 import { useT } from "@/hooks/i18n/useT";
@@ -8,11 +9,14 @@ import { Button } from "@/components/ui/button";
 import { finishOnboarding } from "@/app/actions/onboarding/finishOnboarding";
 import type { ItemDoResumo } from "@/lib/onboarding/passos";
 import type { PecaDoSistema } from "@/lib/onboarding/o-que-mais-existe";
+import { useMarcaDeEntrar } from "@/lib/redesign/entrar";
+import { Lightning } from "@/lib/ui/icons";
 
 export function DoneClient({
   itens,
   pecas,
   noAr,
+  convite = false,
 }: {
   itens: ItemDoResumo[];
   pecas: PecaDoSistema[];
@@ -22,8 +26,11 @@ export function DoneClient({
    * é cliente e não tem como perguntar sem um fetch que faria a tela piscar.
    */
   noAr: boolean;
+  /** Oferecer as respostas rápidas prontas (ainda não aplicou nem dispensou). */
+  convite?: boolean;
 }) {
   const t = useT();
+  const rd = useMarcaDeEntrar();
   const [pending, startTransition] = useTransition();
   const pendentes = itens.filter((i) => !i.feito);
   /**
@@ -142,6 +149,24 @@ export function DoneClient({
           ))}
         </ul>
       </section>
+
+      {convite ? (
+        <section
+          data-rd-entrar={rd("final-convite")}
+          className="flex items-start gap-3 rounded-lg border border-dashed border-border p-4 max-md:flex-col"
+        >
+          <Lightning size={20} className="shrink-0 text-accent" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-medium">{t("Respostas prontas para o seu WhatsApp")}</h3>
+            <p className="text-xs text-muted-foreground">
+              {t("Separamos algumas respostas rápidas para o seu tipo de negócio. Você revisa e escolhe quais ficam.")}
+            </p>
+          </div>
+          <Button asChild variant="outline" size="sm" className="max-md:min-h-11 max-md:w-full">
+            <Link href="/onboarding/respostas">{t("Ver as respostas")}</Link>
+          </Button>
+        </section>
+      ) : null}
 
       <div className="flex justify-center">
         <Button

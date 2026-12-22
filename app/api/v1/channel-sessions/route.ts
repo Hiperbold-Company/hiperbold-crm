@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 
 import { connectWahaChannel, ChannelConnectionError } from "@/lib/channels/connect-waha";
+import { cobrarAceiteDoRisco } from "@/lib/instalacao/aceite-do-risco-no-qr-servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { mfaEmDivida } from "@/lib/auth/server";
 import { ok, fail, falhaInterna } from "@/lib/api/wrappers";
@@ -98,12 +99,23 @@ export async function POST(req: NextRequest): Promise<Response> {
     });
   }
 
+  // O "Li e aceito" do risco, quando a instalação exige: registrado antes de a conexão nascer.
+  const aceite = await cobrarAceiteDoRisco(createAdminClient(), {
+    aceitou: parsed.data.aceite_do_risco === true,
+    organizationId: activeOrg.orgId,
+    user,
+    requestId,
+    headers: req.headers,
+    t,
+  });
+  if (!aceite.ok) return aceite.response;
+
   try {
     const result = await connectWahaChannel(await createClient(), createAdminClient(), waha, {
       organizationId: activeOrg.orgId, idempotencyKey: req.headers.get("Idempotency-Key") ?? "",
       userId: user.id, requestId, displayName: parsed.data.display_name,
     });
-    return ok(result.channel, { requestId, status: result.replay ? 200 : 201 });
+    return ok({ ...result.channel, aceite: aceite.aceite }, { requestId, status: result.replay ? 200 : 201 });
   } catch (error) {
     const limite = traduzirLimiteDoPlano(error, authz.user.idioma);
     if (limite) return fail(limite.code, limite.message, 409, { requestId, details: limite.details });
