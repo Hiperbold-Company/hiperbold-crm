@@ -243,7 +243,13 @@ export function ListaPadrao<T>({
         </header>
 
         <div className="min-h-0 flex-1 overflow-auto px-7 pb-10 pt-5">
-          <div className="overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
+          {/* `overflow-x-auto`, não `hidden`: tabela mais larga que o cartão
+              (375px, ou o painel aberto ao lado) ROLA dentro dele em vez de
+              cortar coluna e botão — a Central perdia o "Marcar resolvido" a
+              375px e o painel de casos a coluna Duração a 1280px. O arredondado
+              continua recortando, porque qualquer overflow que não seja
+              `visible` recorta pela borda. */}
+          <div className="overflow-x-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
             <table
               data-painel={linhaAberta !== undefined ? "aberto" : undefined}
               className="group/lista w-full border-collapse text-sm"
