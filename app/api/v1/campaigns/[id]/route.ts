@@ -155,25 +155,28 @@ export async function PATCH(
     );
   }
 
-  // A janela vale pelo PAR final: o que veio, combinado com o que está gravado.
+  // A janela vale pelo PAR final: o que veio, combinado com o que está gravado, e
+  // é o par inteiro que se grava. Com uma ponta só no UPDATE, duas edições em
+  // corrida deixariam meia janela, que o CHECK do banco aceita e o envio ignora.
   // Quem não mexe em horário não é recusado por causa dele.
+  let janela: { janela_inicio_hora: number | null; janela_fim_hora: number | null } | null = null;
   if (entrada.janela_inicio_hora !== undefined || entrada.janela_fim_hora !== undefined) {
-    const erro = erroDaJanela(
-      entrada.janela_inicio_hora !== undefined ? entrada.janela_inicio_hora : campanha.janela_inicio_hora,
-      entrada.janela_fim_hora !== undefined ? entrada.janela_fim_hora : campanha.janela_fim_hora,
-    );
+    janela = {
+      janela_inicio_hora:
+        entrada.janela_inicio_hora !== undefined ? entrada.janela_inicio_hora : campanha.janela_inicio_hora,
+      janela_fim_hora: entrada.janela_fim_hora !== undefined ? entrada.janela_fim_hora : campanha.janela_fim_hora,
+    };
+    const erro = erroDaJanela(janela.janela_inicio_hora, janela.janela_fim_hora);
     if (erro) return fail("validation_failed", t(erro), 422, { requestId });
   }
 
-  const mudanca: Record<string, unknown> = { updated_by: authz.user.id };
+  const mudanca: Record<string, unknown> = { updated_by: authz.user.id, ...janela };
   for (const campo of [
     "name",
     "description",
     "message_body",
     "audience_filter",
     "intervalo_segundos",
-    "janela_inicio_hora",
-    "janela_fim_hora",
     "teto_diario",
     "teto_horario",
     "split_messages",
@@ -432,7 +435,7 @@ export async function PATCH(
     escrita = imagemAtual === null ? escrita.is("media_storage_path", null) : escrita.eq("media_storage_path", imagemAtual);
   }
   const { data, error } = await escrita.select(COLUNAS).maybeSingle();
-  // Duas edições em corrida, cada uma com uma ponta, ainda encostam no CHECK.
+  // Rede de segurança: o CHECK do banco também recusa fim antes do início.
   if (error?.message?.includes("campaigns_janela_check")) {
     return fail("validation_failed", t(MENSAGEM_DA_JANELA_INVALIDA), 422, { requestId });
   }

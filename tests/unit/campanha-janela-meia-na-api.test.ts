@@ -143,6 +143,8 @@ describe("edição", () => {
     Object.assign(h.linha, { janela_inicio_hora: 9, janela_fim_hora: 18 });
     expect((await editar({ janela_fim_hora: 20 })).status).toBe(200);
     expect(h.linha.janela_fim_hora).toBe(20);
+    // O par inteiro vai no UPDATE: uma edição simultânea não deixa meia janela.
+    expect(h.escritas[0]).toMatchObject({ janela_inicio_hora: 9, janela_fim_hora: 20 });
   });
 
   it("apagar as duas é aceito", async () => {
