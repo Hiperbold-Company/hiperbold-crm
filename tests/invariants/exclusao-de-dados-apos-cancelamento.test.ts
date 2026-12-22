@@ -120,7 +120,8 @@ function sqlAsync(script: string): Promise<{ saida: string; erro: string }> {
     filho.stderr.on("data", (d) => (erro += String(d)));
     filho.on("close", () => resolve({ saida: saida.trim(), erro }));
     filho.stdin.end(script);
-  });
+    // Uma consulta por tabela: passa de 25 s sozinho, e de 30 s com a máquina ocupada.
+  }, 90_000);
 }
 
 const sincronizar = (dias = 90) => JSON.parse(um(`select public.fn_exclusao_sincronizar(${dias});`)) as Record<string, number>;
