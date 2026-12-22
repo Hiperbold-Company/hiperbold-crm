@@ -16869,5 +16869,8 @@
   "A conexão do aviso ao atendente só envia modelo aprovado. Escolha um modelo em vez de escrever o texto.": "The connection for the agent notice only sends approved templates. Choose a template instead of writing the text.",
   "Escreva o texto do aviso ao atendente.": "Write the text of the agent notice.",
   "O modelo do aviso ao atendente não existe nesta conexão, não está aprovado ou tem variável que não é texto. Escolha outro modelo.": "The agent notice template doesn't exist on this connection, isn't approved or has a variable that isn't text. Choose another template.",
-  "Preencha todas as variáveis do modelo do aviso ao atendente.": "Fill in all the variables of the agent notice template."
+  "Preencha todas as variáveis do modelo do aviso ao atendente.": "Fill in all the variables of the agent notice template.",
+  "Se a janela de 24 horas estiver fechada, sai o modelo {modelo}, sem o anexo.": "If the 24-hour window is closed, the template {modelo} is sent, without the attachment.",
+  "A janela de resposta do número também precisa cobrir esses horários.": "The number's reply window must also cover these hours.",
+  "Aceitou o risco de conectar por QR Code": "Accepted the risk of connecting by QR code"
 }

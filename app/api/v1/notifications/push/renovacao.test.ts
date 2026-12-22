@@ -120,7 +120,7 @@ describe("PATCH: renovação da inscrição pelo navegador", () => {
     expect(estado.audit).toHaveBeenCalledWith(
       expect.objectContaining({ organizationId: ORG, metadata: { channel: "web_push", motivo: "renovacao" } }),
     );
-    expect(JSON.stringify(estado.audit.mock.calls)).not.toMatch(/fcm\.googleapis|k2|a2/);
+    expect(JSON.stringify(estado.audit.mock.calls)).not.toMatch(/fcm\.googleapis|"k2"|"a2"/);
   });
 
   it.each([

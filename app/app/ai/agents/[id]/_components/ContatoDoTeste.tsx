@@ -164,7 +164,7 @@ export function ContatoDoTeste({
                   <li key={c.id} role="option" aria-selected={false}>
                     <button
                       type="button"
-                      className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                      className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-hidden"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
                         onChange(c);

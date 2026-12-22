@@ -116,7 +116,7 @@ export function FotoDoPerfil({
           disabled={ocupado}
           aria-label={t("Enviar foto")}
           data-rd-configuracoes={rd("foto-avatar")}
-          className="relative shrink-0 cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="relative shrink-0 cursor-pointer rounded-full focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           <Avatar className="size-16">
             {foto ? <AvatarImage src={foto} alt="" className="object-cover" /> : null}

@@ -26,6 +26,11 @@ import { REGISTRO_DE_IDIOMAS, type IdiomaRegistrado, type NivelDeIdioma } from "
  * chinês pelo nome, para continuarem valendo no dia em que ele for promovido.
  */
 
+// A foto do perfil atualiza a página depois de trocar; aqui não há roteador montado.
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock("@/app/actions/settings/updateProfile", () => ({
   updateProfile: vi.fn(async () => ({ ok: true })),
 }));
