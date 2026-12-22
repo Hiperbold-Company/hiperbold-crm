@@ -285,6 +285,163 @@ export function motivoDoVeto(codigo: string | null | undefined): MotivoDaFalha |
         texto:
           "A resposta ia mostrar um produto que não foi encontrado no cadastro. Confira o produto e gere de novo.",
       };
+    case "contato_interno":
+      return {
+        codigo,
+        causa: "o contato é interno, marcado por etiqueta da equipe",
+        acionavel: false,
+        texto:
+          "Este contato é interno (tem etiqueta da lista de contatos internos): a IA não responde a ele. Nada a enviar.",
+      };
+    case "interlocutor_automatico":
+      return {
+        codigo,
+        causa: "quem escreveu parece ser um atendimento automático",
+        acionavel: true,
+        texto:
+          "Quem escreveu parece ser um atendimento automático, e a IA não conversa com outro robô. Se for uma pessoa, responda você mesmo pela conversa.",
+      };
+    case "commercial_requires_human":
+      return {
+        codigo,
+        causa: "falava de valores ou negociação, que nesta empresa só a equipe trata",
+        acionavel: true,
+        texto:
+          "Esta empresa deixa valores e negociação só com a equipe, e a resposta falava disso. Nada foi enviado: quem responde é uma pessoa.",
+      };
+    case "agenda_confirmou_sem_marcar":
+      return {
+        codigo,
+        causa: "dizia que o horário estava marcado, mas nada foi gravado na agenda",
+        acionavel: true,
+        texto:
+          "A resposta dizia que o horário estava marcado, mas nada foi gravado na agenda. Marque o horário ou gere de novo.",
+      };
+    case "horario_sem_fonte":
+      return {
+        codigo,
+        causa: "citava um horário que não veio da agenda",
+        acionavel: true,
+        texto:
+          "A resposta citava um horário que não veio da agenda, e ele pode estar ocupado. Confira a agenda e gere de novo.",
+      };
+    case "outside_window":
+      return {
+        codigo,
+        causa: "o número estava fora da janela de envio",
+        acionavel: true,
+        texto:
+          "O número está fora da janela de envio agora. Nada foi enviado: gere de novo quando a janela reabrir.",
+      };
+    case "warmup_cap":
+      return {
+        codigo,
+        causa: "o número está em aquecimento e o limite do dia foi atingido",
+        acionavel: true,
+        texto:
+          "Este número ainda está em aquecimento e o limite diário de envios dele foi atingido, para evitar bloqueio do WhatsApp. Nada foi enviado: volta a liberar amanhã.",
+      };
+    case "daily_cap":
+      return {
+        codigo,
+        causa: "o limite diário de envios do número foi atingido",
+        acionavel: true,
+        texto:
+          "O limite diário de envios deste número foi atingido, para evitar bloqueio do WhatsApp. Nada foi enviado: volta a liberar amanhã.",
+      };
+    case "mass_identical":
+      return {
+        codigo,
+        causa: "a mesma mensagem estava se repetindo em massa pelo número",
+        acionavel: true,
+        texto:
+          "A mesma mensagem já saía em massa por este número, e o envio foi segurado para o WhatsApp não bloquear. Nada foi enviado: personalize o texto e gere de novo.",
+      };
+    case "material_e_produto_juntos":
+      return {
+        codigo,
+        causa: "pedia material da empresa e fotos do catálogo na mesma mensagem",
+        acionavel: true,
+        texto:
+          "A resposta pedia um arquivo da empresa e fotos do catálogo na mesma mensagem, e só um anexo pode ir. Gere de novo escolhendo um deles.",
+      };
+    case "material_e_opcoes_juntos":
+      return {
+        codigo,
+        causa: "pedia material da empresa e botões de opção na mesma mensagem",
+        acionavel: true,
+        texto:
+          "A resposta pedia um arquivo da empresa e botões de opção na mesma mensagem, e os dois não vão juntos. Gere de novo com um deles.",
+      };
+    case "material_nao_encontrado":
+      return {
+        codigo,
+        causa: "ia anexar um material que não está ativo na lista do agente",
+        acionavel: true,
+        texto:
+          "O material que a resposta ia anexar não está ativo na lista deste agente. Ligue o material no agente e gere de novo.",
+      };
+    case "material_fora_da_organizacao":
+      return {
+        codigo,
+        causa: "o arquivo do material não está na pasta desta empresa",
+        acionavel: true,
+        texto:
+          "O arquivo deste material não está na pasta desta empresa, então ele não é enviado. Cadastre o material de novo no acervo.",
+      };
+    case "material_incompativel_com_canal":
+    case "material_tipo_recusado":
+      return {
+        codigo,
+        causa: "o material não é aceito por este canal",
+        acionavel: true,
+        texto:
+          "O material não é aceito por este canal: o tipo ou o formato do arquivo não pode ser enviado. Troque o arquivo ou gere de novo sem o anexo.",
+      };
+    case "material_tamanho_invalido":
+    case "material_grande_demais":
+      return {
+        codigo,
+        causa: "o arquivo do material está vazio ou passa do limite de tamanho",
+        acionavel: true,
+        texto:
+          "O arquivo deste material está vazio ou passa do limite de tamanho aceito. Suba outro arquivo no acervo ou gere de novo sem o anexo.",
+      };
+    case "material_limite_do_dia":
+    case "materiais_limite_da_conversa":
+      return {
+        codigo,
+        causa: "o limite de arquivos desta conversa nas últimas 24 horas foi atingido",
+        acionavel: true,
+        texto:
+          "O limite de arquivos desta conversa nas últimas 24 horas foi atingido. Gere de novo sem o anexo ou envie o arquivo você mesmo.",
+      };
+    case "material_ja_enviado":
+      return {
+        codigo,
+        causa: "o material já foi enviado nesta conversa nos últimos 7 dias",
+        acionavel: true,
+        texto:
+          "Este material já foi enviado nesta conversa nos últimos 7 dias e o cliente não pediu de novo. Gere de novo sem o anexo.",
+      };
+    case "material_nao_copiado":
+    case "material_nao_preparado":
+    case "midia_nao_preparada":
+    case "material_sem_agente":
+      return {
+        codigo,
+        causa: "não foi possível preparar o anexo da resposta",
+        acionavel: true,
+        texto:
+          "Não foi possível preparar o anexo desta resposta, e nada foi enviado. Tente de novo em instantes; se repetir, envie o arquivo você mesmo.",
+      };
+    case "capabilities_unavailable":
+      return {
+        codigo,
+        acionavel: true,
+        texto:
+          "As ferramentas ligadas no agente não puderam ser carregadas, e a resposta sairia sem elas. Gere de novo; se repetir, revise as ferramentas do agente.",
+      };
     case "unknown_preview_tool":
       return {
         codigo,
@@ -355,6 +512,31 @@ export const CODIGOS_DE_VETO_CONHECIDOS: readonly string[] = [
   "factual_claim_contradicted",
   "factual_claim_unsupported",
   "produto_nao_encontrado",
+  "contato_interno",
+  "interlocutor_automatico",
+  "commercial_requires_human",
+  "agenda_confirmou_sem_marcar",
+  "horario_sem_fonte",
+  "outside_window",
+  "warmup_cap",
+  "daily_cap",
+  "mass_identical",
+  "material_e_produto_juntos",
+  "material_e_opcoes_juntos",
+  "material_nao_encontrado",
+  "material_fora_da_organizacao",
+  "material_incompativel_com_canal",
+  "material_tipo_recusado",
+  "material_tamanho_invalido",
+  "material_grande_demais",
+  "material_limite_do_dia",
+  "materiais_limite_da_conversa",
+  "material_ja_enviado",
+  "material_nao_copiado",
+  "material_nao_preparado",
+  "midia_nao_preparada",
+  "material_sem_agente",
+  "capabilities_unavailable",
   "unknown_preview_tool",
   "generation_failed",
   // #3093 — a parada da geração deixou de se chamar `no_candidate`: estes dois

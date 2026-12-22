@@ -50,6 +50,22 @@ function ponteSupabase(admin: SupabaseClient): TurnBridgeAdminClient {
       if (!data) return null;
       return data as EnrollmentRow;
     },
+    async instanteDoEnvio(orgId, jobId) {
+      const ledger = await admin.from("send_ledger").select("id, crm_message_id").eq("organization_id", orgId).eq("job_id", jobId);
+      if (ledger.error) throw new Error(ledger.error.message);
+      const ids = (ledger.data ?? []).map((l) => (l.crm_message_id ?? l.id) as string);
+      if (ids.length === 0) return null;
+      const { data, error } = await admin
+        .from("messages")
+        .select("sent_at")
+        .eq("organization_id", orgId)
+        .in("id", ids)
+        .order("sent_at", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      return (data?.sent_at as string | null | undefined) ?? null;
+    },
   };
 }
 

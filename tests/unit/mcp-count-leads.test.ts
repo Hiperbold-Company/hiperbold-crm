@@ -32,14 +32,12 @@ import type { McpContext } from "@/lib/mcp/types";
 const ORG = "22222222-2222-4222-8222-222222222222";
 const PIPE = "44444444-4444-4444-8444-444444444444";
 const STAGE = "55555555-5555-4555-8555-555555555551";
-const PESSOAL = "99999999-9999-4999-8999-999999999999";
 const CONTATO_TURNO = "88888888-8888-4888-8888-888888888888";
 
 interface Call {
   table: string;
   opts: Record<string, unknown> | undefined;
   eqs: Record<string, unknown>;
-  nots: Array<[string, string, string]>;
   orders: string[];
   /** A sonda do limiar (`range(L, L)`), quando a consulta é ela. */
   range?: [number, number];
@@ -51,7 +49,6 @@ function makeCtx(
   counts: Counts,
   opts: {
     error?: string;
-    pessoais?: string[];
     contatoDoTurno?: string;
     /** Etapas devolvidas pela tabela `crm_stages`, na ordem do quadro. */
     etapas?: string[];
@@ -63,7 +60,7 @@ function makeCtx(
 ): { ctx: McpContext; calls: Call[] } {
   const calls: Call[] = [];
   const from = (table: string) => {
-    const call: Call = { table, opts: undefined, eqs: {}, nots: [], orders: [] };
+    const call: Call = { table, opts: undefined, eqs: {}, orders: [] };
     calls.push(call);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const chain: any = {
@@ -73,16 +70,6 @@ function makeCtx(
       },
       eq: (col: string, val: unknown) => {
         call.eqs[col] = val;
-        return chain;
-      },
-      not: (col: string, op: string, val: string) => {
-        call.nots.push([col, op, val]);
-        return chain;
-      },
-      // A exclusão de pessoais mantém o negócio SEM contato (`NULL not in` o descartaria).
-      or: (expr: string) => {
-        const m = /^contact_id\.is\.null,contact_id\.not\.in\.(\(.*\))$/.exec(expr);
-        call.nots.push(["contact_id", "in", m?.[1] ?? `filtro inesperado: ${expr}`]);
         return chain;
       },
       limit: () => chain,
@@ -99,12 +86,6 @@ function makeCtx(
         if (table === "crm_stages") {
           return Promise.resolve({
             data: (opts.etapas ?? []).map((id) => ({ id })),
-            error: null,
-          }).then(res);
-        }
-        if (table === "contacts") {
-          return Promise.resolve({
-            data: (opts.pessoais ?? []).map((id) => ({ id })),
             error: null,
           }).then(res);
         }
@@ -165,13 +146,12 @@ describe("crm_count_leads", () => {
   describe("custo limitado (limiar da contagem exata)", () => {
     it("a sonda vem antes, com os MESMOS filtros e organização, e lê uma linha só no limiar", async () => {
       const { LIMIAR_DA_CONTAGEM_EXATA } = await import("@/lib/api/contagem-com-limiar");
-      const { ctx, calls } = makeCtx({ open: 2 }, { pessoais: [PESSOAL], contatoDoTurno: CONTATO_TURNO });
+      const { ctx, calls } = makeCtx({ open: 2 }, { contatoDoTurno: CONTATO_TURNO });
       await crmCountLeads.handler({ pipeline_id: PIPE, status: "open" }, ctx);
       const [sonda] = sondas(calls);
       expect(sonda?.range).toEqual([LIMIAR_DA_CONTAGEM_EXATA, LIMIAR_DA_CONTAGEM_EXATA]);
       expect(sonda?.opts).toBeUndefined();
-      expect(sonda?.eqs).toMatchObject({ organization_id: ORG, pipeline_id: PIPE, status: "open", contact_id: CONTATO_TURNO });
-      expect(sonda?.nots).toEqual([["contact_id", "in", `(${PESSOAL})`]]);
+      expect(sonda?.eqs).toMatchObject({ organization_id: ORG, pipeline_id: PIPE, status: "open", contact_id: CONTATO_TURNO, contato_pessoal: false });
     });
 
     it("abaixo do limiar a contagem é exata e a resposta não diz 'aproximado'", async () => {
@@ -221,14 +201,13 @@ describe("crm_count_leads", () => {
   });
 
   it("contato pessoal fica de fora, como na listagem", async () => {
-    const { ctx, calls } = makeCtx({ all: 5, open: 5 }, { pessoais: [PESSOAL] });
+    const { ctx, calls } = makeCtx({ all: 5, open: 5 });
     await crmCountLeads.handler({}, ctx);
     for (const c of soLeads(calls)) {
-      expect(c.nots).toEqual([["contact_id", "in", `(${PESSOAL})`]]);
+      expect(c.eqs).toMatchObject({ organization_id: ORG, contato_pessoal: false });
     }
-    // e a busca dos pessoais também é da organização certa
-    const contatos = calls.find((c) => c.table === "contacts");
-    expect(contatos?.eqs).toMatchObject({ organization_id: ORG, is_personal: true });
+    // Quem decide é o banco (migration 1290): não há mais lista de ids na URL.
+    expect(calls.some((c) => c.table === "contacts")).toBe(false);
   });
 
   it("em conversa de atendimento conta só o contato do turno", async () => {
@@ -299,13 +278,12 @@ describe("crm_count_leads", () => {
         {
           etapas: [S1],
           porEtapa: { [S1]: 1 },
-          pessoais: [PESSOAL],
           contatoDoTurno: CONTATO_TURNO,
         },
       );
       await crmCountLeads.handler({ pipeline_id: PIPE, por_etapa: true }, ctx);
       for (const c of soLeads(calls)) {
-        expect(c.nots).toEqual([["contact_id", "in", `(${PESSOAL})`]]);
+        expect(c.eqs.contato_pessoal).toBe(false);
         expect(c.eqs.contact_id).toBe(CONTATO_TURNO);
       }
     });

@@ -262,6 +262,8 @@ describe("inbox — conversa de canal desativado não lista (quarentena)", () =>
       comando_da_conversa: "aguardando", last_message_at: "2026-10-04T10:00:00Z",
       awaiting_since: "2026-10-04T10:00:00Z", last_inbound_at: "2026-10-04T10:00:00Z",
       created_at: "2026-10-04T09:00:00Z",
+      // Campo calculado do banco (migration 1290): o dublê o serve como coluna.
+      contato_pessoal: false,
     };
   }
 

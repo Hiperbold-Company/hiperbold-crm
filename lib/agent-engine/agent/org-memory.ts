@@ -32,6 +32,8 @@ export interface OrgMemoryEntry {
   body: string;
   /** `YYYY-MM-DD` no fuso da organização; `null` = sem prazo. */
   valid_until: string | null;
+  /** Quem escreveu: `manual`, `flywheel` (sugestão aprovada por pessoa) ou `agent`. */
+  source?: string | null;
 }
 
 export interface LoadedOrgMemory {
@@ -55,6 +57,18 @@ export function entradasVigentes<T extends { valid_until: string | null }>(
   return entries.filter((entry) => entradaVigente(entry, hoje));
 }
 
+/**
+ * Só o que uma PESSOA da empresa escreveu ou aprovou. A anotação que o próprio
+ * agente gravou (`agent`) continua no prompt e não prova oferta nenhuma; origem
+ * desconhecida também fica de fora.
+ */
+export function memoriaEscritaPorPessoas(mem: LoadedOrgMemory): LoadedOrgMemory {
+  return {
+    content: mem.content,
+    entries: mem.entries.filter((e) => e.source === 'manual' || e.source === 'flywheel'),
+  };
+}
+
 export async function loadOrgMemory(
   db: pg.Pool,
   tenantId: string,
@@ -71,7 +85,7 @@ export async function loadOrgMemory(
   // `Date` à meia-noite local, e aí a comparação de calendário compararia
   // instantes.
   const { rows: entryRows } = await db.query<OrgMemoryEntry & { fuso: string | null }>(
-    `select e.id, e.title, e.body,
+    `select e.id, e.title, e.body, e.source,
             to_char(e.valid_until, 'YYYY-MM-DD') as valid_until,
             o.timezone as fuso
        from org_memory_entries e

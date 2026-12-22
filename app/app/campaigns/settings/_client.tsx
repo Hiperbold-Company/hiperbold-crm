@@ -39,6 +39,7 @@ import {
 import { useT } from "@/hooks/i18n/useT";
 import { useTelefoneExemplo } from "@/hooks/contacts/useTelefoneExemplo";
 import { ArrowBendUpLeft } from "@/lib/ui/icons";
+import { erroDaJanela, FRASE_DA_JANELA } from "@/lib/campanhas/janela";
 
 export function ConfiguracaoDeCampanhas() {
   const t = useT();
@@ -93,6 +94,8 @@ function Padroes() {
 
   if (q.isLoading || !carregado) return <Skeleton className="h-64 w-full" />;
 
+  const erroDoHorario = erroDaJanela(inicio, fim);
+
   return (
     <Card className="space-y-4 p-4">
       <div>
@@ -124,6 +127,11 @@ function Padroes() {
         <div />
         <Campo id="p-inicio" rotulo={t("Enviar só a partir das (hora)")} valor={inicio} onChange={setInicio} />
         <Campo id="p-fim" rotulo={t("Parar de enviar às (hora)")} valor={fim} onChange={setFim} />
+        {erroDoHorario && (
+          <p role="alert" className="text-sm text-error-fg sm:col-span-2">
+            {t(FRASE_DA_JANELA[erroDoHorario])}
+          </p>
+        )}
       </div>
 
       <p className="text-sm text-muted-foreground">
@@ -137,7 +145,7 @@ function Padroes() {
       <div className="flex items-center gap-3">
         <Button
           size="sm"
-          disabled={salvar.isPending}
+          disabled={salvar.isPending || erroDoHorario !== null}
           onClick={() =>
             salvar.mutate({
               atribuicao_horas: Number(atribuicao) || 72,
@@ -185,7 +193,12 @@ function TextosSalvos() {
           size="sm"
           disabled={nome.trim() === "" || corpo.trim() === "" || salvar.isPending}
           onClick={async () => {
-            await salvar.mutateAsync({ name: nome.trim(), body: corpo.trim() });
+            try {
+              await salvar.mutateAsync({ name: nome.trim(), body: corpo.trim() });
+            } catch {
+              // O hook já avisou; o que foi digitado fica na tela.
+              return;
+            }
             setNome("");
             setCorpo("");
           }}
@@ -246,7 +259,12 @@ function ListaDeExclusao() {
         size="sm"
         disabled={telefone.trim() === "" || excluir.isPending}
         onClick={async () => {
-          await excluir.mutateAsync({ address: telefone.trim(), reason: motivo.trim() || null });
+          try {
+            await excluir.mutateAsync({ address: telefone.trim(), reason: motivo.trim() || null });
+          } catch {
+            // O hook já avisou; o que foi digitado fica na tela.
+            return;
+          }
           setTelefone("");
           setMotivo("");
         }}

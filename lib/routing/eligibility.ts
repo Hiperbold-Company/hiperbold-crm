@@ -75,6 +75,17 @@ export function localMoment(now: Date, timezone: string): { dow: number; hhmm: s
 }
 
 /**
+ * Minuto do dia em que a janela fecha (exclusivo). `23:59` vale 1440: é o máximo
+ * que o campo de hora grava, e "o dia inteiro" chega como 00:00–23:59. A agenda
+ * e `fn_calendar_service_person_available` leem pela mesma regra.
+ */
+export function minutoDoFimDaJanela(fim: string): number {
+  if (fim === "23:59") return 1440;
+  const [h, m] = fim.split(":");
+  return Number(h) * 60 + Number(m);
+}
+
+/**
  * `now` cai dentro de alguma janela do schedule?
  * `windows` vazio (default do DB `{}`) = sem restrição de horário ⇒ true (24/7);
  * janelas existem para RESTRINGIR, não para habilitar.
@@ -87,7 +98,11 @@ export function isWithinSchedule(
   if (windows.length === 0) return true;
   const timezone = schedule?.timezone || "America/Sao_Paulo";
   const { dow, hhmm } = localMoment(now, timezone);
-  return windows.some((w) => w.dow === dow && hhmm >= w.start && hhmm < w.end);
+  const [h, m] = hhmm.split(":");
+  const minuto = Number(h) * 60 + Number(m);
+  return windows.some(
+    (w) => w.dow === dow && hhmm >= w.start && minuto < minutoDoFimDaJanela(w.end),
+  );
 }
 
 /**

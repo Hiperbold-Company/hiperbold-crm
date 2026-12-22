@@ -419,11 +419,11 @@ async function processEvent(
   // `ATRASO_MAXIMO_DA_REENTREGUE_MS`, ou que não está mais na conversa, segue
   // superada por qualquer outra mais nova (`-infinity`).
   //
-  // Reação não tem turno próprio, então não supera ninguém.
+  // Reação e aviso do canal não têm turno próprio, então não superam ninguém.
   const { rows: ultimaInbound } = await pool.query<{ id: string }>(
     `select id from messages
      where organization_id = $1 and conversation_id = $2 and direction = 'inbound'
-       and (id = $3 or (type <> 'reaction' and created_at >= coalesce(
+       and (id = $3 or (type not in ('reaction', 'system') and created_at >= coalesce(
          (select d.created_at from messages d
            where d.organization_id = $1 and d.conversation_id = $2 and d.id = $3
              and coalesce(d.sent_at, d.created_at) >= d.created_at - ($4 * interval '1 millisecond')),

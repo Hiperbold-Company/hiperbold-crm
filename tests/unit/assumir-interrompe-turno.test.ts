@@ -107,6 +107,16 @@ describe("o turno perde comando quando humano assume", () => {
       expect(m.db.query).not.toHaveBeenCalled();
     },
   );
+  it("a guarda confere também a devolução feita depois do claim, na conversa do job", async () => {
+    // A semântica no Postgres: tests/invariants/turno-antigo-nao-cala-a-ia-apos-devolver.test.ts.
+    const m = mundo();
+    await requireCurrentAutonomousTurn(m.db, job);
+    const consulta = String(vi.mocked(m.db.query).mock.calls.at(-1)![0]);
+    expect(consulta).toContain("c.metadata #>> '{ia_retomada,em}')::timestamptz > j.locked_at");
+    expect(consulta).toContain("c.organization_id=j.organization_id");
+    // O `\\d` do template chega ao banco como `\d`: sem a barra, marca nenhuma casaria.
+    expect(consulta).toContain("'^\\d{4}-\\d{2}-\\d{2}T");
+  });
   it("não admite lease ausente nem recompõe aquisição com o estado atual", async () => {
     const m = mundo();
     await expect(

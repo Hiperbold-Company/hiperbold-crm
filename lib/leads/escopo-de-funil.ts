@@ -169,6 +169,8 @@ export const ALVO_DE_FUNIL: Record<string, AlvoDeFunil> = {
   // argumento de alvo (conversa e contato vêm do turno) e nenhuma toca negócio nem funil.
   crm_close_conversation: "sem_funil",
   crm_update_contact: "sem_funil",
+  // Oficial #6080 — cadastro novo: grava só `contacts`, sem negócio e sem funil.
+  crm_create_contact: "sem_funil",
   // Rascunho sugerido por integração (#1611): opera por `conversation_id`,
   // nunca `lead_id`, e não mexe em estado de funil nenhum. A barreira é OUTRA,
   // e é dela que a segurança depende: o RBAC da rota (agent+), o escopo

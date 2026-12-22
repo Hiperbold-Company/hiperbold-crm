@@ -49,7 +49,11 @@ function statusBadgeVariant(
   return "warning";
 }
 
-function statusBadgeLabel(status: AutomationRuleRunRow["status"], t: (texto: string) => string): string {
+function statusBadgeLabel(
+  run: AutomationRuleRunRow,
+  t: (texto: string) => string,
+): string {
+  const status = run.status;
   if (status === "success") return t("Sucesso");
   if (status === "failed") return t("Falhou");
   // "Aguardando envio", e não "Aguardando horário": desde que o agregador passou
@@ -57,7 +61,15 @@ function statusBadgeLabel(status: AutomationRuleRunRow["status"], t: (texto: str
   // desconectado, transporte não configurado), o rótulo antigo afirmava uma
   // causa — o relógio — que muitas vezes não é a certa. A causa exata aparece
   // na linha da ação, logo abaixo, onde ela pode ser específica.
-  if (status === "adiado") return t("Aguardando envio");
+  //
+  // #6168 — a espera que NÃO é de envio (o arquivamento que aguarda o turno da
+  // IA terminar) não pode ser anunciada como "Aguardando envio": o selo passou
+  // a olhar o motivo da espera. O genérico é SÓ do turno em curso: a fila do
+  // canal (`aguardando_o_canal`, transporte não configurado) também chega aqui
+  // como `adiado`, e essa é espera de envio de verdade.
+  if (status === "adiado") {
+    return run.actions_result[0]?.detail?.reason === "turno_em_curso" ? t("Aguardando") : t("Aguardando envio");
+  }
   return t("Parcial");
 }
 
@@ -286,6 +298,19 @@ const MOTIVO_DA_PARADA: Record<string, string> = {
    * bloco abaixo.
    */
   sem_numero_de_aviso_cadastrado: "O aviso à equipe não tem número cadastrado. Cadastre-o em Configurações › Avisos.",
+  sem_negocio_no_evento: "O evento não trouxe um negócio, então não havia o que resumir para a equipe.",
+  sem_resumo_para_enviar: "O negócio não tinha nada para resumir, então a equipe não foi avisada.",
+  /* Os cinco bloqueios de `motivoDeBloqueioDoCanal` (notify-team.ts). */
+  canal_arquivado:
+    "A conexão usada para avisar a equipe foi arquivada. Escolha outra em Configurações › Avisos.",
+  canal_pausado:
+    "A conexão usada para avisar a equipe não está conectada agora. Reconecte o número em Conexões.",
+  canal_desligado:
+    "A conexão usada para avisar a equipe está desativada. Ative-a em Conexões ou escolha outra em Configurações › Avisos.",
+  canal_sem_provedor:
+    "A conexão usada para avisar a equipe está incompleta e não consegue enviar. Refaça a conexão em Conexões ou escolha outra em Configurações › Avisos.",
+  canal_nao_aceita_texto_livre:
+    "A conexão usada para avisar a equipe só envia modelos aprovados, e nenhum modelo válido está escolhido. Escolha um em Configurações › Avisos.",
   canal_da_equipe_nao_encontrado: "O número cadastrado para avisar a equipe não está mais entre as conexões desta organização.",
   canal_sem_chave: "A conexão do número da equipe está sem credencial. Reconecte o número em Conexões.",
   telefone_da_equipe_invalido: "O telefone cadastrado para avisar a equipe não é válido para este canal. Corrija-o em Configurações › Avisos.",
@@ -534,7 +559,7 @@ export function ActivityTab() {
                   <CardTitle className="truncate text-sm">
                     {run.automation_rules?.name ?? t("Automação removida")}
                   </CardTitle>
-                  <Badge variant={statusBadgeVariant(run.status)}>{statusBadgeLabel(run.status, t)}</Badge>
+                  <Badge variant={statusBadgeVariant(run.status)}>{statusBadgeLabel(run, t)}</Badge>
                 </div>
                 <p className="text-xs text-muted-foreground">{relativeCreatedAt(run.created_at, localeDaData)}</p>
               </CardHeader>

@@ -23,6 +23,7 @@ import { withFields } from '../obs/logger';
 import type { JobRow } from '../queue/queue';
 import type { LeadContext } from '../edge/crm/get-lead-context';
 import { ritualBlocks, runAgentTurn, type InboundTurnDeps, type LeadCheckpointRow } from './inbound-turn';
+import { registrarRetornoNaoEnviado } from './human-cases';
 import type { LeadStateRow } from './lead-state';
 
 /**
@@ -63,14 +64,14 @@ const EXPECTED_STATUS_FOR_ACTION: Record<ReentryAction, string> = {
   need_lead_info: 'awaiting_lead',
 };
 
-interface CaseConversationRow {
-  conversationId: string;
-  channelSessionId: string;
-}
+type ConversaDoCaso =
+  | { ok: true; conversationId: string; channelSessionId: string }
+  /** Texto de usuário: vai para a linha do tempo do caso. */
+  | { ok: false; motivo: string };
 
 /**
  * Resolve a conversa DO CASO (não a mais recente do contato — o followup_turn
- * faz isso, mas um caso já sabe qual é a sua conversa). Retorna null quando o
+ * faz isso, mas um caso já sabe qual é a sua conversa). Devolve o motivo quando o
  * caso não existe, está num status diferente do esperado pra esta `action`
  * (ver `EXPECTED_STATUS_FOR_ACTION`) ou a conversa não tem número associado —
  * todos os casos são NO-OP, nunca crash.
@@ -80,7 +81,7 @@ async function resolveCaseConversation(
   tenantId: string,
   caseId: string,
   action: ReentryAction,
-): Promise<CaseConversationRow | null> {
+): Promise<ConversaDoCaso> {
   const { rows } = await pool.query<{ status: string; conversation_id: string; channel_session_id: string | null }>(
     `select ac.status, ac.conversation_id, conv.channel_session_id
        from agent_cases ac
@@ -90,13 +91,14 @@ async function resolveCaseConversation(
     [tenantId, caseId],
   );
   const row = rows[0];
-  if (row === undefined) {
-    return null;
+  if (row === undefined) return { ok: false, motivo: 'o caso não foi encontrado.' };
+  if (row.status !== EXPECTED_STATUS_FOR_ACTION[action]) {
+    return { ok: false, motivo: 'a situação do caso mudou antes do envio. Responda ao cliente pela conversa.' };
   }
-  if (row.status !== EXPECTED_STATUS_FOR_ACTION[action] || row.channel_session_id === null) {
-    return null;
+  if (row.channel_session_id === null) {
+    return { ok: false, motivo: 'a conversa não tem conexão associada. Responda ao cliente por outro canal.' };
   }
-  return { conversationId: row.conversation_id, channelSessionId: row.channel_session_id };
+  return { ok: true, conversationId: row.conversation_id, channelSessionId: row.channel_session_id };
 }
 
 /**
@@ -159,9 +161,11 @@ export function createCaseReplyTurnHandler(deps: InboundTurnDeps) {
     const action: ReentryAction = payload.action;
 
     const caseConversation = await resolveCaseConversation(pool, tenantId, payload.case_id, action);
-    if (caseConversation === null) {
-      runLog.info('case_reply_turn no-op — caso inexistente, terminal ou sem número associado', {
+    if (!caseConversation.ok) {
+      await registrarRetornoNaoEnviado(pool, tenantId, payload.case_id, caseConversation.motivo);
+      runLog.info('case_reply_turn no-op — retorno não enviado, motivo na linha do tempo do caso', {
         action: payload.action,
+        motivo: caseConversation.motivo,
       });
       return;
     }

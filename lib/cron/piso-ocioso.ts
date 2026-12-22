@@ -139,7 +139,9 @@ const TETO_DA_LEITURA_MS = 2_000;
  *   pendente calado. Lê a tabela, não a view `calendar_service_google_candidates`:
  *   sem os filtros da view (dono, publicação, anonimizado) e sem o de
  *   `google_next_attempt_at`, o predicado é mais LARGO que o da rota, que é o
- *   lado seguro com cache — e não depende do GRANT da view (o baseline o dá
+ *   lado seguro com cache. O corte do que já terminou sem nunca ter ido ao Google É
+ *   repetido aqui: sem ele, um só compromisso antigo manteria a rota acordada para
+ *   sempre. Ler a tabela também não depende do GRANT da view (o baseline o dá
  *   explicitamente só ao `service_role`): uma role menor no pool sem ele
  *   derrubaria o retrato inteiro, e as rotas voltariam a rodar sempre.
  * - os seis do #3694 são a condição EXATA da consulta que cada rota faz, ou um
@@ -165,7 +167,9 @@ const TETO_DA_LEITURA_MS = 2_000;
  * com trabalho na fila é o defeito que este arquivo existe para não ter:
  *
  * - `mensagem_presa`: `sending` acima de 3 min, contra o corte de 5 min da rota
- *   (`STUCK_AFTER_MS`) — a folga cobre o relógio do portão e o da rodada;
+ *   (`STUCK_AFTER_MS`) — a folga cobre o relógio do portão e o da rodada; e
+ *   `queued` entre 10 min e 25 h, contra os 15 min a 24 h da espera esquecida
+ *   (`avisarEsperaEsquecida`);
  * - `ligacao_presa`: `starting`/`ringing` acima de 3 min, contra o corte de 5 min
  *   da rota (`STUCK_CALL_AFTER_MS`), pela mesma folga da `mensagem_presa`;
  * - `lembrete_de_tarefa`: a janela de ±1 dia de `janelaDaVarredura`, sem o
@@ -251,7 +255,7 @@ select
     select 1 from calendar_appointments
      -- A reunião do Calendly nunca vai ao Google pelo CRM (o Calendly já a pôs lá).
      where source <> 'calendly'
-       and (needs_google_push
+       and ((needs_google_push and (google_event_id is not null or ends_at > now()))
         or (google_event_id is not null and google_conflict is null)
         or google_conflict -> 'resolution' is not null)
   ) as agenda_google_push,
@@ -283,10 +287,18 @@ select
     select 1 from conversations
      where snooze_until is not null and snooze_until <= now()
   ) as fila_de_soneca,
-  exists (
-    select 1 from messages
-     where direction = 'outbound' and status = 'sending'
-       and created_at < now() - interval '3 minutes'
+  (
+    exists (
+      select 1 from messages
+       where direction = 'outbound' and status = 'sending'
+         and created_at < now() - interval '3 minutes'
+    )
+    or exists (
+      select 1 from messages
+       where direction = 'outbound' and status = 'queued'
+         and created_at < now() - interval '10 minutes'
+         and created_at > now() - interval '25 hours'
+    )
   ) as mensagem_presa,
   exists (
     select 1 from voice_calls

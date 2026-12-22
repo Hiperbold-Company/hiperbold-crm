@@ -81,6 +81,8 @@ export interface RetornoDoDubleDoHandler {
 
 interface CadeiaAguardavel extends PromiseLike<{ error: null }> {
   eq: (coluna: string, valor: unknown) => CadeiaAguardavel;
+  /** Filtro composto do PostgREST: registrado como veio, em `filtros`. */
+  or: (filtro: string) => CadeiaAguardavel;
 }
 
 function cadeiaAguardavel(
@@ -90,6 +92,10 @@ function cadeiaAguardavel(
   const cadeia: CadeiaAguardavel = {
     eq: (coluna, valor) => {
       capturas.filtros[tabela]!.push({ coluna, valor });
+      return cadeia;
+    },
+    or: (filtro) => {
+      capturas.filtros[tabela]!.push({ coluna: "or", valor: filtro });
       return cadeia;
     },
     then: (resolve, reject) => Promise.resolve({ error: null }).then(resolve, reject),
@@ -132,6 +138,13 @@ export function colunasDoEmbed(select: string, apelido: string): string[] {
   const m = new RegExp(`${apelido}\\s*:[^(]*\\(([^)]*)\\)`).exec(select);
   if (m === null) return [];
   return m[1]!.split(",").map((c) => c.trim()).filter(Boolean);
+}
+
+/** O valor de uma coluna, inclusive o caminho `coluna->>chave` de um jsonb. */
+function valorDaColuna(linha: LinhaDoDuble, coluna: string): unknown {
+  const [base, chave] = coluna.split("->>");
+  if (chave === undefined) return linha[coluna];
+  return (linha[base!] as LinhaDoDuble | null | undefined)?.[chave];
 }
 
 /** A linha como o PostgREST a devolveria: só o que o `select` pediu. */
@@ -424,6 +437,18 @@ export function criarDubleDoHandler(
 
         return {
           insert: (row: LinhaDoDuble) => {
+            // A chave primária: repetir o id de um envio devolve o `23505` que abre o
+            // ramo de replay do handler.
+            if (row.id !== undefined && mensagens.some((m) => m.id === row.id)) {
+              return {
+                select: () => ({
+                  single: async () => ({
+                    data: null,
+                    error: { code: "23505", message: 'duplicate key value violates "messages_pkey"' },
+                  }),
+                }),
+              };
+            }
             contadorDeMensagens += 1;
             const nova: LinhaDoDuble = {
               id: `msg-${contadorDeMensagens}`,
@@ -450,6 +475,17 @@ export function criarDubleDoHandler(
               eq: (coluna: string, valor: unknown) => {
                 filtros.push((r) => r[coluna] === valor);
                 capturas.filtros.messages!.push({ coluna, valor });
+                return cadeia;
+              },
+              is: (coluna: string, valor: unknown) => {
+                filtros.push((r) => (valorDaColuna(r, coluna) ?? null) === valor);
+                capturas.filtros.messages!.push({ coluna, valor });
+                return cadeia;
+              },
+              not: (coluna: string, operador: string, valor: unknown) => {
+                if (operador !== "is") throw new Error(`dublê: not.${operador} não é modelado`);
+                filtros.push((r) => (valorDaColuna(r, coluna) ?? null) !== valor);
+                capturas.filtros.messages!.push({ coluna, valor: `not.is:${String(valor)}` });
                 return cadeia;
               },
               select: (colunas = "") => {

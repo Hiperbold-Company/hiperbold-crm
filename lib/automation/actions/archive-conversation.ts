@@ -67,6 +67,28 @@ import { mensagemDeErro } from "./erro-legivel";
 
 const TIPO = "archive_conversation";
 
+/**
+ * A ESPERA DO TURNO EM CURSO (oficial #6168).
+ *
+ * O turno da IA marca o negócio como perdido, o gatilho publica `lead.lost` e a
+ * regra roda no dreno, em paralelo ao turno. Arquivar ali sobe a revisão de
+ * serviço, a fronteira do turno fica velha e a resposta final é recusada
+ * (`StaleServiceBoundaryError`): o cliente fica sem resposta.
+ *
+ * Enquanto houver job EM CURSO para o contato, `postponeUntil` devolve um
+ * instante próximo e o motor devolve o evento para a fila. O recorte é o
+ * CONTATO porque `job_queue` não tem coluna de conversa. Falha de leitura NÃO
+ * arquiva: o erro sobe e o evento volta pela escada de retry do dreno.
+ */
+const ESPERA_DO_TURNO = {
+  reason: "turno_em_curso",
+  explicacao:
+    "O agente ainda está atendendo este contato; a conversa é arquivada quando o atendimento dele terminar. Nada foi tentado ainda.",
+} as const;
+
+/** Quanto tempo a regra espera antes de rechecar a fila do contato. */
+const ESPERA_DO_TURNO_MS = 20_000;
+
 /** As colunas que a decisão precisa — nada de `*` numa ação que fala com o banco. */
 type Conversa = {
   id: string;
@@ -126,24 +148,32 @@ function emAtendimentoHumano(c: Conversa): boolean {
   return !STATUS_ENCERRADOS.has(c.status) && (c.assigned_to_user_id ?? "") !== "";
 }
 
+/** Erro do PostgREST é objeto cru; como `Error`, a mensagem e o código chegam ao dreno e ao recibo. */
+function erroDeLeitura(erro: { message: string; code?: string }): Error {
+  return Object.assign(new Error(erro.message), { code: erro.code });
+}
+
 async function conversaPorId(admin: Admin, org: string, id: string): Promise<Conversa[]> {
-  const { data } = await admin
+  const { data, error } = await admin
     .from("conversations")
     .select(COLUNAS)
     .eq("organization_id", org)
     .eq("id", id)
     .maybeSingle();
+  // Falha de leitura não é "sem conversa": o motor registra a falha com o código.
+  if (error) throw erroDeLeitura(error);
   return data ? [data as Conversa] : [];
 }
 
 async function conversasDoContato(admin: Admin, org: string, contactId: string): Promise<Conversa[]> {
-  const { data } = await admin
+  const { data, error } = await admin
     .from("conversations")
     .select(COLUNAS)
     .eq("organization_id", org)
     .eq("contact_id", contactId)
     .order("last_message_at", { ascending: false, nullsFirst: false })
     .limit(MAXIMO_DE_CONVERSAS);
+  if (error) throw erroDeLeitura(error);
   return (data ?? []) as Conversa[];
 }
 
@@ -168,6 +198,30 @@ async function resolverAlvo(ctx: ActionCtx): Promise<Alvo> {
   const contato = contatoDoEvento(ctx);
   if (!contato) return { conversas: [], motivo: "no_conversation" };
   return escolher(await conversasDoContato(ctx.admin, ctx.organizationId, contato));
+}
+
+/** Há job em curso para este contato? */
+async function turnoEmCurso(admin: Admin, org: string, contato: string): Promise<boolean> {
+  const { data, error } = await admin
+    .from("job_queue")
+    .select("id")
+    .eq("organization_id", org)
+    .eq("contact_id", contato)
+    .eq("status", "running")
+    .limit(1)
+    .maybeSingle();
+  if (error) throw erroDeLeitura(error);
+  return data !== null;
+}
+
+async function postponeUntil(ctx: ActionCtx): Promise<string | null> {
+  const alvo = await resolverAlvo(ctx);
+  // Nada a arquivar: o `execute` registra o pulo com o motivo, sem espera.
+  if (alvo.motivo !== null) return null;
+  // As conversas do alvo (até 50) são todas do MESMO contato.
+  const contato = alvo.conversas[0]?.contact_id;
+  if (!contato || !(await turnoEmCurso(ctx.admin, ctx.organizationId, contato))) return null;
+  return new Date(Date.now() + ESPERA_DO_TURNO_MS).toISOString();
 }
 
 /** Arquiva UMA conversa pela porta do botão, com rastro e auditoria. `null` = deu certo. */
@@ -284,4 +338,4 @@ async function execute(ctx: ActionCtx, _config: Record<string, unknown>): Promis
   };
 }
 
-registerAction({ type: TIPO, execute });
+registerAction({ type: TIPO, postponeUntil, espera: ESPERA_DO_TURNO, execute });

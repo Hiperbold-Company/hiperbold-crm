@@ -16,6 +16,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { canonicalHash } from "@/lib/agent-engine/agent/tool-breaker";
+import { abreAvisoDeBuscaVazia, buscaVaziaAVisar } from "@/lib/ai/agents/aviso-de-busca-vazia";
 import { auditMcpToolCall } from "@/lib/mcp/audit";
 import { McpAuthError, ensureRole, ensureScope } from "@/lib/mcp/auth";
 import type { McpAuthResult } from "@/lib/mcp/auth";
@@ -30,6 +31,7 @@ import type { ServidorMcpExternoMontado } from "@/lib/mcp/servidor-externo/carre
 import type { ServidorDoAgenteNoTurno } from "@/lib/mcp/servidor-externo/do-agente/carregar";
 import { escolhasDoServidor, escolhasRemotas } from "@/lib/mcp/servidor-externo/ids";
 import { catalogEntry, deCapacidadeDesligada, deModuloDesligado } from "@/lib/mcp/tools/catalog";
+import { IDS_SO_DA_INTEGRACAO } from "@/lib/mcp/tools/ferramentas-do-harness";
 import type { CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
 import type { ModuloOpcional } from "@/lib/instalacao/modulos";
 import { higienizarUuidsDeAterro } from "@/lib/mcp/uuid-de-aterro";
@@ -669,6 +671,20 @@ function wrapMcpTool(
             : { desfecho: "sem_resultado" as const, motivo: motivoDoVazio }),
           ...(termoBuscado === null ? {} : { termo: termoBuscado }),
         });
+        // O vazio declarado também avisa na Central quando se repete. Não espera
+        // e nunca lança: o turno do cliente segue.
+        const vazioAVisar = buscaVaziaAVisar({ motivoDoVazio, termo: termoBuscado });
+        if (vazioAVisar !== null) {
+          void abreAvisoDeBuscaVazia(input.supabase, {
+            organizationId: input.ctx.organizationId,
+            agentId: input.ctx.actor.type === "ai_agent" ? (input.ctx.actor.agent_id ?? null) : null,
+            contactId: input.contatoDoTurno ?? null,
+            requestId: input.ctx.requestId,
+            toolName: def.name,
+            capacidade: catalogEntry(def.name)?.rotulo ?? null,
+            termo: vazioAVisar.termo,
+          });
+        }
         // O MESMO critério do audit: vazio declarado não é efeito (#484).
         anotarEfeito(motivoDoVazio === null ? "produziu_efeito" : "falhou");
         if (geracaoDaAgenda !== undefined && motivoDoVazio === null) {
@@ -773,6 +789,12 @@ export function pickToolsFromMcp(entrada: PickToolsInput): Record<string, Tool> 
     // A marca era declaração sem efeito no runtime: eu a criei no catálogo e
     // não a apliquei aqui. Não montar é o que faz a declaração valer.
     if (catalogEntry(def.name)?.apenasHumano) continue;
+
+    // Capacidade SÓ da integração por chave de API (`crm_create_contact`, oficial
+    // #6080): nenhum turno de agente a monta — nem com contato, nem sem, nem no
+    // ensaio. A lista é a do harness (`soDaIntegracao`), a mesma que a tela lê
+    // para não deixar marcar; o handler ainda recusa sozinho, como segunda barreira.
+    if (IDS_SO_DA_INTEGRACAO.has(def.name)) continue;
 
     // Módulo opcional desligado nesta instalação (doc 37): a capacidade não
     // existe aqui, então nem chega ao modelo — mesmo que a versão publicada do

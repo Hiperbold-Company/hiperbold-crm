@@ -55,6 +55,21 @@ function criarBanco(tabelas: Record<string, Linha[]>) {
           filtros.push((l) => valor(l, col) === v);
           return b;
         },
+        not(col: string, op: string, v: string) {
+          if (op !== "in") throw new Error(`not não modelado: ${op}`);
+          const fora = v.slice(1, -1).split(",");
+          filtros.push((l) => !fora.includes(String(valor(l, col))));
+          return b;
+        },
+        or(expr: string) {
+          const partes = expr.split(",").map((p) => {
+            const m = /^(.+?)\.(is\.null|eq\.(.+))$/.exec(p);
+            if (!m) throw new Error(`or não modelado: ${p}`);
+            return (l: Linha) => (m[2] === "is.null" ? valor(l, m[1]!) == null : valor(l, m[1]!) === m[3]);
+          });
+          filtros.push((l) => partes.some((p) => p(l)));
+          return b;
+        },
         gte(col: string, v: string) {
           filtros.push((l) => String(valor(l, col)) >= v);
           return b;
@@ -188,6 +203,41 @@ describe("devolver o turno à IA", () => {
     );
     expect(await devolverTurnoAoAgente(admin, pedido)).toBe("ia_ja_atendeu");
     expect(emitidos).toHaveLength(0);
+  });
+
+  it.each([
+    ["nesta conversa", "conv-wa", "ia_ja_atendeu"],
+    ["na conversa dele com outro número", "conv-outro-numero", "emitido"],
+  ])("a IA teve turno com o contato %s", async (_nome, conversation_id, desfecho) => {
+    const { admin } = criarBanco(
+      base({
+        job_queue: [
+          {
+            id: "j1",
+            organization_id: ORG,
+            contact_id: "c-1",
+            kind: "inbound_turn",
+            created_at: "2026-11-03T12:01:05.000Z",
+            payload: { conversation_id },
+          },
+        ],
+      }),
+    );
+    expect(await devolverTurnoAoAgente(admin, pedido)).toBe(desfecho);
+  });
+
+  it("o cliente reagiu depois de escrever: o turno devolvido é o da mensagem, não o da reação", async () => {
+    const mensagens = base().messages!.map((m) => ({ ...m, type: "text" }));
+    const { admin, emitidos } = criarBanco(
+      base({
+        messages: [
+          ...mensagens,
+          { ...mensagens[1]!, id: "in-reacao", type: "reaction", sent_at: "2026-11-03T12:02:00.000Z", created_at: "2026-11-03T12:02:00.000Z" },
+        ],
+      }),
+    );
+    expect(await devolverTurnoAoAgente(admin, pedido)).toBe("emitido");
+    expect(emitidos[0]).toMatchObject({ p_entity_id: "in-1" });
   });
 
   it("turno antigo (antes da espera) ou de outra organização não impede", async () => {

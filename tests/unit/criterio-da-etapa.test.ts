@@ -54,7 +54,7 @@ function reqPatch(body: unknown) {
 /** O agente lendo o funil do MESMO banco que a escrita acabou de tocar. */
 async function oQueOAgenteVe(db: Registro) {
   const saida = (await crmListStages.handler(
-    { pipeline_id: PIPE },
+    { pipeline_id: PIPE, incluir_fluxos: false },
     {
       supabase: db.client,
       organizationId: ORG_ID,

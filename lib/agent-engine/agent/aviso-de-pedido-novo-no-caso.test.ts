@@ -74,12 +74,15 @@ const PEDIDO_NOVO = {
  */
 function poolDoEngine(linhas: Array<{ case_id: string }>, rowCount = linhas.length) {
   const consultas: Array<{ sql: string; params: unknown[] }> = [];
-  const pool = {
+  const cliente = {
     query: (sql: string, params: unknown[]) => {
-      consultas.push({ sql, params });
+      // Abrir, travar e fechar a transação não é o que estes casos medem.
+      if (!/^(begin|commit|rollback)$|pg_advisory_xact_lock/.test(sql)) consultas.push({ sql, params });
       return Promise.resolve({ rows: linhas, rowCount });
     },
-  } as never;
+    release: () => undefined,
+  };
+  const pool = { ...cliente, connect: async () => cliente } as never;
   return { pool, consultas };
 }
 

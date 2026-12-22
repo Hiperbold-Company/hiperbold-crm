@@ -165,6 +165,20 @@ describe("syncPushSubscription", () => {
     expect(resultado.motivo).toBe("Campos inválidos.");
   });
 
+  it.each([502, 503, 429, 408])("PUT com %i é falha passageira: indisponivel, sem desligar", async (status) => {
+    fetchFalso.mockImplementation(async (...args: unknown[]) => {
+      const init = args[1] as RequestInit | undefined;
+      return init?.method === "PUT"
+        ? new Response("{}", { status })
+        : new Response(JSON.stringify({ data: { enabled: true, public_key: "AAAA" } }), { status: 200 });
+    });
+
+    const resultado = await syncPushSubscription();
+
+    expect(resultado.situacao).toBe("indisponivel");
+    expect(pushNaoEntrega(resultado)).toBe(false);
+  });
+
   // Sem rede o PUT LANÇA: não é recusa do servidor, e a tela não pode dizer que foi.
   it("PUT sem rede (fetch lança): reporta sem_rede, não recusado", async () => {
     fetchFalso.mockImplementation(async (...args: unknown[]) => {
@@ -280,7 +294,7 @@ describe("syncPushSubscription", () => {
       const resultado = await syncPushSubscription();
 
       expect(resultado).toEqual({ situacao: "sem_rede", motivo: "" });
-      expect(pushNaoEntrega(resultado)).toBe(true);
+      expect(pushNaoEntrega(resultado)).toBe(false);
     });
   });
 
@@ -293,8 +307,10 @@ describe("syncPushSubscription", () => {
   describe("pushNaoEntrega — a tabela causa × interruptor", () => {
     it("`ativo` não desliga; `recusado`/`sem_rede` desligam (o que a #3116 já mede)", () => {
       expect(pushNaoEntrega({ situacao: "ativo", motivo: "" })).toBe(false);
-      expect(pushNaoEntrega({ situacao: "recusado", motivo: "Campos inválidos." })).toBe(true);
-      expect(pushNaoEntrega({ situacao: "sem_rede", motivo: "" })).toBe(true);
+      expect(pushNaoEntrega({ situacao: "recusado", motivo: "Campos inválidos.", codigo: "" })).toBe(true);
+      // Falha passageira não derruba a inscrição que já existia.
+      expect(pushNaoEntrega({ situacao: "sem_rede", motivo: "" })).toBe(false);
+      expect(pushNaoEntrega({ situacao: "indisponivel", motivo: "" })).toBe(false);
     });
 
     it("CONTROLE: preferência da pessoa e `fora do navegador` NÃO desligam", () => {

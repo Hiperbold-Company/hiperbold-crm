@@ -164,8 +164,7 @@ describe("crm_count_conversations", () => {
       const [sonda] = sondas(calls);
       expect(sonda?.range).toEqual([LIMIAR_DA_CONTAGEM_EXATA, LIMIAR_DA_CONTAGEM_EXATA]);
       expect(sonda?.opts).toBeUndefined();
-      expect(sonda?.eqs).toMatchObject({ organization_id: ORG, status: "pending", contact_id: CONTATO_TURNO });
-      expect(sonda?.nots).toContainEqual(["contact_id", "in", `(${PESSOAL})`]);
+      expect(sonda?.eqs).toMatchObject({ organization_id: ORG, status: "pending", contact_id: CONTATO_TURNO, contato_pessoal: false });
       expect(sonda?.nots).toContainEqual(["channel_session_id", "in", `(${CANAL_OFF})`]);
     });
 
@@ -190,10 +189,8 @@ describe("crm_count_conversations", () => {
     const { ctx, calls } = makeCtx({ all: 3 }, { pessoais: [PESSOAL] });
     await crmCountConversations.handler({}, ctx);
     for (const c of soConversas(calls)) {
-      expect(c.nots).toContainEqual(["contact_id", "in", `(${PESSOAL})`]);
+      expect(c.eqs).toMatchObject({ organization_id: ORG, contato_pessoal: false });
     }
-    const contatos = calls.find((c) => c.table === "contacts");
-    expect(contatos?.eqs).toMatchObject({ organization_id: ORG, is_personal: true });
   });
 
   it("canal desativado fica de fora, e a busca dele é da organização certa", async () => {

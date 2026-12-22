@@ -99,6 +99,9 @@ export async function avisarJanelaFechada(
     ? 'Se quiser que o agente responda aos domingos, ligue "Enviar aos domingos" em Conexões › Anti-ban.'
     : 'Não é preciso fazer nada: as respostas saem sozinhas na abertura.';
 
+  // O `where not exists` não segura dois turnos simultâneos; quem segura é o índice
+  // único parcial (migration 1276), e o 23505 dele é "já havia aviso". Sem
+  // `on conflict`: falharia em todo aviso num banco ainda sem o índice.
   const { rowCount } = await db.query(
     `insert into agent_inbox_items (organization_id, kind, severity, title, body, ref_kind, ref_id)
      -- 'warn', não 'warning': o CHECK de agent_inbox_items.severity só aceita
@@ -118,7 +121,10 @@ export async function avisarJanelaFechada(
       REF_KIND_JANELA,
       input.channelSessionId,
     ],
-  );
+  ).catch((err: unknown) => {
+    if ((err as { code?: unknown } | null)?.code === '23505') return { rowCount: 0 };
+    throw err;
+  });
   return rowCount ?? 0;
 }
 

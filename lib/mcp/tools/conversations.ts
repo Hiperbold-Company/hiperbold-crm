@@ -20,6 +20,7 @@ import {
   JANELA_MAXIMA_HORAS,
   TEXTO_MAXIMO,
 } from "@/lib/inbox/rascunho-sugerido";
+import { assinarParaONavegador } from "@/lib/messaging/media/assinar-para-o-navegador";
 import { VALIDADE_DO_LINK_DE_MIDIA_S } from "@/lib/messaging/media/link-temporario";
 import { getQueuePositions } from "@/lib/routing/queue";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -312,6 +313,7 @@ type MensagemComMidia = {
   id: string;
   media_url?: string | null;
   media_storage_path?: string | null;
+  media_mime?: string | null;
   metadata?: Record<string, unknown> | null;
 };
 
@@ -333,12 +335,12 @@ export async function resolverMidiasDoHistorico(
   const comMidia = messages.filter((m) => m.media_storage_path || m.media_url || expirou(m));
   if (comMidia.length === 0) return out;
 
-  const aAssinar: Array<{ id: string; caminho: string }> = [];
+  const aAssinar: Array<{ id: string; caminho: string; mime?: string | null }> = [];
   for (const m of comMidia) {
     if (expirou(m)) out.set(m.id, { status: "expired", signedUrl: null });
     else if (!m.media_storage_path) out.set(m.id, { status: "pending", signedUrl: null });
     else if (!comLink) out.set(m.id, { status: "ready", signedUrl: null });
-    else aAssinar.push({ id: m.id, caminho: m.media_storage_path });
+    else aAssinar.push({ id: m.id, caminho: m.media_storage_path, mime: m.media_mime });
   }
   if (aAssinar.length === 0) return out;
 
@@ -346,7 +348,8 @@ export async function resolverMidiasDoHistorico(
   await Promise.all(
     aAssinar.map(async (m) => {
       try {
-        const { data, error } = await storage.createSignedUrl(m.caminho, VALIDADE_DO_LINK_DE_MIDIA_S);
+        // O link sai daqui para qualquer navegador: mesma regra das rotas de anexo.
+        const { data, error } = await assinarParaONavegador(storage, m.caminho, VALIDADE_DO_LINK_DE_MIDIA_S, m.mime);
         out.set(
           m.id,
           error || !data?.signedUrl

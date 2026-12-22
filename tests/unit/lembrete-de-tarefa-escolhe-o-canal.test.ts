@@ -60,20 +60,20 @@ function banco() {
       const linhas = () => (tabelas[tabela]?.() ?? []).filter((l) => filtros.every((f) => f(l)));
       const q: Record<string, unknown> = {};
       const mesmo = () => q;
-      // Vencidas e a vencer são duas consultas: sem o prazo, a mesma tarefa sairia nas duas.
-      const prazo = (passa: (a: string, b: string) => boolean) => (coluna: string, valor: string) => {
-        if (coluna === "due_date") filtros.push((l) => passa(String(l[coluna]), valor));
+      const comparar = (coluna: string, ok: (v: string) => boolean) => {
+        if (coluna === "due_date") filtros.push((l) => ok(String(l[coluna])));
         return q;
       };
       Object.assign(q, {
         select: mesmo,
         not: mesmo,
         is: mesmo,
-        gt: prazo((a, b) => a > b),
-        gte: prazo((a, b) => a >= b),
-        lte: prazo((a, b) => a <= b),
         order: mesmo,
         limit: mesmo,
+        // As tarefas vêm em duas consultas (vencidas e a vencer): sem o prazo, a mesma viria nas duas.
+        gte: (coluna: string, valor: string) => comparar(coluna, (v) => v >= valor),
+        gt: (coluna: string, valor: string) => comparar(coluna, (v) => v > valor),
+        lte: (coluna: string, valor: string) => comparar(coluna, (v) => v <= valor),
         eq: (coluna: string, valor: unknown) => {
           // Só as sessões são filtradas: é delas que a escolha depende.
           if (tabela === "channel_sessions" && coluna !== "organization_id") filtros.push((l) => l[coluna] === valor);

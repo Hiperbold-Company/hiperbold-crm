@@ -343,7 +343,8 @@ export async function POST(
 }
 
 /**
- * DELETE /api/v1/contacts/{id}/avatar — desfaz a foto manual.
+ * DELETE /api/v1/contacts/{id}/avatar — desfaz a foto manual; sem foto manual,
+ * pede ao cron a foto do WhatsApp de novo (nada é apagado).
  *
  * Volta ao estado de antes: `avatar_source` = 'whatsapp', caminho e carimbo
  * NULL. O cron visita o contato na próxima varredura e, se o WhatsApp tiver
@@ -388,6 +389,29 @@ export async function DELETE(
   }
 
   if (atual.avatar_source !== ORIGEM_MANUAL) {
+    // "Atualizar foto do WhatsApp": nada se apaga. O carimbo vira o mais antigo
+    // possível (não nulo), a varredura pega o contato em seguida e a foto atual
+    // segue na tela até o cron trocá-la.
+    const { error: erroPedido } = await createAdminClient()
+      .from("contacts")
+      .update({ avatar_updated_at: new Date(0).toISOString() })
+      .eq("id", id)
+      .eq("organization_id", orgId)
+      .eq("is_anonymized", false)
+      .eq("avatar_source", ORIGEM_WHATSAPP);
+    if (erroPedido) {
+      return fail("internal_error", t("Erro ao pedir a foto do WhatsApp."), 500, { requestId });
+    }
+    // `era_manual: false`: ninguém apagou imagem da equipe; a foto atual saiu para ser trocada.
+    await audit({
+      action: "contacts.avatar_removed",
+      ...atorDoAudit(authz),
+      organizationId: orgId,
+      resourceType: "contact",
+      resourceId: id,
+      requestId,
+      metadata: { via: authz.via, era_manual: false },
+    });
     return ok({ avatar_source: atual.avatar_source ?? ORIGEM_WHATSAPP, removida: false }, { requestId });
   }
 

@@ -194,6 +194,14 @@ export function montarUsoDeCapacidades(input: MontarUsoInput): CapacidadeComUso[
   });
 }
 
+/**
+ * A chave do termo, a mesma no aviso da Central e no painel: minúsculas e
+ * espaços colapsados. Não dobra acento de propósito.
+ */
+export function normalizarTermoDaBusca(termo: string): string {
+  return termo.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
 /** Uma linha como `fn_agent_tool_usage_por_termo` devolve. */
 export interface LinhaDeTermo {
   tool_name: string;
@@ -229,7 +237,27 @@ export interface TermoSemResultado {
 export function termosSemResultado(
   linhas: ReadonlyArray<LinhaDeTermo>,
 ): TermoSemResultado[] {
-  return linhas
+  // O banco agrupa pelo termo cru; aqui «Pizza» e «pizza» viram uma linha só.
+  // A soma vem antes do filtro: a variação que achou entra no total.
+  const porTermo = new Map<string, LinhaDeTermo>();
+  for (const l of linhas) {
+    const termo = normalizarTermoDaBusca(l.termo);
+    const chave = `${l.tool_name}\u0000${termo}`;
+    const atual = porTermo.get(chave);
+    porTermo.set(
+      chave,
+      atual === undefined
+        ? { ...l, termo }
+        : {
+            ...atual,
+            total: atual.total + l.total,
+            falhas: atual.falhas + l.falhas,
+            ultima_vez:
+              (l.ultima_vez ?? "") > (atual.ultima_vez ?? "") ? l.ultima_vez : atual.ultima_vez,
+          },
+    );
+  }
+  return [...porTermo.values()]
     .filter((l) => l.falhas > 0)
     .map((l) => ({
       tool_name: l.tool_name,

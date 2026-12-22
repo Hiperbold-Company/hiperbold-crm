@@ -2,11 +2,18 @@ import { logger } from "@/lib/logger";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   assertCurrentServiceBoundary,
+  mesmaFronteira,
   parseServiceBoundary,
   type CurrentServiceBoundary,
   type ServiceBoundary,
 } from "./fronteira";
-import { currentExecutionBoundary, guardServiceEffect } from "./fronteira-server";
+import {
+  assertFronteiraPelaRegra,
+  currentExecutionBoundary,
+  currentExecutionJob,
+  guardServiceEffect,
+  regraDaFronteiraDoJob,
+} from "./fronteira-server";
 
 /** Leitura confiável reutilizada na origem e imediatamente antes do transporte. */
 export async function readServiceBoundarySupabase(
@@ -60,15 +67,30 @@ export async function beginServiceAtOrigin(
   );
   return boundary!;
 }
+/**
+ * A régua desta conferência é a do job em execução, e só quando a fronteira
+ * conferida é EXATAMENTE a do escopo do job. Dentro do `case_reply_turn`, o
+ * handler de envio confere de novo a fronteira do job: com a régua `snapshot`
+ * ele vetava a resposta da equipe ao caso que a entrada do worker e
+ * `sendTurnMessage` já tinham liberado depois de uma edição de próximo passo ou
+ * prazo (oficial #6143). Fora disso — sem job, outro tipo de job, ou outra
+ * fronteira — continua `snapshot`.
+ */
+function regraDaConferencia(boundary: ServiceBoundary | null) {
+  const job = currentExecutionJob();
+  if (!job || !mesmaFronteira(currentExecutionBoundary(), boundary)) return "snapshot" as const;
+  return regraDaFronteiraDoJob(job.kind);
+}
 export async function assertServiceBoundarySupabase(
   admin: SupabaseClient,
   boundary: ServiceBoundary | null,
 ): Promise<void> {
-  assertCurrentServiceBoundary(
+  assertFronteiraPelaRegra(
     boundary,
     boundary
       ? await readServiceBoundarySupabase(admin, boundary.organization_id, boundary.conversation_id)
       : null,
+    regraDaConferencia(boundary),
   );
 }
 

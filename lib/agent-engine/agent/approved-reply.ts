@@ -2,6 +2,9 @@ import type pg from "pg";
 import type { JobRow } from "../queue/queue";
 import { claimOfJob } from "../queue/claim";
 import { reconcileAcceptedSend } from "../edge/crm/send-ledger";
+import { avisarNaoEnviada } from "../edge/crm/session-reconciler";
+import { falharMensagemSemConfirmacao } from "./envio-sem-confirmacao";
+import type { Logger } from "../obs/logger";
 import { createRuntimeSendChannel, type RuntimeSendChannel } from "@/lib/channels/runtime";
 import { runBeforeSend } from "../guardrails/before-send";
 import { deriveLgpdFromContact, type LgpdContactFields } from "../guardrails/lgpd/legal-basis";
@@ -12,6 +15,15 @@ import { StaleServiceBoundaryError } from "@/lib/atendimento/fronteira";
 import { withServiceJob } from "@/lib/atendimento/fronteira-server";
 import type { InboundTurnDeps } from "./inbound-turn";
 import { ehOperante } from "@/lib/organizacao/operante";
+
+/** Encerra a mensagem parada sem confirmação e avisa na Central (`envio-sem-confirmacao.ts`). */
+async function encerrarSemConfirmacao(pool: pg.Pool, job: JobRow, log: Logger): Promise<boolean> {
+  const mensagem = await falharMensagemSemConfirmacao(pool, job);
+  if (!mensagem) return false;
+  await avisarNaoEnviada(pool, mensagem, mensagem.motivo, log);
+  return true;
+}
+
 export function createApprovedReplyHandler(
   deps: Pick<InboundTurnDeps, "crmCfg" | "log" | "sleep"> & {
     channel?: (pool: pg.Pool) => RuntimeSendChannel;
@@ -75,6 +87,11 @@ export function createApprovedReplyHandler(
         // conferência de fato fecha aqui também, sem conferir de novo.
         await registrarConferenciaDeFato();
         await settle("sent");
+        return;
+      }
+      // Antes de qualquer envio: a mensagem que pode ter saído não sai de novo.
+      if (await encerrarSemConfirmacao(pool, job, deps.log)) {
+        await settle("failed", "send_timeout");
         return;
       }
       await withServiceJob(pool, job, async () => {

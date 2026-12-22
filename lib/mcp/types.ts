@@ -75,6 +75,14 @@ export interface McpContext {
    * sem este conjunto deixaria o caminho de dentro gravar sem pedir a ninguém. Ausente = nenhuma.
    */
   ferramentasComConfirmacao?: ReadonlySet<string>;
+  /**
+   * Os escopos do token da porta MCP EXTERNA (`api_tokens.scopes`, já validados
+   * por `lib/mcp/auth.ts`). Só `createMcpServer` preenche; o turno do agente
+   * (`pickToolsFromMcp`) nunca. Serve à escrita que pede uma permissão FINA além
+   * de `mcp:write` (`crm_create_contact` exige `contacts:write`): ausente vale
+   * "sem a permissão", a direção segura.
+   */
+  tokenScopes?: readonly string[];
   organizationId: string;
   role: Role;
   actor: Actor;

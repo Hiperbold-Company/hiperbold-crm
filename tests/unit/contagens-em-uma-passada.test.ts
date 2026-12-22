@@ -23,7 +23,6 @@ const FILTROS: FiltrosDaPassada = {
   participadas: ["conv-9"],
   comandos: ["aguardando"],
   desativados: ["canal-off"],
-  pessoais: ["contato-p"],
 };
 
 describe("parametrosDaPassada", () => {
@@ -39,7 +38,6 @@ describe("parametrosDaPassada", () => {
       p_comandos: ["aguardando"],
       p_terminais: ["closed", "archived"],
       p_desativados: ["canal-off"],
-      p_pessoais: ["contato-p"],
     });
   });
 });

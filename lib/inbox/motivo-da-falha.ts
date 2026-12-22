@@ -10,7 +10,7 @@ import type { Message } from "@/lib/types/messaging";
  * A frase dos códigos que NÓS gravamos com texto de tela, quando ela não está
  * em `FRASES_DE_FALHA` ou lá fala de outro contexto: é o texto que
  * `messages/_handler.ts` (modo de teste, canal excluído) e o watchdog de
- * `session-reconciler.ts` (organização suspensa) gravam em `error_message`.
+ * `session-reconciler.ts` (organização suspensa, contato bloqueado, pessoa que assumiu) gravam em `error_message`.
  * A de `channel_archived` em `FRASES_DE_FALHA` diz "nesta automação" — e numa
  * conversa ou num encaminhamento não há automação.
  */
@@ -18,6 +18,8 @@ const FRASES_DA_CONVERSA: Record<string, string> = {
   pre_go_live: "Envio automático bloqueado pelo modo de teste do canal.",
   pre_go_live_indisponivel: "Não foi possível verificar o acesso da IA. Nenhuma mensagem foi enviada.",
   org_suspensa: "Envio automático bloqueado: a organização está suspensa.",
+  contato_bloqueado: "Contato bloqueou o atendimento.",
+  pessoa_assumiu_a_conversa: "Encerrado porque uma pessoa assumiu a conversa",
   channel_archived: "Este número foi excluído da Central de Conexões.",
 };
 

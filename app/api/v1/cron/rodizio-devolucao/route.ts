@@ -30,28 +30,16 @@
  * dezenas de minutos. Cinco minutos de atraso não mudam nada para uma conversa
  * que já está parada.
  *
- * ## As três escritas, e por que NESTA ordem
+ * ## As duas escritas, e por que NESTA ordem
  *
- * 1. A marca em `conversations.metadata` vem PRIMEIRO. Soltar o dono não é um
- *    evento local: `fn_conversation_assign` faz o UPDATE de `conversations` e o
- *    gatilho `trg_routing_assignment_changed` (`after update of
- *    assigned_to_user_id,status`) JÁ chama `fn_request_channel_routing` na
- *    MESMA transação. Ou seja: o pedido de rodízio nasce no commit do release —
- *    a frase antiga deste cabeçalho (que o gatilho de emissão era só AFTER
- *    INSERT) estava errada. Com o pedido nascendo ali, marcar DEPOIS deixava uma
- *    janela em que o `routing-worker` (1×/min) pegava o pedido sem a exclusão de
- *    24 h e reentregava a conversa à MESMA pessoa. Marcando antes, o pedido
- *    nunca existe sem a marca.
- * 2. `fn_conversation_assign(..., 'release')` com `p_enforce_expected: true` e o
- *    dono LIDO como esperado: quem assumiu a conversa entre a leitura e a
- *    escrita ganha a corrida (0 linhas) — e a marca é DESFEITA, porque marcar
- *    uma devolução que não aconteceu tiraria a pessoa da conversa sem devolvê-la.
- *    É a MESMA função do botão "Liberar" da tela — não há régua paralela de
- *    atribuição aqui.
- * 3. `fn_request_channel_routing` — REDUNDANTE e inofensivo: o gatilho do passo 2
- *    já pediu o rodízio. Fica como cinto de segurança para o caso de o gatilho
- *    não existir (banco antigo) e é idempotente: o `on conflict` do índice único
- *    de evento ativo só reancora `next_attempt_at`.
+ * 1. `fn_conversation_return_to_routing` (1279) solta o dono e grava a marca na
+ *    MESMA transação. Sob o lock da linha reconfere o dono lido, a mesma entrega
+ *    (`assigned_at`) e nenhuma resposta humana em `messages` depois dela. Quem
+ *    assumiu ou respondeu no meio ganha (`false`), e nada é escrito. De
+ *    `conversations.metadata` ela grava só a chave desta regra.
+ * 2. `fn_request_channel_routing` — cinto de segurança: o gatilho
+ *    `trg_routing_assignment_changed` já pede o rodízio na transação do passo 1,
+ *    quando a marca também já existe. Idempotente.
  *
  * ## A trava das 3 horas
  *
@@ -85,6 +73,7 @@ import {
   FOLGA_PARA_PULAR_RESPOSTAS_AUTOMATICAS,
   semRespostasAutomaticas,
 } from "@/lib/escalacao/resposta-automatica-do-app";
+import type { Json } from "@/lib/database.types";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -101,6 +90,12 @@ const SCAN_LIMIT = 500;
  * "devolvi sem saber de quem".
  */
 const ASSIGNMENT_EVENT_LIMIT = SCAN_LIMIT * 4;
+
+/** Sem a chave, `neq` sozinho descartaria a linha: NULL <> 'true' não é verdadeiro. */
+const FORA_DO_HISTORICO_IMPORTADO =
+  "metadata->>historico_importado.is.null,metadata->>historico_importado.neq.true";
+/** Reação de emoji e aviso do canal não são alguém respondendo. */
+const TIPOS_QUE_NAO_SAO_FALA = "(reaction,system)";
 
 /** Quem age é o produto, não uma pessoa. */
 const ATOR_DO_CRON = { type: "webhook_source", id: "cron:rodizio-devolucao" } as const;
@@ -163,103 +158,79 @@ async function ultimaRespostaHumana(
   organizationId: string,
   conversationId: string,
 ): Promise<{ lido: boolean; em: string | null }> {
-  // A saudação automática do app sai como `external_device` e não é gente
-  // respondendo (D-262): lê algumas a mais e pula as marcadas.
-  const { data, error } = await admin
-    .from("messages")
-    .select("created_at, metadata")
-    .eq("organization_id", organizationId)
-    .eq("conversation_id", conversationId)
-    .eq("direction", "outbound")
-    .in("sent_via", ["user", "external_device"])
-    .order("created_at", { ascending: false })
-    .limit(FOLGA_PARA_PULAR_RESPOSTAS_AUTOMATICAS);
-  if (error) {
+  // A mesma régua da função 1279. São duas leituras porque o envio em nome de uma
+  // pessoa sai com `sent_via = 'system'`.
+  const saidas = () =>
+    admin
+      .from("messages")
+      .select("created_at, metadata")
+      .eq("organization_id", organizationId)
+      .eq("conversation_id", conversationId)
+      .eq("direction", "outbound")
+      .not("type", "in", TIPOS_QUE_NAO_SAO_FALA)
+      .or(FORA_DO_HISTORICO_IMPORTADO)
+      .order("created_at", { ascending: false });
+  const [equipe, emNome] = await Promise.all([
+    // A saudação automática do app sai como `external_device` e não é gente
+    // respondendo (D-262): lê algumas a mais e pula as marcadas.
+    saidas()
+      .in("sent_via", ["user", "crm", "external_device"])
+      .limit(FOLGA_PARA_PULAR_RESPOSTAS_AUTOMATICAS),
+    saidas().not("sent_on_behalf_of_user_id", "is", null).limit(1),
+  ]);
+  const erro = equipe.error ?? emNome.error;
+  if (erro) {
     logger.warn("[rodizio-devolucao] não consegui ler a última resposta humana", {
       conversation_id: conversationId,
-      error: error.message,
+      error: erro.message,
     });
     return { lido: false, em: null };
   }
-  const humanas = semRespostasAutomaticas(
-    (data ?? []) as Array<{ created_at: string; metadata: Record<string, unknown> | null }>,
-  );
-  return { lido: true, em: humanas[0]?.created_at ?? null };
+  type Saida = { created_at: string; metadata: Record<string, unknown> | null };
+  const datas = [
+    ...semRespostasAutomaticas((equipe.data ?? []) as Saida[]).slice(0, 1),
+    ...((emNome.data ?? []) as Saida[]),
+  ].map((l) => l.created_at);
+  const em = datas.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
+  return { lido: true, em };
 }
 
 /**
- * Grava a marca de exclusão e devolve a conversa ao rodízio.
- * `false` = a conversa mudou desde a leitura (corrida benigna): a marca é
- * desfeita e nada mais é escrito.
- *
- * ORDEM: marca → release → pedido de rodízio (ver o cabeçalho). A marca vem
- * antes porque o pedido de rodízio nasce DENTRO da transação do release, pelo
- * gatilho `trg_routing_assignment_changed`; marcar depois deixaria o
- * `routing-worker` reentregar a conversa à mesma pessoa na janela entre os dois
- * commits.
+ * Devolve a conversa ao rodízio, com a marca de exclusão de quem não respondeu.
+ * `assignment_conflict` = a conversa mudou desde a leitura (corrida benigna):
+ * nada foi escrito.
  */
 async function devolverAoRodizio(
   admin: SupabaseClient,
   conversa: ConversaEntregueAoRodizio,
-  minutos: number,
+  entregueEm: string,
   agora: Date,
 ): Promise<{ ok: true; devolucoes: number } | { ok: false; erro: string; detalhe?: string }> {
   const dono = conversa.assigned_to_user_id;
   if (dono === null) return { ok: false, erro: "sem_dono" };
 
-  const escreverMetadata = (valor: unknown) =>
-    admin
-      .from("conversations")
-      .update({ metadata: valor })
-      .eq("id", conversa.id)
-      .eq("organization_id", conversa.organization_id);
+  // A pessoa fora DESTA conversa por 24 h, e a devolução contada (é ela que faz a
+  // conversa sair do ciclo na segunda). Só a chave desta regra vai ao banco.
+  const marca = registrarDevolucaoAoRodizio(conversa.metadata, dono, agora.getTime())[
+    CHAVE_DA_DEVOLUCAO_AO_RODIZIO
+  ] as MarcasDeDevolucaoAoRodizio;
 
-  // (1) A MARCA primeiro: aquela pessoa fora DESTA conversa por 24 h, e a
-  // devolução contada (é ela que faz a conversa sair do ciclo na segunda).
-  const metadata = registrarDevolucaoAoRodizio(conversa.metadata, dono, agora.getTime());
-  const { error: markErr } = await escreverMetadata(metadata);
-  if (markErr) {
-    // Nada foi solto ainda: a falha não deixa conversa na fila sem marca.
-    return { ok: false, erro: "marca_nao_gravada", detalhe: markErr.message };
-  }
-
-  /**
-   * A marca foi escrita e a devolução NÃO aconteceu (corrida ou erro de banco):
-   * repõe o metadata lido. Best-effort de propósito — se a reposição falhar, o
-   * erro que importa é o do release; a marca órfã vira `marca_nao_revertida`
-   * para aparecer no log, nunca silêncio.
-   */
-  const desfazerMarca = async (erro: string, detalhe?: string) => {
-    const { error: revertErr } = await escreverMetadata(conversa.metadata);
-    if (revertErr) return { ok: false as const, erro: "marca_nao_revertida", detalhe: `${erro}: ${revertErr.message}` };
-    return { ok: false as const, erro, ...(detalhe ? { detalhe } : {}) };
-  };
-
-  // (2) Solta o dono pela regra de sempre. `p_enforce_expected: true` com o dono
-  // LIDO: se alguém assumiu entre a leitura e a escrita, 0 linhas e a pessoa que
-  // assumiu ganha — o desfecho certo.
-  const { data: liberadas, error: releaseErr } = await admin.rpc("fn_conversation_assign", {
+  const { data: soltou, error: releaseErr } = await admin.rpc("fn_conversation_return_to_routing", {
     p_organization_id: conversa.organization_id,
     p_conversation_id: conversa.id,
-    p_to_user_id: null as unknown as string,
-    p_reason: "release",
     p_expected_assignee: dono,
-    p_enforce_expected: true,
+    p_entregue_em: entregueEm,
+    p_marca: marca as unknown as Json,
   });
-  if (releaseErr) return desfazerMarca("release_failed", releaseErr.message);
-  const liberada = Array.isArray(liberadas) ? liberadas[0] : liberadas;
-  if (!liberada) return desfazerMarca("assignment_conflict");
+  if (releaseErr) return { ok: false, erro: "release_failed", detalhe: releaseErr.message };
+  if (soltou !== true) return { ok: false, erro: "assignment_conflict" };
 
-  // (3) Devolve a conversa AO RODÍZIO. Redundante: o gatilho do release já
-  // pediu, na transação do passo 2. Fica como cinto de segurança para banco sem
-  // o gatilho, e o `on conflict` do índice único de evento ativo o torna inócuo.
   const { error: routingErr } = await admin.rpc("fn_request_channel_routing", {
     p_org: conversa.organization_id,
     p_conversation: conversa.id,
   });
   if (routingErr) return { ok: false, erro: "routing_nao_pedido", detalhe: routingErr.message };
 
-  const marca = metadata[CHAVE_DA_DEVOLUCAO_AO_RODIZIO] as MarcasDeDevolucaoAoRodizio;
   return { ok: true, devolucoes: marca.devolucoes };
 }
 
@@ -316,7 +287,7 @@ export async function devolverConversasAoRodizio(
     if (!resposta.lido) continue;
     if (houveRespostaHumanaDepoisDaEntrega(portao.entregueEm, resposta.em)) continue;
 
-    const r = await devolverAoRodizio(admin, conversa, portao.minutos, agora);
+    const r = await devolverAoRodizio(admin, conversa, portao.entregueEm, agora);
     if (r.ok) {
       devolvidas++;
       // Uma linha por conversa: a linha da RODADA diz que o cron rodou; esta diz

@@ -14,6 +14,8 @@ import { PRAZO_MAX_MINUTOS, PRAZO_MAX_MINUTOS_DEVOLUCAO, PRAZO_MIN_MINUTOS } fro
 import { fusoValido } from "@/lib/tempo/fusos";
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** Fim de janela: aceita também `24:00`, a meia-noite seguinte. */
+const HHMM_FIM = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
 
 /**
  * Modos de roteamento. `manual` e `round_robin` são o MVP (decisão G1-06b);
@@ -322,7 +324,7 @@ export const scheduleWindowSchema = z
   .object({
     dow: z.number().int().min(0).max(6),
     start: z.string().regex(HHMM, "start deve ser HH:MM"),
-    end: z.string().regex(HHMM, "end deve ser HH:MM"),
+    end: z.string().regex(HHMM_FIM, "end deve ser HH:MM"),
   })
   .refine((w) => w.start < w.end, { message: "start deve ser antes de end" });
 export type ScheduleWindow = z.infer<typeof scheduleWindowSchema>;

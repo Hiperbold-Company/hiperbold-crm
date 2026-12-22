@@ -51,6 +51,12 @@ describe("buildNativeMediaParts", () => {
     // os bytes baixados contêm o path (mock) — confirma que baixou a mídia MAIS RECENTE.
     expect(new TextDecoder().decode((parts[0] as { data: Uint8Array }).data)).toContain("m.jpg");
   });
+  it("frente e verso em duas mensagens seguidas vão os dois, na ordem de chegada", async () => {
+    const frente = { ...imgMsg, media_storage_path: "org/conv/frente.jpg" };
+    const verso = { ...imgMsg, media_storage_path: "org/conv/verso.jpg" };
+    const parts = await buildNativeMediaParts({ organizationId: "org", messages: [frente, verso], provider: "anthropic", model: "claude", multimodalInput: true, admin: signer() as never });
+    expect(parts.map((p) => new TextDecoder().decode(p.data))).toEqual(["org/conv/frente.jpg", "org/conv/verso.jpg"]);
+  });
   it("imagem seguida de texto (turno atual é texto) → [] (não re-cobra visão)", async () => {
     const parts = await buildNativeMediaParts({ organizationId: "org", messages: [imgMsg, textMsg], provider: "anthropic", model: "claude", multimodalInput: true, admin: signer() as never });
     expect(parts).toEqual([]);

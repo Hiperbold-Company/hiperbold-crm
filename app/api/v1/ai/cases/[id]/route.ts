@@ -12,6 +12,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
+import { z } from "zod";
 
 import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
@@ -34,6 +35,10 @@ export async function GET(_req: NextRequest, { params }: RouteParams): Promise<R
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
   const { org } = authz;
   const { id } = await params;
+  // Id que não é UUID não chega ao banco: viraria 22P02 e a tela receberia 500.
+  if (!z.string().uuid().safeParse(id).success) {
+    return fail("not_found", t("Caso não encontrado."), 404, { requestId });
+  }
 
   let chamado;
   try {

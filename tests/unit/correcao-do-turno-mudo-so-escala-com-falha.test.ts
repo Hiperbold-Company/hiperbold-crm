@@ -177,12 +177,13 @@ describe("decisão terminal: DEPOIS da correção, com os flags re-avaliados", (
     expect(bloco).toContain("correcaoTruncou = correcao.result.finishReason === 'length';");
   });
 
-  it("silêncio sem razão legítima: nada despachado, nada tentado, primeira passada", () => {
+  it("silêncio sem razão legítima: nada despachado, sem veto que mande parar, primeira passada", () => {
     const bloco = blocoTerminal();
-    // Proteção por mensagem existente: quem já despachou (ou tentou e levou
-    // veto — o veto é a razão e já ensinou) não escala a caso humano.
+    // Proteção por mensagem existente: quem já despachou não escala.
     expect(bloco).toContain("outcomes.length === 0");
-    expect(bloco).toContain("tentativasDeEnvio === 0");
+    // Veto de ensino não é razão para o silêncio; só o que manda PARAR é.
+    expect(bloco).toContain("!vetoIrrevogavel");
+    expect(bloco).not.toContain("tentativasDeEnvio === 0");
     expect(bloco).toContain("seq === 0");
     expect(bloco).toContain("!preview");
   });
@@ -194,10 +195,10 @@ describe("decisão terminal: DEPOIS da correção, com os flags re-avaliados", (
     expect(bloco).toContain("!capDeEnvioAtingido()");
   });
 
-  it("só escala com sinal de FALHA: truncamento OU correção truncada — nunca por ter corrigido", () => {
+  it("só escala com sinal de FALHA — nunca por ter corrigido", () => {
     const bloco = blocoTerminal();
     expect(bloco).toContain(
-      "if (silencioSemRazaoLegitima && (saidaTruncada || correcaoTruncou)) {",
+      "(saidaTruncada || correcaoTruncou || correcaoTentouEnviar || tetoNaCorrecao || correcaoSemDesfecho)",
     );
     // O gatilho antigo — correção apenas PEDIDA — é exatamente o regresso que
     // fazia silêncio deliberado abrir caso à toa.
@@ -212,7 +213,7 @@ describe("desfecho distinto, caso humano único, nunca duplica", () => {
     const bloco = blocoTerminal();
     expect(bloco).toContain("const desfechoTerminal = saidaTruncada");
     expect(bloco).toContain("? 'output_truncated_recovered_failed'");
-    expect(bloco).toContain(": 'correction_truncated_failed';");
+    expect(bloco).toContain("? 'correction_truncated_failed'");
     // O mesmo mecanismo suportado de caso humano, com a causa no snapshot.
     expect(bloco).toContain("openCase(");
     expect(bloco).toContain("source: 'guardrail_autofallback'");

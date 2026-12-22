@@ -128,7 +128,7 @@ export async function ultimaInboundJaRespondida(
     `with ultima as (
        select max(created_at) as em from messages
         where organization_id = $1 and conversation_id = $2 and direction = 'inbound'
-          and type <> 'reaction'
+          and type not in ('reaction', 'system')
      ),
      autorizada as (
        select metadata->'resposta_sem_texto'->>'message_id' as message_id,
@@ -230,13 +230,13 @@ export async function respostaFicouObsoleta(
      pendente as (
        select min(m.created_at) as em from messages m cross join ultima_out o
         where m.organization_id = $1 and m.conversation_id = $2 and m.direction = 'inbound'
-          and m.type <> 'reaction'
+          and m.type not in ('reaction', 'system')
           and (o.em is null or m.created_at > o.em)
      ),
      mais_nova as (
        select created_at as em from messages
         where organization_id = $1 and conversation_id = $2 and direction = 'inbound'
-          and type <> 'reaction'
+          and type not in ('reaction', 'system')
         order by coalesce(sent_at, created_at) desc, created_at desc, id desc
         limit 1
      )

@@ -172,4 +172,21 @@ describe("cron de fotos: qual endereço vai ao canal", () => {
 
     expect(pedidos).toEqual([`${LID}@lid`]);
   });
+
+  it("contato de grupo pede a foto pelo id do grupo", async () => {
+    linhaDoContato = {
+      id: CONTATO,
+      organization_id: ORG,
+      wa_identity: null,
+      wa_lid: null,
+      phone_number: null,
+      avatar_storage_path: null,
+      kind: "whatsapp_group",
+      source_metadata: { group_chat_id: "120363000000000000@g.us" },
+    };
+
+    await chamar();
+
+    expect(pedidos).toEqual(["120363000000000000@g.us"]);
+  });
 });

@@ -8,6 +8,178 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.32.0] — 2026-12-22
+
+### Adicionado
+
+- **A Central avisa quando o agente procura e não acha** Quando a mesma busca volta sem resultado 3 vezes em 7 dias, a Central abre um aviso. O painel de uso das capacidades mostra os termos que não acharam nada.
+
+  Quando o termo procurado parece dado pessoal (e-mail, telefone, CPF, CNPJ, sequência longa de números ou o nome do próprio contato), o aviso sai sem o termo.
+
+- **A leitura das etapas pela chave de API pode dizer os fluxos de follow-up de cada etapa** A ferramenta `crm_list_stages` (conexão por chave de API e agentes) aceita o parâmetro opcional `incluir_fluxos`. Ligado, cada etapa vem com os fluxos de follow-up que ela arma quando recebe um negócio, como já mostra a tela de etapas. Se essa leitura falhar, o campo não vem, para não parecer que a etapa não tem fluxo nenhum. Sem o parâmetro, a resposta é a de sempre.
+
+- **Integrações com chave de API agora cadastram cliente sem enviar mensagem nem criar negócio** A conexão por chave de API (MCP) ganha a ferramenta `crm_create_contact`: cadastra um cliente novo com nome e telefone ou e-mail, sem enviar mensagem, sem abrir conversa e sem criar negócio. Serve para rotinas que copiam clientes de outro sistema para o CRM.
+
+  Se o telefone (em qualquer grafia, com ou sem o nono dígito) ou o e-mail já pertence a um contato da empresa, nada é criado e a ferramenta devolve o cadastro que já existia. Se esse contato está marcado como pessoal, a resposta diz só que ele já existe, sem devolver a ficha.
+
+  A ferramenta só grava quando a chave tem a permissão "Criar e editar contatos" marcada. O agente de IA não a recebe: cadastrar alguém a partir de uma conversa seria cadastrar outra pessoa com o que ele ouviu.
+
+- **Arquivos para enviar: editar, desativar e reativar** Em Configurações, Arquivos para enviar, cada arquivo cadastrado pode ser editado (nome, quando enviar e quais agentes enviam) e desativado. O desativado deixa de ser enviado pela IA, continua guardado numa lista própria e pode ser reativado. Trocar o arquivo em si ainda não é possível.
+
+- **Execuções do agente com páginas** A aba Execuções agora permite ver as execuções anteriores, além das mais recentes.
+
+### Corrigido
+
+- **Resposta da IA que esperava a conexão não sai mais por cima de uma pessoa** Se a conversa foi passada para alguém da equipe nesse meio-tempo, a mensagem é encerrada. A que ficou sem confirmação, sem texto ou sem destino gera aviso na Central, um por conversa.
+
+- **Mudar a etapa pela Agenda volta a disparar as automações** Ao marcar ou mudar um compromisso na tela da Agenda, o negócio ia para a etapa certa, mas as automações e os follow-ups de "mudança de etapa" não ficavam sabendo. Agora eles disparam, como já acontecia pelo Calendly e pelo agente de IA.
+
+- **Anexo de tipo que o navegador não deve abrir agora é baixado** Anexo de nota, de negócio e o link de mídia entregue às integrações só abrem na aba quando são imagem, áudio, vídeo ou PDF. O resto é baixado.
+
+- **Arquivar a conversa espera o atendimento da IA terminar** A automação "negócio perdido, arquivar a conversa" podia arquivar no meio do atendimento da IA, e o cliente ficava sem a resposta final. Agora ela espera a IA terminar e arquiva em seguida; enquanto isso, a aba **Atividade** mostra "Aguardando" com o motivo. Se a busca pelas conversas falhar, a automação tenta de novo sozinha, em vez de dizer que o contato não tem conversa.
+
+- **A Atividade mostra uma linha só por automação em espera** Na aba **Atividade**, uma automação que espera a hora de enviar agora ocupa uma linha só, atualizada a cada nova tentativa. Quando ela finalmente roda, o resultado entra no lugar do "Aguardando", que antes ficava na lista para sempre. As esperas antigas que já estavam na lista continuam lá.
+
+  Quando o cliente tem um compromisso marcado, a agenda é consultada de novo a cada hora. Se o compromisso for cancelado, a mensagem que estava esperando volta a sair em até uma hora, respeitando as outras regras de envio.
+
+- **Excluir caixa de automação pelo celular** No desenho das automações de regra, o painel aberto no celular cobria o botão de excluir a caixa. Agora o botão também fica no rodapé do próprio painel.
+
+- **A automação não cria mais um segundo negócio quando a consulta falha** Quando uma automação ia criar ou mover o negócio de um contato e a busca pelos negócios abertos falhava, ela entendia que não havia nenhum e criava outro para o mesmo cliente. Agora ela não cria nada nesse caso e mostra a falha na aba **Atividade**.
+
+- **A Atividade explica por que o aviso à equipe não saiu** Quando a ação "Mensagem para a equipe" não enviava nada, a aba **Atividade** mostrava só um erro genérico. Agora ela diz o motivo: o gatilho não trouxe um negócio, ou a conexão usada para o aviso está arquivada, sem conexão, desativada, incompleta ou só aceita modelos aprovados. A frase também diz onde resolver.
+
+- **Avisos de janela de envio e de cache não aparecem em dobro** Dois processos ao mesmo tempo não abrem mais o mesmo aviso duas vezes na Central. Cópias abertas que já existiam são resolvidas na atualização.
+
+- **O aviso de agenda parada diz qual agenda e desde quando** O aviso de que uma agenda conectada parou de atualizar saía sem o nome dela e sem a data. Agora diz qual é a agenda e desde quando está parada, no fuso da agenda, e conta corretamente quando há mais de uma.
+
+- **O aviso de canal sem mensagens diz qual é o canal** O aviso da Central passa a citar o nome do canal e o que fazer conforme o motivo.
+
+- **O aviso de negócio parado diz quais são os negócios** Na Central de avisos, o aviso de sugestão de retomada vencida mostra o nome e a etapa de cada negócio, com link para abrir cada um. O nome é lido na hora: renomear o negócio ou anonimizar o cliente muda o que o aviso mostra.
+
+- **Avisos de passagem e de remarcação não ficam presos na fila** Os avisos de passagem para uma pessoa e de remarcação por voz podiam ser processados de novo depois de já terem terminado. Agora cada um termina na primeira vez.
+
+- **Cadência de e-mail só é ativada com todas as alterações salvas** Se a gravação de um passo falhasse e a do nome desse certo, a cadência era ativada com o texto antigo. Agora ela não ativa enquanto sobrar alteração por salvar, e a edição continua na tela.
+
+  A resposta na mesma conversa também deixa de sair com "Re: Re:" no assunto.
+
+- **Recusa na Configuração de campanhas não apaga o que foi digitado** Se o sistema recusar um texto salvo ou um telefone da lista de exclusão, o aviso aparece e os campos continuam preenchidos.
+
+- **Contagem do público some quando o público muda** Na criação e edição de campanha, trocar etiquetas, funil ou limite apaga a contagem anterior. Clique em "Ver quantas pessoas" para contar de novo.
+
+- **Campanha com só uma das horas de envio não é mais aceita** Preencher só o início ou só o fim do horário fazia a campanha ignorar o horário e enviar na hora. Agora a tela avisa e não deixa salvar nem começar o envio: preencha as duas horas ou deixe ambas em branco. Trocar o fim para antes do início, no detalhe da campanha, mostra o motivo em vez de um erro sem explicação.
+
+- **Nova campanha abre sem erro quando os números já estão carregados** A tela de Nova campanha podia gerar um erro interno ao abrir, quando a lista de conexões chegava antes da própria tela.
+
+- **Caso com endereço inválido mostra o erro na tela** Abrir um caso por um link errado agora mostra "Caso não encontrado." em vez de ficar carregando para sempre. Falha ao carregar também aparece na tela.
+
+- **Atendimento da IA que termina sem resposta avisa a equipe na Central** Quando a IA termina sem responder ao cliente, mesmo depois da correção automática, a Central recebe um aviso com a conversa. Antes, com os casos desligados, isso só ficava no registro técnico. Se a IA diz ao cliente que a equipe vai assumir e não passa a conversa, a equipe também é avisada.
+
+- **Contato pessoal fica escondido mesmo quando há muitos** Empresas com mais de cerca de 135 contatos marcados como pessoais viam parte das conversas, negócios e chamadas deles nas listas de trabalho. Agora todos ficam escondidos, sem limite. Além disso, negócios e chamadas sem contato vinculado, que sumiam da lista quando havia algum contato pessoal, voltaram a aparecer.
+
+- **Propostas vencidas e resumo da agenda alcançam todos** A verificação de propostas vencidas e o resumo diário da agenda liam só uma parte dos registros quando havia muitos. Agora leem todos, sem repetir nenhum.
+
+- **A devolução ao rodízio não tira mais a conversa de quem acabou de responder** Quando o prazo de resposta está ligado, a conversa só volta para a fila se ninguém da equipe respondeu, conferido no momento da liberação. Reação de emoji, aviso do sistema, histórico importado e a saudação automática do aplicativo não contam como resposta; envio feito em nome de uma pessoa conta.
+
+- **Devolver a conversa à IA vale até o fim, e ela não entra por cima da equipe** Depois de clicar em "Devolver ao automático", uma resposta antiga da IA que ainda estava sendo preparada podia passar a conversa de novo para a equipe e deixar a IA calada. Agora a resposta antiga é descartada e vale a devolução. O mesmo cuidado foi posto na pausa automática de quando alguém da equipe responde: ela não encurta mais a pausa de quem clicou em "Assumir" nem desfaz uma devolução feita no mesmo instante.
+
+  A devolução automática por tempo também confere se há resposta da equipe saindo naquele momento. Se houver, a conversa continua com quem está atendendo.
+
+  Usar "Devolver ao automático" numa conversa que já está com a IA não cancela mais a resposta que ela estava escrevendo.
+
+- **Editar um compromisso não falha mais quando outra ação mexe nele ao mesmo tempo** Editar um compromisso podia dar erro se, no mesmo instante, o lembrete dele estivesse sendo enviado ou as fichas do cliente estivessem sendo juntadas. As duas ações agora concluem.
+
+- **Ligar só a edição do negócio no operador não tira o avanço de etapa do agente** O agente que conversa perdia o avanço do funil quando o operador tinha apenas a ferramenta de editar o negócio, que não move etapa.
+
+- **A sugestão de etapa da IA não troca mais "perdido" por "ganho"** Quando a resposta da IA citava mais de uma etapa, por exemplo "lost, not won", valia a que vinha primeiro na lista do funil. Agora vale a primeira que aparece na resposta, e uma etapa negada logo antes é ignorada.
+
+- **Agente em GPT com etapa em Claude não falha mais no fechamento** Quando o agente respondia com um modelo GPT e o resumo da conversa era feito por um modelo Claude, o resumo podia falhar e o trabalho se repetir. Isso foi corrigido.
+
+- **O fluxo reconhece a resposta de quem responde na hora** Quando o contato respondia segundos depois da pergunta de um fluxo, a resposta podia não ser reconhecida, e o fluxo seguia como se ninguém tivesse respondido. Agora vale tudo o que o contato escreve a partir do envio da pergunta.
+
+- **Ligação arrastada no editor de fluxos nasce na saída certa, e o rascunho avisa o que sobrou** No editor de follow-ups e de automações, puxar de uma saída que o passo não tem mais deixa de criar uma ligação na saída errada. Na barra do editor, um aviso mostra os passos que ficaram sem ligação nenhuma e as ligações que não saem de saída alguma.
+
+- **Follow-up do painel acompanha a conversa aberta** Ao trocar de conversa, a seção de follow-up do painel lateral guardava o fluxo escolhido e a situação do cliente anterior. Agora ela recomeça a cada cliente, sem risco de iniciar ou parar o follow-up da pessoa errada.
+
+- **Espera do follow-up não é mais pulada quando o cliente escreve antes de ela começar** Dois casos em que o próximo passo saía cedo demais foram corrigidos. A espera marcada para não ser interrompida pela resposta era pulada quando o cliente escrevia logo depois do envio. E, quando o cliente mandava duas mensagens seguidas, a segunda pulava a espera que vem depois da classificação feita pela IA. Nos dois casos a espera agora dura o tempo configurado. As outras esperas continuam terminando quando o cliente responde.
+
+- **Mensagem antiga do cliente não encerra mais a espera do follow-up** Uma mensagem que o cliente mandou antes de a espera começar podia encerrar essa espera, e o próximo passo saía na hora em vez de sair no tempo configurado. Agora só conta a mensagem que chega depois que a espera começou. Quem responde durante a espera continua recebendo o próximo passo na hora.
+
+- **Follow-up encerrado pela janela de 24 horas mostra o motivo certo** No WhatsApp oficial, uma mensagem livre não sai quando o cliente está há mais de 24 horas sem escrever. O follow-up encerrado por isso mostrava um motivo genérico. Agora ele diz que a janela de 24 horas estava fechada e que o passo precisa de um modelo aprovado. As situações em que o follow-up encerra continuam as mesmas.
+
+- **Grupos ganham foto e há o botão de atualizar a foto do WhatsApp** A foto dos grupos passa a ser buscada, e a ficha do contato tem um botão para pedir de novo a foto do WhatsApp.
+
+- **O agente lê a frente e o verso quando o cliente manda duas fotos seguidas** Antes, só a última foto chegava ao agente. Agora vão as duas últimas imagens ou PDFs enviados em sequência. Uma transcrição de áudio que fica pronta durante o atendimento também deixa de gerar resposta em dobro.
+
+- **Agente com funil excluído ou arquivado volta a salvar** Quando um funil marcado no agente era excluído, o agente não salvava mais e não havia onde desmarcar. Agora a tela avisa e deixa desmarcar. Funil arquivado que continua marcado também aparece.
+
+- **Reconectar o Google volta a publicar os compromissos na agenda principal** Quem desconectava e reconectava a conta Google, ou trocava de conta, ficava sem agenda de destino, e os compromissos novos deixavam de ir para o Google. Agora a agenda principal volta a ser o destino quando não há outra escolhida. Se ainda assim nenhuma agenda estiver marcada, a tela avisa.
+
+  Só vão para o Google os compromissos que ainda vão acontecer. Os que já passaram e nunca foram publicados ficam como estão, sem convite por e-mail atrasado.
+
+- **Horário do agente legível no celular** No celular, fuso, início e fim ficam um embaixo do outro, sem cortar a hora.
+
+- **Importar fluxo com o gatilho Lead criado não guarda mais funil de outra conta** Se o funil escolhido no gatilho não existe na sua empresa, o fluxo chega com o gatilho manual e a importação avisa. Antes ele ficava com um funil de fora e nunca disparava.
+
+- **Jornada que termina às 23:59 cobre o fim do dia** Quem atende até as 23:59 continua disponível no último minuto do dia, na distribuição e na agenda.
+
+- **Juntar dois contatos funciona mesmo quando um deles já recebeu follow-up** Juntar duas fichas do mesmo cliente dava erro quando a que seria absorvida já tinha recebido uma mensagem de follow-up. Agora as fichas se juntam e o histórico vai junto. Um passo de follow-up que rodaria no mesmo instante é descartado em vez de travar a junção.
+
+- **Link não chega mais quebrado quando a resposta é dividida** Quando a resposta da IA era dividida em várias mensagens, um link com interrogação podia sair com um espaço no meio. Agora o link sai inteiro.
+
+- **Mensagem que ficou parada na fila avisa a equipe e não sai em dobro** Quando uma mensagem fica mais de 15 minutos esperando para sair e a conexão já está no ar, a Central passa a mostrar um aviso, com a orientação de abrir a conversa. Antes ela ficava parada sem que ninguém soubesse. O sistema não reenvia sozinho: depois de tanto tempo o texto pode não fazer mais sentido, e o aviso diz quando vale conferir no aplicativo do canal se a mensagem não chegou.
+
+  A mesma mensagem também não é mais enviada duas vezes quando o sistema repete um envio que parou no meio, nem quando duas partes dele tentam reenviá-la ao mesmo tempo.
+
+  Quando a conexão volta, o sistema confere cada mensagem parada antes de enviar. Ela não sai se o contato foi bloqueado nesse meio-tempo, nem se era do agente ou de um fluxo e uma pessoa assumiu a conversa. Nesses casos aparece como não enviada, com o motivo. Mensagem automática fora do horário de envio espera o próximo horário permitido. O que uma pessoa da equipe escreveu sai normalmente.
+
+  Mensagem recusada pelo canal para de ser tentada: na hora, quando a recusa é definitiva, ou depois de 3 tentativas. A equipe recebe o aviso na Central, e as outras mensagens da fila não ficam presas atrás dela. A resposta sugerida que a equipe aprovou e que ficou mais de 10 minutos sem confirmação de envio também termina como não enviada, com aviso. O mesmo vale para os dados do compromisso, como o link da reunião: a entrega aparece como não enviada, com aviso para abrir o compromisso.
+
+- **O agente não envia modelo aprovado por cima de uma mensagem nova do cliente** Se o cliente escreve enquanto o agente prepara um modelo aprovado, o modelo não sai: a próxima resposta lê a conversa inteira. Isso evita também a cobrança de um modelo que já não fazia sentido.
+
+- **Menu do robô de outra empresa não passa mais a conversa para a equipe** As palavras que chamam uma pessoa deixam de valer quando a mensagem é o menu ou o aviso automático de outro robô. A tela do agente explica como essas palavras são comparadas.
+
+- **A janela de pausa agendada não religa conexão pausada à mão** Se alguém pausa a conexão à mão enquanto a janela agendada está rodando, a pausa continua sendo da pessoa e o fim da janela não religa o número.
+
+- **A tela de pausa não assume um fuso quando não consegue ler o da empresa** Sem o fuso da organização, a tela mostra erro em vez de agendar no horário errado.
+
+- **O agente reconhece mais promessas de atendimento humano e usa a memória da empresa** Frases como "essa decisão é da equipe" e "vou passar para atendimento humano" passam a contar como promessa de passagem. E a condição que a empresa escreveu na memória, como uma avaliação gratuita, deixa de ser barrada como promessa sem apoio.
+
+- **A IA responde mesmo quando o cliente reage logo depois de escrever** Se o cliente mandava uma mensagem e em seguida uma reação, como um joinha, a IA podia deixar a mensagem sem resposta. Agora a reação não cancela a resposta. E, quando uma automação termina sem responder e devolve a conversa à IA, um atendimento feito em outro número da empresa com o mesmo cliente não impede mais essa resposta.
+
+  A fila de respostas também ficou mais segura: um trabalho demorado que perdeu a vez não grava mais o resultado por cima de quem o refez, e uma conexão fora do ar não deixa mais o sistema checando a fila sem necessidade.
+
+- **Dá para refazer a inscrição de avisos do aparelho** Quando o servidor de avisos recusa ou falha, a tela explica o que houve e tem um botão para refazer a inscrição.
+
+- **A resposta da equipe a um caso chega ao cliente mesmo se a demanda for editada antes do envio** Quando alguém da equipe respondia um caso e, antes de a mensagem sair, o próximo passo ou o prazo da demanda era editado, a resposta era descartada e o cliente ficava sem retorno. Agora a resposta sai normalmente, porque editar a demanda não muda o atendimento.
+
+  Se a demanda for trocada por outra, fechada, ou se a conversa for encerrada antes do envio, a resposta continua sem sair, como antes.
+
+- **A sugestão de retomar contato some quando o negócio fecha** Quando um negócio com sugestão de retomar contato era ganho ou perdido, a sugestão continuava aberta até vencer o prazo. Agora ela é encerrada na hora, por qualquer caminho de fechamento. Quem clicar numa sugestão já encerrada lê o motivo certo: prazo, negócio fechado ou negócio que voltou a andar.
+
+  Ela também não nasce mais num negócio que acabou de ser fechado.
+
+- **O caso mostra quando o retorno da equipe não chegou ao cliente** Se a resposta escrita num caso não puder ser enviada, o motivo aparece na linha do tempo do caso. E dois pedidos ao mesmo tempo na mesma conversa não abrem mais dois casos.
+
+- **O rodízio não perde o pedido que chega enquanto ele distribui** Se a conversa muda enquanto o rodízio está decidindo quem atende, o pedido volta para a fila e é reavaliado, sem trocar quem já recebeu.
+
+- **A sugestão de resposta barrada diz o motivo certo** Quando a sugestão da IA é barrada por contato interno, janela de envio, limite do número, material ou agenda, a tela da conversa mostra o motivo e o que fazer, em vez de uma frase genérica.
+
+- **Limite para pedir sugestões de resposta em sequência** Cada pessoa da equipe pode pedir até 20 sugestões de resposta por minuto. O uso normal não chega perto disso; passando do limite, a tela pede para esperar um pouco.
+
+- **Rejeitar a sugestão de resposta e pedir outra gera uma sugestão nova, que usa o seu comentário** No modo assistido, rejeitar a sugestão (com ou sem comentário) e clicar de novo em "Sugerir resposta" devolvia o mesmo texto já recusado, e a área da sugestão ficava vazia sem explicar por quê. Agora sai uma sugestão nova na hora, mesmo sem mensagem nova do cliente.
+
+  O comentário que você escreveu ao rejeitar chega ao agente e orienta a nova sugestão. Antes ele era guardado, mas nunca chegava.
+
+  Com uma sugestão ainda na tela, "Sugerir resposta" continua sem gerar outra e não apaga o texto que você estava editando.
+
+- **O Testar do agente lê a memória da empresa** No Testar sem contato, o agente agora consulta as regras da casa guardadas na memória da empresa, como faz no atendimento de verdade.
+
+- **Pedir a foto atual do WhatsApp fica no registro de atividades** Quando alguém da equipe pede para atualizar a foto do contato, o pedido fica registrado com quem o fez, como já acontecia ao remover uma imagem enviada pela equipe.
+
+- **Digitar a chave de uma pergunta do formulário não perde mais o foco** Em Webhooks, no formulário de uma fonte, o campo da chave enviada ao CRM perdia o foco a cada letra. Agora dá para digitar a chave de uma vez.
+
+- **O que se digita enquanto as perguntas são gravadas não é mais apagado** Em Webhooks, ao salvar as perguntas do formulário, o que era digitado antes de a gravação terminar sumia. Agora o texto fica na tela e pode ser salvo em seguida.
+
 ## [2.31.0] — 2026-12-22
 
 ### Adicionado
@@ -15902,7 +16074,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.31.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.32.0...HEAD
+[2.32.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.31.0...v2.32.0
 [2.31.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.30.1...v2.31.0
 [2.30.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.30.0...v2.30.1
 [2.30.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.29.2...v2.30.0

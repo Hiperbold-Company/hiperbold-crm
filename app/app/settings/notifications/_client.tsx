@@ -5,6 +5,7 @@ import { useMarcaDasConfiguracoes } from "@/lib/redesign/configuracoes";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { useNotificationPermission } from "@/hooks/notifications/useNotificationPermission";
@@ -84,7 +85,11 @@ export function NotificationPrefsClient({ pushInicial }: { pushInicial: PushPorC
   function textoDaInscricao(r: ResultadoDaInscricao): string | null {
     if (r.situacao === "sem_rede")
       return t(
-        "Não consegui falar com o servidor, então este aparelho não foi inscrito: confira a internet e ligue o Push de novo.",
+        "Não consegui falar com o servidor, então não sei se este aparelho ficou inscrito: confira a internet e ligue o Push de novo.",
+      );
+    if (r.situacao === "indisponivel")
+      return t(
+        "O servidor não conseguiu gravar a inscrição deste aparelho agora, então os avisos podem não chegar: tente de novo em instantes.",
       );
     if (r.situacao === "recusado")
       return t(
@@ -122,7 +127,15 @@ export function NotificationPrefsClient({ pushInicial }: { pushInicial: PushPorC
       if (next !== "granted") return;
     }
     gravarAparelho(true);
-    const resultado = await syncPushSubscription();
+    await inscrever();
+  }
+
+  /**
+   * `refazer` é a saída da recusa por serviço de push: a inscrição antiga,
+   * reaproveitada, seria recusada para sempre.
+   */
+  async function inscrever(opcoes?: { refazer: boolean }) {
+    const resultado = await syncPushSubscription(opcoes);
     // ⚠️ DIZER e DESLIGAR são decisões separadas (#3157). Quem decide se o
     // interruptor volta a desligar é `pushNaoEntrega`, pela CAUSA: o servidor
     // ou o navegador recusou a inscrição → desliga. Falta de VAPID ou de
@@ -187,8 +200,23 @@ export function NotificationPrefsClient({ pushInicial }: { pushInicial: PushPorC
               role={pushNaoEntrega(recusaDoPush) ? "alert" : "status"}
             >
               <p>{textoDaInscricao(recusaDoPush)}</p>
-              {recusaDoPush.situacao === "recusado" && recusaDoPush.motivo ? (
+              {(recusaDoPush.situacao === "recusado" || recusaDoPush.situacao === "indisponivel") &&
+              recusaDoPush.motivo ? (
                 <p className="mt-0.5">{recusaDoPush.motivo}</p>
+              ) : null}
+              {recusaDoPush.situacao === "recusado" &&
+              recusaDoPush.codigo === "push_service_unsupported" ? (
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="mt-1"
+                  onClick={() => {
+                    gravarAparelho(true);
+                    void inscrever({ refazer: true });
+                  }}
+                >
+                  {t("Refazer a inscrição deste aparelho")}
+                </Button>
               ) : null}
             </div>
           ) : null}

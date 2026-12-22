@@ -27,6 +27,7 @@ import { roleAtLeast } from "@/lib/auth/types";
 import { estadoDaJanela } from "@/lib/channels/janela";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
+import { semMarcaDeEspera } from "@/lib/messaging/linha-em-espera";
 import { nomeOriginalDaMensagem } from "@/lib/messaging/media/nome-de-arquivo";
 import { reenvioDaMensagem } from "@/lib/messaging/reenvio";
 import type { SendMessageInput } from "@/lib/schemas";
@@ -102,9 +103,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
     return fail("janela_fechada", t("A janela de 24 horas fechou. Envie um modelo aprovado ou aguarde o cliente escrever."), 422, { requestId });
   }
 
-  const metadataSemMotivo = Object.fromEntries(
-    Object.entries((lida.metadata ?? {}) as Record<string, unknown>).filter(([k]) => k !== "queued_reason"),
-  );
+  const metadataSemMotivo = semMarcaDeEspera(lida.metadata);
   // Toda escrita em `messages` vai pelo client de serviço (migration 1269: a sessão não tem
   // INSERT/UPDATE/DELETE ali). A autorização já foi decidida acima, pela leitura da sessão sob RLS
   // (`lida`) e por `reenvioDaMensagem` (autor, ou gerente para a de outra pessoa); os filtros
@@ -150,6 +149,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
       requestId,
       idioma: authz.user.idioma,
       internalMessageId: id,
+      linhaJaTravada: true,
     }, input, admin);
   } catch (err) {
     // Recusa ANTES de tocar na linha (contato bloqueado, pessoal, citação de
