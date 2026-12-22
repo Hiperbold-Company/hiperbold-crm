@@ -264,7 +264,7 @@ describe("a entrega que caiu no meio", () => {
   it("alguém já respondeu depois: ninguém responde por cima", async () => {
     mensagem();
     cair();
-    mensagem({ id: "saida", external_id: "WA2", direction: "outbound", created_at: minAtras(1) });
+    mensagem({ id: "saida", external_id: "WA2", direction: "outbound", created_at: minAtras(1), sent_at: minAtras(1) });
     await refazerEfeitosPendentes(admin, AGORA, "r");
     expect(pedidos()).toBe(0);
     expect(avisos()).toBe(0);
@@ -551,7 +551,7 @@ describe("o arquivo de webhook dos outros canais é relido", () => {
 
   it("número interno responde ao caso pela UAZAPI: consome, sem conversa e sem IA", async () => {
     banco.config_aviso_de_caso = [
-      { organization_id: ORG, telefone_destino: "+5531988887777", channel_session_id: "sessao-1", resposta_whatsapp_habilitada: true, destino_modo: "fixo" },
+      { organization_id: ORG, telefone_destino: "+5531988887777", channel_session_id: "sessao-1", ligado: true, resposta_whatsapp_habilitada: true, destino_modo: "fixo" },
     ];
     arquivar(evento(3, { text: "RESPONDER 3f0e8a52-6c1d-4b7e-9a30-2d5b8c7f1e64 Pode confirmar" }));
     await reprocessarArquivoDosCanais(admin, AGORA, "r");
@@ -565,7 +565,7 @@ describe("o arquivo de webhook dos outros canais é relido", () => {
 
   it("controle: o mesmo texto vindo de um cliente é mensagem comum", async () => {
     banco.config_aviso_de_caso = [
-      { organization_id: ORG, telefone_destino: "+5531900000000", channel_session_id: "sessao-1", resposta_whatsapp_habilitada: true, destino_modo: "fixo" },
+      { organization_id: ORG, telefone_destino: "+5531900000000", channel_session_id: "sessao-1", ligado: true, resposta_whatsapp_habilitada: true, destino_modo: "fixo" },
     ];
     arquivar(evento(3, { text: "RESPONDER 3f0e8a52-6c1d-4b7e-9a30-2d5b8c7f1e64 Pode confirmar" }));
     await reprocessarArquivoDosCanais(admin, AGORA, "r");
