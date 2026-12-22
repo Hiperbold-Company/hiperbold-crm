@@ -149,7 +149,7 @@ function ComContato({ atalhos, lead, contactId }: Props) {
               >
                 <Icone size={12} weight="regular" aria-hidden className="shrink-0" />
                 <span className="truncate">{atalho.rotulo}</span>
-                <span className="truncate text-[11px]">{motivo}</span>
+                <span className="truncate text-2xs">{motivo}</span>
               </button>
             </li>
           );

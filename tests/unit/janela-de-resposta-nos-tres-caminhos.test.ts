@@ -318,8 +318,11 @@ vi.mock("@/lib/agent-engine/guardrails/lgpd/legal-basis", () => ({
 import { createApprovedReplyHandler } from "@/lib/agent-engine/agent/approved-reply";
 
 const poolDaAprovada = {
-  query: async () => ({
-    rows: [{ source: null, consent: null, is_anonymized: false, daily_message_limit: null }],
+  query: async (sql: string) => ({
+    // Nenhuma mensagem deste job terminou sem confirmação.
+    rows: /send_timeout/.test(sql)
+      ? []
+      : [{ source: null, consent: null, is_anonymized: false, daily_message_limit: null }],
   }),
 } as never;
 

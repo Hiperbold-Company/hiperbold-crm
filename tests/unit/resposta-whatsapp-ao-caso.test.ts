@@ -5,7 +5,7 @@ import {
   consumirRespostaDoSuporteNoWhatsApp,
 } from "@/lib/escalacao/resposta-whatsapp-ao-caso";
 import { limparCacheDoNumeroInterno } from "@/lib/escalacao/numero-interno-de-aviso";
-import { FalhaTransitoriaDeIngestao } from "@/lib/waha/falha-transitoria";
+import { FalhaPermanenteDeIngestao, FalhaTransitoriaDeIngestao } from "@/lib/waha/falha-transitoria";
 import { identidadeDoRemetente, parseChatId, type WahaPayload } from "@/lib/waha/ingest";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
@@ -36,7 +36,7 @@ vi.mock("@/lib/agent-engine/pacing/ledger-supabase", () => ({
   criarPacingDoCanal: async () => ({ decide: mocks.decide, registraEnvio: mocks.register }),
 }));
 
-function db(options: { enabled?: boolean; result?: string; error?: boolean; jid?: string } = {}) {
+function db(options: { enabled?: boolean; result?: string; error?: string; jid?: string } = {}) {
   const cfg = {
     telefone_destino: PHONE,
     destino_jid: options.jid ?? null,
@@ -46,7 +46,7 @@ function db(options: { enabled?: boolean; result?: string; error?: boolean; jid?
   };
   const rpc = vi.fn(async (..._args: unknown[]) => ({
     data: options.result ?? "accepted",
-    error: options.error ? { message: "db failed" } : null,
+    error: options.error !== undefined ? { message: "db failed", code: options.error } : null,
   }));
   const from = vi.fn((table: string) => {
     const resolvedCfg = table === "config_aviso_de_caso"
@@ -151,12 +151,26 @@ describe("confirmações de comando pelo WhatsApp", () => {
       .not.toContain("fn_responder_caso_por_whatsapp");
   });
 
-  it("falha da RPC sobe para o webhook ser reentregue, sem responder nem criar conversa", async () => {
-    const { db: client } = db({ error: true });
+  it.each(["57014", ""])("falha passageira da RPC (%s) lança, para o provedor reentregar o comando", async (codigo) => {
+    const falha = db({ error: codigo });
+    await expect(consumirRespostaDoSuporteNoWhatsApp(falha.db, entry(`PERGUNTAR ${CASE} Qual o pedido?`)))
+      .rejects.toThrow(FalhaTransitoriaDeIngestao);
+    expect(falha.rpc.mock.calls.map((c: unknown[]) => c[0])).not.toContain("fn_contar_mensagem_ignorada");
+
+    // A reentrega usa a MESMA chave: é ela que impede a resposta em dobro no banco.
+    const sao = db();
+    await expect(consumirRespostaDoSuporteNoWhatsApp(sao.db, entry(`PERGUNTAR ${CASE} Qual o pedido?`)))
+      .resolves.toBe(true);
+    const chave = (d: typeof sao) => (d.rpc.mock.calls[0]![1] as { p_message_key: string }).p_message_key;
+    expect(chave(sao)).toBe(chave(falha));
+  });
+
+  it("falha definitiva da RPC sobe como permanente, para a rota arquivar o erro, sem resposta ao suporte", async () => {
+    const { db: client } = db({ error: "22023" });
     await expect(consumirRespostaDoSuporteNoWhatsApp(
       client,
       entry(`RESPONDER ${CASE} Resolvido`),
-    )).rejects.toBeInstanceOf(FalhaTransitoriaDeIngestao);
+    )).rejects.toBeInstanceOf(FalhaPermanenteDeIngestao);
     expect(mocks.send).not.toHaveBeenCalled();
   });
 

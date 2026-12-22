@@ -995,6 +995,13 @@ const DADO_DO_OPERADOR_CONGELADO: { arquivo: string; expressao: string; motivo: 
       "explica por que esta chamada passa por t()",
   },
   {
+    arquivo: "lib/agent-engine/edge/crm/session-reconciler.ts",
+    expressao: "motivo",
+    motivo:
+      "parâmetro de avisarNaoEnviada, com dois chamadores: fraseDaFalhaDeCanal() (o watchdog) e a constante " +
+      "da resposta aprovada sem confirmação; frases fechadas do produto, nunca texto do operador",
+  },
+  {
     arquivo: "components/fluxos/editor/forms/ActionForm.tsx",
     expressao: "rotulo",
     motivo:

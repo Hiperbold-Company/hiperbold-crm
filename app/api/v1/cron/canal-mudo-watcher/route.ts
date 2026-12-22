@@ -40,6 +40,7 @@ import {
   type MotivoDaResolucao,
   type MotivoDoAviso,
 } from "@/lib/channels/canal-mudo";
+import { rotuloDoCanalDaConversa } from "@/lib/channels/estado";
 import { estadoDoAgente } from "@/lib/ai/agents/no-ar";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -53,12 +54,8 @@ const LIMITE = 500;
 /** O que o cron lê de cada conexão: a regra (`CanalParaAvaliar`) mais o que o texto precisa. */
 type CanalLido = CanalParaAvaliar & { display_name?: string | null; phone_number?: string | null };
 
-/** Nome gravado da conexão, ou o número; `null` mantém o "Este canal". */
-const nomeGravado = (canal: CanalLido): string | null =>
-  canal.display_name?.trim() || canal.phone_number?.trim() || null;
-
 const canalNoTexto = (canal: CanalLido): string => {
-  const nome = nomeGravado(canal);
+  const nome = rotuloDoCanalDaConversa(canal);
   return nome === null ? "Este canal" : `O canal «${nome}»`;
 };
 

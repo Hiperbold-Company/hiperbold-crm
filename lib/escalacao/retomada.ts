@@ -133,6 +133,8 @@ export type RetomadaResultado =
 
 /** Status em que faz sentido devolver o comando ao agente (encerrada, não). */
 const STATUS_REATIVAVEIS = new Set(["open", "pending", "claimed", "ai_handling"]);
+/** O status que a devolução ESCREVE. Ninguém decide quem manda por ele (cerca `fila-tem-uma-definicao-so`). */
+const STATUS_DEVOLVIDA = "ai_handling";
 
 interface ConversaRow {
   id: string;
@@ -141,6 +143,41 @@ interface ConversaRow {
   assigned_to_user_id: string | null;
   assignee_kind: string | null;
   bot_silenced_until: string | null;
+}
+
+/** Sem dono e sem silêncio valendo. O silêncio vencido fica gravado e não cala ninguém. */
+function comAIa(conv: ConversaRow): boolean {
+  const silencio = conv.bot_silenced_until;
+  // `infinity` não é data: conta como silêncio.
+  const silencioVencido = silencio === null || Date.parse(silencio) <= Date.now();
+  return conv.assigned_to_user_id === null && conv.assignee_kind !== "user" && silencioVencido;
+}
+
+/**
+ * A mesma escrita de `fn_conversa_devolvida_ao_agente`, sem a marca, para a conversa que já
+ * está com a IA. `false` = ela mudou depois da leitura (ou a RLS nega a escrita): quem chama
+ * segue pelo caminho de sempre, que confere tudo e marca.
+ */
+async function confirmarComAIa(supabase: SupabaseClient, organizationId: string, conv: ConversaRow): Promise<boolean> {
+  const agora = new Date().toISOString();
+  const { data, error } = await supabase
+    .from("conversations")
+    .update({
+      bot_silenced_until: null,
+      last_handoff_at: null,
+      last_handoff_reason: null,
+      assignee_kind: "ai",
+      status: STATUS_DEVOLVIDA,
+      status_changed_at: agora,
+    })
+    .eq("id", conv.id)
+    .eq("organization_id", organizationId)
+    .is("assigned_to_user_id", null)
+    .in("status", [...STATUS_REATIVAVEIS])
+    .or(`bot_silenced_until.is.null,bot_silenced_until.lte."${agora}"`)
+    .select("id")
+    .maybeSingle();
+  return !error && data !== null;
 }
 
 export async function devolverAtendimentoAoAgente(
@@ -204,15 +241,24 @@ export async function devolverAtendimentoAoAgente(
   // O turno que já rodava quando a pessoa assumiu é recusado por ela
   // (`requireCurrentAutonomousTurn`): com `force_human` solto e a marca ainda por gravar,
   // ele falava neste intervalo. Se a devolução não acontecer, a marca volta ao que era.
+  //
+  // Conversa que JÁ está com a IA não troca de mãos: não há turno de antes da pessoa para
+  // recusar, e a marca derrubaria a resposta em andamento, sem outra no lugar. A encerrada
+  // e a do prazo vencido (cron) seguem com a marca.
+  const jaSemTravas =
+    input.semSinalHumanoDesde === undefined && !travaEstavaLigada && comAIa(conv) && STATUS_REATIVAVEIS.has(conv.status ?? "");
   const quemDevolveu = (deps.actor.type === "user" ? "pessoa" : "automatica") satisfies QuemDevolveu;
-  const { data: marcaData, error: marcaErr } = await supabase.rpc("fn_conversa_marcar_retomada", {
-    p_organization_id: organizationId,
-    p_conversation_id: input.conversationId,
-    p_por: quemDevolveu,
-  });
-  const marca = marcaData as MarcaGravada | null;
-  if (marcaErr || !marca) {
-    return { ok: false, erro: "assignment_conflict", ...(marcaErr ? { detalhe: marcaErr.message } : {}) };
+  let marca: MarcaGravada | null = null;
+  if (!jaSemTravas) {
+    const { data: marcaData, error: marcaErr } = await supabase.rpc("fn_conversa_marcar_retomada", {
+      p_organization_id: organizationId,
+      p_conversation_id: input.conversationId,
+      p_por: quemDevolveu,
+    });
+    marca = marcaData as MarcaGravada | null;
+    if (marcaErr || !marca) {
+      return { ok: false, erro: "assignment_conflict", ...(marcaErr ? { detalhe: marcaErr.message } : {}) };
+    }
   }
 
   if (conv.contact_id !== null) {
@@ -310,9 +356,9 @@ export async function devolverAtendimentoAoAgente(
   // null` (CHECK conversations_assignee_kind_coherence) — o filtro de dono nulo na
   // função é o guarda otimista: se alguém assumiu entre o release e aqui, 0 linhas e a gente
   // reporta o conflito em vez de estourar a constraint. A do prazo vencido já fez isto acima.
-  if (corte === undefined) {
+  if (corte === undefined && !(jaSemTravas && (await confirmarComAIa(supabase, organizationId, conv)))) {
     const proximoStatus = STATUS_REATIVAVEIS.has(conv.status ?? "")
-      ? "ai_handling"
+      ? STATUS_DEVOLVIDA
       : (conv.status ?? "open");
     // A escrita inteira é a função `fn_conversa_devolvida_ao_agente` (migration 1267),
     // que mescla no banco só a chave `ia_retomada`: o resto do `metadata` fica como está
@@ -456,8 +502,9 @@ async function restaurarMarca(
   supabase: SupabaseClient,
   organizationId: string,
   conversationId: string,
-  gravada: MarcaGravada,
+  gravada: MarcaGravada | null,
 ): Promise<void> {
+  if (!gravada) return;
   const { error } = await supabase.rpc("fn_conversa_gravar_chave_do_metadata", {
     p_organization_id: organizationId,
     p_conversation_id: conversationId,

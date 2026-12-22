@@ -689,6 +689,38 @@ describe("devolver o atendimento ao agente", () => {
     if (res.ok) expect(res.jaEstavaComOAgente).toBe(true);
   });
 
+  /** O turno em andamento é recusado pela marca; sem mudança de mãos, a resposta sumiria. */
+  const MARCAS = ["fn_conversa_marcar_retomada", "fn_conversa_devolvida_ao_agente"];
+  const comAIa = (over: Record<string, unknown> = {}) =>
+    conversaPassadaAHumano({
+      assigned_to_user_id: null, assignee_kind: "ai", bot_silenced_until: null, status: "ai_handling", ...over,
+    });
+
+  it.each([
+    ["sem silêncio", {}],
+    ["silêncio já vencido", { bot_silenced_until: "2026-01-01T00:00:00+00:00" }],
+  ])("conversa que já está com a IA (%s): devolve ok e não grava a marca", async (_n, over) => {
+    const cap = novaCaptura();
+    const res = await retomar(cenarioComAtendimentoHumano({ conversa: comAIa(over) }), cap);
+    expect(res.ok).toBe(true);
+    expect(cap.rpc.map((r) => r.fn).filter((fn) => MARCAS.includes(fn))).toEqual([]);
+    const escrita = cap.updates.find((u) => u.tabela === "conversations")?.valores;
+    expect(escrita).toMatchObject({ assignee_kind: "ai", status: "ai_handling", bot_silenced_until: null });
+    expect(escrita).not.toHaveProperty("metadata");
+  });
+
+  it.each([
+    ["trava do contato ligada", {}, { ai_opt_out: false, force_human: true }],
+    ["silêncio sem prazo", { bot_silenced_until: "infinity" }, null],
+    ["silêncio ainda valendo", { bot_silenced_until: "2999-01-01T00:00:00+00:00" }, null],
+    ["com dono", { assigned_to_user_id: ATENDENTE, assignee_kind: "user" }, null],
+  ])("CONTROLE: %s ainda é devolução de verdade, e as duas marcas são gravadas", async (_n, over, contato) => {
+    const cap = novaCaptura();
+    const res = await retomar(cenarioComAtendimentoHumano({ conversa: comAIa(over), contato }), cap);
+    expect(res.ok).toBe(true);
+    expect(cap.rpc.map((r) => r.fn).filter((fn) => MARCAS.includes(fn))).toEqual(MARCAS);
+  });
+
   it("conversa encerrada não é reaberta pela volta", async () => {
     const cap = novaCaptura();
     await retomar(

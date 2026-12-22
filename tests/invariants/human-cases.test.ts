@@ -130,8 +130,8 @@ describe("wave 2 — human-cases repositório", () => {
   });
 
   it("duas aberturas ao mesmo tempo na mesma conversa abrem UM caso", async () => {
-    const conv = "cccccccc-0000-4000-8000-000000000098";
-    await seedExtraConversation(conv, "cccccccc-0000-4000-8000-000000000198", ORG_A, SESSION_A);
+    const conv = "cccccccc-0000-4000-8000-000000000097";
+    await seedExtraConversation(conv, "cccccccc-0000-4000-8000-000000000197", ORG_A, SESSION_A);
     const entrada = { title: "Pedido", summary: "O cliente quer uma pessoa.", blocker: "Só a equipe resolve." };
     // Duas conexões, como as ferramentas paralelas de um mesmo passo do modelo.
     const r = await Promise.all([

@@ -118,7 +118,8 @@ export function useResumeAiAttendance() {
         // esta mescla ele só saberia da volta quando a recarga da lista
         // terminasse — que é justamente o atraso que a issue mede.
         qc.setQueriesData<ListaEmCache>({ queryKey: ["conversations"] }, (listas) =>
-          listas
+          // `["conversations", id, "onde-responder"]` cai no mesmo prefixo e não tem páginas.
+          listas?.pages
             ? {
                 ...listas,
                 pages: listas.pages.map((pagina) => ({

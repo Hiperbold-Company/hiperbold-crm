@@ -1,4 +1,4 @@
--- manifest: depois de desconectar e reconectar o Google (a mesma conta ou outra), a agenda principal volta a ser o destino dos compromissos novos quando não há nenhuma agenda de destino viva: `fn_google_catalog` deixa de exigir revisão zero e conexão única (oficial #6248).
+-- manifest: depois de desconectar e reconectar o Google (a mesma conta ou outra), a agenda principal volta a ser o destino dos compromissos novos quando não há nenhuma agenda de destino viva: `fn_google_catalog` deixa de exigir revisão zero e conexão única (oficial #6248), e compromisso que já terminou sem nunca ter ido ao Google deixa a fila de publicação.
 --
 -- 1286: O destino padrão só nascia com `calendar_selection_revision = 0` e exatamente UMA linha em
 -- `calendar_connections`. O desconectar apaga as agendas mas mantém a linha e a revisão: reconectar a
@@ -45,3 +45,22 @@ begin
 end;$$;
 revoke all on function public.fn_google_catalog(uuid,uuid,jsonb,text) from public,anon,authenticated;
 grant execute on function public.fn_google_catalog(uuid,uuid,jsonb,text) to service_role;
+
+-- Quem ganha o destino assim não mandou publicar o passado: o compromisso que já terminou e
+-- nunca foi ao Google fica fora da fila (iria com convite por e-mail). O que já tem evento lá
+-- continua sendo atualizado e removido.
+create or replace view public.calendar_service_google_candidates with (security_invoker=true) as
+ select a.id,a.organization_id,
+  case when a.service_occurrence_id is null and not a.service_block then a.owner_user_id else coalesce(link.user_id,dest.user_id) end owner_user_id,
+  a.needs_google_push,a.google_event_id,a.google_conflict,a.google_next_attempt_at
+ from public.calendar_appointments a
+ left join public.calendar_connections link on link.organization_id=a.organization_id and link.id=a.google_connection_id
+ left join public.calendar_connection_calendars k on k.organization_id=a.organization_id and k.id=a.service_destination_calendar_id
+ left join public.calendar_connections dest on dest.organization_id=k.organization_id and dest.id=k.connection_id
+ where ((a.service_occurrence_id is null and not a.service_block) or a.service_publication_mode<>'none')
+  and a.source<>'calendly'
+  and (a.google_event_id is not null or a.ends_at>now())
+  and not exists(select 1 from public.contacts c where c.organization_id=a.organization_id and c.id=a.contact_id and c.is_anonymized);
+revoke all on public.calendar_service_google_candidates from public,anon,authenticated;
+grant select on public.calendar_service_google_candidates to service_role;
+notify pgrst,'reload schema';

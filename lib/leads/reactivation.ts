@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { createAdminClient } from "@/lib/supabase/admin";
 
+import { portaDaAplicacao } from "@/lib/db";
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
 import { logger } from "@/lib/logger";
@@ -67,11 +68,15 @@ export async function propoeReativacao(
   // radar — o que muda é que a saída deles é humana, não automática.
   const { data: alvo } = await admin
     .from("crm_leads")
-    .select("contact_id")
+    .select("contact_id, status")
     .eq("id", input.leadId)
     .eq("organization_id", input.organizationId)
     .maybeSingle();
-  if (!(alvo as { contact_id: string | null } | null)?.contact_id) return null;
+  const negocio = alvo as { contact_id: string | null; status: string | null } | null;
+  if (!negocio?.contact_id) return null;
+  // Negócio já encerrado não recebe proposta. Esta leitura fecha o caso comum;
+  // a corrida com o fecho é o INSERT condicionado abaixo que fecha.
+  if (negocio.status !== "open") return null;
 
   const { data: viva } = await admin
     .from("crm_lead_reactivations")
@@ -82,24 +87,46 @@ export async function propoeReativacao(
     .maybeSingle();
   if (viva) return null;
 
-  const { data, error } = await admin
-    .from("crm_lead_reactivations")
-    .insert({
-      lead_id: input.leadId,
-      organization_id: input.organizationId,
-      expires_at: expiresAt.toISOString(),
-    })
-    .select("id")
-    .maybeSingle();
-  // Corrida com outro tick: o índice único parcial é quem decide, e perder a
-  // corrida não é erro — é o outro tick tendo criado a mesma proposta.
-  if (error || !data) return null;
+  // ⚠️ O INSERT É CONDICIONADO AO NEGÓCIO AINDA ABERTO.
+  //
+  // Ler o negócio e só então inserir deixava uma janela: se ele fosse fechado
+  // entre as duas coisas, a proposta nascia `pending` num negócio já encerrado.
+  // O gatilho do fecho (migration 1288) dispara em UPDATE de `crm_leads`; proposta que
+  // nasce depois do fechamento ele não vê. Aqui quem confere o status é o
+  // próprio INSERT ... SELECT: o negócio precisa estar `open`, com contato e
+  // sem proposta viva. O `FOR UPDATE` segura a linha do negócio até o fim da
+  // instrução — um fecho simultâneo espera, e depois ou o `WHERE` não casa
+  // (fecho committou antes) ou o gatilho vê a proposta (fecho committou depois).
+  //
+  // `on conflict do nothing` mantém a regra da corrida entre dois ticks: o
+  // índice único parcial decide, e perder não é erro — é o outro tick tendo
+  // criado a mesma proposta.
+  const criada = await portaDaAplicacao().queryOne<{ id: string }>(
+    `insert into public.crm_lead_reactivations (lead_id, organization_id, expires_at)
+     select l.id, l.organization_id, $3::timestamptz
+       from public.crm_leads l
+      where l.id = $1::uuid
+        and l.organization_id = $2::uuid
+        and l.status = 'open'
+        and l.contact_id is not null
+        and not exists (
+          select 1
+            from public.crm_lead_reactivations r
+           where r.lead_id = l.id
+             and r.status = 'pending'
+        )
+      for update of l
+     on conflict do nothing
+     returning id`,
+    [input.leadId, input.organizationId, expiresAt.toISOString()],
+  );
+  if (!criada) return null;
 
   // NÃO emite atividade ao nascer: o esfriamento já emitiu `lead_cooled` no
   // mesmo instante, e duas linhas para um acontecimento só fariam a timeline
   // parecer que o sistema fala sozinho. A proposta aparece no CARD; o que vira
   // linha é a DECISÃO sobre ela — ou a falta dela, no vencimento.
-  return { id: (data as { id: string }).id, leadId: input.leadId, expiresAt };
+  return { id: criada.id, leadId: input.leadId, expiresAt };
 }
 
 /**
@@ -180,7 +207,8 @@ export async function venceReativacoes(
 
   // Só as de negócio ainda aberto vão para a Central (#6517): avisar sobre card
   // já fechado ensina a ignorar o aviso. A timeline registra todas.
-  let deNegocioAberto = 0;
+  // Só o id vai para o aviso: o nome é lido ao vivo na Central (LGPD, migration 1289).
+  const deNegocioAberto: Array<{ id: string }> = [];
 
   for (const p of vencidas) {
     // `decided_at` preenchido porque o CHECK exige: status não-pendente sem
@@ -193,7 +221,7 @@ export async function venceReativacoes(
       .eq("status", "pending"); // não atropela quem decidiu no mesmo instante
     if (upErr) continue;
     r.vencidas += 1;
-    if (p.crm_leads?.status === "open") deNegocioAberto += 1;
+    if (p.crm_leads?.status === "open") deNegocioAberto.push({ id: p.lead_id });
 
     const atividade = await emitLeadActivity(admin, {
       organizationId,
@@ -220,17 +248,33 @@ export async function venceReativacoes(
     }
   }
 
-  if (deNegocioAberto > 0) {
+  if (deNegocioAberto.length > 0) {
     // UM item para o lote, não um por proposta: cinquenta avisos idênticos são
     // o mesmo ruído de cinquenta itens do acervo. E reusa o item aberto se já
     // houver — item que se duplica ao reprocessar é a praga que ele evita.
     const { data: jaAberto } = await admin
       .from("agent_inbox_items")
-      .select("id")
+      .select("id, negocios")
       .eq("organization_id", organizationId)
       .eq("kind", "reactivation_expired")
       .eq("status", "open")
       .maybeSingle();
+    // O nome do negócio não entra em lugar nenhum do aviso.
+    const texto = (n: number) => ({
+      title:
+        n === 1
+          ? "Decida sobre um negócio parado — a sugestão de retomar venceu"
+          : `Decida sobre ${n} negócios parados — a sugestão de retomar venceu`,
+      body:
+        `${n === 1 ? "Um negócio esfriou" : `${n} negócios esfriaram`} e a sugestão de ` +
+        `retomar contato ficou sem resposta até o prazo. Eles saíram do quadro para não ` +
+        `parecerem em andamento. Retomar ou encerrar — as duas são decisões; deixar como ` +
+        `está é a única que não é.`,
+    });
+    const referencia = (negocios: Array<{ id: string }>) =>
+      negocios.length === 1 && negocios[0]
+        ? { ref_kind: "lead", ref_id: negocios[0].id }
+        : { ref_kind: "organization", ref_id: organizationId };
     if (!jaAberto) {
       const { data: item } = await admin
         .from("agent_inbox_items")
@@ -238,18 +282,28 @@ export async function venceReativacoes(
           organization_id: organizationId,
           kind: "reactivation_expired",
           severity: "warn",
-          title: `Decida sobre ${deNegocioAberto} ${deNegocioAberto === 1 ? "negócio parado" : "negócios parados"} — a sugestão de retomar venceu`,
-          body:
-            `${deNegocioAberto === 1 ? "Um negócio esfriou" : `${deNegocioAberto} negócios esfriaram`} e a sugestão de ` +
-            `retomar contato ficou sem resposta até o prazo. Eles saíram do quadro para não ` +
-            `parecerem em andamento. Retomar ou encerrar — as duas são decisões; deixar como ` +
-            `está é a única que não é.`,
-          ref_kind: "organization",
-          ref_id: organizationId,
+          ...texto(deNegocioAberto.length),
+          ...referencia(deNegocioAberto),
+          negocios: deNegocioAberto,
         })
         .select("id")
         .maybeSingle();
       if (item) r.itensDeCaixa = 1;
+    } else {
+      // Aviso já aberto que cita negócios: os novos entram na mesma lista. O gravado antes da 1289
+      // não cita nenhum e fica como está (a contagem dele não dá para completar).
+      const { id, negocios } = jaAberto as { id: string; negocios: unknown };
+      const antes = Array.isArray(negocios)
+        ? negocios.flatMap((n) => (n && typeof (n as { id?: unknown }).id === "string" ? [(n as { id: string }).id] : []))
+        : [];
+      const todos = [...new Set([...antes, ...deNegocioAberto.map((n) => n.id)])].map((n) => ({ id: n }));
+      if (antes.length > 0 && todos.length > antes.length) {
+        await admin
+          .from("agent_inbox_items")
+          .update({ ...texto(todos.length), ...referencia(todos), negocios: todos })
+          .eq("id", id)
+          .eq("organization_id", organizationId);
+      }
     }
   }
 

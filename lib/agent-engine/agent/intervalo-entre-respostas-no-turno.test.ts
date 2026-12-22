@@ -79,8 +79,8 @@ const JOB_DO_TURNO = {
   kind: "inbound_turn",
   payload: { inbound_message_id: MENSAGEM },
   attempts: 1,
-  claimed_by: "w",
-  claimed_at: AGORA,
+  locked_by: "w",
+  claim_acquired_at: AGORA.toISOString(),
   created_at: new Date(AGORA.getTime() - 60_000),
 };
 

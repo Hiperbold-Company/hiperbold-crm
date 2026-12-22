@@ -199,7 +199,7 @@ describe("drainEventLog com escopo", () => {
     const [final] = escritaFinal(chamadas);
     expect(final!.payload?.status).toBe("pending");
     expect(final!.payload).not.toHaveProperty("attempts");
-    expect(final!.payload).not.toHaveProperty("next_attempt_at");
+    expect(final!.payload?.next_attempt_at ?? null).toBeNull();
     expect(final!.payload?.consumed_by).toEqual([]);
   });
 

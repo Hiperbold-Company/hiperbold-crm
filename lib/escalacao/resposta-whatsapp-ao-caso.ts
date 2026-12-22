@@ -337,6 +337,9 @@ export async function consumirComResultado(
     data = null;
     error = comoErroDoBanco(err);
   }
+  // LANÇA nos dois casos: a passageira pede a reentrega, e o RPC não registra a mesma
+  // mensagem duas vezes (`p_message_key`); a definitiva fica arquivada como erro.
+  // Consumir aqui perderia a resposta da equipe em silêncio.
   if (error) {
     logger.warn("[case-reply-whatsapp] RPC falhou; o webhook decide entre reentrega e arquivo", {
       organizationId: entrada.organizationId,

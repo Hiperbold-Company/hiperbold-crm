@@ -124675,6 +124675,8 @@ end$fn$;
 revoke execute on function public.fn_mensagem_do_vendedor_e_atividade() from public, anon, authenticated;
 grant execute on function public.fn_mensagem_do_vendedor_e_atividade() to service_role;
 
+notify pgrst, 'reload schema';
+
 -- ---- rejeitar a sugestão e pedir outra gera sugestão nova na mesma revisão (migration 1281) ----
 -- `dismissed` entra na condição de regeração de `fn_reply_begin` junto com
 -- `failed`; o comentário do "Rejeitar" fica na linha e a geração seguinte o lê.
@@ -125203,6 +125205,25 @@ end;$$;
 revoke all on function public.fn_google_catalog(uuid,uuid,jsonb,text) from public,anon,authenticated;
 grant execute on function public.fn_google_catalog(uuid,uuid,jsonb,text) to service_role;
 
+-- Quem ganha o destino assim não mandou publicar o passado: o compromisso que já terminou e
+-- nunca foi ao Google fica fora da fila (iria com convite por e-mail). O que já tem evento lá
+-- continua sendo atualizado e removido.
+create or replace view public.calendar_service_google_candidates with (security_invoker=true) as
+ select a.id,a.organization_id,
+  case when a.service_occurrence_id is null and not a.service_block then a.owner_user_id else coalesce(link.user_id,dest.user_id) end owner_user_id,
+  a.needs_google_push,a.google_event_id,a.google_conflict,a.google_next_attempt_at
+ from public.calendar_appointments a
+ left join public.calendar_connections link on link.organization_id=a.organization_id and link.id=a.google_connection_id
+ left join public.calendar_connection_calendars k on k.organization_id=a.organization_id and k.id=a.service_destination_calendar_id
+ left join public.calendar_connections dest on dest.organization_id=k.organization_id and dest.id=k.connection_id
+ where ((a.service_occurrence_id is null and not a.service_block) or a.service_publication_mode<>'none')
+  and a.source<>'calendly'
+  and (a.google_event_id is not null or a.ends_at>now())
+  and not exists(select 1 from public.contacts c where c.organization_id=a.organization_id and c.id=a.contact_id and c.is_anonymized);
+revoke all on public.calendar_service_google_candidates from public,anon,authenticated;
+grant select on public.calendar_service_google_candidates to service_role;
+notify pgrst,'reload schema';
+
 -- ---- o gatilho da entrega só pega o mutex quando escreve (migration 1287) ----
 -- Espelho de supabase/migrations/20261222121400_1287_gatilho_da_entrega_so_trava_quando_escreve.sql.
 
@@ -125577,6 +125598,32 @@ begin
 end;$$;
 revoke all on function public.fn_meet_delivery_settle(uuid,uuid,text,timestamptz,text,timestamptz) from public,anon,authenticated;
 grant execute on function public.fn_meet_delivery_settle(uuid,uuid,text,timestamptz,text,timestamptz) to service_role;
+
+-- ---- o passo do follow-up grava o próprio instante (migration 1284) ----
+-- Espelho da migration 20261222121100_1284_followup_grava_o_instante_do_passo.sql. O porquê inteiro está no cabeçalho dela.
+-- Antes da VARREDURA anon: redefine função.
+
+create or replace function public.fn_followup_patch(p_org uuid,p_id uuid,p_revision bigint,p_patch jsonb)
+returns bigint language plpgsql security definer set search_path=public, pg_temp as $$
+declare current public.followup_enrollments; patched public.followup_enrollments; contact uuid;
+begin
+ select contact_id into contact from public.followup_enrollments where id=p_id and organization_id=p_org;
+ if not found then raise exception 'followup_stale' using errcode='P0001'; end if;
+ perform public.fn_service_lock(p_org,contact);
+ select * into current from public.followup_enrollments where id=p_id and organization_id=p_org for update;
+ if current.contact_id is distinct from contact or current.revision is distinct from p_revision then raise exception 'followup_stale' using errcode='P0001'; end if;
+ if p_patch->>'status' in ('active','waiting_reply') and current.appointment_revision is not null and not public.fn_appointment_enrollment_current(p_org,p_id,current.current_node_id) then raise exception 'followup_stale' using errcode='P0001'; end if;
+ select * into patched from jsonb_populate_record(current,p_patch);
+ update public.followup_enrollments set status=patched.status,current_node_id=patched.current_node_id,next_eval_at=patched.next_eval_at,
+  claimed_until=patched.claimed_until,attempts=patched.attempts,last_error=patched.last_error,steps_taken=patched.steps_taken,
+  outcome=patched.outcome,cancel_reason=patched.cancel_reason,completed_at=patched.completed_at,timing_plan=patched.timing_plan,
+  vars=coalesce(patched.vars,current.vars),
+  updated_at=greatest(current.updated_at,patched.updated_at)
+ where organization_id=p_org and id=p_id returning revision into p_revision;
+ return p_revision;
+end; $$;
+revoke all on function public.fn_followup_patch(uuid,uuid,bigint,jsonb) from public,anon,authenticated;
+grant execute on function public.fn_followup_patch(uuid,uuid,bigint,jsonb) to service_role;
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --

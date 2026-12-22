@@ -62,11 +62,20 @@ type Linha = {
  * devolve a linha; status igual é idempotente. Sem isso o teste mediria uma
  * função inventada em vez do caminho do produto.
  */
-function banco(inicial: Linha[], opcoes: { falhaNaRpc?: boolean } = {}) {
+function banco(
+  inicial: Linha[],
+  opcoes: {
+    falhaNaRpc?: boolean;
+    falhaNaLeitura?: boolean;
+    jobs?: Array<Record<string, unknown>>;
+    falhaNaFila?: boolean;
+  } = {},
+) {
   const linhas = inicial.map((l) => ({ ...l }));
   const rpcs: Array<{ fn: string; args: Record<string, unknown> }> = [];
   const eventos: Array<Record<string, unknown>> = [];
   const revisoes = new Map<string, number>(linhas.map((l) => [l.id, 0]));
+  const jobs = opcoes.jobs ?? [];
 
   function consulta() {
     const filtros: Array<[string, unknown]> = [];
@@ -80,6 +89,9 @@ function banco(inicial: Linha[], opcoes: { falhaNaRpc?: boolean } = {}) {
       api[metodo] = encadear(metodo);
     }
     api.then = ((ok: (v: unknown) => unknown) => {
+      if (opcoes.falhaNaLeitura) {
+        return ok({ data: null, error: { code: "57014", message: "query canceled" } });
+      }
       const filtradas = linhas.filter((l) =>
         filtros.every(([nome, args]) => {
           const a = args as unknown[];
@@ -110,6 +122,27 @@ function banco(inicial: Linha[], opcoes: { falhaNaRpc?: boolean } = {}) {
             return { data: null, error: null };
           },
         };
+      }
+      // A FILA DO CONTATO (#6168): a ação pergunta se há job em curso antes de
+      // arquivar. Só o recorte que ela usa — `eq` e `maybeSingle`.
+      if (tabela === "job_queue") {
+        const filtros: Array<[string, unknown]> = [];
+        const api: Record<string, unknown> = {};
+        const encadear = (nome: string) =>
+          ((...args: unknown[]) => {
+            if (nome === "eq") filtros.push([String(args[0]), args[1]]);
+            return api;
+          }) as never;
+        for (const metodo of ["select", "eq", "limit"]) api[metodo] = encadear(metodo);
+        api.maybeSingle = async () =>
+          opcoes.falhaNaFila
+            ? { data: null, error: { code: "57014", message: "query canceled" } }
+            : {
+                data:
+                  jobs.find((j) => filtros.every(([coluna, valor]) => j[coluna] === valor)) ?? null,
+                error: null,
+              };
+        return api;
       }
       if (tabela === "conversations") return consulta();
       throw new Error(`banco de mentira: tabela inesperada ${tabela}`);
@@ -380,5 +413,112 @@ describe("a conversa arquivada sai da Fila e continua em Todas (#5619)", () => {
     expect(error).toBeNull();
     expect(b.linhas[0]!.status).toBe("open");
     expect(STATUS_ENCERRADOS.has(b.linhas[0]!.status)).toBe(false);
+  });
+});
+
+/**
+ * #6168 — O ARQUIVAMENTO ESPERA O TURNO EM CURSO.
+ *
+ * Arquivar com um turno rodando é o defeito da issue: a revisão de serviço
+ * sobe, o turno morre de `StaleServiceBoundaryError` no envio e o cliente fica
+ * sem resposta. A pré-checagem do motor (`postponeUntil`) devolve o instante da
+ * rechecagem, e a conversa continua aberta até o atendimento acabar.
+ */
+describe("archive_conversation — a conversa não é arquivada por baixo do turno (#6168)", () => {
+  const JOB_EM_CURSO = {
+    id: "job-1",
+    organization_id: ORG,
+    contact_id: CONTATO,
+    kind: "inbound_turn",
+    status: "running",
+  };
+
+  it("com job em curso do contato, adia a rechecagem em vez de arquivar", async () => {
+    const b = banco([CONVERSA_ABERTA], { jobs: [JOB_EM_CURSO] });
+    const acao = getAction("archive_conversation")!;
+
+    const ate = await acao.postponeUntil!(ctx(b.admin, CONTEXTO_DO_LEAD), {});
+
+    expect(ate, "arquivar com o turno em curso derruba o turno e deixa o cliente sem resposta").not.toBeNull();
+    const espera = new Date(ate!).getTime() - Date.now();
+    expect(espera).toBeGreaterThan(10_000);
+    expect(espera).toBeLessThanOrEqual(20_000);
+  });
+
+  it("a espera DIZ o motivo dela na Atividade — não a janela de envio", () => {
+    // `ActionExecutor.espera`: sem isto o motor gravaria `fora_da_janela_de_envio`
+    // para uma espera que não tem nada a ver com número/janela.
+    expect(getAction("archive_conversation")!.espera).toMatchObject({ reason: "turno_em_curso" });
+  });
+
+  it("sem job em curso, não adia — arquiva na hora", async () => {
+    const b = banco([CONVERSA_ABERTA], {
+      jobs: [{ ...JOB_EM_CURSO, status: "done" }, { ...JOB_EM_CURSO, id: "job-2", status: "failed" }],
+    });
+
+    const ate = await getAction("archive_conversation")!.postponeUntil!(ctx(b.admin, CONTEXTO_DO_LEAD), {});
+
+    expect(ate).toBeNull();
+  });
+
+  it("CONTROLE: job em curso de OUTRO contato não segura o arquivamento", async () => {
+    const b = banco([CONVERSA_ABERTA], {
+      jobs: [{ ...JOB_EM_CURSO, contact_id: "outro-contato" }],
+    });
+
+    const ate = await getAction("archive_conversation")!.postponeUntil!(ctx(b.admin, CONTEXTO_DO_LEAD), {});
+
+    expect(ate).toBeNull();
+  });
+
+  it("CONTROLE: sem conversa, não há espera — o pulo é dito pelo execute", async () => {
+    const b = banco([], { jobs: [JOB_EM_CURSO] });
+
+    expect(await getAction("archive_conversation")!.postponeUntil!(ctx(b.admin, CONTEXTO_DO_LEAD), {})).toBeNull();
+  });
+
+  it("falha ao ler a fila NÃO arquiva às cegas — o evento volta pela escada do dreno", async () => {
+    const b = banco([CONVERSA_ABERTA], { jobs: [JOB_EM_CURSO], falhaNaFila: true });
+
+    await expect(
+      getAction("archive_conversation")!.postponeUntil!(ctx(b.admin, CONTEXTO_DO_LEAD), {}),
+    ).rejects.toMatchObject({ code: "57014" });
+    expect(b.linhas[0]!.status).toBe("open");
+    expect(b.rpcs).toHaveLength(0);
+  });
+
+  it("contato com VÁRIAS conversas: o turno em curso segura todas, e sem turno todas vão", async () => {
+    const outra: Linha = { ...CONVERSA_ABERTA, id: "33333333-3333-4333-8333-3333333333b2" };
+    const comTurno = banco([CONVERSA_ABERTA, outra], { jobs: [JOB_EM_CURSO] });
+    const acao = getAction("archive_conversation")!;
+    expect(await acao.postponeUntil!(ctx(comTurno.admin, CONTEXTO_DO_LEAD), {})).not.toBeNull();
+
+    const livre = banco([CONVERSA_ABERTA, outra]);
+    expect(await acao.postponeUntil!(ctx(livre.admin, CONTEXTO_DO_LEAD), {})).toBeNull();
+    await acao.execute(ctx(livre.admin, CONTEXTO_DO_LEAD), {});
+    expect(livre.linhas.map((l) => l.status)).toEqual(["archived", "archived"]);
+  });
+
+  it("CONTROLE: conversa com atendente humano não gera espera — nada será arquivado", async () => {
+    const b = banco([{ ...CONVERSA_ABERTA, status: "claimed" }], { jobs: [JOB_EM_CURSO] });
+    expect(await getAction("archive_conversation")!.postponeUntil!(ctx(b.admin, CONTEXTO_DO_LEAD), {})).toBeNull();
+  });
+
+  it("falha ao ler as conversas do contato é ERRO, não 'contato sem conversa'", async () => {
+    const b = banco([CONVERSA_ABERTA], { falhaNaLeitura: true });
+    await expect(
+      getAction("archive_conversation")!.execute(ctx(b.admin, CONTEXTO_DO_LEAD), {}),
+    ).rejects.toMatchObject({ code: "57014" });
+    expect(b.rpcs).toHaveLength(0);
+  });
+
+  it("falha ao ler a conversa que o EVENTO traz também é erro", async () => {
+    const b = banco([CONVERSA_ABERTA], { falhaNaLeitura: true });
+    await expect(
+      getAction("archive_conversation")!.execute(
+        ctx(b.admin, { ...CONTEXTO_DO_LEAD, conversation: { id: CONVERSA } }),
+        {},
+      ),
+    ).rejects.toMatchObject({ code: "57014" });
   });
 });
