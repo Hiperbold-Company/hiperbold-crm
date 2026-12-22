@@ -39,18 +39,27 @@ import { cn } from "@/lib/utils";
 export function JanelaSelo({
   provider,
   lastInboundAt,
+  agora: agoraDoPai,
 }: {
   provider: string | null | undefined;
   lastInboundAt: string | null;
+  /**
+   * O instante da tela: no Inbox vem do layout, que usa o relógio do servidor na
+   * hidratação e o do navegador depois. Sem ele, o selo usa o próprio relógio.
+   */
+  agora?: Date;
 }) {
   const t = useT();
   // O relógio do servidor não serve: o que importa é quanto falta AGORA, na
   // máquina de quem lê. `useState` com função para não recalcular a cada render.
-  const [agora, setAgora] = useState(() => new Date());
+  const [agoraProprio, setAgoraProprio] = useState(() => new Date());
   useEffect(() => {
-    const t = setInterval(() => setAgora(new Date()), 30_000);
-    return () => clearInterval(t);
-  }, []);
+    // Quem recebe `agora` por prop já é atualizado pelo dono da tela.
+    if (agoraDoPai) return;
+    const timer = setInterval(() => setAgoraProprio(new Date()), 30_000);
+    return () => clearInterval(timer);
+  }, [agoraDoPai]);
+  const agora = agoraDoPai ?? agoraProprio;
 
   const usaModelos = fonteDeTemplates(provider) !== null;
   const estado = estadoDaJanela(provider, lastInboundAt, agora);

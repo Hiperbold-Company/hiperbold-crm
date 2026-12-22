@@ -154,6 +154,41 @@ describe("ConversationHeader — 'Assumir' é a saída da trava (#3012)", () => 
   });
 });
 
+describe("ConversationHeader — assumir a conversa de um colega (oficial, item 153)", () => {
+  function doColega(status: string) {
+    const c = conversa(status);
+    c.assigned_to_user_id = "u2";
+    return c;
+  }
+
+  it("conversa já assumida por um colega mostra Assumir e manda quem era o dono", async () => {
+    const user = userEvent.setup();
+    render(<ConversationHeader conversation={doColega("claimed")} />);
+
+    await user.click(screen.getByRole("button", { name: "Assumir" }));
+
+    expect(claimMutate).toHaveBeenCalledWith({ conversation_id: "conv-1", expected_assignee: "u2" });
+  });
+
+  it("sem permissão de reatribuir o botão não aparece", () => {
+    permissao.agentOuMais = false;
+    render(<ConversationHeader conversation={doColega("claimed")} />);
+
+    expect(screen.queryByRole("button", { name: "Assumir" })).not.toBeInTheDocument();
+  });
+
+  it("conversa minha ou encerrada do colega não ganha o botão", () => {
+    const minha = conversa("claimed");
+    minha.assigned_to_user_id = "u1";
+    const { unmount } = render(<ConversationHeader conversation={minha} />);
+    expect(screen.queryByRole("button", { name: "Assumir" })).not.toBeInTheDocument();
+    unmount();
+
+    render(<ConversationHeader conversation={doColega("closed")} />);
+    expect(screen.queryByRole("button", { name: "Assumir" })).not.toBeInTheDocument();
+  });
+});
+
 describe("ConversationHeader — chamada de voz na Inbox", () => {
   it("mostra Chamar e liga para o contato da conversa", async () => {
     const user = userEvent.setup();

@@ -26,6 +26,7 @@ import { MediaUnavailable } from "@/components/inbox/media/MediaUnavailable";
 import { ContactCard } from "@/components/inbox/media/ContactCard";
 import { LocationCard } from "@/components/inbox/media/LocationCard";
 import { localizacaoDaMensagem } from "@/lib/messaging/localizacao";
+import { estadoDaMidiaAusente } from "@/lib/inbox/midia-ausente";
 import { opcoesNativasDaMensagem } from "@/lib/channels/opcoes-numeradas";
 import { lerBotoesDoModelo } from "@/lib/messaging/botoes-do-modelo";
 import { reenvioDaMensagem } from "@/lib/messaging/reenvio";
@@ -42,6 +43,8 @@ import {
 
 interface Props {
   message: Message;
+  /** O instante da tela, vindo do fio; ausente = relógio local. */
+  agora?: Date;
   searchMatch?: boolean;
   debugCitations?: boolean;
   /** Escolher esta mensagem para responder "em cima" dela. */
@@ -117,6 +120,7 @@ function AckIndicator({ status, paradaSemConexao, saiSozinha, t }: {
 
 export function MessageBubble({
   message,
+  agora: agoraDaTela,
   searchMatch = false,
   debugCitations,
   onResponder,
@@ -132,6 +136,9 @@ export function MessageBubble({
   podeReenviarDeOutros = false,
 }: Props) {
   const [editando, setEditando] = useState(false);
+  // A apagada pelo atendente entra recolhida: o corpo só aparece depois do
+  // "ver", para ninguém confundi-la com a mensagem corrigida que veio depois.
+  const [verApagada, setVerApagada] = useState(false);
   const [texto, setTexto] = useState(message.body ?? "");
   const [apagando, setApagando] = useState(false);
   const [ocultando, setOcultando] = useState(false);
@@ -140,11 +147,14 @@ export function MessageBubble({
   const salvandoEdicao = useRef(false);
   const editorRef = useRef<HTMLDivElement | null>(null);
   const abrindoEdicao = useRef(false);
-  const [agora, setAgora] = useState(() => Date.now());
+  const [agoraLocal, setAgoraLocal] = useState(() => Date.now());
   useEffect(() => {
-    const timer = setInterval(() => setAgora(Date.now()), 60_000);
+    // Quem recebe `agora` por prop já é atualizado pelo dono da tela.
+    if (agoraDaTela) return;
+    const timer = setInterval(() => setAgoraLocal(Date.now()), 60_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [agoraDaTela]);
+  const agora = agoraDaTela ? agoraDaTela.getTime() : agoraLocal;
   useEffect(() => {
     if (!editando) return;
     // O editor aumenta a altura da última bolha; sem rolar o fio, os botões
@@ -175,6 +185,10 @@ export function MessageBubble({
     diasDaRetencao !== null
       ? t("Mídia apagada pela política de retenção ({n} dias)").replace("{n}", String(diasDaRetencao))
       : t("Mídia apagada pela política de retenção.");
+  // MÍDIA QUE CHEGOU SEM ARQUIVO (importação de histórico, arquivo que a
+  // plataforma não entregou): sem isto o balão desenhava só a hora. A expirada
+  // pela retenção tem o aviso próprio e fica de fora da régua.
+  const estadoSemArquivo = estadoDaMidiaAusente(message);
   const isContact = message.type === "contact";
   // #5302 — A nota de voz da IA sai com `body` = o texto falado e com o mesmo
   // texto como transcrição. Com a transcrição na tela, o corpo seria repetido.
@@ -550,11 +564,21 @@ export function MessageBubble({
           </div>
         ) : apagada ? (
           <div className="space-y-1">
-            <p className="italic leading-snug opacity-80">{t(marcadorDaApagada(message.direction))}</p>
+            {textoApagadoVisivel && !verApagada ? (
+              <button
+                type="button"
+                onClick={() => setVerApagada(true)}
+                className="text-left text-xs leading-snug text-muted-foreground italic underline-offset-2 hover:underline"
+              >
+                {t("Mensagem apagada · ver")}
+              </button>
+            ) : (
+              <p className="italic leading-snug opacity-80">{t(marcadorDaApagada(message.direction))}</p>
+            )}
             {/* O WhatsApp revoga o envio; o CRM conserva o corpo para auditoria
                 interna. Não revelamos texto de uma mensagem apagada pelo cliente
                 (`textoDaApagadaApareceNaInbox`). */}
-            {textoApagadoVisivel && message.body && (
+            {textoApagadoVisivel && verApagada && message.body && (
               <div className="border-t border-current/20 pt-1">
                 <p className="text-2xs opacity-70">{t("Visível só aqui no CRM")}</p>
                 <p className="whitespace-pre-wrap wrap-anywhere leading-snug">{message.body}</p>
@@ -572,6 +596,20 @@ export function MessageBubble({
             {hasMedia && (
               <div className={cn(message.body && "mb-1")}>
                 <MediaRenderer message={message} agora={agora} />
+              </div>
+            )}
+
+            {estadoSemArquivo && (
+              <div className={cn(message.body && "mb-1")}>
+                <MediaUnavailable
+                  detalhe={
+                    estadoSemArquivo === "trazendo"
+                      ? t("Trazendo o arquivo do WhatsApp…")
+                      : estadoSemArquivo === "fora_do_crm"
+                        ? t("Veja no WhatsApp do celular.")
+                        : t("O arquivo não está no CRM. Veja no WhatsApp do celular.")
+                  }
+                />
               </div>
             )}
 
