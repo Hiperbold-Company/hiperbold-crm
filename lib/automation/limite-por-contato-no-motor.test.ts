@@ -597,6 +597,7 @@ function execucaoDeAntes(
     status,
     actions_result: [],
     created_at: new Date(AGORA.getTime() - horasAtras * HORA).toISOString(),
+    last_seen_at: new Date(AGORA.getTime() - horasAtras * HORA).toISOString(),
   };
 }
 
@@ -801,5 +802,52 @@ describe("intervalo: mensagem na fila conta, adiamento de janela não, e a corri
     const outro = await runAutomationForEvent(cliente, leadCreated(LEAD_A));
     expect(outro.detail).toBe("intervalo_por_contato");
     expect(regrasQueRodaram).toEqual([REGRA]);
+  });
+
+  it("⭐ depois de uma espera longa, o intervalo conta do ENVIO, não do começo da espera", async () => {
+    const { cliente, tabelas } = mundo({ repetir_apos_horas: 24 }, true);
+    const primeiro = leadCreated(LEAD_A);
+    // A regra esperou 12 h a janela do número e só agora executa.
+    tabelas.automation_rule_runs!.push({
+      ...execucaoDeAntes(12, { status: "adiado" }),
+      id: "espera",
+      event_id: primeiro.id,
+      contact_id: null,
+      actions_result: [
+        { type: "call_webhook", status: "postponed", detail: { reason: "fora_da_janela_de_envio", retry_at: "x" } },
+      ],
+    });
+    await runAutomationForEvent(cliente, primeiro);
+    expect(regrasQueRodaram).toEqual([REGRA]);
+    expect(linhasDeExecucao(tabelas)).toHaveLength(1);
+    expect(linhasDeExecucao(tabelas)[0]).toMatchObject({ id: "espera", status: "success", contact_id: CONTATO_A });
+
+    // 13 h depois do envio (25 h depois do começo da espera): ainda dentro das 24 h.
+    // As reservas saem para medir só a leitura da janela móvel.
+    tabelas.automation_rule_contact_window_claims!.length = 0;
+    vi.setSystemTime(new Date(AGORA.getTime() + 13 * HORA));
+    const outro = await runAutomationForEvent(cliente, leadCreated(LEAD_A));
+    expect(outro.detail).toBe("intervalo_por_contato");
+    expect(regrasQueRodaram).toEqual([REGRA]);
+  });
+
+  it("⭐ o bloqueio do MESMO evento não reescreve a linha da mensagem que ficou na fila", async () => {
+    const { cliente, tabelas } = mundo({ repetir_apos_horas: 24 }, true);
+    const evento = leadCreated(LEAD_A);
+    const naFila = {
+      ...execucaoDeAntes(2, { status: "adiado" }),
+      event_id: evento.id,
+      actions_result: [
+        { type: "send_whatsapp", status: "postponed", detail: { message_id: "msg-1", reason: "aguardando_o_canal" } },
+      ],
+    };
+    tabelas.automation_rule_runs!.push(naFila);
+    const antes = JSON.stringify(naFila);
+
+    await runAutomationForEvent(cliente, evento);
+
+    expect(regrasQueRodaram).toEqual([]);
+    expect(JSON.stringify(tabelas.automation_rule_runs![0]), "a prova do envio foi apagada").toBe(antes);
+    expect(linhasDeExecucao(tabelas).map((l) => l.status)).toEqual(["adiado", "failed"]);
   });
 });

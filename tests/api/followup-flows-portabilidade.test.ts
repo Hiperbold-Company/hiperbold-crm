@@ -518,4 +518,46 @@ describe("POST /api/v1/ai/followup-flows/import", () => {
       draft_graph: grafoQueMove(ETAPA_AQUI),
     });
   });
+
+  // O funil é carregado do banco filtrando a organização: o de outra conta, mesmo
+  // presente na tabela, não pode ser gravado no rascunho.
+  it("importar «Lead criado» com funil de outra conta grava manual; com o da própria, mantém", async () => {
+    const id = randomUUID();
+    const funil = randomUUID();
+    const gatilho = { kind: "lead_created", params: { pipeline_id: funil }, cancel_on_reply: true };
+    const source = makeDb({
+      followup_flow_pointers: [
+        {
+          id,
+          organization_id: ORG_ID,
+          name: "VIP",
+          surface: "followup",
+          draft_graph: {
+            nodes: [
+              { id: "t1", type: "trigger", label: "Início", position: pos, config: {} },
+              { id: "e1", type: "end", label: "Fim", position: pos, config: { outcome: "exhausted" } },
+            ],
+            edges: [{ id: "x1", source: "t1", target: "e1", priority: 0, condition: { type: "always" } }],
+          },
+          trigger_config: gatilho,
+          handoff_policy: "pause",
+        },
+      ],
+    });
+    session("manager", source);
+    const { GET } = await import("@/app/api/v1/ai/followup-flows/[id]/export/route");
+    const { data } = await (await GET(getReq(), ctx(id))).json();
+    const { POST } = await import("@/app/api/v1/ai/followup-flows/import/route");
+
+    for (const [dono, esperado] of [
+      [randomUUID(), { kind: "manual", cancel_on_reply: true }],
+      [ORG_ID, gatilho],
+    ] as const) {
+      session("manager", makeDb({ crm_pipelines: [{ id: funil, organization_id: dono, name: "Vendas" }] }));
+      const res = await POST(await postReq({ file: data.file }));
+      expect(res.status).toBe(201);
+      const corpo = (await res.json()) as { data: { flow: Row } };
+      expect(corpo.data.flow.trigger_config).toEqual(esperado);
+    }
+  });
 });

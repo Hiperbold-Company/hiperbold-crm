@@ -42,6 +42,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { ArrowBendUpLeft } from "@/lib/ui/icons";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
+import { erroDaJanela, FRASE_DA_JANELA } from "@/lib/campanhas/janela";
 import { TEXTO_DA_EXCLUSAO } from "@/lib/campanhas/tipos";
 
 import { fusoValido } from "../_components/assistenteDaCampanha";
@@ -64,6 +65,8 @@ export function DetalheDaCampanha({ id }: { id: string }) {
   const [confirmando, setConfirmando] = useState<AcaoDeCampanha | null>(null);
   const [testando, setTestando] = useState(false);
   const [agendando, setAgendando] = useState(false);
+  // As horas digitadas no Ritmo; `null` = ninguém mexeu, vale o que está salvo.
+  const [edicao, setEdicao] = useState<{ id: string; janela: HorasDeEnvio } | null>(null);
   // O fuso da organização (agendar e "Agendada para…"); ausente ou inválido, o padrão do produto.
   const fuso = fusoValido(useFusoDaOrganizacao());
   const tag = useTagDeIdioma();
@@ -99,6 +102,15 @@ export function DetalheDaCampanha({ id }: { id: string }) {
   const c = campanha.data;
   const m = metricas.data;
   const linhas = destinatarios.data?.pages.flatMap((p) => p.data) ?? [];
+  const janela =
+    edicao?.id === id ? edicao.janela : { inicio: texto(c.janela_inicio_hora), fim: texto(c.janela_fim_hora) };
+  // Quem envia usa as horas SALVAS: com a janela da tela errada ou diferente da
+  // salva, os botões que começam o envio esperam.
+  const envioBloqueado =
+    erroDaJanela(janela.inicio, janela.fim) !== null ||
+    numero(janela.inicio) !== (c.janela_inicio_hora ?? null) ||
+    numero(janela.fim) !== (c.janela_fim_hora ?? null);
+  const comecaEnvio = (a: AcaoDeCampanha) => a === "iniciar" || a === "retomar" || a === "agendar";
   const nomeDoNumero = (sessaoId: string | null) => {
     const id = sessaoId ?? c.channel_session_id;
     const canal = (canais.data ?? []).find((x) => x.id === id);
@@ -167,7 +179,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
             <Button
               key={a}
               variant={a === "cancelar" ? "outline" : "default"}
-              disabled={acao.isPending}
+              disabled={acao.isPending || (envioBloqueado && comecaEnvio(a))}
               onClick={() => {
                 // Iniciar e cancelar mexem com gente de verdade: confirmação
                 // explícita (PRD §34). As outras não pedem cerimônia.
@@ -184,6 +196,12 @@ export function DetalheDaCampanha({ id }: { id: string }) {
           ))}
         </div>
       </header>
+
+      {envioBloqueado && (c.status === "ready" || c.status === "paused") && (
+        <p role="alert" className="text-sm text-warning-fg">
+          {t("Antes de enviar, confira e salve os horários em “Ritmo desta campanha”.")}
+        </p>
+      )}
 
       {confirmando && (
         <Card className="space-y-3 border-warning-fg p-4">
@@ -203,7 +221,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
           </p>
           <div className="flex gap-2">
             <Button
-              disabled={acao.isPending}
+              disabled={acao.isPending || (envioBloqueado && comecaEnvio(confirmando))}
               onClick={() => {
                 acao.mutate({ acao: confirmando });
                 setConfirmando(null);
@@ -280,7 +298,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
 
       <NumerosDaCampanha campanha={c} />
 
-      <RitmoDaCampanha campanha={c} />
+      <RitmoDaCampanha campanha={c} janela={janela} onJanela={(horas) => setEdicao({ id, janela: horas })} />
 
       <Card className="space-y-2 p-4">
         <h2 className="font-medium">{t("Mensagem")}</h2>
@@ -515,7 +533,15 @@ function NumerosDaCampanha({ campanha }: { campanha: CampanhaDetalhada }) {
  * andando rápido demais tem de poder desacelerá-la agora, não duplicá-la. Em
  * branco herda o número — que é onde mora a proteção de envio da conexão.
  */
-function RitmoDaCampanha({ campanha }: { campanha: CampanhaDetalhada }) {
+function RitmoDaCampanha({
+  campanha,
+  janela,
+  onJanela,
+}: {
+  campanha: CampanhaDetalhada;
+  janela: HorasDeEnvio;
+  onJanela: (horas: HorasDeEnvio) => void;
+}) {
   const t = useT();
   const editar = useEditarCampanha(campanha.id);
   // Não oficial: intervalo sorteado, em minutos na tela e segundos no banco.
@@ -528,12 +554,12 @@ function RitmoDaCampanha({ campanha }: { campanha: CampanhaDetalhada }) {
   });
   const [tetoDia, setTetoDia] = useState(texto(campanha.teto_diario));
   const [tetoHora, setTetoHora] = useState(texto(campanha.teto_horario));
-  const [inicio, setInicio] = useState(texto(campanha.janela_inicio_hora));
-  const [fim, setFim] = useState(texto(campanha.janela_fim_hora));
   const [velocidade, setVelocidade] = useState<Velocidade>(campanha.velocidade === "rapida" ? "rapida" : "gradual");
   const [emBaloes, setEmBaloes] = useState(campanha.split_messages === true);
   const ehOficial = campanha.message_mode === "template";
   const rapida = ehOficial && velocidade === "rapida";
+  const { inicio, fim } = janela;
+  const erroDoHorario = erroDaJanela(inicio, fim);
 
   const encerrada = campanha.status === "completed" || campanha.status === "cancelled";
   if (encerrada) return null;
@@ -575,14 +601,21 @@ function RitmoDaCampanha({ campanha }: { campanha: CampanhaDetalhada }) {
           id="r-inicio"
           rotulo={t("Enviar só a partir das (hora)")}
           valor={inicio}
-          onChange={setInicio}
+          onChange={(v) => onJanela({ inicio: v, fim })}
+          erroId={erroDoHorario && inicio === "" ? "r-janela-erro" : undefined}
         />
         <CampoDeRitmo
           id="r-fim"
           rotulo={t("Parar de enviar às (hora)")}
           valor={fim}
-          onChange={setFim}
+          onChange={(v) => onJanela({ inicio, fim: v })}
+          erroId={erroDoHorario && inicio !== "" ? "r-janela-erro" : undefined}
         />
+        {erroDoHorario && (
+          <p id="r-janela-erro" role="alert" className="text-sm text-error-fg sm:col-span-2">
+            {t(FRASE_DA_JANELA[erroDoHorario])}
+          </p>
+        )}
       </div>
       {/* Modelo aprovado sai como a plataforma aprovou: nunca se divide. */}
       {!ehOficial && (
@@ -601,7 +634,7 @@ function RitmoDaCampanha({ campanha }: { campanha: CampanhaDetalhada }) {
       <div className="flex items-center gap-3">
         <Button
           size="sm"
-          disabled={editar.isPending || (!ehOficial && !intervalo.valido)}
+          disabled={editar.isPending || erroDoHorario !== null || (!ehOficial && !intervalo.valido)}
           onClick={() =>
             editar.mutate({
               // Só o número por QR tem intervalo (sorteado, em minutos na tela): o oficial
@@ -631,11 +664,13 @@ function CampoDeRitmo({
   rotulo,
   valor,
   onChange,
+  erroId,
 }: {
   id: string;
   rotulo: string;
   valor: string;
   onChange: (v: string) => void;
+  erroId?: string;
 }) {
   return (
     <div className="space-y-2">
@@ -645,6 +680,8 @@ function CampoDeRitmo({
         type="number"
         min={0}
         value={valor}
+        aria-invalid={erroId ? true : undefined}
+        aria-describedby={erroId}
         onChange={(e) => onChange(e.target.value)}
       />
     </div>
@@ -652,6 +689,8 @@ function CampoDeRitmo({
 }
 
 /** `null` vira campo vazio — e campo vazio volta a ser `null`, que é "herda o número". */
+type HorasDeEnvio = { inicio: string; fim: string };
+
 function texto(valor: number | null): string {
   return valor === null || valor === undefined ? "" : String(valor);
 }

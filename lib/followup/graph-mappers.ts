@@ -1,6 +1,6 @@
 import type { Node, Edge } from "@xyflow/react";
 
-import { branchIdForCondition, nodeBranches } from "./graph-schema";
+import { branchIdForCondition, conditionForBranch, nodeBranches } from "./graph-schema";
 import type { FlowGraph, FlowNode, FlowEdge, NodeType } from "./graph-schema";
 
 /**
@@ -45,6 +45,62 @@ export function toReactFlow(graph: FlowGraph): { nodes: RFNode[]; edges: RFEdge[
     };
   });
   return { nodes, edges };
+}
+
+/**
+ * A aresta de uma ligação arrastada no canvas, no ramo da bolinha de onde o
+ * arrasto saiu. `null` quando falta a origem ou o destino, ou quando a saída não
+ * é ramo do nó: virar `always` em silêncio penduraria a ligação no ramo errado.
+ * Sem `sourceHandle` é o nó de saída única, cuja condição é `always`.
+ */
+export function arestaDaConexao(
+  nodes: RFNode[],
+  conexao: {
+    source: string;
+    target: string;
+    sourceHandle?: string | null;
+    targetHandle?: string | null;
+  },
+): Omit<RFEdge, "id"> | null {
+  const origem = nodes.find((n) => n.id === conexao.source);
+  if (!origem || !nodes.some((n) => n.id === conexao.target)) return null;
+  const condition: FlowEdge["condition"] | null = conexao.sourceHandle
+    ? conditionForBranch(toFlowNode(origem), conexao.sourceHandle)
+    : { type: "always" };
+  if (!condition) return null;
+  return {
+    source: conexao.source,
+    target: conexao.target,
+    sourceHandle: conexao.sourceHandle,
+    targetHandle: conexao.targetHandle,
+    data: { priority: 0, condition },
+  };
+}
+
+/**
+ * O que sobrou sem ligação no rascunho: os passos sem nenhuma ligação (nem
+ * chegando nem saindo) e quantas ligações não pousam em saída nenhuma do passo
+ * de origem (regra apagada com a ligação ainda lá). O fim do fluxo e a saída que
+ * ainda não foi puxada não entram: quem os cobra é o publicar.
+ */
+export function avisosDeConexao(graph: FlowGraph): { soltos: FlowNode[]; invalidas: number } {
+  const porId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const ligados = new Set<string>();
+  let invalidas = 0;
+  for (const aresta of graph.edges) {
+    const origem = porId.get(aresta.source);
+    const ramo = origem ? branchIdForCondition(origem, aresta.condition) : null;
+    // `always` devolve o id do escape mesmo no nó que não tem escape (sorteio).
+    if (!origem || !porId.has(aresta.target) || !nodeBranches(origem).some((b) => b.id === ramo)) {
+      invalidas += 1;
+      continue;
+    }
+    ligados.add(aresta.source);
+    ligados.add(aresta.target);
+  }
+  // Com um passo só não há com o que ligar.
+  const soltos = graph.nodes.length > 1 ? graph.nodes.filter((n) => !ligados.has(n.id)) : [];
+  return { soltos, invalidas };
 }
 
 /** Extracts the config type belonging to a single arm of the FlowNode union. */

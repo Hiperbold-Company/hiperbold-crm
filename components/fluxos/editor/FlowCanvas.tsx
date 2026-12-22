@@ -29,6 +29,7 @@ import {
   fromReactFlow,
   graphsEqual,
   toFlowNode,
+  arestaDaConexao,
   type RFNode,
   type RFEdge,
   type RFNodeData,
@@ -37,7 +38,6 @@ import { conditionLabel } from "@/lib/followup/edge-condition-options";
 import { nextSequenceId } from "@/lib/followup/next-sequence-id";
 import {
   branchIdForCondition,
-  conditionForBranch,
   nodeBranches,
   type FlowEdge,
   type FlowGraph,
@@ -298,22 +298,11 @@ function FlowCanvasInner({ flowId, initialData }: Props) {
   const onConnect = useCallback(
     (connection: Connection) => {
       // A bolinha de onde o usuário arrastou É a saída escolhida: o React Flow
-      // devolve o id do ramo em `sourceHandle`. Antes a aresta nascia sempre
-      // `always` e o usuário tinha que ir ao painel dizer de novo, de qual regra
-      // ela saía — o que, com uma bolinha só, era impossível de expressar.
-      const source = nodes.find((n) => n.id === connection.source);
-      const fromBranch =
-        source && connection.sourceHandle
-          ? conditionForBranch(toFlowNode(source), connection.sourceHandle)
-          : null;
-      const newEdge: RFEdge = {
-        id: `edge-${nextEdgeId.current++}`,
-        source: connection.source,
-        target: connection.target,
-        sourceHandle: connection.sourceHandle,
-        targetHandle: connection.targetHandle,
-        data: { priority: 0, condition: fromBranch ?? { type: "always" } },
-      };
+      // devolve o id do ramo em `sourceHandle`. Saída que o nó não tem mais é
+      // recusada, em vez de virar `always`.
+      const aresta = arestaDaConexao(nodes, connection);
+      if (!aresta) return;
+      const newEdge: RFEdge = { id: `edge-${nextEdgeId.current++}`, ...aresta };
       setEdges((eds) => addEdge(newEdge, eds));
     },
     [setEdges, nodes],
