@@ -17,6 +17,7 @@ vi.mock("@/lib/nuvemshop/config", async (original) => ({
 
 const mocks = vi.hoisted(() => ({
   criar: vi.fn(),
+  achar: vi.fn(),
   rpc: vi.fn(),
   audit: vi.fn(),
   estado: {} as { ponteiro: Record<string, unknown> | null; erroDaLoja: unknown; erroDaTroca: unknown; liberacoes: unknown[]; updates: Array<Record<string, unknown>> },
@@ -25,7 +26,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
 vi.mock("@/lib/lgpd/repository", () => ({
   createLgpdRequest: mocks.criar,
-  findContactByExternalId: async () => null,
+  findContactByExternalId: mocks.achar,
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -78,6 +79,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   Object.assign(mocks.estado, { ponteiro: null, erroDaLoja: null, erroDaTroca: null, liberacoes: [], updates: [] });
   mocks.rpc.mockImplementation(async (fn: string) => ({ data: fn === "fn_decrypt_oauth" ? SEGREDO : null, error: null }));
+  mocks.achar.mockResolvedValue(null);
   mocks.criar.mockResolvedValue({ id: "r1", due_at: "2027-01-01T00:00:00Z" });
 });
 
@@ -98,6 +100,21 @@ describe("customer/redact", () => {
     expect((await POST(pedido("customer-redact", redact))).status).toBe(200);
     expect(mocks.criar).toHaveBeenCalledTimes(2);
   });
+
+  it.each(["customer-redact", "customer-data-request"] as const)(
+    "%s: falha ao achar o contato fecha o ponteiro com erro, e a reentrega refaz",
+    async (rota) => {
+      const { POST } =
+        rota === "customer-redact"
+          ? await import("@/app/api/v1/webhooks/nuvemshop/customer-redact/route")
+          : await import("@/app/api/v1/webhooks/nuvemshop/customer-data-request/route");
+      mocks.achar.mockRejectedValueOnce(new Error("banco"));
+      expect((await POST(pedido(rota, redact))).status).toBe(500);
+      expect(mocks.estado.ponteiro).toMatchObject({ status: "error" });
+      expect((await POST(pedido(rota, redact))).status).toBe(200);
+      expect(mocks.criar).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("loja em duas organizações é recusada com 409, sem escolher uma", async () => {
     const { POST } = await import("@/app/api/v1/webhooks/nuvemshop/customer-redact/route");

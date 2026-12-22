@@ -125282,6 +125282,27 @@ $$;
 revoke execute on function public.fn_lgpd_tirar_titular_do_que_e_de_outro(uuid, uuid, text[], text[], text[]) from public, anon, authenticated;
 grant execute on function public.fn_lgpd_tirar_titular_do_que_e_de_outro(uuid, uuid, text[], text[], text[]) to service_role;
 
+-- As fichas que fusões absorveram nesta, em qualquer nível, ainda com os dados da pessoa.
+-- `union` descarta a ficha já vista: um ciclo de fusões termina.
+create or replace function public.fn_lgpd_fichas_absorvidas(p_org uuid, p_contato uuid)
+returns setof uuid
+language sql
+stable
+set search_path = public, pg_temp
+as $$
+  with recursive absorvidas as (
+    select c.id, c.is_anonymized from public.contacts c
+     where c.organization_id = p_org and c.is_merged_into = p_contato
+    union
+    select c.id, c.is_anonymized from public.contacts c
+      join absorvidas a on c.is_merged_into = a.id
+     where c.organization_id = p_org
+  )
+  select id from absorvidas where id <> p_contato and not is_anonymized order by id;
+$$;
+revoke execute on function public.fn_lgpd_fichas_absorvidas(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.fn_lgpd_fichas_absorvidas(uuid, uuid) to service_role;
+
 create or replace function public.fn_lgpd_cascade_redact_contact(p_organization_id uuid, p_contact_id uuid, p_request_id uuid) returns jsonb
     language plpgsql security definer
     set search_path to 'public', 'extensions', 'pg_temp'
@@ -125311,6 +125332,14 @@ begin
   end if;
 
   if v_already then
+    -- (1294) A principal pode ter sido anonimizada antes de as fichas absorvidas serem.
+    for v_unida in
+      select a as id from public.fn_lgpd_fichas_absorvidas(p_organization_id, p_contact_id) a
+    loop
+      v_retorno := public.fn_lgpd_cascade_redact_contact(p_organization_id, v_unida.id, p_request_id);
+      v_media_paths := v_media_paths || array(select jsonb_array_elements_text(v_retorno->'media_paths'));
+      v_counts := jsonb_build_object('fichas_unidas', coalesce((v_counts->>'fichas_unidas')::int, 0) + 1);
+    end loop;
     return jsonb_build_object('already_anonymized', true, 'counts', v_counts, 'media_paths', v_media_paths);
   end if;
 
@@ -125818,10 +125847,7 @@ begin
   -- mesma pessoa: passam pela mesma cascata.
   v_count := 0;
   for v_unida in
-    select id from contacts
-     where organization_id = p_organization_id and is_merged_into = p_contact_id
-       and id <> p_contact_id and not is_anonymized
-     order by id
+    select a as id from public.fn_lgpd_fichas_absorvidas(p_organization_id, p_contact_id) a
   loop
     v_retorno := public.fn_lgpd_cascade_redact_contact(p_organization_id, v_unida.id, p_request_id);
     v_media_paths := v_media_paths || array(select jsonb_array_elements_text(v_retorno->'media_paths'));

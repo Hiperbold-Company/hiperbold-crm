@@ -228,10 +228,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     typeof body.customer?.email === "string" ? body.customer.email : null;
 
   let contactId: string | null = null;
-  if (customerId) {
-    const contact = await findContactByExternalId(orgId, customerId, customerEmail);
-    contactId = contact?.id ?? null;
-  }
 
   // 7. Build delivery object (method=email; address from payload; null if absent)
   //    Operator resolves via UI if null.
@@ -246,6 +242,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   let dueAt: string;
 
   try {
+    // Dentro do `try`: a falha da busca também fecha o ponteiro, para a reentrega refazer.
+    if (customerId) {
+      const contact = await findContactByExternalId(orgId, customerId, customerEmail);
+      contactId = contact?.id ?? null;
+    }
     const result = await createLgpdRequest({
       organizationId: orgId,
       requestType: "data_request",

@@ -11,6 +11,7 @@ import { sql } from "./psql-transporte";
 
 const ORG = "12941000-0000-4000-8000-00000000000a";
 const ATENDENTE = "12941000-0000-4000-8000-000000000101";
+const VIZINHA = "12941000-0000-4000-8000-00000000000b";
 const SESSAO = "12941000-0000-4000-8000-0000000000c5";
 const FUNIL = "12941000-0000-4000-8000-000000000301";
 const ETAPA = "12941000-0000-4000-8000-000000000302";
@@ -240,5 +241,34 @@ describe("1294: a ficha absorvida por fusão é a mesma pessoa", () => {
     expect(um(`select is_anonymized::text || coalesce(phone_number, '') || coalesce(email, '') from public.contacts where id = '${ABSORVIDA}';`)).toBe("true");
     expect(um(`select name from public.contacts where id = '${ABSORVIDA}';`)).toMatch(/^Cliente Anonimizado/);
     expect(lead(6).description).toBe(`indicada por ${MARCA}, ${MARCA}, e ${MARCA}`);
+  });
+
+  // Principal anonimizada antes de a cascata alcançar as absorvidas.
+  const fichas = (linhas: Array<[number, number | null, boolean]>, alvo: number) => {
+    const out = sql(`begin;
+      set local session_replication_role = replica;
+      insert into public.organizations (id, slug, legal_name, display_name) values ('${VIZINHA}', 'lgpd-1294-vizinha', 'V', 'V');
+      ${linhas
+        .map(
+          ([n, , anonima]) => `insert into public.contacts (id, organization_id, name, phone_number, is_anonymized, anonymized_at)
+            values ('${contato(n)}', '${n === 49 ? VIZINHA : ORG}', 'Pessoa Intacta ${n}', '+55119444400${n}', ${anonima}, ${anonima ? "now()" : "null"});`,
+        )
+        .join("\n")}
+      ${linhas.map(([n, em]) => (em ? `update public.contacts set is_merged_into = '${contato(em)}' where id = '${contato(n)}';` : "")).join("\n")}
+      set local session_replication_role = origin;
+      select 'J:' || (public.fn_lgpd_cascade_redact_contact('${ORG}', '${contato(alvo)}', null)->>'already_anonymized');
+      select 'R:' || string_agg(right(id::text, 2), ',' order by id) from public.contacts
+       where id in (${linhas.map(([n]) => `'${contato(n)}'`).join(",")}) and not is_anonymized;
+      rollback;`);
+    expect(out).toContain("J:true");
+    return /^R:(.*)$/m.exec(out)?.[1] ?? "";
+  };
+
+  it("principal já anonimizada: as absorvidas intactas são anonimizadas, em qualquer nível", () => {
+    expect(fichas([[40, null, true], [41, 40, false], [42, 40, true], [43, 42, false]], 40)).toBe("");
+  });
+
+  it("um ciclo de fusões termina, e a ficha de outra empresa não é tocada", () => {
+    expect(fichas([[40, 41, true], [41, 42, false], [42, 40, false], [49, 40, false]], 40)).toBe("49");
   });
 });
