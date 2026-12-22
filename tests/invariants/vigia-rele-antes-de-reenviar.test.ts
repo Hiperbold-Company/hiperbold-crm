@@ -184,6 +184,16 @@ describe("a IA foi calada enquanto a mensagem esperava", () => {
     );
   }
 
+  /** Saída feita fora do CRM, com o silêncio dela já vencido. */
+  async function falaDoCelular(m: Presa, metadata: Record<string, string>): Promise<void> {
+    await pool.query("update conversations set bot_silenced_until = now() - interval '1 minute' where id = $1", [m.conversa]);
+    await pool.query(
+      `insert into messages (organization_id, conversation_id, channel_session_id, contact_id, type, direction, status, body, sent_via, metadata, sent_at)
+       values ($1, $2, $3, $4, 'text', 'outbound', 'sent', 'oi, sou eu', 'external_device', $5, now())`,
+      [GOV_ORG, m.conversa, m.sessao, m.contato, JSON.stringify(metadata)],
+    );
+  }
+
   it("passagem para humano depois dela, sem dono: não sai, e termina em falha com motivo", async () => {
     const m = await presa("resposta da IA");
     await doTurno(m, "inbound_turn");
@@ -212,6 +222,21 @@ describe("a IA foi calada enquanto a mensagem esperava", () => {
     await rodada();
     expect(pedidos).toEqual([]);
     expect((await linha(m)).status).toBe("failed");
+  });
+
+  it("pessoa respondeu pelo celular e o silêncio já venceu: a resposta velha não sai", async () => {
+    const m = await presa("resposta da IA");
+    await falaDoCelular(m, {});
+    await rodada();
+    expect(pedidos).toEqual([]);
+    expect((await linha(m)).status).toBe("failed");
+  });
+
+  it("CONTROLE: saudação automática do aplicativo não é pessoa, e a resposta sai", async () => {
+    const m = await presa("resposta da IA");
+    await falaDoCelular(m, { resposta_automatica_do_app: "true" });
+    await rodada();
+    expect(pedidos).toHaveLength(1);
   });
 
   it("CONTROLE: a despedida da própria passagem sai, pelo turno e pelo CRM", async () => {

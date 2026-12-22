@@ -40,6 +40,7 @@ import { traduzir } from '@/lib/i18n/dicionario';
 import { normalizarIdioma } from '@/lib/i18n/idiomas';
 import { MARCA_DE_AVISO, MARCA_DE_JANELA } from '@/lib/messaging/linha-em-espera';
 
+import { sqlNaoEhRespostaAutomatica } from '@/lib/escalacao/resposta-automatica-do-app';
 import { MOTIVO_PESSOA_ASSUMIU_A_CONVERSA } from '../../agent/motivo-pessoa-assumiu';
 import { insertInboxItem } from '../../db/repository';
 import type { Logger } from '../../obs/logger';
@@ -271,8 +272,9 @@ const SQL_AVISO_DA_PASSAGEM = `(m.metadata->>'ai_actor_id' is not distinct from 
  *
  * O instante: `force_human` e o silêncio não guardam quando foram ligados. Os dois
  * caminhos de passagem carimbam `last_handoff_at` na mesma escrita do silêncio, e a
- * devolução limpa os dois juntos. O silêncio que não vem de passagem (a pessoa respondeu,
- * no CRM ou no celular) tem a mensagem dela como instante. `ai_opt_out` dispensa instante:
+ * devolução limpa os dois juntos. Pessoa que respondeu depois (no CRM ou no celular) cala
+ * esta mensagem mesmo com o silêncio já vencido: a resposta é velha. Saudação automática do
+ * aplicativo não é pessoa. `ai_opt_out` dispensa instante:
  * só gente o liga, e vale para sempre.
  */
 const SQL_IA_CALADA = `(m.sent_via = 'ai' and not ${SQL_DE_PESSOA}
@@ -282,12 +284,12 @@ const SQL_IA_CALADA = `(m.sent_via = 'ai' and not ${SQL_DE_PESSOA}
     select 1 from conversations v
     where v.organization_id = m.organization_id and v.contact_id = m.contact_id
       and ((v.last_handoff_at > m.created_at and (c.force_human or v.bot_silenced_until > now()))
-        or (v.bot_silenced_until > now() and exists (
+        or exists (
           select 1 from messages h
           where h.organization_id = v.organization_id and h.conversation_id = v.id
             and h.direction = 'outbound' and h.created_at > m.created_at
             and (h.sent_by_user_id is not null or h.sent_on_behalf_of_user_id is not null
-              or h.sent_via = 'external_device')))))))`;
+              or (h.sent_via = 'external_device' and ${sqlNaoEhRespostaAutomatica('h')})))))))`;
 
 /**
  * O vigia só manda texto, e para um destino que ele saiba montar (`chatIdOf`). A linha sem
