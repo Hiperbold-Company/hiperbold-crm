@@ -10,12 +10,17 @@
  */
 
 import { supportWriteError, authenticatedSessionId } from "@/lib/impersonate/support";
+import { randomBytes } from "node:crypto";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { assinarVinculo, NOME_DO_VINCULO, VALIDADE_DO_VINCULO_S } from "@/lib/agenda/google/vinculo";
 import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { buildAuthorizeUrl } from "@/lib/nuvemshop/oauth";
+import { env } from "@/lib/env";
 import { getConfig } from "@/lib/nuvemshop/config";
-import { issueState } from "@/lib/nuvemshop/state";
+import { CAMINHO_DO_CALLBACK, issueState } from "@/lib/nuvemshop/state";
+import { cookieSecure } from "@/lib/supabase/cookie-secure";
 
 export type ConnectResult =
   | { ok: false; error: "auth_required" | "no_active_org" | "forbidden" | "mfa_required" | "not_configured" };
@@ -41,7 +46,17 @@ export async function connectNuvemshop(): Promise<ConnectResult> {
   const cfg = getConfig();
   if (!cfg) return { ok: false, error: "not_configured" };
 
-  const state = issueState(activeOrg.orgId, { userId: user.id, authSessionId: await authenticatedSessionId() });
+  const nonce = randomBytes(16).toString("hex");
+  const state = issueState(activeOrg.orgId, { userId: user.id, authSessionId: await authenticatedSessionId() }, nonce);
+  // O par do `state`, conferido na volta: o cookie da sessão é `strict` e não viaja da
+  // Nuvemshop para cá (ver `lib/agenda/google/vinculo.ts`), este é `lax`.
+  (await cookies()).set(NOME_DO_VINCULO, assinarVinculo(nonce, env.INTERNAL_SECRET), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: cookieSecure(),
+    path: CAMINHO_DO_CALLBACK,
+    maxAge: VALIDADE_DO_VINCULO_S,
+  });
   const url = buildAuthorizeUrl({ appId: cfg.appId, state });
   redirect(url);
 }

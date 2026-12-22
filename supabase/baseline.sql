@@ -124702,8 +124702,11 @@ notify pgrst, 'reload schema';
 --   * nos demais, sai o vínculo e a identificação dele (nome, e-mail, telefone)
 --     no negócio, nas atividades, nas notas, nos resumos e nas conversas de A.
 --
--- O que NÃO é alcançado no texto de A: apelido, só o primeiro nome quando a ficha
--- tem nome e sobrenome, e o que está dentro de mídia (imagem, áudio, PDF).
+-- NA DÚVIDA, FICA O DADO DE QUEM NÃO PEDIU EXCLUSÃO. Em texto livre só sai o nome com
+-- sobrenome, o e-mail e o telefone completo: "Ana" sozinha é também a atendente, a
+-- "Dra. Ana Souza"; "Vitória" é também a cidade. Não sai o nome igual ao de alguém da
+-- equipe ou de outra pessoa do mesmo negócio, nem o e-mail e o telefone que também são
+-- dela. Também não é alcançado o que está dentro de mídia (imagem, áudio, PDF).
 
 create or replace function public.fn_lgpd_negocios_do_titular(p_org uuid, p_contato uuid)
 returns setof uuid
@@ -124733,12 +124736,114 @@ $$;
 revoke execute on function public.fn_lgpd_negocios_do_titular(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.fn_lgpd_negocios_do_titular(uuid, uuid) to service_role;
 
--- Os dois padrões que acham o titular num texto: [1] sem diferenciar maiúscula
--- (nome com sobrenome, e-mail, telefone com ou sem pontuação) e [2] exato (nome de
--- uma palavra só, que em minúscula pode ser palavra comum: "Rosa" e "rosa").
--- `p_nomes_do_outro`: o que também é nome do dono do texto não é trocado.
+-- ── A TAREFA QUE SE REPETE NO NEGÓCIO DE OUTRA PESSOA CONTINUA ─────────────
+--
+-- Os gatilhos da 1074 e da 1055 apagavam e desligavam a série de todo negócio a que o
+-- titular estava vinculado. Agora só a dos negócios DELE; na do negócio de outra pessoa
+-- saem nome, e-mail e telefone, pelo passo 5c. Corpos iguais aos daquelas migrations,
+-- com a lista de negócios trocada.
+create or replace function public.fn_redigir_tarefas_do_contato_anonimizado()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  update public.crm_tasks
+     set title       = 'Tarefa anonimizada',
+         description = null
+   where organization_id = new.organization_id
+     and contact_id = new.id;
+
+  -- 1074: a série presa a um negócio do titular e as ocorrências dela.
+  with negocios as (
+    select n as id from public.fn_lgpd_negocios_do_titular(new.organization_id, new.id) n
+  ),
+  series as (
+    select s.id
+      from public.crm_tasks s
+     where s.organization_id = new.organization_id
+       and s.recurrence_source_id is null
+       and s.lead_id in (select id from negocios)
+       and (
+         s.recurrence is not null
+         or exists (
+           select 1 from public.crm_tasks o
+            where o.recurrence_source_id = s.id
+              and o.organization_id = s.organization_id
+         )
+       )
+  )
+  update public.crm_tasks t
+     set title       = 'Tarefa anonimizada',
+         description = null
+   where t.organization_id = new.organization_id
+     and (
+       t.id in (select id from series)
+       or t.recurrence_source_id in (select id from series)
+       or (t.recurrence_source_id is not null and t.lead_id in (select id from negocios))
+     )
+     and (t.title is distinct from 'Tarefa anonimizada' or t.description is not null);
+
+  return new;
+end;
+$$;
+revoke execute on function public.fn_redigir_tarefas_do_contato_anonimizado() from public, anon, authenticated;
+grant execute on function public.fn_redigir_tarefas_do_contato_anonimizado() to service_role;
+
+create or replace function public.fn_crm_tasks_desliga_serie_de_anonimizado()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  update public.crm_tasks t
+     set recurrence = t.recurrence || '{"ativa": false}'::jsonb
+   where t.organization_id = new.organization_id
+     and t.recurrence is not null
+     and t.recurrence_source_id is null
+     and t.recurrence->'ativa' is distinct from 'false'::jsonb
+     and (
+       t.contact_id = new.id
+       or t.lead_id in (select public.fn_lgpd_negocios_do_titular(new.organization_id, new.id))
+     );
+  return null;
+end;
+$$;
+revoke execute on function public.fn_crm_tasks_desliga_serie_de_anonimizado() from public, anon, authenticated;
+grant execute on function public.fn_crm_tasks_desliga_serie_de_anonimizado() to service_role;
+
+-- O telefone completo (com DDI, ou nacional com DDD), com ou sem pontuação. Sem o DDD não:
+-- o mesmo número existe em outro DDD. O nacional não vale depois de "+", que é outro país.
+create or replace function public.fn_lgpd_padrao_de_telefones(p_telefones text[])
+returns text
+language sql
+immutable
+set search_path = public, pg_temp
+as $$
+  select string_agg(p, '|' order by n desc, p)
+    from (
+      select '(?<![0-9])\+?' || array_to_string(regexp_split_to_array(t, ''), '[^[:alnum:]]{0,3}') || '(?![0-9])' as p,
+             length(t) as n
+        from unnest(coalesce(p_telefones, '{}')) t
+       where t ~ '^[0-9]{10,}$'
+      union
+      select '(?<![0-9+])0?' || array_to_string(regexp_split_to_array(substring(t from 3), ''), '[^[:alnum:]]{0,3}') || '(?![0-9])',
+             length(t) - 2
+        from unnest(coalesce(p_telefones, '{}')) t
+       where t ~ '^55[0-9]{10,11}$'
+    ) x;
+$$;
+revoke execute on function public.fn_lgpd_padrao_de_telefones(text[]) from public, anon, authenticated;
+grant execute on function public.fn_lgpd_padrao_de_telefones(text[]) to service_role;
+
+-- Os dois padrões que acham o titular: [1] para texto livre (nome com pelo menos duas
+-- palavras de verdade, e-mail, telefone) e [2] para um campo cujo valor INTEIRO é o nome
+-- de uma palavra só. `p_nomes_protegidos`: o nome que também é (ou está contido no) de
+-- outra pessoa do negócio ou da equipe não é trocado.
 create or replace function public.fn_lgpd_padroes_do_titular(
-  p_nomes text[], p_emails text[], p_telefones text[], p_nomes_do_outro text[]
+  p_nomes text[], p_emails text[], p_telefones text[], p_nomes_protegidos text[]
 ) returns text[]
 language sql
 immutable
@@ -124747,44 +124852,31 @@ as $$
   with nomes as (
     select distinct regexp_replace(btrim(n), '\s+', ' ', 'g') as n
       from unnest(coalesce(p_nomes, '{}')) n
-     where n ~ '[^0-9[:space:][:punct:]]'
-       and length(btrim(n)) >= 3
-       and lower(btrim(n)) not in ('cliente', 'contato', 'lead', 'whatsapp', 'teste', 'empresa', 'loja')
+     where length(btrim(n)) >= 3
   ),
   livres as (
-    select n from nomes
+    select n,
+           -- "Cliente Novo" e "Ana 2" não são nome com sobrenome.
+           (select count(*) from regexp_split_to_table(lower(n), ' ') w
+             where w ~ '[[:alpha:]].*[[:alpha:]]'
+               and w not in ('cliente', 'contato', 'lead', 'whatsapp', 'teste', 'empresa', 'loja', 'novo', 'nova',
+                             'de', 'da', 'do', 'das', 'dos', 'sr.', 'sra.', 'dr.', 'dra.', 'sr', 'sra', 'dr', 'dra')) as palavras,
+           replace(regexp_replace(n, '([.^$*+?()\[\]{}|\\-])', '\\\1', 'g'), ' ', '\s+') as p
+      from nomes
      where not exists (
-       select 1 from unnest(coalesce(p_nomes_do_outro, '{}')) o
+       select 1 from unnest(coalesce(p_nomes_protegidos, '{}')) o
         where o is not null
           and position(' ' || lower(nomes.n) || ' ' in ' ' || lower(regexp_replace(btrim(o), '\s+', ' ', 'g')) || ' ') > 0)
-  ),
-  escapados as (
-    select n, replace(regexp_replace(n, '([.^$*+?()\[\]{}|\\-])', '\\\1', 'g'), ' ', '\s+') as p from livres
-  ),
-  digitos as (
-    select distinct v from (
-      select t as v from unnest(coalesce(p_telefones, '{}')) t
-      union all
-      -- brasileiro sem o 55 (como se escreve) e sem o DDD
-      select substring(t from 3) from unnest(coalesce(p_telefones, '{}')) t where t like '55%' and length(t) in (12, 13)
-      union all
-      select substring(t from 5) from unnest(coalesce(p_telefones, '{}')) t where t like '55%' and length(t) in (12, 13)
-    ) d
-    where v ~ '^[0-9]{8,}$'
-  ),
-  sem_caixa as (
-    select '(?<![[:alnum:]])' || p || '(?![[:alnum:]])' as p, length(p) as t from escapados where n like '% %'
-    union all
-    select '(?<![[:alnum:]])' || regexp_replace(btrim(e), '([.^$*+?()\[\]{}|\\-])', '\\\1', 'g') || '(?![[:alnum:]])', 1000
-      from unnest(coalesce(p_emails, '{}')) e where position('@' in e) > 1
-    union all
-    select '(?<![0-9])\+?' || array_to_string(regexp_split_to_array(v, ''), '[^[:alnum:]]{0,3}') || '(?![0-9])', length(v)
-      from digitos
   )
   select array[
-    -- o mais longo primeiro: o telefone com DDI antes do pedaço local
-    (select string_agg(p, '|' order by t desc, p) from sem_caixa),
-    (select string_agg('(?<![[:alnum:]])' || p || '(?![[:alnum:]])', '|' order by p) from escapados where n not like '% %')
+    (select string_agg(p, '|' order by t desc, p) from (
+       select '(?<![[:alnum:]])' || p || '(?![[:alnum:]])' as p, 2000 + length(p) as t from livres where palavras >= 2
+       union all
+       select '(?<![[:alnum:]._-])' || regexp_replace(btrim(e), '([.^$*+?()\[\]{}|\\-])', '\\\1', 'g') || '(?![[:alnum:]])', 1000
+         from unnest(coalesce(p_emails, '{}')) e where position('@' in e) > 1
+       union all
+       select t.p, 0 from (select public.fn_lgpd_padrao_de_telefones(p_telefones) as p) t where t.p is not null) x),
+    (select '^\s*(' || string_agg(p, '|' order by p) || ')\s*$' from livres where palavras = 1 and n not like '% %')
   ];
 $$;
 revoke execute on function public.fn_lgpd_padroes_do_titular(text[], text[], text[], text[]) from public, anon, authenticated;
@@ -124796,13 +124888,41 @@ language sql
 immutable
 set search_path = public, pg_temp
 as $$
-  select case when p_padroes[2] is null then t.x
-              else regexp_replace(t.x, p_padroes[2], '[contato anonimizado]', 'g') end
-    from (select case when p_padroes[1] is null then p_texto
-                      else regexp_replace(p_texto, p_padroes[1], '[contato anonimizado]', 'gi') end as x) t;
+  select case when p_padroes[1] is null then p_texto
+              else regexp_replace(p_texto, p_padroes[1], '[contato anonimizado]', 'gi') end;
 $$;
 revoke execute on function public.fn_lgpd_texto_sem_titular(text, text[]) from public, anon, authenticated;
 grant execute on function public.fn_lgpd_texto_sem_titular(text, text[]) to service_role;
+
+-- Os cartões (vCard) de um texto, um a um: sai só o que traz o telefone do titular.
+create or replace function public.fn_lgpd_cartoes_sem_titular(p_texto text, p_telefones text[], p_marca text)
+returns text
+language plpgsql
+immutable
+set search_path = public, pg_temp
+as $$
+declare
+  v_padrao text := public.fn_lgpd_padrao_de_telefones(p_telefones);
+  v_texto text := p_texto;
+  v_cartao text;
+begin
+  if v_padrao is null or p_texto not like '%BEGIN:VCARD%' then
+    return p_texto;
+  end if;
+  for v_cartao in
+    select m[1] from regexp_matches(p_texto, '(BEGIN:VCARD(?:(?!BEGIN:VCARD).)*)', 'g') m
+  loop
+    -- Até o END; cartão cortado, sem END, vai até o próximo ou até o fim.
+    v_cartao := coalesce(substring(v_cartao from '^.*END:VCARD'), v_cartao);
+    if v_cartao ~ v_padrao then
+      v_texto := replace(v_texto, v_cartao, p_marca);
+    end if;
+  end loop;
+  return v_texto;
+end;
+$$;
+revoke execute on function public.fn_lgpd_cartoes_sem_titular(text, text[], text) from public, anon, authenticated;
+grant execute on function public.fn_lgpd_cartoes_sem_titular(text, text[], text) to service_role;
 
 -- A mesma troca dentro de um jsonb, valor a valor: trocar no texto do jsonb inteiro
 -- quebraria o JSON quando o telefone está gravado como número.
@@ -124833,6 +124953,26 @@ $$;
 revoke execute on function public.fn_lgpd_json_sem_titular(jsonb, text[]) from public, anon, authenticated;
 grant execute on function public.fn_lgpd_json_sem_titular(jsonb, text[]) to service_role;
 
+-- Os campos personalizados do negócio. Campo de opção não muda (o valor é da lista da
+-- empresa). O nome de uma palavra só sai quando é o valor inteiro de um campo de pessoa.
+create or replace function public.fn_lgpd_campos_sem_titular(
+  p jsonb, p_padroes text[], p_de_opcao text[], p_de_pessoa text[]
+) returns jsonb
+language sql
+immutable
+set search_path = public, pg_temp
+as $$
+  select case when jsonb_typeof(p) is distinct from 'object' then p else coalesce((
+    select jsonb_object_agg(e.key, case
+             when lower(e.key) = any (p_de_opcao) then e.value
+             when lower(e.key) = any (p_de_pessoa) and jsonb_typeof(e.value) = 'string' and (e.value #>> '{}') ~* p_padroes[2]
+               then to_jsonb('[contato anonimizado]'::text)
+             else public.fn_lgpd_json_sem_titular(e.value, p_padroes) end)
+      from jsonb_each(p) e), '{}'::jsonb) end;
+$$;
+revoke execute on function public.fn_lgpd_campos_sem_titular(jsonb, text[], text[], text[]) from public, anon, authenticated;
+grant execute on function public.fn_lgpd_campos_sem_titular(jsonb, text[], text[], text[]) to service_role;
+
 -- O nome fica de propósito fora do que `tests/unit/lgpd-exporta-o-que-redige.test.ts`
 -- varre: aqui nada é apagado do titular na ficha dele, e o texto é de outra pessoa, que
 -- não entra na exportação de quem pediu.
@@ -124852,7 +124992,14 @@ declare
   v_conversas uuid[];
   v_mensagens uuid[] := '{}';
   v_ids uuid[];
-  v_cartoes uuid[];
+  v_cartoes uuid[] := '{}';
+  v_cartao record;
+  v_padrao_tel text := public.fn_lgpd_padrao_de_telefones(p_telefones);
+  v_corpo text;
+  v_equipe text[];
+  v_empresa text[];
+  v_de_opcao text[];
+  v_de_pessoa text[];
   v_textos int := 0;
   v_vinculos int;
   v_n int;
@@ -124864,33 +125011,121 @@ begin
      and k.target_id = p_contato
      and k.lead_id not in (select public.fn_lgpd_negocios_do_titular(p_org, p_contato));
 
+  if cardinality(v_negocios) > 0 then
+    select array_agg(u.raw_user_meta_data->>'full_name') into v_equipe
+      from public.user_organizations m
+      join auth.users u on u.id = m.user_id
+     where m.organization_id = p_org;
+    select array_agg(v) into v_empresa
+      from public.channel_sessions cs, unnest(public.fn_telefone_variantes(cs.phone_number)) v
+     where cs.organization_id = p_org;
+    with campos as (
+      select lower(d.key) as chave, d.type as tipo, coalesce(d.label, '') as rotulo
+        from public.custom_field_definitions d where d.organization_id = p_org
+      union all
+      select lower(f->>'key'), f->>'type', coalesce(f->>'label', '')
+        from public.crm_pipelines cp,
+             jsonb_array_elements(case when jsonb_typeof(cp.settings->'fields') = 'array' then cp.settings->'fields' else '[]'::jsonb end) f
+       where cp.organization_id = p_org
+    )
+    select array_agg(distinct chave) filter (where tipo in ('select', 'multiselect', 'searchable_select')),
+           array_agg(distinct chave) filter (where tipo in ('text', 'textarea')
+             and translate(chave, '_', ' ') || ' ' || lower(rotulo) ~
+                 '(nome|name|njuge|espos|marid|mulher|parceir|companheir|noiv|namorad|\ms[oó]ci[oa]|\mpai\M|\mm[aã]e\M|filh|\mirm|pessoa|indicad|respons|contato|titular|comprador|fiador|dependente)'
+             and translate(chave, '_', ' ') || ' ' || lower(rotulo) !~
+                 '(empre|produto|cidade|bairro|\mrua|condom|edif|loja|im[oó]ve|projeto|curso|plano|fantasia|social)')
+      into v_de_opcao, v_de_pessoa from campos;
+  end if;
+  v_de_opcao := coalesce(v_de_opcao, '{}');
+  v_de_pessoa := coalesce(v_de_pessoa, '{}');
+
+  -- O CARTÃO de contato do titular, enviado ou recebido na conversa de QUALQUER
+  -- pessoa da organização. A mensagem fica, e os cartões de outras pessoas nela também.
+  -- Antes da troca de texto: ela tiraria do cartão o telefone que diz de quem ele é.
+  for v_cartao in
+    select m.id, m.conversation_id, m.body, m.created_at,
+           (m.metadata->'shared_contact'->>'contact_id' = p_contato::text
+            or regexp_replace(coalesce(m.metadata->'shared_contact'->>'phone_number', ''), '\D', '', 'g') = any (p_telefones)
+           ) is true as no_metadado
+      from public.messages m
+      left join public.conversations c on c.id = m.conversation_id and c.organization_id = m.organization_id
+     where m.organization_id = p_org
+       and m.type = 'contact'
+       and c.contact_id is distinct from p_contato
+       and (m.metadata->'shared_contact'->>'contact_id' = p_contato::text
+            or regexp_replace(coalesce(m.metadata->'shared_contact'->>'phone_number', ''), '\D', '', 'g') = any (p_telefones)
+            or (m.body like '%BEGIN:VCARD%' and m.body ~ v_padrao_tel))
+  loop
+    v_corpo := case when v_cartao.body like '%BEGIN:VCARD%'
+                    then public.fn_lgpd_cartoes_sem_titular(v_cartao.body, p_telefones, '[contato anonimizado]')
+                    else '[contato anonimizado]' end;
+    continue when v_corpo is not distinct from v_cartao.body and not v_cartao.no_metadado;
+    update public.messages m set
+      body = v_corpo,
+      metadata = case when v_cartao.no_metadado
+                      then jsonb_set(m.metadata, '{shared_contact}', '{"name":"[contato anonimizado]"}'::jsonb)
+                      else m.metadata end,
+      updated_at = now()
+    where m.organization_id = p_org and m.id = v_cartao.id;
+    -- A prévia da conversa cuja última mensagem é o cartão mostra o nome do primeiro.
+    if v_corpo like '[contato anonimizado]%' then
+      update public.conversations c set
+        last_message_preview = '[contato anonimizado]',
+        updated_at = now()
+      where c.organization_id = p_org and c.id = v_cartao.conversation_id
+        and c.last_message_preview like 'Contato: %'
+        and not exists (select 1 from public.messages u
+                         where u.organization_id = p_org and u.conversation_id = c.id and u.created_at > v_cartao.created_at);
+    end if;
+    v_cartoes := v_cartoes || v_cartao.id;
+  end loop;
+  v_textos := v_textos + cardinality(v_cartoes);
+  v_mensagens := v_mensagens || v_cartoes;
+
   for v_outro in
-    select l.contact_id as id, c.name, c.display_name, c.address_book_name
+    select l.contact_id as id, c.name, c.display_name, c.address_book_name, c.email, c.phone_number
       from public.crm_leads l
       left join public.contacts c on c.id = l.contact_id and c.organization_id = l.organization_id
      where l.organization_id = p_org and l.id = any(v_negocios)
-     group by l.contact_id, c.name, c.display_name, c.address_book_name
+     group by l.contact_id, c.name, c.display_name, c.address_book_name, c.email, c.phone_number
   loop
-    v_padroes := public.fn_lgpd_padroes_do_titular(p_nomes, p_emails, p_telefones,
-      array[v_outro.name, v_outro.display_name, v_outro.address_book_name]);
-    continue when v_padroes[1] is null and v_padroes[2] is null;
-
     -- O negócio e o que está preso a ele.
     select coalesce(array_agg(l.id), '{}') into v_ids
       from public.crm_leads l
      where l.organization_id = p_org and l.id = any(v_negocios)
        and l.contact_id is not distinct from v_outro.id;
 
+    -- O que também é do contato principal, de outra pessoa vinculada, da equipe ou da
+    -- própria empresa não é trocado.
+    v_padroes := public.fn_lgpd_padroes_do_titular(p_nomes,
+      array(select e from unnest(p_emails) e
+             where lower(btrim(e)) is distinct from lower(btrim(v_outro.email))),
+      array(select t from unnest(p_telefones) t
+             where t <> all (public.fn_telefone_variantes(coalesce(v_outro.phone_number, '')))
+               and t <> all (coalesce(v_empresa, '{}'))
+               and not exists (
+                 select 1 from public.contact_phones cp
+                  where cp.organization_id = p_org and cp.contact_id = v_outro.id
+                    and t = any (public.fn_telefone_variantes(cp.phone_number)))),
+      array[v_outro.name, v_outro.display_name, v_outro.address_book_name]
+        || coalesce(v_equipe, '{}')
+        || array(select n from public.crm_lead_links k
+                   join public.contacts c on c.id = k.target_id and c.organization_id = k.organization_id,
+                        unnest(array[c.name, c.display_name, c.address_book_name]) n
+                  where k.organization_id = p_org and k.lead_id = any(v_ids)
+                    and k.target_kind = 'contact' and k.target_id <> p_contato));
+    continue when v_padroes[1] is null and v_padroes[2] is null;
+
     update public.crm_leads l set
-      title = public.fn_lgpd_texto_sem_titular(l.title, v_padroes),
+      title = case when l.title ~* v_padroes[2] then '[contato anonimizado]' else public.fn_lgpd_texto_sem_titular(l.title, v_padroes) end,
       description = public.fn_lgpd_texto_sem_titular(l.description, v_padroes),
-      custom_fields = public.fn_lgpd_json_sem_titular(l.custom_fields, v_padroes),
+      custom_fields = public.fn_lgpd_campos_sem_titular(l.custom_fields, v_padroes, v_de_opcao, v_de_pessoa),
       source_metadata = public.fn_lgpd_json_sem_titular(l.source_metadata, v_padroes),
       updated_at = now()
     where l.organization_id = p_org and l.id = any(v_ids)
-      and (public.fn_lgpd_texto_sem_titular(l.title, v_padroes) is distinct from l.title
+      and (case when l.title ~* v_padroes[2] then '[contato anonimizado]' else public.fn_lgpd_texto_sem_titular(l.title, v_padroes) end is distinct from l.title
            or public.fn_lgpd_texto_sem_titular(l.description, v_padroes) is distinct from l.description
-           or public.fn_lgpd_json_sem_titular(l.custom_fields, v_padroes) is distinct from l.custom_fields
+           or public.fn_lgpd_campos_sem_titular(l.custom_fields, v_padroes, v_de_opcao, v_de_pessoa) is distinct from l.custom_fields
            or public.fn_lgpd_json_sem_titular(l.source_metadata, v_padroes) is distinct from l.source_metadata);
     get diagnostics v_n = row_count; v_textos := v_textos + v_n;
 
@@ -124907,14 +125142,14 @@ begin
 
     update public.lead_field_proposals p set
       trecho = public.fn_lgpd_texto_sem_titular(p.trecho, v_padroes),
-      valor_proposto = public.fn_lgpd_json_sem_titular(p.valor_proposto, v_padroes),
-      valor_anterior = public.fn_lgpd_json_sem_titular(p.valor_anterior, v_padroes),
+      valor_proposto = case when lower(p.campo) = any (v_de_opcao) then p.valor_proposto else public.fn_lgpd_json_sem_titular(p.valor_proposto, v_padroes) end,
+      valor_anterior = case when lower(p.campo) = any (v_de_opcao) then p.valor_anterior else public.fn_lgpd_json_sem_titular(p.valor_anterior, v_padroes) end,
       motivo_recusa = public.fn_lgpd_texto_sem_titular(p.motivo_recusa, v_padroes),
       updated_at = now()
     where p.organization_id = p_org and p.lead_id = any(v_ids)
       and (public.fn_lgpd_texto_sem_titular(p.trecho, v_padroes) is distinct from p.trecho
-           or public.fn_lgpd_json_sem_titular(p.valor_proposto, v_padroes) is distinct from p.valor_proposto
-           or public.fn_lgpd_json_sem_titular(p.valor_anterior, v_padroes) is distinct from p.valor_anterior
+           or case when lower(p.campo) = any (v_de_opcao) then p.valor_proposto else public.fn_lgpd_json_sem_titular(p.valor_proposto, v_padroes) end is distinct from p.valor_proposto
+           or case when lower(p.campo) = any (v_de_opcao) then p.valor_anterior else public.fn_lgpd_json_sem_titular(p.valor_anterior, v_padroes) end is distinct from p.valor_anterior
            or public.fn_lgpd_texto_sem_titular(p.motivo_recusa, v_padroes) is distinct from p.motivo_recusa);
     get diagnostics v_n = row_count; v_textos := v_textos + v_n;
 
@@ -124995,42 +125230,6 @@ begin
     get diagnostics v_n = row_count; v_textos := v_textos + v_n;
   end loop;
 
-  -- O CARTÃO de contato do titular, enviado ou recebido na conversa de QUALQUER
-  -- pessoa da organização: o cartão inteiro é dele (nome e telefone). A mensagem fica.
-  select coalesce(array_agg(m.id), '{}') into v_cartoes
-    from public.messages m
-    left join public.conversations c on c.id = m.conversation_id and c.organization_id = m.organization_id
-   where m.organization_id = p_org
-     and m.type = 'contact'
-     and c.contact_id is distinct from p_contato
-     and (m.metadata->'shared_contact'->>'contact_id' = p_contato::text
-          or regexp_replace(coalesce(m.metadata->'shared_contact'->>'phone_number', ''), '\D', '', 'g') = any (p_telefones)
-          or (m.body like '%BEGIN:VCARD%' and exists (
-                select 1 from unnest(p_telefones) t
-                 where length(t) >= 8 and m.body ~ ('(?<![0-9])' || t || '(?![0-9])'))));
-  if cardinality(v_cartoes) > 0 then
-    -- A prévia da conversa cuja última mensagem é o cartão mostra o nome.
-    update public.conversations c set
-      last_message_preview = '[contato anonimizado]',
-      updated_at = now()
-    where c.organization_id = p_org
-      and exists (
-        select 1 from public.messages m
-         where m.organization_id = p_org and m.id = any(v_cartoes) and m.conversation_id = c.id
-           and c.last_message_preview like 'Contato: %'
-           and m.created_at = (select max(u.created_at) from public.messages u
-                                where u.organization_id = p_org and u.conversation_id = c.id));
-    update public.messages m set
-      body = '[contato anonimizado]',
-      metadata = case when m.metadata ? 'shared_contact'
-                      then jsonb_set(m.metadata, '{shared_contact}', '{"name":"[contato anonimizado]"}'::jsonb)
-                      else m.metadata end,
-      updated_at = now()
-    where m.organization_id = p_org and m.id = any(v_cartoes);
-    v_textos := v_textos + cardinality(v_cartoes);
-    v_mensagens := v_mensagens || v_cartoes;
-  end if;
-
   if cardinality(v_mensagens) > 0 then
     update public.event_log e set payload = e.payload - 'body_preview'
      where e.organization_id = p_org
@@ -125067,6 +125266,8 @@ declare
   v_negocios uuid[];
   v_nomes text[];
   v_emails text[];
+  v_unida record;
+  v_retorno jsonb;
 begin
   perform public.fn_service_lock(p_organization_id,p_contact_id);
   select is_anonymized into v_already
@@ -125136,10 +125337,12 @@ begin
   -- ficha. Negócio de outra pessoa a que ele está só vinculado não entra na lista.
   select coalesce(array_agg(n), '{}') into v_negocios
     from public.fn_lgpd_negocios_do_titular(p_organization_id, p_contact_id) n;
-  select array[c.name, c.display_name, c.address_book_name], array[c.email]
+  -- A ficha absorvida numa fusão (`is_merged_into`) é a mesma pessoa: conta o nome dela.
+  select array_agg(n), array_agg(distinct c.email)
     into v_nomes, v_emails
-    from contacts c
-   where c.id = p_contact_id and c.organization_id = p_organization_id;
+    from contacts c, unnest(array[c.name, c.display_name, c.address_book_name]) n
+   where c.organization_id = p_organization_id
+     and (c.id = p_contact_id or c.is_merged_into = p_contact_id);
 
   -- 1. contacts (irreversible)
   update contacts set
@@ -125579,6 +125782,21 @@ begin
   --     núcleo vence numa colisão de nome.
   v_counts := v_secoes || v_counts;
 
+  -- 7y. (1294) As fichas que uma fusão absorveu nesta guardam nome, telefone e e-mail da
+  -- mesma pessoa: passam pela mesma cascata.
+  v_count := 0;
+  for v_unida in
+    select id from contacts
+     where organization_id = p_organization_id and is_merged_into = p_contact_id
+       and id <> p_contact_id and not is_anonymized
+     order by id
+  loop
+    v_retorno := public.fn_lgpd_cascade_redact_contact(p_organization_id, v_unida.id, p_request_id);
+    v_media_paths := v_media_paths || array(select jsonb_array_elements_text(v_retorno->'media_paths'));
+    v_count := v_count + 1;
+  end loop;
+  v_counts := v_counts || jsonb_build_object('fichas_unidas', v_count);
+
   -- 8. dense audit row
   insert into api_audit_log (organization_id, action, actor_user_id, resource_type, resource_id, metadata, bypassed_rls)
   values (
@@ -125605,6 +125823,11 @@ $$;
 
 revoke execute on function public.fn_lgpd_cascade_redact_contact(uuid, uuid, uuid) from public, anon, authenticated;
 grant execute on function public.fn_lgpd_cascade_redact_contact(uuid, uuid, uuid) to service_role;
+-- A pesquisa no arquivo dos canais e nos cartões lê as tabelas inteiras: 6 s medidos com
+-- 500 mil mensagens e 300 mil entregas, perto do teto de 8 s da API. O prazo vale na
+-- função que a API chama, por isso nas duas.
+alter function public.fn_lgpd_cascade_redact_contact(uuid, uuid, uuid) set statement_timeout = '120s';
+alter function public.fn_lgpd_anonymize_contact(uuid, uuid) set statement_timeout = '120s';
 
 -- Quem JÁ foi anonimizado antes desta correção: a transcrição que ficou sai agora. Idempotente.
 update public.voice_calls v
@@ -125618,19 +125841,6 @@ update public.voice_calls v
 notify pgrst, 'reload schema';
 
 -- ---- LGPD: pedido guarda só a prova e o arquivo dos canais esquece o titular (migration 1297) ----
-update public.lgpd_requests
-   set request_payload = jsonb_set(
-         request_payload,
-         '{customer}',
-         case when request_payload->'customer' ? 'id'
-              then jsonb_build_object('id', request_payload->'customer'->'id')
-              else 'null'::jsonb end)
- where request_type = 'redact'
-   -- CASE, não AND: o SQL não garante a ordem, e `- 'id'` num `customer` nulo é erro.
-   and case when jsonb_typeof(request_payload->'customer') = 'object'
-            then (request_payload->'customer') - 'id' <> '{}'::jsonb
-            else false end;
-
 -- ── O PEDIDO CONCLUÍDO GUARDA SÓ A PROVA ───────────────────────────────────
 --
 -- Depois de concluído, ninguém mais lê o e-mail e o telefone que vieram no pedido: o
@@ -125749,6 +125959,10 @@ begin
         end if;
         v_saida := v_saida || jsonb_build_object(v_item.key, v_parte);
       end loop;
+      -- O cartão dele numa lista de cartões traz o nome ao lado.
+      if v_saida->>'vcard' = '[redigido]' and v_saida ? 'displayName' then
+        v_saida := v_saida || '{"displayName":"[redigido]"}'::jsonb;
+      end if;
       return v_saida;
     when 'array' then
       return coalesce((
@@ -125764,9 +125978,7 @@ begin
              in (select regexp_replace(i, '[^[:alnum:]]', '', 'g') from unnest(p_ids) i) then
         return null;
       end if;
-      if v_texto like '%BEGIN:VCARD%' and exists (select 1 from unnest(p_ids) i where position(i in v_texto) > 0) then
-        return to_jsonb('[redigido]'::text);
-      end if;
+      v_texto := public.fn_lgpd_cartoes_sem_titular(v_texto, p_ids, '[redigido]');
       foreach v_id in array p_ids loop
         if position(v_id in v_texto) > 0 then
           v_texto := regexp_replace(v_texto,
@@ -125803,7 +126015,13 @@ begin
          '(?<![0-9])(' || string_agg(distinct regexp_replace(i, '([.^$*+?()\[\]{}|\\-])', '\\\1', 'g'), '|') || ')(?![0-9])'
     into v_ids, v_parecidos, v_padrao
     from unnest(coalesce(p_ids, '{}')) i
-   where length(i) >= 8;
+   where length(i) >= 8
+     -- O número das conexões da própria empresa está em TODA entrega delas.
+     and regexp_replace(i, '\D', '', 'g') not in (
+       select n from public.channel_sessions cs,
+              unnest(public.fn_telefone_variantes(cs.phone_number)
+                     || array[cs.meta_phone_number_id, cs.datafy_phone_number_id]) n
+        where cs.organization_id = p_org and n is not null);
   if cardinality(v_ids) = 0 then
     return 0;
   end if;

@@ -24,6 +24,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 import { perfilDaOrganizacao } from "@/lib/legal/perfil-do-pais";
+import { AVISO_LOJA_TROCOU_DE_EMPRESA, lojaTrocouDeEmpresa } from "@/lib/lgpd/types";
 import { exclusaoForaDoBrasil } from "@/lib/lgpd/atestado-de-anonimizacao";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -138,6 +139,11 @@ export async function POST(
   }
   if (!request) {
     return fail("not_found", t("Solicitação não encontrada."), 404, { requestId });
+  }
+
+  // Antes do estado: nem em revisão, nem se a passagem para a revisão falhou.
+  if (lojaTrocouDeEmpresa(request)) {
+    return fail("state_conflict", t(AVISO_LOJA_TROCOU_DE_EMPRESA), 409, { requestId });
   }
 
   // A exclusão em revisão é REPROCESSADA por esta mesma rota. O pedido de dados

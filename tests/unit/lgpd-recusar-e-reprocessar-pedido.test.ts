@@ -122,6 +122,26 @@ describe("recusar", () => {
   });
 });
 
+describe("a loja trocou de empresa: o pedido é da empresa anterior", () => {
+  const MOTIVO = "store_redact_reinstalacao_recente";
+  it.each([
+    ["em revisão, marcado só no motivo", { status: "pending_review", error_message: MOTIVO }],
+    ["marcado no pedido, com o motivo sobrescrito", { status: "pending_review", error_message: "outro", request_payload: { motivo_da_revisao: MOTIVO } }],
+    ["que nem chegou à revisão", { status: "received", request_payload: { motivo_da_revisao: MOTIVO } }],
+  ])("pedido %s: aprovar é barrado no servidor, com a explicação, e recusar funciona", async (_nome, campos) => {
+    montar({ request_type: "store_redact", ...campos });
+    const antes = { ...linha() };
+    const res = await chamarAprovar();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.message).toMatch(/mudou de empresa.*empresa errada.*Recuse/);
+    expect(linha()).toEqual(antes);
+    expect(banco.chamadasRpc).toEqual([]);
+
+    expect((await chamarRecusar()).status).toBe(200);
+    expect(linha()["status"]).toBe("refused");
+  });
+});
+
 describe("reprocessar a exclusão em revisão", () => {
   const EM_REVISAO = { status: "pending_review", attempts: 3, error_message: "partial_failure" };
 

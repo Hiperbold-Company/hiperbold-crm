@@ -714,18 +714,23 @@ describe("contato anonimizado desliga as séries dele", () => {
     expect(resultado).toMatchObject({ criada: false, motivo: "desligada" });
   });
 
-  it("a série presa a um negócio ligado ao contato só por crm_lead_links também é desligada", async () => {
-    const contato = "e4595000-0000-4000-8000-000000000403";
-    const negocio = "e4595000-0000-4000-8000-000000000404";
+  // Decisão do dono (1294): a tarefa do negócio de OUTRA pessoa não para. A do negócio sem
+  // contato principal, em que ele é o único vinculado, é dele e para.
+  it.each([
+    ["negócio de outra pessoa, a que ele só está vinculado: segue ligada", "403", "404", CONTATO, true],
+    ["negócio sem contato principal, só ele vinculado: é desligada", "405", "406", null, false],
+  ])("a série presa a %s", async (_nome, sufixoDoContato, sufixoDoNegocio, principal, ligada) => {
+    const contato = `e4595000-0000-4000-8000-000000000${sufixoDoContato}`;
+    const negocio = `e4595000-0000-4000-8000-000000000${sufixoDoNegocio}`;
     await pool.query(
       `insert into contacts (id, organization_id, name, display_name) values ($1, $2, 'Carla Dias', null)`,
       [contato, ORG_SP],
     );
-    // O negócio pertence a OUTRO contato (CONTATO); o vínculo com a Carla é só pela tabela de links.
+    // O vínculo com a Carla é só pela tabela de links.
     await pool.query(
       `insert into crm_leads (id, organization_id, pipeline_id, stage_id, contact_id, title, owner_user_id)
        values ($1, $2, $3, $4, $5, 'Negócio com participante', $6)`,
-      [negocio, ORG_SP, FUNIL, ETAPA, CONTATO, DONO],
+      [negocio, ORG_SP, FUNIL, ETAPA, principal, DONO],
     );
     await pool.query(
       `insert into crm_lead_links (organization_id, lead_id, target_kind, target_id, link_kind)
@@ -744,6 +749,6 @@ describe("contato anonimizado desliga as séries dele", () => {
       "select recurrence->'ativa' as ativa from crm_tasks where id = $1",
       [serie!.id],
     );
-    expect(rows[0]!.ativa).toBe(false);
+    expect(rows[0]!.ativa).toBe(ligada);
   });
 });

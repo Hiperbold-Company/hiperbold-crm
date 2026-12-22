@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useLgpdRequest } from "@/hooks/useLgpdRequest";
 import { prazoEmBr } from "@/lib/lgpd/sla";
 import { STATUS_ENCERRADOS_SET } from "@/lib/lgpd/status-encerrados";
+import { lojaTrocouDeEmpresa } from "@/lib/lgpd/types";
 import { SlaTimeline } from "./SlaTimeline";
 import { PreviewPanel } from "./PreviewPanel";
 import { ApproveButton } from "./ApproveButton";
@@ -155,12 +156,14 @@ export function LgpdRequestDetail({ id, hrefDaLista = "/app/lgpd/requests" }: Pr
           requestType={request.request_type}
           status={request.status}
           titular={titular}
+          bloqueada={lojaTrocouDeEmpresa(request)}
         />
         <RefuseButton
           requestId={request.id}
           status={request.status}
           attempts={request.attempts}
           requestPayload={request.request_payload}
+          errorMessage={request.error_message}
         />
       </div>
 
@@ -209,7 +212,7 @@ export function LgpdRequestDetail({ id, hrefDaLista = "/app/lgpd/requests" }: Pr
                 value={format(new Date(request.completed_at), "dd/MM/yyyy HH:mm", { locale: localeDaData })}
               />
             )}
-            {request.error_message && (
+            {request.error_message && !lojaTrocouDeEmpresa(request) && (
               <div className="rounded-md border border-destructive/30 bg-destructive/5 px-2 py-1">
                 <p className="text-xs text-muted-foreground">{t("Erro")}</p>
                 <p className="text-destructive text-xs">{request.error_message}</p>

@@ -72,7 +72,7 @@ export async function POST(
 
   const { data: pedido, error: leituraErr } = await admin
     .from("lgpd_requests")
-    .select("id, request_type, status, attempts, request_payload")
+    .select("id, request_type, status, attempts, request_payload, error_message")
     .eq("organization_id", orgId)
     .eq("id", id)
     .maybeSingle();
@@ -97,7 +97,7 @@ export async function POST(
     .update({ status: "refused", completed_at: new Date().toISOString() })
     .eq("organization_id", orgId)
     .eq("id", id)
-    .eq("status", RECUSAVEL.status)
+    .eq("status", pedido.status)
     .eq("attempts", RECUSAVEL.attempts)
     .select("id");
   if (gravacaoErr) {

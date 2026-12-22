@@ -8394,5 +8394,7 @@
   "A conexão do aviso ao atendente só envia modelo aprovado. Escolha um modelo em vez de escrever o texto.": "客服通知的连接只能发送已批准的模板。请选择模板，而不是编写文本。",
   "Escreva o texto do aviso ao atendente.": "请编写客服通知的内容。",
   "O modelo do aviso ao atendente não existe nesta conexão, não está aprovado ou tem variável que não é texto. Escolha outro modelo.": "客服通知的模板在此连接中不存在、未获批准，或包含非文本变量。请选择其他模板。",
-  "Preencha todas as variáveis do modelo do aviso ao atendente.": "请填写客服通知模板的所有变量。"
+  "Preencha todas as variáveis do modelo do aviso ao atendente.": "请填写客服通知模板的所有变量。",
+  "A conexão precisa terminar no mesmo navegador em que começou. Clique em conectar de novo e autorize por aqui.": "连接必须在开始时使用的同一浏览器中完成。请再次点击连接并在此处授权。",
+  "Esta solicitação não pode ser aprovada. A loja mudou de empresa neste sistema há poucos dias, e o pedido de exclusão é da empresa anterior. Aprovar apagaria os contatos da empresa errada. Recuse a solicitação.": "此请求无法批准。该店铺几天前在本系统中更换了公司，删除请求属于之前的公司。批准会删除错误公司的联系人。请拒绝此请求。"
 }

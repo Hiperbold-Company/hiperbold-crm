@@ -7,6 +7,7 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { abrirCicloLgpd, type LinhaDoPonteiro } from "@/app/api/v1/webhooks/nuvemshop/ponteiro-lgpd";
+import { lojaTrocouDeEmpresa } from "@/lib/lgpd/types";
 import { liberarLojaDeOutrasEmpresas } from "@/lib/nuvemshop/loja-em-varias-empresas";
 
 vi.mock("@/lib/nuvemshop/config", async (original) => ({
@@ -117,12 +118,15 @@ describe("store/redact depois de a loja mudar de organização", () => {
     expect(mocks.estado.updates).toContainEqual(
       expect.objectContaining({ tabela: "lgpd_requests", status: "pending_review" }),
     );
+    // Nasce marcado: se a passagem para a revisão falhar, a aprovação continua barrada.
+    expect(lojaTrocouDeEmpresa({ request_payload: mocks.criar.mock.calls[0]![0].payload })).toBe(true);
   });
 
   it("sem troca recente, segue como antes", async () => {
     const { POST } = await import("@/app/api/v1/webhooks/nuvemshop/store-redact/route");
     await POST(pedido("store-redact", { store_id: 1 }));
     expect(sinais()).toHaveLength(1);
+    expect(lojaTrocouDeEmpresa({ request_payload: mocks.criar.mock.calls[0]![0].payload })).toBe(false);
   });
 });
 

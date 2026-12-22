@@ -1,18 +1,5 @@
 -- 1297 — O PEDIDO DE EXCLUSÃO GUARDAVA O CONTATO DE QUEM PEDIU PARA SER APAGADO
--- manifest: **Pedido de LGPD guarda só a prova, e o arquivo dos canais esquece o titular.** Todo pedido `redact` guarda do cliente só o id na loja; todo pedido concluído perde e-mail, telefone e endereço de entrega de `lgpd_requests.request_payload` (gatilho, e os antigos agora). Anonimizar um contato passa a tirar dele as linhas de `webhook_events_log` dos canais de conversa (WhatsApp e redes sociais), por telefone, LID ou id social, e fecha a entrega dele que ainda seria reprocessada. Idempotente.
-
-update public.lgpd_requests
-   set request_payload = jsonb_set(
-         request_payload,
-         '{customer}',
-         case when request_payload->'customer' ? 'id'
-              then jsonb_build_object('id', request_payload->'customer'->'id')
-              else 'null'::jsonb end)
- where request_type = 'redact'
-   -- CASE, não AND: o SQL não garante a ordem, e `- 'id'` num `customer` nulo é erro.
-   and case when jsonb_typeof(request_payload->'customer') = 'object'
-            then (request_payload->'customer') - 'id' <> '{}'::jsonb
-            else false end;
+-- manifest: **Pedido de LGPD guarda só a prova, e o arquivo dos canais esquece o titular.** Todo pedido concluído guarda do cliente só o id na loja e perde e-mail, telefone e endereço de entrega de `lgpd_requests.request_payload` (gatilho, e os antigos agora). Anonimizar um contato passa a tirar dele as linhas de `webhook_events_log` dos canais de conversa (WhatsApp e redes sociais), por telefone, LID ou id social, e fecha a entrega dele que ainda seria reprocessada. Idempotente.
 
 -- ── O PEDIDO CONCLUÍDO GUARDA SÓ A PROVA ───────────────────────────────────
 --
@@ -132,6 +119,10 @@ begin
         end if;
         v_saida := v_saida || jsonb_build_object(v_item.key, v_parte);
       end loop;
+      -- O cartão dele numa lista de cartões traz o nome ao lado.
+      if v_saida->>'vcard' = '[redigido]' and v_saida ? 'displayName' then
+        v_saida := v_saida || '{"displayName":"[redigido]"}'::jsonb;
+      end if;
       return v_saida;
     when 'array' then
       return coalesce((
@@ -147,9 +138,7 @@ begin
              in (select regexp_replace(i, '[^[:alnum:]]', '', 'g') from unnest(p_ids) i) then
         return null;
       end if;
-      if v_texto like '%BEGIN:VCARD%' and exists (select 1 from unnest(p_ids) i where position(i in v_texto) > 0) then
-        return to_jsonb('[redigido]'::text);
-      end if;
+      v_texto := public.fn_lgpd_cartoes_sem_titular(v_texto, p_ids, '[redigido]');
       foreach v_id in array p_ids loop
         if position(v_id in v_texto) > 0 then
           v_texto := regexp_replace(v_texto,
@@ -186,7 +175,13 @@ begin
          '(?<![0-9])(' || string_agg(distinct regexp_replace(i, '([.^$*+?()\[\]{}|\\-])', '\\\1', 'g'), '|') || ')(?![0-9])'
     into v_ids, v_parecidos, v_padrao
     from unnest(coalesce(p_ids, '{}')) i
-   where length(i) >= 8;
+   where length(i) >= 8
+     -- O número das conexões da própria empresa está em TODA entrega delas.
+     and regexp_replace(i, '\D', '', 'g') not in (
+       select n from public.channel_sessions cs,
+              unnest(public.fn_telefone_variantes(cs.phone_number)
+                     || array[cs.meta_phone_number_id, cs.datafy_phone_number_id]) n
+        where cs.organization_id = p_org and n is not null);
   if cardinality(v_ids) = 0 then
     return 0;
   end if;

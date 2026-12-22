@@ -27,10 +27,11 @@ interface RefuseButtonProps {
   status: string;
   attempts: number;
   requestPayload: unknown;
+  errorMessage?: string | null;
 }
 
 /** Recusa o pedido com motivo (#6680). A tela já é só de admin (`page.tsx`). */
-export function RefuseButton({ requestId, status, attempts, requestPayload }: RefuseButtonProps) {
+export function RefuseButton({ requestId, status, attempts, requestPayload, errorMessage }: RefuseButtonProps) {
   const t = useT();
   const queryClient = useQueryClient();
   const [reason, setReason] = useState("");
@@ -44,7 +45,7 @@ export function RefuseButton({ requestId, status, attempts, requestPayload }: Re
     },
   });
 
-  if (!podeSerRecusado({ status, attempts, request_payload: requestPayload })) return null;
+  if (!podeSerRecusado({ status, attempts, request_payload: requestPayload, error_message: errorMessage })) return null;
 
   const isValid = reason.trim().length >= 10;
 

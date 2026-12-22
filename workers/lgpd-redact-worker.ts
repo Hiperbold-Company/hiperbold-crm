@@ -35,6 +35,7 @@ import { evidenciaDoPedido, exclusaoForaDoBrasil, type DadosDoAtestado } from "@
 import { avisarTitularAposApagamento } from "@/lib/lgpd/aviso-apos-apagar";
 import { emitirAtestadoDeAnonimizacao, type AtestadoEmitido } from "@/lib/lgpd/emitir-atestado";
 import { cascadeRedactContact } from "@/lib/lgpd/redact-cascade";
+import { lojaTrocouDeEmpresa } from "@/lib/lgpd/types";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const MAX_ATTEMPTS = 3;
@@ -145,6 +146,15 @@ export async function processLgpdRedact(event: EventRow): Promise<HandlerResult>
       consumer_key: "lgpd-redact-worker.v1",
       status: "skipped",
       detail: "refused",
+    };
+  }
+
+  // Pedido da empresa que tinha a loja antes: nenhum caminho o executa.
+  if (lojaTrocouDeEmpresa(req)) {
+    return {
+      consumer_key: "lgpd-redact-worker.v1",
+      status: "skipped",
+      detail: "store_changed_organization",
     };
   }
 

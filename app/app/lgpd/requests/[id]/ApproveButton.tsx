@@ -19,12 +19,15 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { useApproveLgpdRequest } from "@/hooks/useApproveLgpdRequest";
+import { AVISO_LOJA_TROCOU_DE_EMPRESA } from "@/lib/lgpd/types";
 import type { LgpdRequestType } from "@/hooks/useLgpdRequests";
 
 interface ApproveButtonProps {
   requestId: string;
   requestType: LgpdRequestType;
   status: string;
+  /** Não pode ser aprovada (`lojaTrocouDeEmpresa`): no lugar do botão, a tela explica. */
+  bloqueada?: boolean;
   /** Nome e destino do envio: quem aprova confere a pessoa ANTES de o dado sair (doc 134). */
   titular?: { nome: string | null; email_destino: string | null };
 }
@@ -50,7 +53,7 @@ const VARIANT_LABELS: Record<LgpdRequestType, { button: string; title: string; d
   },
 };
 
-export function ApproveButton({ requestId, requestType, status, titular }: ApproveButtonProps) {
+export function ApproveButton({ requestId, requestType, status, titular, bloqueada }: ApproveButtonProps) {
   const t = useT();
   const [reason, setReason] = useState("");
   const [open, setOpen] = useState(false);
@@ -59,6 +62,13 @@ export function ApproveButton({ requestId, requestType, status, titular }: Appro
   // 'received' aprova; exclusão em 'pending_review' reprocessa (a mesma rota).
   const reprocessa = status === "pending_review" && requestType !== "data_request";
   if (status !== "received" && !reprocessa) return null;
+  if (bloqueada) {
+    return (
+      <p role="status" className="max-w-prose rounded-md border bg-muted/30 px-3 py-2 text-sm">
+        {t(AVISO_LOJA_TROCOU_DE_EMPRESA)}
+      </p>
+    );
+  }
 
   const labels = VARIANT_LABELS[requestType];
   const isValid = reason.trim().length >= 10;

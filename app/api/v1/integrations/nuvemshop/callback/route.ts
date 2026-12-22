@@ -11,13 +11,14 @@ import { supportCallbackWriteAllowed } from "@/lib/impersonate/support";
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { NOME_DO_VINCULO, vinculoConfere } from "@/lib/agenda/google/vinculo";
 import { env } from "@/lib/env";
 import { audit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getConfig, SUBSCRIBED_EVENTS, eventToSlug } from "@/lib/nuvemshop/config";
 import { exchangeCodeForToken } from "@/lib/nuvemshop/oauth";
 import { NuvemshopApiClient } from "@/lib/nuvemshop/api-client";
-import { verifyState } from "@/lib/nuvemshop/state";
+import { CAMINHO_DO_CALLBACK, verifyState } from "@/lib/nuvemshop/state";
 import { liberarLojaDeOutrasEmpresas } from "@/lib/nuvemshop/loja-em-varias-empresas";
 import { logger } from "@/lib/logger";
 
@@ -25,7 +26,10 @@ export const dynamic = "force-dynamic";
 
 function redirectTo(path: string): NextResponse {
   const base = env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-  return NextResponse.redirect(new URL(path, base));
+  const resposta = NextResponse.redirect(new URL(path, base));
+  // O vínculo serve a UMA volta: sai em toda resposta.
+  resposta.cookies.set(NOME_DO_VINCULO, "", { path: CAMINHO_DO_CALLBACK, maxAge: 0 });
+  return resposta;
 }
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
@@ -47,6 +51,19 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       metadata: { reason: "invalid_state" },
     });
     return redirectTo(`/app/integrations/nuvemshop?error=invalid_state`);
+  }
+
+  // Quem volta é o navegador de quem saiu, com a mesma sessão que está no `state`. Sem
+  // isto, um link pronto faria outra pessoa ligar a loja DELA na empresa de quem o criou.
+  // Antes da queima do nonce: queimar primeiro deixaria quem tem um `state` vazado
+  // derrubar a volta legítima.
+  if (!vinculoConfere(req.cookies.get(NOME_DO_VINCULO)?.value, state.nonce, env.INTERNAL_SECRET)) {
+    await audit({
+      action: "nuvemshop.oauth_failed",
+      organizationId: state.orgId,
+      metadata: { reason: "vinculo_ausente_ou_nao_confere" },
+    });
+    return redirectTo(`/app/integrations/nuvemshop?error=other_browser`);
   }
 
   if (!code) {

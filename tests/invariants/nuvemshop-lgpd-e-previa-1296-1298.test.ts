@@ -36,27 +36,21 @@ describe("1296 — reentrega do aviso da Nuvemshop", () => {
   });
 });
 
-describe("1297 — o pedido de exclusão guarda só o id", () => {
-  it("reduz o redact, mantém o data_request e pode rodar de novo", () => {
-    const cliente = `{"customer":{"id":7,"email":"x@example.test","phone":"+5511999990000"},"store_id":"1"}`;
-    const semId = `{"customer":{"email":"x@example.test"}}`;
-    const pedido = (tipo: string, payload: string) => `insert into lgpd_requests
+describe("1297 — pedido ainda não concluído fica inteiro", () => {
+  it("reaplicar a migration não reduz a exclusão aberta nem a que está em revisão", () => {
+    const pedido = (status: string) => `insert into lgpd_requests
       (organization_id,request_type,source,status,received_at,due_at,request_payload)
-      values ('${ORG}','${tipo}','nuvemshop','received',now(),now(),'${payload}');`;
+      values ('${ORG}','redact','nuvemshop','${status}',now(),now(),'{"customer":{"id":7,"email":"x@example.test"}}');`;
     const out = sql(`begin;
       ${organizacao}
-      ${pedido("redact", cliente)}
-      ${pedido("redact", semId)}
-      ${pedido("data_request", cliente)}
+      ${pedido("received")}
+      ${pedido("pending_review")}
       ${M1297}
       ${M1297}
-      select 'R:' || string_agg(request_type || '=' || (request_payload->'customer')::text, ';' order by request_type, (request_payload->'customer')::text)
+      select 'R:' || string_agg(status || '=' || (request_payload->'customer'->>'email'), ';' order by status)
         from lgpd_requests where organization_id='${ORG}';
       rollback;`);
-    expect(out).toContain('redact={"id": 7}');
-    expect(out).toContain("redact=null");
-    expect(out).toContain("x@example.test"); // o data_request segue inteiro
-    expect(out.match(/x@example\.test/g)).toHaveLength(1);
+    expect(out).toContain("R:pending_review=x@example.test;received=x@example.test");
   });
 });
 

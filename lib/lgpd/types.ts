@@ -51,10 +51,35 @@ export const STATUS_ENCERRADOS: readonly LgpdRequestStatus[] = ["completed", "fa
  */
 export const RECUSAVEL = { status: "received", attempts: 0 } as const;
 
-export function podeSerRecusado(pedido: { status: string; attempts: number; request_payload: unknown }): boolean {
+type PedidoParaDecidir = {
+  status: string;
+  attempts: number;
+  request_payload: unknown;
+  error_message?: string | null;
+};
+
+export function podeSerRecusado(pedido: PedidoParaDecidir): boolean {
   const payload = pedido.request_payload as { aprovacao_manual?: unknown } | null;
   if (payload?.aprovacao_manual === true) return false;
-  return pedido.status === RECUSAVEL.status && pedido.attempts === RECUSAVEL.attempts;
+  // Parado na chegada pela troca de empresa: está em revisão sem nunca ter rodado.
+  const paradoNaChegada = pedido.status === "pending_review" && lojaTrocouDeEmpresa(pedido);
+  return (pedido.status === RECUSAVEL.status || paradoNaChegada) && pedido.attempts === RECUSAVEL.attempts;
+}
+
+/**
+ * O pedido da loja chegou logo depois de ela passar de uma empresa para outra: ele é da
+ * instalação ANTERIOR, e executá-lo apagaria os contatos da empresa que tem a loja agora.
+ * Só pode ser recusado. A marca mora no payload porque `error_message` é sobrescrito e
+ * porque a passagem para a revisão pode falhar; o `error_message` cobre os já gravados.
+ */
+export const LOJA_TROCOU_DE_EMPRESA = "store_redact_reinstalacao_recente";
+
+export const AVISO_LOJA_TROCOU_DE_EMPRESA =
+  "Esta solicitação não pode ser aprovada. A loja mudou de empresa neste sistema há poucos dias, e o pedido de exclusão é da empresa anterior. Aprovar apagaria os contatos da empresa errada. Recuse a solicitação.";
+
+export function lojaTrocouDeEmpresa(pedido: Pick<PedidoParaDecidir, "request_payload" | "error_message">): boolean {
+  const payload = pedido.request_payload as { motivo_da_revisao?: unknown } | null;
+  return payload?.motivo_da_revisao === LOJA_TROCOU_DE_EMPRESA || pedido.error_message === LOJA_TROCOU_DE_EMPRESA;
 }
 
 export interface LgpdRequest {

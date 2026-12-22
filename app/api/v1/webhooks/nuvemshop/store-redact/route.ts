@@ -30,6 +30,7 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cabecalhosSemSegredo, hashDaAssinatura } from "@/lib/webhooks/arquivo-sem-segredo";
+import { LOJA_TROCOU_DE_EMPRESA } from "@/lib/lgpd/types";
 import { createLgpdRequest } from "@/lib/lgpd/repository";
 import {
   lojaEmMaisDeUmaEmpresa,
@@ -219,6 +220,18 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   const expectedContactsCount = activeContactsCount ?? 0;
 
+  // TRAVA DA TROCA DE ORGANIZAÇÃO: o aviso só traz o número da loja, e a
+  // reentrega da instalação anterior cairia em quem a tem agora. Nesse caso o
+  // pedido fica em revisão, sem sinal para o worker, e a marca no payload impede a
+  // aprovação (`lojaTrocouDeEmpresa`). Lida ANTES de criar o pedido, para ele nascer marcado.
+  let emRevisao = false;
+  try {
+    emRevisao = await lojaTrocouDeEmpresaRecentemente(admin, storeId);
+  } catch (err) {
+    console.error(`[lgpd-store-redact] ${(err as Error).message}`);
+    emRevisao = true;
+  }
+
   // 7. Insert lgpd_requests (emergency=true, scope='tenant', SLA=15 BR biz days)
   const now = new Date();
   let requestId: string;
@@ -242,6 +255,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         app_version: body.app_version ?? null,
         webhook_log_id: webhookLogId,
         x_request_id: req.headers.get("x-request-id") ?? null,
+        ...(emRevisao ? { motivo_da_revisao: LOJA_TROCOU_DE_EMPRESA } : {}),
       },
     });
     requestId = result.id;
@@ -258,21 +272,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return fail("internal_error", "lgpd_request_create_failed", 500);
   }
 
-  // TRAVA DA TROCA DE ORGANIZAÇÃO: o aviso só traz o número da loja, e a
-  // reentrega da instalação anterior cairia em quem a tem agora. Nesse caso o
-  // pedido fica em revisão, sem sinal para o worker: nada é apagado sozinho.
-  let emRevisao = false;
-  try {
-    emRevisao = await lojaTrocouDeEmpresaRecentemente(admin, storeId);
-  } catch (err) {
-    console.error(`[lgpd-store-redact] ${(err as Error).message}`);
-    emRevisao = true;
-  }
-
   if (emRevisao) {
     const { error: revisaoErr } = await admin
       .from("lgpd_requests")
-      .update({ status: "pending_review", error_message: "store_redact_reinstalacao_recente" })
+      .update({ status: "pending_review", error_message: LOJA_TROCOU_DE_EMPRESA })
       .eq("organization_id", orgId)
       .eq("id", requestId);
     if (revisaoErr) {
