@@ -217,6 +217,8 @@ const SITES: { arquivo: string; fronteira: string; papel?: "gerador" | "validado
   // `materialPertenceAOrganizacao` (`FORMA_DO_ARQUIVO`, `lib/materiais`).
   { arquivo: "app/api/v1/materiais/route.ts", fronteira: "storage.chave-de-objeto" },
   { arquivo: "app/api/v1/ai/knowledge/sources/upload/route.ts", fronteira: "storage.chave-de-objeto" },
+  // Foto do perfil: `{usuário}/{uuid}`, os dois gerados por nós; o nome do arquivo enviado não entra.
+  { arquivo: "app/api/v1/profile/avatar/route.ts", fronteira: "storage.chave-de-objeto" },
   // O print do relato de problema (migration 1018): `<org>/<relato>.webp|png`, dois uuids.
   { arquivo: "app/api/v1/bug-reports/route.ts", fronteira: "storage.chave-de-objeto" },
   // A imagem da campanha (migration 1091): `<org>/campanhas/<campanha>/<uuid>.<jpg|png>`, uuids do

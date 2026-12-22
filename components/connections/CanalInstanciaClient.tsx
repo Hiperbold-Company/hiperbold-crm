@@ -106,7 +106,10 @@ export function CanalInstanciaClient({
   somenteConectar = false,
   aoMudar,
   servidorProprio = true,
+  aoPreferirOficial,
 }: {
+  /** "Prefiro a API oficial", no aviso de risco antes do QR Code. */
+  aoPreferirOficial?: () => void;
   /**
    * Fase F3, tarefa 9: quando o bloqueio do plano vale e "conexões" está no
    * teto, o servidor já manda o motivo pronto: o cliente nunca decide isso
@@ -257,7 +260,13 @@ export function CanalInstanciaClient({
 
   return (
     <div className="flex flex-col gap-4" data-testid="canal-instancia-root">
-      {pareamentoQr && <PareamentoQrClient bloqueio={bloqueio} aoConectar={() => void carregar()} />}
+      {pareamentoQr && (
+        <PareamentoQrClient
+          bloqueio={bloqueio}
+          aoConectar={() => void carregar()}
+          aoPreferirOficial={aoPreferirOficial}
+        />
+      )}
       {!pareamentoQr && !servidorProprio ? (
         <p className="text-sm text-muted-foreground" data-testid="qr-indisponivel">
           {t("A conexão por QR Code ainda não está disponível nesta instalação. Fale com quem administra a instalação.")}

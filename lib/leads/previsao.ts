@@ -28,6 +28,7 @@
  * Etapas `is_won` e `is_lost` valem implicitamente 100 e 0 — na regra, não
  * gravado (migration 0426).
  */
+import { diaNoFuso } from "@/lib/kanban/datas-do-lead";
 import { COLUNA_DO_CURSOR, lerNegociosDoFunil } from "@/lib/leads/leitura-do-funil";
 import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -81,6 +82,12 @@ export interface Previsao {
   meses: FaixaDeMes[];
   /** Por moeda. NUNCA um total único: moeda diferente não soma. */
   totais: Balde[];
+  /**
+   * Recorte de `meses`, não um valor a mais: os negócios cuja data prevista já
+   * passou. Eles CONTINUAM somados no mês deles e nos totais — somar este balde
+   * aos meses contaria o mesmo negócio duas vezes. Vazio sem `opcoes.hoje`.
+   */
+  vencidos: Balde[];
   /** Negócios abertos sem data prevista — valor visível, cronograma ausente. */
   sem_data: Balde[];
   /**
@@ -157,13 +164,21 @@ const DATA_VALIDA = /^\d{4}-\d{2}-\d{2}$/;
 export function previsao(
   leadsAbertos: readonly LeadDaPrevisao[],
   etapas: readonly EtapaDaPrevisao[],
-  opcoes: { fonte: FonteDeProbabilidade },
+  opcoes: {
+    fonte: FonteDeProbabilidade;
+    /**
+     * O dia de hoje (`"YYYY-MM-DD"`) no fuso da organização. Vencido é data
+     * ANTERIOR a ele — a mesma regra de "Apenas atrasados" do funil.
+     */
+    hoje?: string | null;
+  },
 ): Previsao {
   const fonte = opcoes.fonte === "ia_quando_houver" ? "ia_quando_houver" : "etapa";
   const porId = new Map(etapas.map((e) => [e.id, e]));
 
   const meses = new Map<string, FaixaDeMes>();
   const totais = new Map<string, Balde>();
+  const vencidos = new Map<string, Balde>();
   const semData = new Map<string, Balde>();
   const semProbabilidade = new Map<string, Balde>();
 
@@ -200,6 +215,7 @@ export function previsao(
     const faixa = meses.get(chave) ?? { ...baldeVazio(moeda), mes };
     somar(faixa, bruto, ponderado);
     meses.set(chave, faixa);
+    if (opcoes.hoje && data < opcoes.hoje) somar(acumular(vencidos, moeda), bruto, ponderado);
   }
 
   const ordenar = (a: Balde, b: Balde) => a.moeda.localeCompare(b.moeda);
@@ -210,6 +226,7 @@ export function previsao(
       (a, b) => ordenar(a, b) || a.mes.localeCompare(b.mes),
     ),
     totais: [...totais.values()].sort(ordenar),
+    vencidos: [...vencidos.values()].sort(ordenar),
     sem_data: [...semData.values()].sort(ordenar),
     sem_probabilidade: [...semProbabilidade.values()].sort(ordenar),
   };
@@ -263,7 +280,10 @@ export async function carregarPrevisao(
 
   const fonte = fontePrevisao(funil.settings);
 
-  const [etapasRes, leadsRes] = await Promise.all([
+  const [orgRes, etapasRes, leadsRes] = await Promise.all([
+    // O fuso da organização decide que dia é hoje: à noite, em UTC já é amanhã, e
+    // o negócio que fecha hoje apareceria como vencido.
+    supabase.from("organizations").select("timezone").eq("id", organizationId).maybeSingle(),
     supabase
       .from("crm_stages")
       .select("id, name, is_won, is_lost, win_probability")
@@ -283,6 +303,7 @@ export async function carregarPrevisao(
     ),
   ]);
 
+  if (orgRes.error) throw new Error(orgRes.error.message);
   if (etapasRes.error) throw new Error(etapasRes.error.message);
   if (leadsRes.erro !== null) throw new Error(leadsRes.erro);
 
@@ -313,5 +334,8 @@ export async function carregarPrevisao(
     ai_probability: probabilidadesDaIa.get(l.id) ?? null,
   }));
 
-  return { pipeline_id: funil.id, ...previsao(leads, etapas, { fonte }) };
+  const fuso = (orgRes.data as { timezone?: string | null } | null)?.timezone ?? "America/Sao_Paulo";
+  const hoje = diaNoFuso(new Date(), fuso);
+
+  return { pipeline_id: funil.id, ...previsao(leads, etapas, { fonte, hoje }) };
 }
