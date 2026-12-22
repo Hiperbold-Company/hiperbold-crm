@@ -35,12 +35,12 @@ describe('loadOrgMemory', () => {
   it('resolve doc pelo ponteiro e entries active em ordem estável', async () => {
     const pool = poolSeq([
       { rows: [{ content: 'Regras da org.' }] },
-      { rows: [{ id: 'e1', title: 'Horário', body: 'Atendemos 8h-18h.', valid_until: null, fuso: null }] },
+      { rows: [{ id: 'e1', title: 'Horário', body: 'Atendemos 8h-18h.', valid_until: null, source: 'manual', fuso: null }] },
     ]);
     const mem = await loadOrgMemory(pool, 'org1');
     expect(mem).toEqual({
       content: 'Regras da org.',
-      entries: [{ id: 'e1', title: 'Horário', body: 'Atendemos 8h-18h.', valid_until: null }],
+      entries: [{ id: 'e1', title: 'Horário', body: 'Atendemos 8h-18h.', valid_until: null, source: 'manual' }],
     });
   });
 

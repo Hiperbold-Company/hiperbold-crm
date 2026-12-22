@@ -212,6 +212,20 @@ describe("case_reply_turn — re-entrada do agente pela resposta do humano", () 
     expect(log.entries.some((e) => e.level === "info")).toBe(true);
   });
 
+  it("retorno que não pode sair deixa o motivo na linha do tempo do caso", async () => {
+    // O caso está resolved; a action pede um que espera o cliente.
+    const handler = createCaseReplyTurnHandler(fakeDeps(fakeLogger()));
+    await handler(fakeJob(CASE_RESOLVED_FLOW, "need_lead_info", "qual o CPF?"), pool, { workerId: "test-worker" });
+    expect(runAgentTurn).not.toHaveBeenCalled();
+    const { rows } = await pool.query(
+      "select actor_kind, body from agent_case_events where case_id = $1 and kind = 'agent_noted'",
+      [CASE_RESOLVED_FLOW],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].actor_kind).toBe("system");
+    expect(rows[0].body).toMatch(/^Retorno ao cliente NÃO enviado: a situação do caso mudou/);
+  });
+
   it("caso inexistente → no-op: não chama runAgentTurn, não crasha, e loga", async () => {
     const log = fakeLogger();
     const handler = createCaseReplyTurnHandler(fakeDeps(log));

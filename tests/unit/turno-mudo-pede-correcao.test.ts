@@ -7,7 +7,11 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { CORRECAO_DO_TURNO_MUDO, turnoMudoPedeCorrecao } from "@/lib/agent-engine/agent/turno-mudo";
+import {
+  CORRECAO_DO_TURNO_MUDO,
+  criarEncerramentoSemResposta,
+  turnoMudoPedeCorrecao,
+} from "@/lib/agent-engine/agent/turno-mudo";
 
 const MUDO = {
   tentativasDeEnvio: 0,
@@ -48,11 +52,11 @@ describe("o turno mudo pede correção só quando nada explica o silêncio", () 
     ).toBe(true);
   });
 
-  it("a correção diz o que aconteceu, manda usar send_message e deixa o silêncio deliberado possível", () => {
+  it("a correção diz o que aconteceu, manda usar send_message e pede que o silêncio seja declarado", () => {
     expect(CORRECAO_DO_TURNO_MUDO).toContain("send_message");
     expect(CORRECAO_DO_TURNO_MUDO).toContain("não chega");
     expect(CORRECAO_DO_TURNO_MUDO).toMatch(/idioma da conversa/);
-    expect(CORRECAO_DO_TURNO_MUDO).toMatch(/não responder, encerre/);
+    expect(CORRECAO_DO_TURNO_MUDO).toContain("finish_without_reply");
   });
 
   it("⭐ quando o veto é de AGENDA, a correção ensina a MOVER o compromisso — nunca criar outro", () => {
@@ -70,5 +74,32 @@ describe("o turno mudo pede correção só quando nada explica o silêncio", () 
     expect(CORRECAO_DO_TURNO_MUDO).toMatch(/SEGUNDO compromisso/);
     // …e a ordem continua sendo: mudar a agenda PRIMEIRO, responder DEPOIS.
     expect(CORRECAO_DO_TURNO_MUDO).toMatch(/S[oó] depois de a agenda ter mudado/);
+  });
+});
+
+describe("silêncio declarado na correção", () => {
+  type Execute = (a: { reason: string }, o: unknown) => Promise<{ ok: boolean }>;
+  const declarar = (e: ReturnType<typeof criarEncerramentoSemResposta>) =>
+    (e.ferramenta.execute as unknown as Execute)({ reason: "acknowledgement_only" }, {});
+
+  it("sem tentativa de envio, a declaração vale", async () => {
+    const e = criarEncerramentoSemResposta(() => 0);
+    expect(e.declarado()).toBe(false);
+    expect(await declarar(e)).toMatchObject({ ok: true });
+    expect(e.motivo()).toBe("acknowledgement_only");
+  });
+
+  it("depois de um envio barrado, a declaração é recusada", async () => {
+    const e = criarEncerramentoSemResposta(() => 1);
+    expect(await declarar(e)).toMatchObject({ ok: false });
+    expect(e.declarado()).toBe(false);
+  });
+
+  it("tentativa em paralelo, depois da declaração, anula o silêncio", async () => {
+    let tentativas = 0;
+    const e = criarEncerramentoSemResposta(() => tentativas);
+    await declarar(e);
+    tentativas = 1;
+    expect(e.declarado()).toBe(false);
   });
 });
