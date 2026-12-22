@@ -13362,6 +13362,45 @@
 }
 /* redesign: onda5 plataforma — fim ─────────────────────── */
 
+/* redesign: paginacao ───────────────────────────────
+   O rodapé das listas ("Mostrando 1–20 de 312" + navegação), igual em todas
+   as telas que o usam (`components/ui/paginacao-numerada.tsx`). Peças em
+   `lib/redesign/paginacao.ts`. TODA regra começa por `[data-redesign="ligado"]`;
+   desligada, nenhuma casa. Só variáveis de cor que já existem.
+   ───────────────────────────────────────────────────────────────────────── */
+[data-redesign="ligado"] [data-rd-paginacao="rodape"] {
+  padding: 10px 4px 0;
+  border-top: 1px solid var(--color-border);
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-paginacao="resumo"] {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+[data-redesign="ligado"] [data-rd-paginacao="navegacao"] {
+  gap: 4px;
+}
+[data-redesign="ligado"] [data-rd-paginacao="pagina"],
+[data-redesign="ligado"] [data-rd-paginacao="pagina-atual"] {
+  min-width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+[data-redesign="ligado"] [data-rd-paginacao="pagina-atual"] {
+  border-color: transparent;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+@media (max-width: 639px) {
+  [data-redesign="ligado"] [data-rd-paginacao="navegacao"] button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+/* redesign: paginacao — fim ─────────────────────── */
+
 /* redesign: onda5 celular ───────────────────────────────
    A passada no celular (390px) do protótipo v49. Só o corte do celular
    (`max-width: 767px`, o mesmo do `md:hidden` da barra de abas): nada aqui
@@ -13482,42 +13521,3 @@
   }
 }
 /* redesign: onda5 celular — fim ─────────────────────── */
-
-/* redesign: paginacao ───────────────────────────────
-   O rodapé das listas ("Mostrando 1–20 de 312" + navegação), igual em todas
-   as telas que o usam (`components/ui/paginacao-numerada.tsx`). Peças em
-   `lib/redesign/paginacao.ts`. TODA regra começa por `[data-redesign="ligado"]`;
-   desligada, nenhuma casa. Só variáveis de cor que já existem.
-   ───────────────────────────────────────────────────────────────────────── */
-[data-redesign="ligado"] [data-rd-paginacao="rodape"] {
-  padding: 10px 4px 0;
-  border-top: 1px solid var(--color-border);
-  font-size: 13px;
-}
-[data-redesign="ligado"] [data-rd-paginacao="resumo"] {
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-[data-redesign="ligado"] [data-rd-paginacao="navegacao"] {
-  gap: 4px;
-}
-[data-redesign="ligado"] [data-rd-paginacao="pagina"],
-[data-redesign="ligado"] [data-rd-paginacao="pagina-atual"] {
-  min-width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  font-variant-numeric: tabular-nums;
-}
-[data-redesign="ligado"] [data-rd-paginacao="pagina-atual"] {
-  border-color: transparent;
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-  font-weight: 600;
-}
-@media (max-width: 639px) {
-  [data-redesign="ligado"] [data-rd-paginacao="navegacao"] button {
-    min-width: 44px;
-    min-height: 44px;
-  }
-}
-/* redesign: paginacao — fim ─────────────────────── */
