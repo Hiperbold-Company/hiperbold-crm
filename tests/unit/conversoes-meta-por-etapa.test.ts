@@ -19,6 +19,7 @@ import { eventoRecomendadoParaMeta } from "@/lib/conversoes/regras-meta";
 import type { EventRow } from "@/lib/event-log/dispatcher";
 import { transporteMeta } from "@/lib/plataformas-de-anuncio/meta/conversions";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { compraDaMetaFalsa } from "@/tests/helpers/compra-da-meta-falsa";
 
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 
@@ -33,6 +34,10 @@ const upserts: Record<string, unknown>[] = [];
 
 /** Banco de mentira com o livro-razão de verdade: o que foi gravado é relido. */
 function fakeAdmin() {
+  const compra = compraDaMetaFalsa(
+    () => tabelas.crm_leads as Record<string, unknown> | null,
+    (valores) => upserts.push(valores),
+  );
   return {
     from(tabela: string) {
       const construtor = {
@@ -54,11 +59,8 @@ function fakeAdmin() {
       };
       return construtor;
     },
-    rpc: async (nome: string) =>
-      // A conta do que falta enviar (1311): sem venda registrada, é o valor do negócio.
-      nome === "fn_valor_a_enviar_da_compra"
-        ? { data: { valor_cents: (tabelas.crm_leads as { value_cents?: number | null } | null)?.value_cents ?? null, aguardar: false }, error: null }
-        : { data: "token-decifrado", error: null },
+    rpc: async (nome: string, args?: Record<string, unknown>) =>
+      compra(nome, args) ?? { data: "token-decifrado", error: null },
   };
 }
 

@@ -98,7 +98,7 @@ function hash(valor: string): string {
  */
 function classifica4xx(codigo: number | null, mensagem: string): ResultadoDeEnvio {
   if (codigo === 613 || codigo === 80004) {
-    return { tipo: "transitorio", detalhe: `limite de chamadas (${codigo}): ${mensagem}` };
+    return { tipo: "transitorio", detalhe: `limite de chamadas (${codigo}): ${mensagem}`, naoRecebido: true };
   }
   return { tipo: "permanente", detalhe: mensagem };
 }
@@ -300,7 +300,11 @@ async function enviar(
   });
 
   if (resposta.status === 429 || resposta.status >= 500) {
-    return { tipo: "transitorio", detalhe: `${resposta.status}: ${mensagem}` };
+    return {
+      tipo: "transitorio",
+      detalhe: `${resposta.status}: ${mensagem}`,
+      naoRecebido: resposta.status === 429,
+    };
   }
   return classifica4xx(codigo, mensagem);
 }

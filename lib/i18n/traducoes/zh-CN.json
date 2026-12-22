@@ -8411,8 +8411,12 @@
   "Excluiu uma venda de um negócio": "从商机中删除了一笔销售",
   "A venda foi excluída antes do envio. Nada foi enviado.": "销售在发送前已删除，未发送任何内容。",
   "A venda foi excluída depois do envio. A Meta não desfaz a compra: ela continua contada lá.": "销售在发送后被删除。Meta 不会撤销该购买，仍会计入。",
-  "O valor desta venda já tinha sido enviado quando o negócio foi ganho.": "此销售的金额已在商机赢单时发送。",
-  "O valor deste negócio já é enviado pelas vendas registradas nele.": "此商机的金额已通过其中登记的销售发送。",
   "Venda registrada": "已登记销售",
-  "A Meta só aceita compras dos últimos 7 dias. Esta venda tem data mais antiga e não foi enviada. Se o negócio ainda for ganho, o valor dela vai junto.": "Meta 只接受最近 7 天内的购买。此销售日期较早，未发送。若商机之后赢单，其金额将一并发送。"
+  "A Meta só aceita compras dos últimos 7 dias. Esta venda tem data mais antiga e não foi enviada. Se o negócio ainda for ganho, o valor dela vai junto.": "Meta 只接受最近 7 天内的购买。此销售日期较早，未发送。若商机之后赢单，其金额将一并发送。",
+  "A venda foi excluída durante o envio e a Meta não confirmou se recebeu. O valor continua contado como enviado, para não ir em dobro.": "销售在发送过程中被删除，Meta 未确认是否收到。该金额仍按已发送计算，以免重复发送。",
+  "Aguardando o envio automático. Se a empresa estava parada, use o botão de reprocessamento.": "正在等待自动发送。如果公司此前已暂停，请使用重新处理按钮。",
+  "A venda foi registrada, mas o envio automático não entrou na fila. Use o botão de reprocessamento.": "销售已登记，但自动发送未进入队列。请使用重新处理按钮。",
+  "O contato não tem mais a origem do anúncio. Nada foi enviado.": "该联系人已没有广告来源信息，未发送任何内容。",
+  "O valor desta venda já tinha sido enviado à Meta neste negócio.": "此销售的金额已在该商机中发送给 Meta。",
+  "O valor deste negócio já foi enviado à Meta pelas vendas registradas nele.": "此商机的金额已通过其中登记的销售发送给 Meta。"
 }

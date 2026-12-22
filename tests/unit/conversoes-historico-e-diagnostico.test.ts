@@ -67,6 +67,8 @@ describe("situação de uma linha", () => {
     expect(situacaoDaLinha("sent", null)).toBe("entregue");
     expect(situacaoDaLinha("error", "recusado_pela_plataforma")).toBe("falha");
     expect(situacaoDaLinha("skipped", "aguardando_processamento")).toBe("aguardando");
+    expect(situacaoDaLinha("skipped", "na_fila")).toBe("aguardando");
+    expect(situacaoDaLinha("skipped", "fila_indisponivel")).toBe("nao_enviado");
     expect(situacaoDaLinha("skipped", "sem_valor")).toBe("nao_enviado");
   });
   it("período relativo ao agora", () => {
@@ -78,6 +80,7 @@ describe("situação de uma linha", () => {
   it("rótulo do evento usa o nome da regra", () => {
     const regras = [{ eventName: `Etapa:${ETAPA}`, label: "Orçamento enviado" }];
     expect(rotuloDoEvento("Purchase", regras)).toBe("Compra");
+    expect(rotuloDoEvento("Purchase:2", regras)).toBe("Compra");
     expect(rotuloDoEvento(`Etapa:${ETAPA}`, regras)).toBe("Orçamento enviado");
     expect(rotuloDoEvento("QualifiedLead", [])).toBe("Lead qualificado");
   });

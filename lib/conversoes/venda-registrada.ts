@@ -1,8 +1,8 @@
 /**
- * A venda registrada no negócio (`crm_lead_vendas`, 1305) como compra da Meta (1311).
+ * A compra da Meta: o Ganho e cada venda registrada no negócio (`crm_lead_vendas`, 1305), sem repetir valor (1311).
  *
- * Uma linha por venda no livro-razão, com a chave `Venda:<id>`. O valor sai do BANCO, sob o lock do
- * negócio: é o que impede o Ganho e a venda de contarem o mesmo dinheiro.
+ * Quanto enviar, com qual id e quando esperar sai do BANCO, sob a trava do negócio: a reserva feita antes de o
+ * evento sair é o que impede dois envios de contarem o mesmo dinheiro. Aqui só se chama e se lê a resposta.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -12,52 +12,78 @@ export function ehEventoDeVenda(nome: unknown): nome is `Venda:${string}` {
   return typeof nome === "string" && PADRAO.test(nome);
 }
 
-export interface VendaRegistrada {
-  valorCentavos: number;
-  ocorridaEm: Date;
+/** O que o banco respondeu. Só `enviar` e `sem_valor` seguem; as demais já são o desfecho, gravado por ele. */
+export interface CompraReservada {
+  acao: string;
+  /** A linha do livro-razão: `Purchase`, `Purchase:2`... ou `Venda:<id>`. */
+  evento: "Purchase" | `Purchase:${number}` | `Venda:${string}`;
+  eventoId: string;
+  valorCentavos: number | null;
+  moeda: string;
+  ocorridoEm: string | null;
+  /** O evento já saiu uma vez sem resposta certa: este é o mesmo, com o mesmo id e o mesmo valor. */
+  repetir: boolean;
+  daConversa: boolean;
+  /** A venda leva menos que o próprio valor. */
+  parcial: boolean;
 }
 
-/** `null` = excluída. LANÇA quando a leitura falha: erro não pode passar por exclusão. */
-export async function lerVenda(
-  admin: SupabaseClient,
-  organizationId: string,
-  leadId: string,
-  vendaId: string,
-): Promise<VendaRegistrada | null> {
-  const { data, error } = await admin
-    .from("crm_lead_vendas")
-    .select("valor_cents, vendida_em, created_at")
-    .eq("organization_id", organizationId)
-    .eq("lead_id", leadId)
-    .eq("id", vendaId)
-    .maybeSingle();
-  if (error) throw new Error("Não foi possível ler a venda registrada.");
-  if (!data) return null;
-  const v = data as { valor_cents: number; vendida_em: string; created_at: string };
-  // `vendida_em` é o meio-dia do dia da venda. A de hoje, registrada de manhã, cairia no futuro, e a
-  // Meta recusa: vale o instante do registro.
-  const instante = Math.min(Date.parse(v.vendida_em), Date.parse(v.created_at));
-  return { valorCentavos: Number(v.valor_cents), ocorridaEm: new Date(instante) };
-}
-
-/** Quanto falta enviar à Meta: do Ganho (`vendaId` nulo) ou de uma venda. LANÇA quando o banco falha. */
-export async function valorAEnviar(
+/** `reservar` só logo antes de enviar. LANÇA quando o banco falha: erro nunca autoriza um envio. */
+export async function reservarCompra(
   admin: SupabaseClient,
   organizationId: string,
   leadId: string,
   vendaId: string | null,
-): Promise<{ valorCentavos: number | null; aguardar: boolean; cobertoPorVendas: boolean }> {
-  const { data, error } = await admin.rpc("fn_valor_a_enviar_da_compra", {
+  reservar: boolean,
+  daConversa?: { valorCentavos: number; moeda: string },
+): Promise<CompraReservada> {
+  const { data, error } = await admin.rpc("fn_reservar_compra_meta", {
     p_org: organizationId,
     p_lead: leadId,
+    p_reservar: reservar,
     ...(vendaId ? { p_venda: vendaId } : {}),
+    ...(daConversa
+      ? { p_valor_conversa: daConversa.valorCentavos, p_moeda_conversa: daConversa.moeda }
+      : {}),
   });
-  const r = data as { valor_cents?: number | null; aguardar?: boolean; coberto_por_vendas?: boolean } | null;
-  if (error || !r || typeof r !== "object" || r.valor_cents === undefined)
+  const r = data as Record<string, unknown> | null;
+  if (error || !r || typeof r.acao !== "string")
     throw new Error("Não foi possível calcular o valor a enviar.");
   return {
-    valorCentavos: r.valor_cents === null ? null : Number(r.valor_cents),
-    aguardar: r.aguardar === true,
-    cobertoPorVendas: r.coberto_por_vendas === true,
+    acao: r.acao,
+    evento: r.evento as CompraReservada["evento"],
+    eventoId: String(r.evento_id),
+    valorCentavos: r.valor_cents === null || r.valor_cents === undefined ? null : Number(r.valor_cents),
+    moeda: String(r.moeda ?? "BRL"),
+    ocorridoEm: typeof r.ocorrido_em === "string" ? r.ocorrido_em : null,
+    repetir: r.repetir === true,
+    daConversa: r.da_conversa === true,
+    parcial: r.parcial === true,
   };
+}
+
+/** O desfecho de um envio reservado. `soltar`: a Meta com certeza não recebeu, e o valor volta a faltar. */
+export async function concluirCompra(
+  admin: SupabaseClient,
+  organizationId: string,
+  leadId: string,
+  compra: CompraReservada,
+  desfecho: {
+    status: "sent" | "skipped" | "error";
+    motivo: string | null;
+    detalhe: string | null;
+    soltar: boolean;
+  },
+): Promise<void> {
+  const { error } = await admin.rpc("fn_concluir_compra_meta", {
+    p_org: organizationId,
+    p_lead: leadId,
+    p_evento: compra.evento,
+    p_status: desfecho.status,
+    p_motivo: desfecho.motivo,
+    p_detalhe: desfecho.detalhe,
+    p_soltar: desfecho.soltar,
+    p_repetido: compra.repetir,
+  });
+  if (error) throw new Error("Não foi possível persistir o resultado da conversão.");
 }

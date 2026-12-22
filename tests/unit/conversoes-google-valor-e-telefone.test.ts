@@ -12,6 +12,7 @@ import type { EventRow } from "@/lib/event-log/dispatcher";
 import { montarEvento } from "@/lib/plataformas-de-anuncio/google/data-manager";
 import { telefoneCriptografado, telefoneE164 } from "@/lib/plataformas-de-anuncio/google/telefone";
 import type { ConversaoOffline, CredencialDeConversao } from "@/lib/plataformas-de-anuncio/types";
+import { compraDaMetaFalsa } from "@/tests/helpers/compra-da-meta-falsa";
 
 const mocks = vi.hoisted(() => ({
   enviar: vi.fn(),
@@ -85,6 +86,12 @@ beforeEach(() => {
     },
   });
   mocks.credencial.mockResolvedValue(credencialGoogle("obrigatorio"));
+  const compra = compraDaMetaFalsa(
+    () => lead,
+    (d) => {
+      registros[String(d.event_name)] = { ...registros[String(d.event_name)], ...d };
+    },
+  );
   mocks.admin.mockReturnValue({
     from: (tabela: string) => {
       const filtros: Record<string, unknown> = {};
@@ -110,8 +117,8 @@ beforeEach(() => {
       };
       return q;
     },
-    // A conta do que falta enviar à Meta (1311): sem venda registrada, é o valor do negócio.
-    rpc: async () => ({ data: { valor_cents: lead.value_cents, aguardar: false }, error: null }),
+    rpc: async (nome: string, args?: Record<string, unknown>) =>
+      compra(nome, args) ?? { data: null, error: null },
   });
 });
 

@@ -16,6 +16,7 @@ import {
 } from "@/lib/plataformas-de-anuncio/meta/identidade";
 import { PLATAFORMAS, transporteDe } from "@/lib/plataformas-de-anuncio/registry";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { compraDaMetaFalsa } from "@/tests/helpers/compra-da-meta-falsa";
 
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 
@@ -36,6 +37,10 @@ interface Tabelas {
 const upserts: { tabela: string; valores: Record<string, unknown> }[] = [];
 
 function fakeAdmin(tabelas: Tabelas) {
+  const compra = compraDaMetaFalsa(
+    () => tabelas.crm_leads as Record<string, unknown> | null,
+    (valores) => upserts.push({ tabela: "ad_conversion_dispatches", valores }),
+  );
   return {
     from(tabela: string) {
       const construtor = {
@@ -55,11 +60,8 @@ function fakeAdmin(tabelas: Tabelas) {
       };
       return construtor;
     },
-    rpc: async (nome: string) =>
-      // A conta do que falta enviar (1311): sem venda registrada, é o valor do negócio.
-      nome === "fn_valor_a_enviar_da_compra"
-        ? { data: { valor_cents: (tabelas.crm_leads as { value_cents?: number | null } | null)?.value_cents ?? null, aguardar: false }, error: null }
-        : { data: "token-decifrado", error: null },
+    rpc: async (nome: string, args?: Record<string, unknown>) =>
+      compra(nome, args) ?? { data: "token-decifrado", error: null },
   };
 }
 

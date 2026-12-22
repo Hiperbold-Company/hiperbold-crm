@@ -16,7 +16,7 @@ import {
   type LinhaDoHistorico,
   type Situacao,
 } from "@/lib/conversoes/historico";
-import { MOTIVO_LEGIVEL, SEM_NADA_A_ENVIAR } from "@/lib/conversoes/estado-da-conexao";
+import { MOTIVO_LEGIVEL } from "@/lib/conversoes/estado-da-conexao";
 import type { RegraDeConversaoGoogle } from "@/lib/conversoes/regras-google";
 import { traduzir } from "@/lib/i18n/dicionario";
 import type { Idioma } from "@/lib/i18n/idiomas";
@@ -54,8 +54,8 @@ const ROTULO_CURTO: Record<Exclude<Situacao, "todas">, string> = {
   nao_enviado: "Não enviado",
 };
 
-const semNadaAEnviar = (motivo: string | null) =>
-  (SEM_NADA_A_ENVIAR as readonly string[]).includes(motivo ?? "");
+/** Venda que não existe mais. O valor coberto por outro envio pode ser conferido de novo pelo botão. */
+const vendaExcluida = (motivo: string | null) => (motivo ?? "").startsWith("venda_excluida");
 
 export function HistoricoDeEnvios({
   linhas,
@@ -245,7 +245,7 @@ export function HistoricoDeEnvios({
                       <LinkDoNegocio className="underline underline-offset-2" leadId={l.leadId}>
                         {t("Abrir negócio")}
                       </LinkDoNegocio>
-                      {situacao !== "entregue" && !semNadaAEnviar(l.motivo) && (
+                      {situacao !== "entregue" && !vendaExcluida(l.motivo) && (
                         <ReprocessarConversao leadId={l.leadId} idioma={idioma} evento={l.evento} />
                       )}
                     </div>
