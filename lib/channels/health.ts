@@ -28,9 +28,14 @@
  * morto; só vigia demora até a próxima rodada. Os dois chamam esta mesma
  * função, então a regra de quando avisar existe uma vez só.
  */
+import { randomUUID } from "node:crypto";
+
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { tagDeIdioma } from "@/lib/i18n/datas";
+import { IDIOMA_PADRAO } from "@/lib/i18n/idiomas";
 import { logger } from "@/lib/logger";
+import { FUSO_PADRAO } from "@/lib/tempo/fusos";
 
 import { avisarConexaoPorEmail } from "./aviso-por-email";
 import { PROVIDERS_DE_MENSAGEM } from "./capabilities";
@@ -549,6 +554,47 @@ interface SessaoParaVigiar {
 }
 
 /**
+ * A conexão que cai de novo logo depois de voltar está no MESMO tropeço (oficial #5895: 18 avisos em
+ * 52 minutos de um número que oscilava). O aviso fecha na volta, como sempre; se ela cai outra vez
+ * dentro deste prazo, o mesmo item reabre com a contagem, em vez de nascer outro.
+ *
+ * Só a Central é agrupada. O e-mail segue a regra própria (`ESPERA_PARA_EMAIL_DE_QUEDA_MS`).
+ */
+export const JANELA_DO_MESMO_TROPECO_MS = 10 * 60_000;
+
+/** O tropeço em que a linha de saúde está: o item da Central, o começo e as quedas contadas. */
+interface Tropeco {
+  itemId: string;
+  inicio: string;
+  quedas: number;
+}
+
+/** Lê o tropeço ainda válido: conexão caída agora, ou de volta há menos que a janela. */
+function tropecoEmCurso(linha: Record<string, unknown> | null, caidaAgora: boolean): Tropeco | null {
+  const itemId = linha?.episode_item_id;
+  const inicio = linha?.episode_started_at;
+  if (typeof itemId !== "string" || typeof inicio !== "string") return null;
+  if (!caidaAgora) {
+    const fim = typeof linha?.episode_ended_at === "string" ? Date.parse(linha.episode_ended_at) : Number.NaN;
+    if (!Number.isFinite(fim) || Date.now() - fim > JANELA_DO_MESMO_TROPECO_MS) return null;
+  }
+  return { itemId, inicio, quedas: Number(linha?.episode_drops ?? 0) || 0 };
+}
+
+/** O corpo do aviso com a contagem, a partir da segunda queda. A hora é a de Brasília. */
+function corpoComAsQuedas(corpo: string | null, tropeco: Tropeco): string | null {
+  const inicio = new Date(tropeco.inicio);
+  if (tropeco.quedas < 2 || Number.isNaN(inicio.getTime())) return corpo;
+  const hora = new Intl.DateTimeFormat(tagDeIdioma(IDIOMA_PADRAO), {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: FUSO_PADRAO,
+  }).format(inicio);
+  return `${corpo ? `${corpo} ` : ""}${tropeco.quedas} quedas desde ${hora}.`;
+}
+
+/**
  * Escala uma vez por episódio e RESOLVE quando volta.
  *
  * O "uma vez" mora em `escalated_status`: sem ele, um vigia de 5 em 5 minutos
@@ -627,12 +673,20 @@ export async function sincronizarSaudeDaConexao(
     return "tolerado";
   }
 
-  const { data: linha } = await admin
+  const { data: linha, error: erroDaLeitura } = await admin
     .from("channel_session_health")
-    .select("escalated_status, updated_at")
+    .select("escalated_status, updated_at, episode_started_at, episode_ended_at, episode_drops, episode_item_id")
     .eq("organization_id", sessao.organization_id)
     .eq("channel_session_id", sessao.id)
     .maybeSingle();
+  if (erroDaLeitura) {
+    // Sem saber o que já foi avisado, avisar é repetir a cada rodada. A próxima tenta de novo.
+    logger.warn("[channel-health] a linha de saúde não foi lida; nada foi avisado nesta rodada", {
+      sessionId: sessao.id,
+      detail: erroDaLeitura.message,
+    });
+    return "sem_mudanca";
+  }
   const gravado = (linha?.escalated_status as string | null) ?? null;
   const marcaPendente = gravado?.endsWith(SUFIXO_MARCA_PENDENTE) ?? false;
   const jaEscalado = marcaPendente ? gravado!.slice(0, -SUFIXO_MARCA_PENDENTE.length) : gravado;
@@ -697,15 +751,9 @@ export async function sincronizarSaudeDaConexao(
     return "ja_avisado";
   }
 
-  await admin.from("agent_inbox_items").insert({
-    organization_id: sessao.organization_id,
-    kind: aviso.kind,
-    severity: aviso.severity,
-    title: aviso.title,
-    body: aviso.body,
-    ref_kind: REF_KIND_SESSAO,
-    ref_id: sessao.id,
-  });
+  // Mudar de FAILED para SCAN_QR_CODE é a mesma queda; só a que vem depois de uma volta conta.
+  const emCurso = tropecoEmCurso(linha as Record<string, unknown> | null, jaEscalado !== null);
+  const tropeco = await avisarNaCentral(admin, sessao, aviso, emCurso, jaEscalado === null);
   // Fora do navegador, mas NÃO agora. A Central e a faixa só alcançam quem está
   // com o produto aberto, e por isso o e-mail existe; só que a queda que volta
   // sozinha em minutos não precisa de ninguém (`ESPERA_PARA_EMAIL_DE_QUEDA_MS`).
@@ -723,8 +771,48 @@ export async function sincronizarSaudeDaConexao(
   });
   // Marca que não gravou fica anotada no episódio, para a próxima rodada repetir.
   const pendente = desfecho === "falhou" && (abriuAgora || marcaPendente);
-  await gravarEpisodio(admin, sessao, pendente ? `${episodio}${SUFIXO_MARCA_PENDENTE}` : episodio);
+  await gravarEpisodio(admin, sessao, pendente ? `${episodio}${SUFIXO_MARCA_PENDENTE}` : episodio, tropeco);
   return "avisado";
+}
+
+/** Atualiza (e reabre) o item do tropeço em curso; sem ele, abre um item novo. */
+async function avisarNaCentral(
+  admin: SupabaseClient,
+  sessao: SessaoParaVigiar,
+  aviso: AvisoDeConexao,
+  emCurso: Tropeco | null,
+  quedaNova: boolean,
+): Promise<Tropeco> {
+  if (emCurso) {
+    const tropeco = { ...emCurso, quedas: emCurso.quedas + (quedaNova ? 1 : 0) };
+    const { data } = await admin
+      .from("agent_inbox_items")
+      .update({
+        // `kind` junto: a ação que a pessoa precisa tomar muda com o estado.
+        kind: aviso.kind,
+        severity: aviso.severity,
+        title: aviso.title,
+        body: corpoComAsQuedas(aviso.body, tropeco),
+        status: "open",
+        resolved_at: null,
+      })
+      .eq("organization_id", sessao.organization_id)
+      .eq("id", emCurso.itemId)
+      .select("id");
+    if (Array.isArray(data) && data.length > 0) return tropeco;
+  }
+  const novo: Tropeco = { itemId: randomUUID(), inicio: new Date().toISOString(), quedas: 1 };
+  await admin.from("agent_inbox_items").insert({
+    id: novo.itemId,
+    organization_id: sessao.organization_id,
+    kind: aviso.kind,
+    severity: aviso.severity,
+    title: aviso.title,
+    body: aviso.body,
+    ref_kind: REF_KIND_SESSAO,
+    ref_id: sessao.id,
+  });
+  return novo;
 }
 
 /**
@@ -828,6 +916,7 @@ async function gravarEpisodio(
   admin: SupabaseClient,
   sessao: SessaoParaVigiar,
   episodio: string,
+  tropeco: Tropeco,
 ): Promise<void> {
   await admin.from("channel_session_health").upsert(
     {
@@ -835,6 +924,10 @@ async function gravarEpisodio(
       channel_session_id: sessao.id,
       status: sessao.status ?? "UNKNOWN",
       escalated_status: episodio,
+      episode_item_id: tropeco.itemId,
+      episode_started_at: tropeco.inicio,
+      episode_drops: tropeco.quedas,
+      episode_ended_at: null,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "organization_id,channel_session_id" },
@@ -858,6 +951,8 @@ async function trocarEpisodio(
     .update({
       status: sessao.status ?? "UNKNOWN",
       escalated_status: para,
+      // Voltou: o relógio da janela do mesmo tropeço começa aqui.
+      ...(para === null ? { episode_ended_at: new Date().toISOString() } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq("organization_id", sessao.organization_id)

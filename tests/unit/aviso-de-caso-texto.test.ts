@@ -13,6 +13,7 @@
  * frase o veria reaparecer aqui. `sanitizarTextoDoLead` é o que impede isso —
  * e ela é a mesma função que a onda seguinte aplica ao briefing da passagem.
  */
+import { codigoCurtoDoCaso } from "@/lib/escalacao/codigo-curto-do-caso";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -104,10 +105,10 @@ describe("montarAvisoDeCaso", () => {
     expect(texto).toContain(BASE.link);
   });
 
-  it("ensina a equipe a responder com o id do caso e a IA retoma o cliente", () => {
+  it("ensina a equipe a responder com o código do caso e a IA retoma o cliente", () => {
     const texto = montarAvisoDeCaso(BASE);
-    expect(texto).toContain(`RESPONDER ${BASE.caseId} <resposta ou decisão>`);
-    expect(texto).toContain(`PERGUNTAR ${BASE.caseId} <pergunta ao cliente>`);
+    expect(texto).toContain(`RESPONDER ${codigoCurtoDoCaso(BASE.caseId)} <resposta ou decisão>`);
+    expect(texto).toContain(`PERGUNTAR ${codigoCurtoDoCaso(BASE.caseId)} <pergunta ao cliente>`);
     expect(texto).toContain("A IA usa sua orientação e o histórico para continuar o atendimento.");
   });
 

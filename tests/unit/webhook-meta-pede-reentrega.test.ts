@@ -56,6 +56,7 @@ import { POST } from "@/app/api/v1/webhooks/meta/[token]/route";
 import { CHANNEL_PROVIDER_DATAFY, CHANNEL_PROVIDER_META } from "@/lib/channels/capabilities";
 import { marcarConversaComMensagem } from "@/lib/channels/marcar-conversa";
 import { aplicarEfeitosPosEntrada } from "@/lib/channels/pos-entrada";
+import { limparCacheDoNumeroInterno } from "@/lib/escalacao/numero-interno-de-aviso";
 import { pausarIaPorAtendimentoManual } from "@/lib/escalacao/atendimento-manual";
 import { emitirFalhaDeEntrega } from "@/lib/messaging/falha-de-entrega";
 
@@ -89,6 +90,7 @@ function novoBanco(): BancoEmMemoria {
         fn_upsert_wa_contact: rpc("fn_upsert_wa_contact", "contato-1"),
         fn_upsert_wa_conversation: rpc("fn_upsert_wa_conversation", "conversa-1"),
         fn_titular_apagado_a_pedido: () => ({ data: false }),
+        fn_responder_caso_por_whatsapp: rpc("fn_responder_caso_por_whatsapp", "duplicate"),
       },
       aoEscrever: {
         webhook_events_log: (modo, linhas) => {
@@ -172,6 +174,7 @@ const vezes = (f: unknown) => vi.mocked(f as () => void).mock.calls.length;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  limparCacheDoNumeroInterno();
   bancoSao();
   banco = novoBanco();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -248,6 +251,42 @@ describe("falha passageira: a Meta recebe 503 e manda de novo", () => {
   });
 });
 
+describe("resposta da equipe a um caso (RESPONDER) com o banco falhando", () => {
+  const comando = () =>
+    mensagens({
+      ...texto("wamid.CASO"),
+      text: { body: "RESPONDER 0b1f7a2e-0000-4000-8000-000000000001 Pode dar 10%." },
+    });
+
+  beforeEach(() => {
+    banco.tabelas["config_aviso_de_caso"] = [
+      {
+        organization_id: ORG,
+        telefone_destino: `+${CLIENTE}`,
+        destino_jid: null,
+        resposta_whatsapp_habilitada: true,
+        channel_session_id: SESSAO,
+        destino_modo: "fixo",
+        ligado: true,
+      },
+    ];
+  });
+
+  it("passageira: 503, e a reentrega registra a resposta", async () => {
+    recusaDaRpc = { fn_responder_caso_por_whatsapp: "57014" };
+    expect((await entregar(comando())).status).toBe(503);
+    bancoSao();
+    expect(await entregar(comando())).toEqual({ status: 200, outcomes: ["ignored"] });
+    expect(gravadas()).toEqual([]);
+  });
+
+  it("definitiva: 200, sem a Meta repetir por dias, e o corpo fica guardado", async () => {
+    recusaDaRpc = { fn_responder_caso_por_whatsapp: "22023" };
+    expect(await entregar(comando())).toEqual({ status: 200, outcomes: ["failed"] });
+    expect(arquivadas()).toEqual([expect.objectContaining({ status: "error" })]);
+  });
+});
+
 describe("falha definitiva: 200, para a Meta não insistir, e o corpo fica guardado", () => {
   it("dado que o banco nunca vai aceitar: arquiva o corpo com o motivo, sem assinatura nem token", async () => {
     const corpo = mensagens(texto("wamid.A"));
@@ -269,10 +308,12 @@ describe("falha definitiva: 200, para a Meta não insistir, e o corpo fica guard
     expect(JSON.stringify(arquivadas())).not.toContain(TOKEN);
   });
 
-  it("lote com as duas falhas: a passageira manda (503), e nada é arquivado ainda", async () => {
+  it("lote com as duas falhas: a passageira manda (503), e a entrega fica guardada para o cron de retomada", async () => {
     recusaDaMensagem = { "wamid.A": "P0001", "wamid.B": "57014" };
     expect((await entregar(mensagens(texto("wamid.A"), texto("wamid.B")))).status).toBe(503);
-    expect(arquivadas()).toEqual([]);
+    expect(arquivadas()).toEqual([
+      expect.objectContaining({ status: "error", error_message: expect.stringMatching(/^transitoria: /) }),
+    ]);
   });
 
   it.each([
@@ -343,6 +384,7 @@ describe("eco e contato do app seguem a régua da mensagem; o histórico, a de a
     recusaDaRpc = { fn_upsert_wa_contact: "P0001" };
     expect(await entregar(corpo())).toEqual({ status: 200, outcomes: [`${tipo}:failed`] });
     expect(arquivadas()).toEqual([
+      expect.objectContaining({ status: "error", error_message: expect.stringMatching(/^transitoria: /) }),
       expect.objectContaining({ status: "error", error_message: expect.stringMatching(new RegExp(`^ingestao: ${tipo}: `)) }),
     ]);
   });

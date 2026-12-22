@@ -31,7 +31,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { fail } from "@/lib/api/wrappers";
 import { registrarEntregaDoAviso } from "@/lib/automacoes/entrega-do-aviso";
-import { appDaMeta } from "@/lib/channels/meta/app";
+import { appDaMeta, type AppDaMetaEmVigor } from "@/lib/channels/meta/app";
 import { lerEnvelopeMeta } from "@/lib/channels/meta/envelope";
 import { parseMetaWebhook, verificationChallenge, verifyMetaSignature } from "@/lib/channels/meta/webhook";
 import { statusUpdate } from "@/lib/channels/meta/status-update";
@@ -45,6 +45,7 @@ import {
 import { capturarLoteDoHistorico } from "@/lib/channels/meta/historico-captura";
 import { arquivarEntregaDaMeta } from "@/lib/channels/meta/recusa-do-webhook";
 import { metaSessionByWebhookToken, type MetaWebhookSession } from "@/lib/channels/meta/session";
+import { PREFIXO_TRANSITORIA } from "@/lib/channels/falha-da-ingestao";
 import { logger } from "@/lib/logger";
 import {
   emitirFalhaDeEntrega,
@@ -86,6 +87,19 @@ async function sessaoDoToken(token: string, requestId: string): Promise<MetaWebh
   }
 }
 
+/** `null` = o banco não respondeu: a entrega tem de voltar, e não morrer como assinatura errada. */
+async function appOuNada(requestId: string): Promise<AppDaMetaEmVigor | null> {
+  try {
+    return await appDaMeta({ lancarSePassageira: true });
+  } catch (err) {
+    logger.error("[meta.webhook] leitura do aplicativo falhou", {
+      request_id: requestId,
+      detail: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+}
+
 export async function GET(req: NextRequest, ctx: RouteCtx): Promise<NextResponse> {
   const { token } = await ctx.params;
   const session = await sessaoDoToken(token, randomUUID());
@@ -94,9 +108,11 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<NextResponse
 
   // Do BANCO (platform_meta_app, migration 0257), com o `.env` como piso: é a
   // credencial da INSTALAÇÃO inteira, não da organização — e um clone que ainda
-  // não aplicou a migration continua verificado pelo ambiente. Não lança nunca;
-  // a precedência e o porquê estão em `lib/channels/meta/app.ts`.
-  const { verifyToken } = await appDaMeta();
+  // não aplicou a migration continua verificado pelo ambiente. A precedência e
+  // o porquê estão em `lib/channels/meta/app.ts`.
+  const app = await appOuNada(randomUUID());
+  if (!app) return new NextResponse("unavailable", { status: 503 });
+  const { verifyToken } = app;
   const challenge = verificationChallenge(req.nextUrl.searchParams, verifyToken ?? "");
   if (challenge === null) return new NextResponse("forbidden", { status: 403 });
 
@@ -127,7 +143,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   // Do mesmo lugar que o handshake: BANCO primeiro, `.env` como piso (0257). Sem
   // segredo nenhum configurado a verificação devolve `false` e a entrega morre em
   // 401 — que é o desfecho de hoje, e não um 500.
-  const { appSecret } = await appDaMeta();
+  const app = await appOuNada(requestId);
+  if (!app) return pedirReentregaAMeta(requestId);
+  const { appSecret } = app;
   if (!verifyMetaSignature(rawBody, req.headers.get("x-hub-signature-256"), appSecret ?? "")) {
     return session ? fail("unauthorized", "invalid_signature", 401, { requestId }) : desconhecido();
   }
@@ -426,7 +444,16 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   }
 
   // Tentar de novo conserta: a Meta reentrega o que não recebe 2xx.
-  if (pedirReentrega) return pedirReentregaAMeta(requestId);
+  // A entrega fica guardada também: se ela parar de reentregar antes de o banco voltar, o
+  // cron `webhook-replay` a reprocessa. O que já entrou bate no unique.
+  if (pedirReentrega) {
+    await arquivarEntregaDaMeta(
+      admin,
+      { sessao: session, token, rawBody, headers: req.headers },
+      `${PREFIXO_TRANSITORIA} entrega com mensagem que o banco não gravou`,
+    );
+    return pedirReentregaAMeta(requestId);
+  }
 
   // Tentar de novo NÃO conserta: 200, e o corpo cru fica no arquivo com o motivo.
   if (falhasDefinitivas.length > 0) {

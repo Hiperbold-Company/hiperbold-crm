@@ -31,7 +31,7 @@ import { fail } from "@/lib/api/wrappers";
 import { ehFalhaDefinitiva } from "@/lib/channels/falha-da-ingestao";
 import { verificationChallenge } from "@/lib/channels/meta/webhook";
 import { ingerirComentario, lerComentariosMetaSocial } from "@/lib/channels/meta-social/comentarios";
-import { configMetaSocial } from "@/lib/channels/meta-social/config";
+import { configMetaSocial, type ConfigMetaSocial } from "@/lib/channels/meta-social/config";
 import { ingerirEventoMetaSocial, sessaoPelaConta, type SessaoMetaSocial } from "@/lib/channels/meta-social/ingest";
 import {
   assinaturaMetaSocialConfere,
@@ -50,8 +50,23 @@ const TETO_CORPO_BYTES = 1024 * 1024;
 /** Por IP: a Meta entrega em rajadas, mas de poucos IPs; folga larga. */
 const LIMITE_POR_IP_POR_MIN = 600;
 
+/** `null` = o banco não respondeu: a entrega tem de voltar, e não morrer como assinatura errada. */
+async function configOuNada(requestId: string): Promise<ConfigMetaSocial | null> {
+  try {
+    return await configMetaSocial({ lancarSePassageira: true });
+  } catch (err) {
+    logger.error("[meta-social.webhook] leitura do aplicativo falhou", {
+      request_id: requestId,
+      detail: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+}
+
 export async function GET(req: NextRequest): Promise<NextResponse> {
-  const { verifyToken } = await configMetaSocial();
+  const cfg = await configOuNada(randomUUID());
+  if (!cfg) return new NextResponse("unavailable", { status: 503 });
+  const { verifyToken } = cfg;
   const challenge = verificationChallenge(req.nextUrl.searchParams, verifyToken ?? "");
   if (challenge === null) return new NextResponse("forbidden", { status: 403 });
   return new NextResponse(challenge, { status: 200, headers: { "content-type": "text/plain" } });
@@ -70,7 +85,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const corpo = await lerCorpoDaRequisicao(req, TETO_CORPO_BYTES);
   if (!corpo.ok) return fail("payload_too_large", "request body too large", 413, { requestId });
 
-  const cfg = await configMetaSocial();
+  const cfg = await configOuNada(requestId);
+  if (!cfg) return fail("upstream_unavailable", "banco indisponível — reentregue o evento", 503, { requestId });
   if (!assinaturaMetaSocialConfere(corpo.texto, req.headers.get("x-hub-signature-256"), cfg.segredos)) {
     return fail("unauthorized", "invalid_signature", 401, { requestId });
   }

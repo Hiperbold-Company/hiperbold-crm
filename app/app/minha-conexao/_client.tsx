@@ -71,6 +71,7 @@ export function MinhaConexaoClient({
               />
             ) : c.pareamento === "sessao" ? (
               <ReconectarPorSessao
+                podeForcarNaEspera={false}
                 conexaoId={c.id}
                 abrirAoMontar={abrir}
                 aoConectar={atualizar}

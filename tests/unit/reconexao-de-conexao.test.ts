@@ -390,6 +390,34 @@ describe("verificar", () => {
     expect(linha().phone_number).toBe("+5521977776666");
   });
 
+  it("número diferente: o aquecimento recomeça, com um aviso só; repetir a conferência não recomeça de novo", async () => {
+    novoBanco([conexaoCaida({ warmup_started_at: "2026-01-01T00:00:00Z", warmup_completed_at: "2026-02-01T00:00:00Z" })], {
+      channel_knobs: [{ organization_id: ORG_A, channel_session_id: ID, number_activated_at: "2025-01-01T00:00:00Z" }],
+    });
+    estadoNoServidor = { status: "connected", owner: "5521977776666", profileName: "Outro" };
+    await verificarReconexao(admin(), { organizationId: ORG_A, id: ID, urlDoWebhook: URL_DO_WEBHOOK });
+    const idade = () => Date.parse(String(banco.tabelas.channel_knobs![0]!.number_activated_at));
+    expect(Date.now() - idade()).toBeLessThan(60_000);
+    expect(linha().warmup_completed_at).toBeNull();
+    const primeira = idade();
+    await verificarReconexao(admin(), { organizationId: ORG_A, id: ID, urlDoWebhook: URL_DO_WEBHOOK });
+    expect(idade()).toBe(primeira);
+    const avisos = banco.tabelas.agent_inbox_items!.filter((i) => String(i.title).startsWith("Número novo"));
+    expect(avisos).toHaveLength(1);
+  });
+
+  it.each([
+    ["o mesmo número", "5511988887777"],
+    ["o mesmo número sem o nono dígito", "551188887777"],
+  ])("%s: a idade do número não muda", async (_n, owner) => {
+    novoBanco([conexaoCaida()], {
+      channel_knobs: [{ organization_id: ORG_A, channel_session_id: ID, number_activated_at: "2025-01-01T00:00:00Z" }],
+    });
+    estadoNoServidor = { status: "connected", owner, profileName: "Loja" };
+    await verificarReconexao(admin(), { organizationId: ORG_A, id: ID, urlDoWebhook: URL_DO_WEBHOOK });
+    expect(banco.tabelas.channel_knobs![0]!.number_activated_at).toBe("2025-01-01T00:00:00Z");
+  });
+
   it("dona (manterNumero): número diferente é recusado, desconectado, nada do número novo é gravado e a conexão fica FAILED", async () => {
     estadoNoServidor = { status: "connected", owner: "5521977776666", profileName: "Outro" };
     fetchMock.mockImplementation(async (input: string | URL, init?: RequestInit) => {

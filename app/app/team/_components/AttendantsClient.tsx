@@ -3,6 +3,8 @@
 import { useT } from "@/hooks/i18n/useT";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useMemo, useState } from "react";
+import { RodapeDaLista } from "@/components/ui/rodape-da-lista";
+import { usePaginaLocal } from "@/lib/paginacao/pagina-local";
 import { FUSOS_OFERECIDOS, fusoOferecidoOuPadrao } from "@/lib/tempo/fusos";
 
 import {
@@ -673,12 +675,17 @@ export function AttendantsClient({ canManage, organizationTimezone, setoresLigad
     [avail.data],
   );
 
-  const visiveis = attendants.filter((a) => {
-    if (filtroSetor === TODOS_OS_SETORES) return true;
-    const temSetorConhecido = a.sectorIds.some((id) => sectors.some((s) => s.id === id));
-    if (filtroSetor === SEM_SETOR) return !temSetorConhecido;
-    return a.sectorIds.includes(filtroSetor);
-  });
+  const visiveis = useMemo(
+    () =>
+      attendants.filter((a) => {
+        if (filtroSetor === TODOS_OS_SETORES) return true;
+        const temSetorConhecido = a.sectorIds.some((id) => sectors.some((s) => s.id === id));
+        if (filtroSetor === SEM_SETOR) return !temSetorConhecido;
+        return a.sectorIds.includes(filtroSetor);
+      }),
+    [attendants, filtroSetor, sectors],
+  );
+  const paginacao = usePaginaLocal(visiveis);
 
   const isLoading = avail.isLoading;
   const isError = avail.isError;
@@ -708,7 +715,13 @@ export function AttendantsClient({ canManage, organizationTimezone, setoresLigad
               <Label htmlFor="filtro-setor" className="text-xs">
                 {t("Setor")}
               </Label>
-              <Select value={filtroSetor} onValueChange={setFiltroSetor}>
+              <Select
+                value={filtroSetor}
+                onValueChange={(v) => {
+                  setFiltroSetor(v);
+                  paginacao.setPagina(1);
+                }}
+              >
                 <SelectTrigger id="filtro-setor" className="h-8 w-[200px]" aria-label={t("Filtrar por setor")}>
                   <SelectValue />
                 </SelectTrigger>
@@ -759,7 +772,7 @@ export function AttendantsClient({ canManage, organizationTimezone, setoresLigad
                   </TableCell>
                 </TableRow>
               ) : null}
-              {visiveis.map((a) => {
+              {paginacao.visiveis.map((a) => {
                 const capacity = a.availability?.capacity ?? 5;
                 const load = a.availability?.current_load ?? 0;
                 const windows = a.availability?.schedule?.windows ?? [];
@@ -872,6 +885,7 @@ export function AttendantsClient({ canManage, organizationTimezone, setoresLigad
             </TableBody>
           </Table>
         )}
+        {!isLoading && !isError ? <RodapeDaLista paginacao={paginacao} className="border-t px-4 py-3" /> : null}
       </div>
 
       {scheduleFor ? (

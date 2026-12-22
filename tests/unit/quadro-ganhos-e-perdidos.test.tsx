@@ -1,5 +1,5 @@
 /**
- * O BOTÃO "Exibir ganhos e perdidos" do quadro do funil (21/12/2026).
+ * O BOTÃO "Exibir perdidos" do quadro do funil (21/12/2026).
  *
  * A página e a FilterBar rodam de verdade; só a rede (useBoard) e o quadro são
  * dublados, para medir o que a página PEDE à rota e o que entrega ao quadro.
@@ -94,10 +94,10 @@ afterEach(() => cleanup());
 const botao = (c: HTMLElement) =>
   c.querySelector('[data-testid="alternar-ganhos-e-perdidos"]') as HTMLButtonElement | null;
 
-describe("quadro — Exibir/Esconder ganhos e perdidos", () => {
+describe("quadro — Exibir/Esconder perdidos", () => {
   it("⭐ nasce escondido: a leitura habilitada sai sem os fechados", async () => {
     const c = await tela(true);
-    expect(botao(c)?.textContent).toBe("Exibir ganhos e perdidos");
+    expect(botao(c)?.textContent).toBe("Exibir perdidos");
     expect(botao(c)?.getAttribute("aria-pressed")).toBe("false");
     const habilitadas = h.chamadas.filter((o) => o.enabled);
     expect(habilitadas.length).toBeGreaterThan(0);
@@ -110,7 +110,7 @@ describe("quadro — Exibir/Esconder ganhos e perdidos", () => {
     const filtros = c.querySelector('[data-rd-pipeline="filtros"]') as HTMLElement;
     const rotulos = [...filtros.querySelectorAll("button")].map((b) => b.textContent?.trim() ?? "");
     const parados = rotulos.indexOf("Parados há mais de 7 dias");
-    const meu = rotulos.indexOf("Exibir ganhos e perdidos");
+    const meu = rotulos.indexOf("Exibir perdidos");
     const mais = rotulos.findIndex((r) => r.startsWith("Mais filtros"));
     expect(parados).toBeGreaterThanOrEqual(0);
     expect(meu).toBe(parados + 1);
@@ -124,7 +124,7 @@ describe("quadro — Exibir/Esconder ganhos e perdidos", () => {
     await act(async () => {
       fireEvent.click(botao(c)!);
     });
-    expect(botao(c)?.textContent).toBe("Esconder ganhos e perdidos");
+    expect(botao(c)?.textContent).toBe("Esconder perdidos");
     expect(botao(c)?.getAttribute("aria-pressed")).toBe("true");
     expect(h.chamadas.at(-1)?.incluirFechados).toBe(true);
     expect(window.localStorage.getItem(chaveDosGanhosEPerdidos("u-1", "p-1"))).toBe("exibir");
@@ -134,7 +134,7 @@ describe("quadro — Exibir/Esconder ganhos e perdidos", () => {
     window.localStorage.setItem(chaveDosGanhosEPerdidos("u-1", "p-1"), "exibir");
     h.ocultosNaResposta = false;
     const c = await tela(true);
-    expect(botao(c)?.textContent).toBe("Esconder ganhos e perdidos");
+    expect(botao(c)?.textContent).toBe("Esconder perdidos");
     // Nenhuma leitura HABILITADA saiu escondendo: o quadro esperou ler a escolha.
     expect(h.chamadas.filter((o) => o.enabled).every((o) => o.incluirFechados === true)).toBe(true);
     expect(h.propsDoQuadro.at(-1)?.ocultarFechados).toBe(false);
@@ -142,6 +142,6 @@ describe("quadro — Exibir/Esconder ganhos e perdidos", () => {
 
   it("com o redesign desligado o botão também existe (senão não haveria como exibir)", async () => {
     const c = await tela(false);
-    expect(botao(c)?.textContent).toBe("Exibir ganhos e perdidos");
+    expect(botao(c)?.textContent).toBe("Exibir perdidos");
   });
 });

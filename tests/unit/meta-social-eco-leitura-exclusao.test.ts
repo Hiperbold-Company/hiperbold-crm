@@ -221,7 +221,8 @@ describe("webhook: falha nossa é 503, fora do contrato é 200", () => {
     const quebrado = {
       ...banco.db,
       from: (t: string) => {
-        if (t === "channel_sessions") return banco.db.from(t);
+        // O segredo do app também é lido: falha nele é 503 antes da ingestão (outro caso).
+        if (t === "channel_sessions" || t === "platform_meta_app") return banco.db.from(t);
         throw new Error("banco fora do ar");
       },
     };

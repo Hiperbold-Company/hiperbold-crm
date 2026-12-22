@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { RodapeDaLista } from "@/components/ui/rodape-da-lista";
+import { usePaginaLocal } from "@/lib/paginacao/pagina-local";
 
 import { useT } from "@/hooks/i18n/useT";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
@@ -50,6 +52,8 @@ import { useMarcaDosAjustes } from "@/lib/redesign/ajustes";
 import { copyToClipboard } from "@/lib/clipboard";
 import type { StatusConvite } from "@/lib/team/convite-status";
 
+const SEM_CONVITES: TeamInvite[] = [];
+
 interface Props {
   /** admin: mostra as ações de reenviar/revogar. Manager só lê. */
   canManage: boolean;
@@ -83,6 +87,8 @@ export function TeamInvitesClient({ canManage }: Props) {
   const [telefone, setTelefone] = useState("");
 
   const [revokeDialog, setRevokeDialog] = useState<TeamInvite | null>(null);
+  const invites = data?.data ?? SEM_CONVITES;
+  const paginacao = usePaginaLocal(invites);
 
   const STATUS_LABEL: Record<StatusConvite, string> = {
     aceito: t("Aceito"),
@@ -103,8 +109,6 @@ export function TeamInvitesClient({ canManage }: Props) {
   if (isError) {
     return <p className="text-sm text-destructive">{t("Erro ao carregar convites.")}</p>;
   }
-  const invites = data?.data ?? [];
-
   return (
     <section data-rd-ajustes={rd("convites")} className="flex flex-col gap-3">
       <div>
@@ -133,7 +137,7 @@ export function TeamInvitesClient({ canManage }: Props) {
               </TableRow>
             </TableHeader>
             <TableBody className="max-md:block">
-              {invites.map((inv) => {
+              {paginacao.visiveis.map((inv) => {
                 const emAberto = inv.status === "pendente" || inv.status === "expirado";
                 return (
                   <TableRow
@@ -263,6 +267,7 @@ export function TeamInvitesClient({ canManage }: Props) {
           </Table>
         </div>
       )}
+      <RodapeDaLista paginacao={paginacao} />
 
       <Dialog open={!!revokeDialog} onOpenChange={(o) => !o && setRevokeDialog(null)}>
         <DialogContent>

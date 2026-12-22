@@ -1,4 +1,4 @@
-import { idsDasEtapasDeFechamento } from "@/lib/kanban/ganhos-e-perdidos";
+import { idsDasEtapasEscondidas } from "@/lib/kanban/ganhos-e-perdidos";
 import type { BoardData } from "@/lib/kanban/types";
 
 /**
@@ -162,7 +162,7 @@ export function ecoEscondiaMudanca(leadId: string, evento: EventoIgnorado, quadr
   if (card) return Date.parse(evento.updatedAt ?? "") > Date.parse(card.updated_at);
   if (!evento.stageId) return false;
   return !(
-    quadro.ganhos_e_perdidos_ocultos && idsDasEtapasDeFechamento(quadro.stages).includes(evento.stageId)
+    quadro.ganhos_e_perdidos_ocultos && idsDasEtapasEscondidas(quadro.stages).includes(evento.stageId)
   );
 }
 

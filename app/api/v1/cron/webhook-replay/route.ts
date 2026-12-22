@@ -10,6 +10,9 @@
  * `lib/channels/reprocessar-arquivo-de-webhook.ts`; aqui ficam só a
  * autenticação e a auditoria.
  *
+ * Os outros canais (`lib/channels/reprocessar-canais.ts`) e a mensagem gravada cujos efeitos
+ * falharam (`lib/channels/refazer-efeitos.ts`) entram na mesma rodada, cada passo por si.
+ *
  * Auth: mesmo contrato dos demais crons (Bearer INTERNAL_CRON_SECRET|
  * INTERNAL_SECRET, fail-closed). Agendado no serviço `scheduler`
  * (`docker/scheduler/entrypoint.sh`).
@@ -24,6 +27,8 @@ import {
   reprocessarArquivoDeWebhooks,
   type ResultadoDoReplay,
 } from "@/lib/channels/reprocessar-arquivo-de-webhook";
+import { refazerEfeitosPendentes, type ResultadoDosEfeitos } from "@/lib/channels/refazer-efeitos";
+import { reprocessarArquivoDosCanais } from "@/lib/channels/reprocessar-canais";
 import { recursoOcioso } from "@/lib/cron/piso-ocioso";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -36,12 +41,50 @@ export const dynamic = "force-dynamic";
  * passo novo aqui embaixo NÃO roda numa instalação sem linha transitória.
  */
 const PASSOS_DEPOIS_DO_PORTAO = [
-  "let result",
-  "try",
-  "if (result.processadas + result.desistidas > 0)",
+  "const {result, falhas}",
+  "if (result.processadas + result.desistidas + result.efeitos_refeitos > 0)",
+  "if (falhas.length > 0)",
   "return",
 ] as const;
 void PASSOS_DEPOIS_DO_PORTAO;
+
+type Resultado = ResultadoDoReplay & ResultadoDosEfeitos;
+
+/** Cada passo no seu `try`: um que falha não impede os outros da mesma rodada. */
+async function rodarPassos(requestId: string): Promise<{ result: Resultado; falhas: string[] }> {
+  const agora = new Date();
+  const result: Resultado = {
+    lidas: 0,
+    processadas: 0,
+    ainda_falhando: 0,
+    desistidas: 0,
+    efeitos_refeitos: 0,
+    efeitos_ainda_falhando: 0,
+  };
+  const falhas: string[] = [];
+  type Admin = ReturnType<typeof createAdminClient>;
+  // O arquivo primeiro: um "PARE" ou a resposta da equipe que ainda está nele precisa entrar antes de
+  // pedirmos resposta da IA a uma mensagem anterior da mesma conversa.
+  const passos: Array<[string, (admin: Admin) => Promise<Partial<Resultado>>]> = [
+    ["por_qr", (admin) => reprocessarArquivoDeWebhooks(admin, agora, requestId)],
+    ["canais", (admin) => reprocessarArquivoDosCanais(admin, agora, requestId)],
+    ["efeitos", (admin) => refazerEfeitosPendentes(admin, agora, requestId)],
+  ];
+  for (const [nome, passo] of passos) {
+    try {
+      const parcial = await passo(createAdminClient());
+      for (const [chave, n] of Object.entries(parcial) as Array<[keyof Resultado, number]>) result[chave] += n;
+    } catch (err) {
+      falhas.push(nome);
+      logger.error("[webhook-replay] passo falhou", {
+        passo: nome,
+        error: err instanceof Error ? err.message : String(err),
+        requestId,
+      });
+    }
+  }
+  return { result, falhas };
+}
 
 async function handle(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
@@ -57,17 +100,10 @@ async function handle(req: NextRequest): Promise<Response> {
   // propósito: linha recém-arquivada nunca fica invisível para o replay.
   if (await recursoOcioso("webhook_replay")) return ok({ pulado: "recurso_ocioso" }, { requestId });
 
-  let result: ResultadoDoReplay;
-  try {
-    result = await reprocessarArquivoDeWebhooks(createAdminClient(), new Date(), requestId);
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-    logger.error("[webhook-replay] falhou", { error: detail, requestId });
-    return fail("internal_error", "Failed to replay webhooks.", 500, { requestId });
-  }
+  const { result, falhas } = await rodarPassos(requestId);
 
   // Rodada que não reprocessou nem desistiu de nada não é mutação e não audita.
-  if (result.processadas + result.desistidas > 0) {
+  if (result.processadas + result.desistidas + result.efeitos_refeitos > 0) {
     void audit({
       action: "webhook.replay_run",
       organizationId: null,
@@ -77,6 +113,10 @@ async function handle(req: NextRequest): Promise<Response> {
     });
   }
 
+  // O que os outros passos fizeram já foi auditado acima; o 500 é para o agendador ver a falha.
+  if (falhas.length > 0) {
+    return fail("internal_error", "Failed to replay webhooks.", 500, { requestId, details: { passos: falhas } });
+  }
   return ok(result, { requestId });
 }
 

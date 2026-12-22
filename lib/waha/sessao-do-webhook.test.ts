@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  ehPacoteCifrado,
   ehSegredoPlaceholder,
   esquecerSessaoDoWebhook,
   limparMemoriaDeSessoes,
@@ -110,5 +111,25 @@ describe("ehSegredoPlaceholder", () => {
     expect(ehSegredoPlaceholder("")).toBe(true);
     expect(ehSegredoPlaceholder(null)).toBe(true);
     expect(ehSegredoPlaceholder("\\xc30d0407")).toBe(false);
+  });
+});
+
+describe("sem a chave mestra no banco (decifra devolve nulo)", () => {
+  beforeEach(() => limparMemoriaDeSessoes());
+  const pacote = "\\xc30d" + "ab".repeat(64);
+
+  it("pacote cifrado: há segredo e não dá para conferir, sem ir para a memória", async () => {
+    const { carregar, decifrar } = dublês({ ...linha, webhook_secret_encrypted: pacote }, null);
+    const r = await sessaoDoWebhook("token:t", carregar, decifrar);
+    expect(r).toMatchObject({ ok: true, valor: { segredo: null, decifraFalhou: true } });
+    await sessaoDoWebhook("token:t", carregar, decifrar);
+    expect(carregar).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["\\x00", "\\xc30d", "\\x41" + "41".repeat(80), "", null])("%s não é pacote: segue como sem segredo", async (cifrado) => {
+    expect(ehPacoteCifrado(cifrado)).toBe(false);
+    const { carregar, decifrar } = dublês({ ...linha, webhook_secret_encrypted: cifrado as string }, null);
+    const r = await sessaoDoWebhook("token:t", carregar, decifrar);
+    expect(r.ok && r.valor?.decifraFalhou).toBeFalsy();
   });
 });

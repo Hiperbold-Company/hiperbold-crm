@@ -1504,6 +1504,12 @@ export const AUDIT_ACTIONS = [
   // decisões opostas e o painel filtra por `action`, não por metadata.
   "channel.group_enabled",
   "channel.group_disabled",
+  // #5365 — "Liberar a leitura de grupos" pela aba: abre `ignore.groups` desta
+  // conexão e REGISTRA a decisão no CRM (para a (re)conexão não desfazê-la).
+  // Ação própria porque a pergunta que ela responde não é "quem ligou um grupo",
+  // e sim "quem abriu o número para receber TODOS os grupos, e quando" — é a
+  // mesma trilha que explica um volume de mensagem de grupo fora da fila.
+  "channel.groups_intake_released",
   // "Enviar vendas pelo canal da conversa" (doc 76, PR #1819): ligar faz o
   // valor da venda e o telefone do cliente saírem para o provedor do canal.
   "conversions.report_via_channel_updated",
@@ -1979,6 +1985,9 @@ export const AUDIT_ACTIONS = [
   "calendly.appointment_cancelled",
   "calendly.booking_skipped",
   "calendly.import_finished",
+  // Outro celular pareado na MESMA conexão: o aquecimento do número anterior deixou de valer.
+  // Só os quatro últimos dígitos de cada número.
+  "channel.numero_trocado",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */
