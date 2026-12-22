@@ -374,7 +374,8 @@ export function TriggerEditor({ value, onChange, disabled, organizationTimezone,
         </Select>
       </div>
 
-      <div className="space-y-2 rounded-md border border-border/60 p-3">
+      {/* `@container`: os campos decidem pela largura DESTE cartão, não da janela. */}
+      <div className="@container space-y-2 rounded-md border border-border/60 p-3">
         <div className="flex items-center gap-2">
           <Switch
             checked={!!bh}
@@ -386,12 +387,13 @@ export function TriggerEditor({ value, onChange, disabled, organizationTimezone,
         </div>
         {bh ? (
           <div className="space-y-2">
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 gap-2 @min-[24rem]:grid-cols-3">
               <div className="space-y-1">
                 <Label htmlFor="bh_tz">{t("Fuso horário")}</Label>
                 <Input
                   id="bh_tz"
                   value={bh.timezone}
+                  title={bh.timezone}
                   onChange={(e) => patchBh({ timezone: e.target.value })}
                   disabled={disabled}
                 />

@@ -16,6 +16,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { canonicalHash } from "@/lib/agent-engine/agent/tool-breaker";
+import { abreAvisoDeBuscaVazia, buscaVaziaAVisar } from "@/lib/ai/agents/aviso-de-busca-vazia";
 import { auditMcpToolCall } from "@/lib/mcp/audit";
 import { McpAuthError, ensureRole, ensureScope } from "@/lib/mcp/auth";
 import type { McpAuthResult } from "@/lib/mcp/auth";
@@ -655,6 +656,19 @@ function wrapMcpTool(
             : { desfecho: "sem_resultado" as const, motivo: motivoDoVazio }),
           ...(termoBuscado === null ? {} : { termo: termoBuscado }),
         });
+        // O vazio declarado também avisa na Central quando se repete. Não espera
+        // e nunca lança: o turno do cliente segue.
+        const vazioAVisar = buscaVaziaAVisar({ motivoDoVazio, termo: termoBuscado });
+        if (vazioAVisar !== null) {
+          void abreAvisoDeBuscaVazia(input.supabase, {
+            organizationId: input.ctx.organizationId,
+            agentId: input.ctx.actor.type === "ai_agent" ? (input.ctx.actor.agent_id ?? null) : null,
+            requestId: input.ctx.requestId,
+            toolName: def.name,
+            capacidade: catalogEntry(def.name)?.rotulo ?? null,
+            termo: vazioAVisar.termo,
+          });
+        }
         // O MESMO critério do audit: vazio declarado não é efeito (#484).
         anotarEfeito(motivoDoVazio === null ? "produziu_efeito" : "falhou");
         if (geracaoDaAgenda !== undefined && motivoDoVazio === null) {
