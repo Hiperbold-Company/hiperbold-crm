@@ -59,9 +59,10 @@ import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { resolveActiveLeadForContact, type LeadCandidate } from "@/lib/leads/active-lead";
 import { logger } from "@/lib/logger";
 import { autorizarContatoParaIA } from "@/lib/ai/elegibilidade/autorizacao";
-import type { QuemDevolveu } from "@/lib/routing/retomada-da-ia";
+import { CHAVE_DA_RETOMADA_DA_IA, marcaConfirmada, type QuemDevolveu } from "@/lib/routing/retomada-da-ia";
 
 import { lerContinuidadeHumana, type ContinuidadeHumana } from "./continuidade";
+import { responderAoDevolver } from "./responder-ao-devolver";
 
 export interface RetomadaDeps {
   /**
@@ -143,6 +144,7 @@ interface ConversaRow {
   assigned_to_user_id: string | null;
   assignee_kind: string | null;
   bot_silenced_until: string | null;
+  metadata?: Record<string, unknown> | null;
 }
 
 /** Sem dono e sem silêncio valendo. O silêncio vencido fica gravado e não cala ninguém. */
@@ -180,6 +182,34 @@ async function confirmarComAIa(supabase: SupabaseClient, organizationId: string,
   return !error && data !== null;
 }
 
+/**
+ * A conversa já estava com a IA: guarda QUANDO a pessoa confirmou, sem mexer em `em`. Os
+ * leitores de `lerMarcaDeRetomada` e a pausa pela saída retomada passam a respeitar este
+ * instante; `requireCurrentAutonomousTurn` lê só `em`, então a resposta em andamento segue.
+ * Se outra devolução gravou no meio, vale a dela. Falha só loga: a conversa está com a IA.
+ */
+async function gravarConfirmacao(
+  supabase: SupabaseClient,
+  organizationId: string,
+  conv: ConversaRow,
+  por: QuemDevolveu,
+): Promise<void> {
+  const anterior = conv.metadata?.[CHAVE_DA_RETOMADA_DA_IA] ?? null;
+  const { error } = await supabase.rpc("fn_conversa_gravar_chave_do_metadata", {
+    p_organization_id: organizationId,
+    p_conversation_id: conv.id,
+    p_chave: CHAVE_DA_RETOMADA_DA_IA,
+    p_valor: marcaConfirmada(anterior, por, new Date()),
+    ...(anterior === null ? {} : { p_atual: anterior }),
+  });
+  if (error) {
+    logger.warn("[escalacao.retomada] confirmação da devolução não foi gravada", {
+      conversation_id: conv.id,
+      error: error.message,
+    });
+  }
+}
+
 export async function devolverAtendimentoAoAgente(
   deps: RetomadaDeps,
   input: {
@@ -195,13 +225,20 @@ export async function devolverAtendimentoAoAgente(
      * Inclui a resposta que ainda está saindo (`fn_conversa_devolver_se_parada`).
      */
     semSinalHumanoDesde?: string;
+    /**
+     * Uma PESSOA devolveu: a IA responde a última mensagem do cliente que ficou sem
+     * resposta, se ela tem até 10 minutos (`./responder-ao-devolver.ts`). Ausente = só
+     * devolve: o prazo vencido (cron), fechar a conversa e a passagem técnica, que já
+     * pede o turno dela.
+     */
+    responderPendente?: { ignorarMensagemId?: string | null };
   },
 ): Promise<RetomadaResultado> {
   const { supabase, organizationId } = deps;
 
   const { data: convData, error: convErr } = await supabase
     .from("conversations")
-    .select("id, contact_id, status, assigned_to_user_id, assignee_kind, bot_silenced_until")
+    .select("id, contact_id, status, assigned_to_user_id, assignee_kind, bot_silenced_until, metadata")
     .eq("id", input.conversationId)
     .eq("organization_id", organizationId)
     .maybeSingle();
@@ -243,8 +280,9 @@ export async function devolverAtendimentoAoAgente(
   // ele falava neste intervalo. Se a devolução não acontecer, a marca volta ao que era.
   //
   // Conversa que JÁ está com a IA não troca de mãos: não há turno de antes da pessoa para
-  // recusar, e a marca derrubaria a resposta em andamento, sem outra no lugar. A encerrada
-  // e a do prazo vencido (cron) seguem com a marca.
+  // recusar, e a marca derrubaria a resposta em andamento, sem outra no lugar. Ali o instante
+  // vai em `confirmada_em` (passo 2), que a fronteira do turno não lê. A encerrada e a do
+  // prazo vencido (cron) seguem com a marca.
   const jaSemTravas =
     input.semSinalHumanoDesde === undefined && !travaEstavaLigada && comAIa(conv) && STATUS_REATIVAVEIS.has(conv.status ?? "");
   const quemDevolveu = (deps.actor.type === "user" ? "pessoa" : "automatica") satisfies QuemDevolveu;
@@ -356,7 +394,9 @@ export async function devolverAtendimentoAoAgente(
   // null` (CHECK conversations_assignee_kind_coherence) — o filtro de dono nulo na
   // função é o guarda otimista: se alguém assumiu entre o release e aqui, 0 linhas e a gente
   // reporta o conflito em vez de estourar a constraint. A do prazo vencido já fez isto acima.
-  if (corte === undefined && !(jaSemTravas && (await confirmarComAIa(supabase, organizationId, conv)))) {
+  const confirmada = corte === undefined && jaSemTravas && (await confirmarComAIa(supabase, organizationId, conv));
+  if (confirmada) await gravarConfirmacao(supabase, organizationId, conv, quemDevolveu);
+  if (corte === undefined && !confirmada) {
     const proximoStatus = STATUS_REATIVAVEIS.has(conv.status ?? "")
       ? STATUS_DEVOLVIDA
       : (conv.status ?? "open");
@@ -415,6 +455,18 @@ export async function devolverAtendimentoAoAgente(
     });
   }
 
+  // Conversa que já estava com a IA não voltou de ninguém: a segunda devolução seguida não
+  // pede outra resposta. Silêncio vencido conta como volta: a mensagem dele não teve turno.
+  const responder = async () => {
+    if (!input.responderPendente || (jaEstavaComOAgente && !travaEstavaLigada)) return;
+    await responderAoDevolver(deps.servico ?? (() => supabase), {
+      organizationId,
+      conversationId: input.conversationId,
+      requestId: deps.requestId,
+      ignorarMensagemId: input.responderPendente.ignorarMensagemId ?? null,
+    });
+  };
+
   // (4) Sinal durável de fim do episódio. AWAITED, não fire-and-forget, pela
   // mesma razão que a rota original documentava: é o ÚNICO produtor do sinal que
   // retoma um follow-up pausado por passagem a humano (lib/followup/reactivity.ts).
@@ -432,6 +484,8 @@ export async function devolverAtendimentoAoAgente(
     p_organization_id: organizationId,
   });
   if (emitErr) {
+    // O cliente não espera por causa do acompanhamento: repetir a devolução não pediria de novo.
+    await responder();
     return { ok: false, erro: "resume_signal_failed", detalhe: emitErr.message };
   }
 
@@ -439,6 +493,9 @@ export async function devolverAtendimentoAoAgente(
   if (conv.contact_id !== null && continuidade.houveAtendimentoHumano) {
     await gravarCheckpointDeRetomada(escritor, organizationId, conv.contact_id, continuidade);
   }
+
+  // Depois do checkpoint: o turno pedido aqui já abre sabendo o que a pessoa combinou.
+  await responder();
 
   // (6) Passagem de atendimento é evento de vida do negócio — a ida já emitia
   // `handoff_triggered` e a volta não emitia nada, então a linha do tempo mostrava

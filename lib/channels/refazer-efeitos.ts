@@ -367,11 +367,12 @@ export async function pausarPelaSaidaRetomada(
   const { em, ...pausa } = alvo;
   const { data } = await admin
     .from("conversations")
-    .select("retomada_em:metadata->ia_retomada->>em")
+    .select("retomada_em:metadata->ia_retomada->>em, confirmada_em:metadata->ia_retomada->>confirmada_em")
     .eq("organization_id", alvo.organizationId)
     .eq("id", alvo.conversationId)
     .maybeSingle();
-  const devolvida = (data as { retomada_em?: string | null } | null)?.retomada_em;
-  if (devolvida && Date.parse(devolvida) >= Date.parse(em)) return;
+  const marca = data as { retomada_em?: string | null; confirmada_em?: string | null } | null;
+  const depois = (instante: string | null | undefined) => !!instante && Date.parse(instante) >= Date.parse(em);
+  if (depois(marca?.retomada_em) || depois(marca?.confirmada_em)) return;
   await pausarIaPorAtendimentoManual(admin, { ...pausa, agora: new Date(em) });
 }

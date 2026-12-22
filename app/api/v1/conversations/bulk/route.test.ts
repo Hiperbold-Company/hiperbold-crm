@@ -564,11 +564,11 @@ describe("POST /api/v1/conversations/bulk", () => {
     expect(devolverAtendimentoAoAgente).toHaveBeenCalledTimes(2);
     expect(devolverAtendimentoAoAgente).toHaveBeenCalledWith(
       expect.objectContaining({ organizationId: ORG_A }),
-      { conversationId: CONV_A, expectedAssignee: USER },
+      { conversationId: CONV_A, expectedAssignee: USER, responderPendente: {} },
     );
     expect(devolverAtendimentoAoAgente).toHaveBeenCalledWith(
       expect.objectContaining({ organizationId: ORG_A }),
-      { conversationId: CONV_A2, expectedAssignee: USER },
+      { conversationId: CONV_A2, expectedAssignee: USER, responderPendente: {} },
     );
   });
 

@@ -28,13 +28,29 @@ export function marcaDeRetomada(por: QuemDevolveu, agora: Date): MarcaDeRetomada
   return { em: agora.toISOString(), por };
 }
 
-/** Lê a marca sem confiar na forma do `metadata` (jsonb livre). */
+/**
+ * A pessoa devolveu uma conversa que JÁ estava com a IA. `em` fica como estava, porque é ele
+ * que tira a vez do turno em andamento (`requireCurrentAutonomousTurn`); o instante de agora
+ * vai em `confirmada_em`.
+ */
+export function marcaConfirmada(anterior: unknown, por: QuemDevolveu, agora: Date): Record<string, unknown> {
+  const base = anterior && typeof anterior === "object" && !Array.isArray(anterior) ? anterior : { por };
+  return { ...base, confirmada_em: agora.toISOString() };
+}
+
+/**
+ * Lê a marca sem confiar na forma do `metadata` (jsonb livre). `em` é a última vez que
+ * alguém devolveu: a devolução ou a confirmação, a mais nova.
+ */
 export function lerMarcaDeRetomada(metadata: unknown): MarcaDeRetomada | null {
   if (!metadata || typeof metadata !== "object") return null;
   const bruta = (metadata as Record<string, unknown>)[CHAVE_DA_RETOMADA_DA_IA];
   if (!bruta || typeof bruta !== "object") return null;
-  const { em, por } = bruta as Record<string, unknown>;
-  if (typeof em !== "string" || !Number.isFinite(Date.parse(em))) return null;
+  const { em: devolvida, confirmada_em, por } = bruta as Record<string, unknown>;
+  const em = [devolvida, confirmada_em]
+    .filter((i): i is string => typeof i === "string" && Number.isFinite(Date.parse(i)))
+    .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+  if (em === undefined) return null;
   if (por !== "pessoa" && por !== "automatica") return null;
   return { em, por };
 }

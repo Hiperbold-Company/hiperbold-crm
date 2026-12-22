@@ -429,8 +429,8 @@ describe("o arquivo de webhook dos outros canais é relido", () => {
     expect(avisos()).toBe(0);
   });
 
-  it("alguém devolveu a conversa à IA depois da saída: a retomada não pausa de novo", async () => {
-    banco.conversations![0]!.retomada_em = minAtras(5);
+  it.each(["retomada_em", "confirmada_em"])("alguém devolveu a conversa à IA depois da saída (%s): a retomada não pausa de novo", async (marca) => {
+    banco.conversations![0]![marca] = minAtras(5);
     arquivar(evento(40, { fromMe: true }), { received_at: minAtras(40) });
     await reprocessarArquivoDosCanais(admin, AGORA, "r");
     expect(novas()).toHaveLength(1);
