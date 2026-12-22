@@ -3,6 +3,7 @@
  * e nada aqui aceita `organization_id`: a organização vem do `requireRole()`,
  * nunca do corpo.
  */
+import { erroDaJanela } from "./janela";
 import { z } from "zod";
 
 import { filtroDeAudienciaSchema } from "./audiencia";
@@ -104,13 +105,18 @@ export const criarCampanhaSchema = z
     message: "Escolha o funil antes da etapa — etapa sem funil seria um card sem coluna.",
     path: ["stage_id"],
   })
-  .refine(
-    (c) =>
-      c.janela_inicio_hora == null ||
-      c.janela_fim_hora == null ||
-      c.janela_fim_hora > c.janela_inicio_hora,
-    { message: "A janela precisa terminar depois de começar.", path: ["janela_fim_hora"] },
-  );
+  // As duas horas ou nenhuma, e o fim depois do início. Na EDIÇÃO a mesma régua
+  // fica na rota, que conhece a ponta já gravada.
+  .superRefine((c, ctx) => {
+    const erro = erroDaJanela(c.janela_inicio_hora, c.janela_fim_hora);
+    if (erro) {
+      ctx.addIssue({
+        code: "custom",
+        message: erro,
+        path: [c.janela_fim_hora == null ? "janela_fim_hora" : c.janela_inicio_hora == null ? "janela_inicio_hora" : "janela_fim_hora"],
+      });
+    }
+  });
 
 /** Edição de rascunho: tudo opcional, e a mesma checagem de base legal na rota. */
 export const editarCampanhaSchema = z

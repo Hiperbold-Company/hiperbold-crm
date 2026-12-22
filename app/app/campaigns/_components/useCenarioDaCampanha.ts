@@ -10,13 +10,18 @@
  */
 import { useModelosDaCampanha } from "@/hooks/campanhas/useCampanhas";
 import { useChannelSessions } from "@/hooks/channels/useChannelSessions";
+import { useDepoisDeMontar } from "@/hooks/ui/useDepoisDeMontar";
 
 import type { CamposDaCampanha } from "./camposDaCampanha";
 import { modeloTemCabecalhoDeImagem, variaveisIncompletas } from "./ModeloDaCampanha";
 import { tipoDoProvider, type TipoDeCampanha } from "./TipoDaCampanha";
 
 export function useCenarioDaCampanha(campos: CamposDaCampanha) {
-  const canais = useChannelSessions();
+  // O menu busca a mesma lista antes de esta tela hidratar; com ela no cache, o
+  // primeiro render do cliente traria opções que o HTML do servidor não tem.
+  const depoisDeMontar = useDepoisDeMontar();
+  const sessoes = useChannelSessions();
+  const canais = { ...sessoes, data: depoisDeMontar ? sessoes.data : undefined };
   const { canal, modelo } = campos;
   const doCanal = useModelosDaCampanha(canal);
 
