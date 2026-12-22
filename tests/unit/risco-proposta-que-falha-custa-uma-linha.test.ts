@@ -64,7 +64,14 @@ function adminDuble() {
           select: () => ({
             eq: () => ({
               in: () => ({
-                order: () => ({ range: async () => ({ data: [], error: null, count: 0 }) }),
+                order: () => ({
+                  // Já observados em dia: a primeira observação é silenciosa e não abre proposta.
+                  range: async () => ({
+                    data: estados.map((e) => ({ lead_id: e.leadId, bucket: "em_dia" })),
+                    error: null,
+                    count: estados.length,
+                  }),
+                }),
               }),
             }),
           }),
