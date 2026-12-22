@@ -520,6 +520,30 @@ describe("crm_resume_ai_attendance", () => {
     expect(responderAoDevolver.mock.calls.map((c) => c[1])).toEqual([expect.objectContaining({ conversationId: CONV })]);
   });
 
+  it("token de integração devolve, sem acionar a IA na mensagem pendente", async () => {
+    responderAoDevolver.mockClear();
+    const resolve: Resolver = (q) =>
+      q.tabela === "conversations" && q.terminal === "maybeSingle"
+        ? {
+            data: {
+              id: CONV,
+              contact_id: null,
+              status: "claimed",
+              assigned_to_user_id: null,
+              assignee_kind: null,
+              bot_silenced_until: "infinity",
+            },
+          }
+        : { data: [] };
+    const res = (await crmResumeAiAttendance.handler(
+      { conversation_id: CONV },
+      { ...ctxDePessoa(resolve), actor: { type: "api_token", id: "tok", role: "manager" } } as McpContext,
+    )) as { resumed: boolean };
+
+    expect(res.resumed).toBe(true);
+    expect(responderAoDevolver).not.toHaveBeenCalled();
+  });
+
   it("conversa de outra organização não é encontrada", async () => {
     await expect(
       crmResumeAiAttendance.handler({ conversation_id: CONV }, ctxDePessoa(() => ({ data: null }))),

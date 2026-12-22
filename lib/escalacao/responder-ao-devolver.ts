@@ -23,6 +23,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { MARCA_DO_AVISO } from "@/lib/agent-engine/agent/aviso-fora-do-horario";
 import { velhaDemaisParaAIa } from "@/lib/channels/entrada-reprocessada";
 import { ehContatoPessoal, pedirDespachoDoAgente, type EntradaDeMensagem } from "@/lib/channels/pos-entrada";
+import { lerComandoDeControle } from "@/lib/escalacao/comando-de-canal";
 import { semRespostasAutomaticas } from "@/lib/escalacao/resposta-automatica-do-app";
 import { ehContatoDoNumeroInterno } from "@/lib/escalacao/numero-interno-de-aviso";
 import { parseServiceBoundary, type CurrentServiceBoundary } from "@/lib/atendimento/fronteira";
@@ -44,6 +45,8 @@ export type DesfechoDaRespostaAoDevolver =
 const ENCERRADA = new Set(["closed", "resolved", "archived"]);
 /** Saídas lidas depois da mensagem do cliente: em 10 minutos, sobra. */
 const SAIDAS_LIDAS = 50;
+/** Mensagens do cliente lidas para achar a mais nova pelo relógio do aparelho. */
+const ENTRADAS_LIDAS = 50;
 
 interface Mensagem {
   id: string;
@@ -122,7 +125,7 @@ async function pedirSePendente(
   const silencio = conversa.bot_silenced_until;
   if (silencio !== null && !(Date.parse(silencio) <= agora)) return "conversa_nao_atendida_pela_ia";
 
-  const m = lido<Mensagem | null>(
+  const entradas = lido<Mensagem[] | null>(
     await db
       .from("messages")
       .select("id, body, sent_at, created_at, service_revision, demanda_id, demanda_revision, metadata")
@@ -130,12 +133,14 @@ async function pedirSePendente(
       .eq("conversation_id", alvo.conversationId)
       .eq("direction", "inbound")
       .not("type", "in", "(reaction,system)")
+      // Histórico importado e entrada tardia não acordam a IA (`METADATA_DA_ENTRADA_TARDIA`), nem
+      // escondem a mensagem de verdade por terem sido gravados depois dela.
+      .or("metadata->>historico_importado.is.null,metadata->>historico_importado.neq.true")
       .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+      .limit(ENTRADAS_LIDAS),
   );
-  // Histórico importado e entrada tardia não acordam a IA (`METADATA_DA_ENTRADA_TARDIA`).
-  if (!m || String(m.metadata?.historico_importado ?? "") === "true") return "sem_mensagem";
+  const m = maisNova(entradas ?? []);
+  if (!m) return "sem_mensagem";
   if (velhaDemaisParaAIa(m.sent_at ?? m.created_at, agora)) return "mensagem_antiga";
   if (await jaRespondida(db, org, alvo.conversationId, m, alvo.ignorarMensagemId ?? null)) return "ja_respondida";
 
@@ -152,13 +157,23 @@ async function pedirSePendente(
     origem: "devolucao",
   };
   // Quem pediu para sair: o turno seria vetado no envio, depois de gastar o modelo.
-  const contato = lido<{ is_blocked: boolean | null } | null>(
-    await db.from("contacts").select("is_blocked").eq("organization_id", org).eq("id", conversa.contact_id).maybeSingle(),
+  // O anonimizado também: a cadeia de envio veta sempre.
+  const contato = lido<{ is_blocked: boolean | null; is_anonymized: boolean | null } | null>(
+    await db
+      .from("contacts")
+      .select("is_blocked, is_anonymized")
+      .eq("organization_id", org)
+      .eq("id", conversa.contact_id)
+      .maybeSingle(),
   );
-  if (!contato || contato.is_blocked) return "contato_fora_da_ia";
+  if (!contato || contato.is_blocked || contato.is_anonymized) return "contato_fora_da_ia";
   // As guardas que a ingestão faz ANTES do pedido e que o drain não repete.
   if (await ehContatoDoNumeroInterno(db, org, conversa.contact_id)) return "contato_fora_da_ia";
   if (await ehContatoPessoal(admin, entrada)) return "contato_fora_da_ia";
+
+  // O carimbo vai ANTES da leitura dos pendentes: o drain que pegar o pedido no meio já copia
+  // a fronteira de agora, em vez de nascer com a velha e morrer calado.
+  if (!(await carimbarAtendimentoAtual(db, org, alvo.conversationId, m))) return "conversa_nao_atendida_pela_ia";
 
   // Pedido ainda por processar: o drain vai lê-lo já com a conversa devolvida.
   const pendentes = lido<unknown[] | null>(
@@ -172,16 +187,23 @@ async function pedirSePendente(
       .eq("status", "pending")
       .limit(1),
   );
-
-  if (!(await carimbarAtendimentoAtual(db, org, alvo.conversationId, m))) return "conversa_nao_atendida_pela_ia";
   if ((pendentes ?? []).length > 0) return "ja_na_fila";
   return (await pedirDespachoDoAgente(admin, entrada)) ? "pedida" : "falhou";
+}
+
+/** A mais nova pela mesma ordem do drain: `sent_at` (ou `created_at`), com desempate pela gravação. */
+function maisNova(mensagens: Mensagem[]): Mensagem | undefined {
+  const escrita = (m: Mensagem) => Date.parse(m.sent_at ?? m.created_at);
+  return [...mensagens].sort(
+    (a, b) => escrita(b) - escrita(a) || Date.parse(b.created_at) - Date.parse(a.created_at),
+  )[0];
 }
 
 /**
  * Alguém (gente ou IA) escreveu depois da mensagem? Nos dois relógios, como em
  * `lib/channels/refazer-efeitos.ts`: a fala antiga que só entrou agora não respondeu a ela.
  * Envio que falhou não chegou; saudação do app e aviso de fora do horário não respondem.
+ * O `#off`/`#on` digitado no celular é ordem para o CRM, não fala com o cliente.
  */
 async function jaRespondida(
   db: SupabaseClient,
@@ -190,10 +212,16 @@ async function jaRespondida(
   m: Mensagem,
   ignorarId: string | null,
 ): Promise<boolean> {
-  const saidas = lido<Array<{ id: string; sent_at: string | null; metadata: Record<string, unknown> | null }> | null>(
+  const saidas = lido<Array<{
+    id: string;
+    body: string | null;
+    sent_via: string | null;
+    sent_at: string | null;
+    metadata: Record<string, unknown> | null;
+  }> | null>(
     await db
       .from("messages")
-      .select("id, sent_at, metadata")
+      .select("id, body, sent_via, sent_at, metadata")
       .eq("organization_id", org)
       .eq("conversation_id", conversationId)
       .eq("direction", "outbound")
@@ -208,6 +236,7 @@ async function jaRespondida(
     (s) =>
       s.id !== ignorarId &&
       s.metadata?.[MARCA_DO_AVISO] !== true &&
+      !(s.sent_via === "external_device" && lerComandoDeControle(s.body) !== null) &&
       (s.sent_at === null || Date.parse(s.sent_at) >= escritaEm),
   );
 }

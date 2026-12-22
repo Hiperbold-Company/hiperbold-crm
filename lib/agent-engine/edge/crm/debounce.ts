@@ -78,6 +78,11 @@ export interface AlvoDaRajada {
  * comparada por TEXTO: payload sem a chave não recebe carona, em vez de derrubar
  * o dreno num cast de uuid.
  *
+ * O job cuja FRONTEIRA de atendimento já não é a da conversa também fica fora: ele será
+ * recusado no claim (`service_boundary_stale`) e levaria a mensagem de carona para o nada.
+ * Sem resposta em dobro: o velho não fala, só o novo. A régua é a de
+ * `assertCurrentServiceBoundary`: job sem demanda continua valendo quando a primeira abre.
+ *
  * `order by created_at asc`: com dois jobs pendentes da mesma conversa (um
  * adiado pela janela + um da rajada), a âncora é o MAIS ANTIGO — é dele que o
  * teto conta e é ele que o contato está esperando.
@@ -88,6 +93,14 @@ const SQL_JOB_PARA_COALESCER = `select id, payload, created_at, run_after from j
    and kind = 'inbound_turn' and status = 'pending'
    and (run_after > now() or created_at + ($3::int * interval '1 millisecond') > now())
    and ${jobNaoRetidoSql()}
+   and exists (
+     select 1 from conversations c
+       left join demandas d on d.organization_id = c.organization_id and d.id = c.current_demanda_id
+      where c.organization_id = $1 and c.id::text = $4::text
+        and job_queue.payload #>> '{service_boundary,service_revision}' = c.service_revision::text
+        and (job_queue.payload #>> '{service_boundary,demanda_id}' is null
+          or (job_queue.payload #>> '{service_boundary,demanda_id}' = d.id::text
+            and job_queue.payload #>> '{service_boundary,demanda_revision}' = d.revision::text)))
  order by created_at asc
  limit 1`;
 

@@ -382,8 +382,13 @@ export const crmResumeAiAttendance: McpToolDefinition<typeof retomarInputShape> 
         requestId: ctx.requestId,
         apiTokenId: ctx.apiTokenId,
       },
-      // Quem chega aqui é uma pessoa (a recusa acima): vale a mesma regra do botão.
-      { conversationId: input.conversation_id, responderPendente: {} },
+      // A regra do botão (responder o que ficou pendente) é de quem devolve com a mão. Token de
+      // integração também chega aqui, porque a recusa acima só barra o agente: ele devolve e
+      // a IA espera a próxima mensagem do cliente.
+      {
+        conversationId: input.conversation_id,
+        ...(ctx.actor.type === "user" ? { responderPendente: {} } : {}),
+      },
     );
     if (!resultado.ok) throw new Error(resultado.erro);
 

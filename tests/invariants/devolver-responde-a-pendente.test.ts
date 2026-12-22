@@ -114,6 +114,10 @@ function cliente(papel: Papel): Cliente {
         return q;
       },
       or: (texto: string) => {
+        if (texto === "metadata->>historico_importado.is.null,metadata->>historico_importado.neq.true") {
+          filtros.push("metadata->>'historico_importado' is distinct from 'true'");
+          return q;
+        }
         const m = /^(\w+)\.is\.null,\1\.(lte|lt)\."(.+)"$/.exec(texto);
         if (!m) throw new Error(`dublê: or não traduzido ${texto}`);
         filtros.push(`(${m[1]} is null or ${m[1]} ${m[2] === "lt" ? "<" : "<="} ${p(m[3])}::timestamptz)`);
@@ -148,15 +152,15 @@ function cliente(papel: Papel): Cliente {
 }
 
 let n = 0;
-/** Mensagem escrita e gravada há `segundos`, pelo relógio do BANCO. */
-function mensagem(direcao: "inbound" | "outbound", segundos: number, extra: { via?: string; metadata?: object; status?: string; texto?: string } = {}) {
+/** Mensagem escrita há `segundos` (e gravada junto, ou há `gravadaHa`), pelo relógio do BANCO. */
+function mensagem(direcao: "inbound" | "outbound", segundos: number, extra: { via?: string; metadata?: object; status?: string; texto?: string; gravadaHa?: number } = {}) {
   const id = `de701000-0000-4000-9000-${String(++n).padStart(12, "0")}`;
   sql(`insert into public.messages (id, organization_id, conversation_id, channel_session_id, contact_id,
       type, direction, status, body, sent_via, sent_at, created_at, metadata)
     values ('${id}','${ORG}','${CONV}','${CANAL}','${CONTATO}','text','${direcao}',
       '${extra.status ?? (direcao === "inbound" ? "delivered" : "sent")}','${extra.texto ?? "Qual o valor?"}',
       '${extra.via ?? (direcao === "inbound" ? "external_device" : "user")}',
-      now() - interval '${segundos} seconds', now() - interval '${segundos} seconds',
+      now() - interval '${segundos} seconds', now() - interval '${extra.gravadaHa ?? segundos} seconds',
       '${JSON.stringify(extra.metadata ?? {})}'::jsonb);`);
   return id;
 }
@@ -271,6 +275,9 @@ describe("pessoa devolve com mensagem do cliente sem resposta", () => {
     ["contato pessoal", () => (mensagem("inbound", 60), sql(`update public.contacts set is_personal=true where id='${CONTATO}';`))],
     ["contato bloqueado (pediu para sair)", () => (mensagem("inbound", 60, { texto: "parar" }),
       sql(`update public.contacts set is_blocked=true where id='${CONTATO}';`))],
+    ["contato anonimizado", () => (mensagem("inbound", 60), sql(`update public.contacts set is_anonymized=true, anonymized_at=now() where id='${CONTATO}';`))],
+    ["a equipe falou do #off no meio de uma frase", () => (mensagem("inbound", 120),
+      mensagem("outbound", 60, { via: "external_device", texto: "já mandei o #off" }))],
     ["a demanda foi encerrada", () => (mensagem("inbound", 60),
       sql(`update public.demandas set desfecho='resolvida', fechada_em=now() where organization_id='${ORG}';`))],
   ])("%s: a IA não responde", async (_n, preparar) => {
@@ -286,6 +293,35 @@ describe("pessoa devolve com mensagem do cliente sem resposta", () => {
   ])("%s não conta como resposta", async (_n, extra) => {
     const id = mensagem("inbound", 120);
     mensagem("outbound", 118, extra);
+    comAPessoa();
+    await devolver();
+    expect(pedidos()).toBe(id);
+  });
+
+  it("`#off` digitado no celular não é resposta: o turno nasce e não se cala", async () => {
+    const id = mensagem("inbound", 120);
+    mensagem("outbound", 60, { via: "external_device", texto: " #OFF " });
+    comAPessoa();
+    await devolver();
+    expect(pedidos()).toBe(id);
+    await drenar();
+    const [job] = await turnos();
+    expect(
+      await ultimaInboundJaRespondida(pool, { organizationId: ORG, contactId: CONTATO, conversationId: CONV, jobId: job!.id }),
+    ).toBe(false);
+  });
+
+  it("histórico importado gravado depois não esconde a mensagem de verdade", async () => {
+    const id = mensagem("inbound", 120);
+    mensagem("inbound", 100, { gravadaHa: 5, metadata: { historico_importado: "true" } });
+    comAPessoa();
+    await devolver();
+    expect(pedidos()).toBe(id);
+  });
+
+  it("a última é a que o cliente escreveu por último, não a que foi gravada por último", async () => {
+    const id = mensagem("inbound", 60);
+    mensagem("inbound", 11 * 60, { gravadaHa: 5 });
     comAPessoa();
     await devolver();
     expect(pedidos()).toBe(id);
@@ -331,6 +367,72 @@ describe("pessoa devolve com mensagem do cliente sem resposta", () => {
     comAPessoa();
     expect(await devolver({})).toMatchObject({ ok: true });
     expect(pedidos()).toBe("");
+  });
+});
+
+describe("a fronteira do atendimento mudou com pedido ou turno na fila", () => {
+  const pedir = (id: string) =>
+    cliente("servico").rpc("emit_event" as never, {
+      p_event_type: "ai_agent.dispatch_requested",
+      p_entity_kind: "message",
+      p_entity_id: id,
+      p_payload: { organization_id: ORG, conversation_id: CONV, contact_id: CONTATO, channel_session_id: CANAL, inbound_message_id: id },
+      p_metadata: {},
+      p_organization_id: ORG,
+    } as never);
+  const mudarDemanda = () =>
+    sql(`update public.demandas set proximo_passo='Mandar o orçamento' where organization_id='${ORG}';`);
+
+  it("o turno velho na fila não leva o pedido novo de carona: só o novo roda", async () => {
+    await pedir(mensagem("inbound", 60));
+    await drenar(8_000);
+    const [velho] = await turnos();
+    sql(`update public.conversations set bot_silenced_until='infinity' where id='${CONV}';`);
+    mudarDemanda();
+
+    await devolver();
+    await drenar(8_000);
+
+    const jobs = await turnos();
+    expect(jobs).toHaveLength(2);
+    await expect(withServiceJob(pool, await pegar(velho!.id), async () => "rodou")).rejects.toThrow("service_boundary_stale");
+    sql(`update public.job_queue set status='failed' where id='${velho!.id}';`);
+    await expect(withServiceJob(pool, await pegar(jobs[1]!.id), async () => "rodou")).resolves.toBe("rodou");
+  });
+
+  it.each([
+    ["mesma fronteira", () => undefined],
+    ["o turno nasceu antes da primeira demanda", () =>
+      sql(`update public.job_queue set payload=jsonb_set(jsonb_set(payload,'{service_boundary,demanda_id}','null'),'{service_boundary,demanda_revision}','null')
+        where organization_id='${ORG}';`)],
+  ])("CONTROLE: %s segue dando carona", async (_n, preparar) => {
+    await pedir(mensagem("inbound", 60));
+    await drenar(8_000);
+    preparar();
+    await pedir(mensagem("inbound", 1));
+    await drenar(8_000);
+    expect(await turnos()).toHaveLength(1);
+  });
+
+  it("o drain pega o pedido pendente no meio da devolução: o turno já nasce com o atendimento de agora", async () => {
+    await pedir(mensagem("inbound", 60));
+    mudarDemanda();
+    const db = cliente("servico");
+    const comDrainNoMeio = {
+      rpc: db.rpc,
+      from: (tabela: string) => {
+        const q = db.from(tabela) as unknown as { then: (ok: (v: unknown) => unknown) => Promise<unknown> };
+        if (tabela !== "event_log") return q;
+        const ler = q.then;
+        q.then = (ok) => ler(async (v) => (await drenar(), v)).then(ok);
+        return q;
+      },
+    } as unknown as Cliente;
+
+    expect(await responderAoDevolver(() => comDrainNoMeio, { organizationId: ORG, conversationId: CONV, requestId: "r" })).toBe("ja_na_fila");
+    const jobs = await turnos();
+    expect(jobs).toHaveLength(1);
+    await expect(withServiceJob(pool, await pegar(jobs[0]!.id), async () => "rodou")).resolves.toBe("rodou");
   });
 });
 

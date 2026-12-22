@@ -369,7 +369,7 @@ describe("#3003 — guia curta: todo botão da barra diz o que faz", () => {
 describe("#3003 — a guia de Liberar não promete o automático quando ele não volta", () => {
   const VOLTA =
     "Solta esta conversa: ela fica sem dono e o atendimento automático volta a responder. " +
-    "Se a última mensagem do cliente tem até 10 minutos e ficou sem resposta, a IA responde. Se é mais antiga, ela espera o cliente escrever de novo.";
+    "Se a última mensagem do cliente tem até 10 minutos e ficou sem resposta, a IA tenta responder. Se é mais antiga, ela espera o cliente escrever de novo.";
   const FILA = "Solta esta conversa: ela fica sem dono e volta para a fila, esperando um atendente.";
   const minha = { assigned_to_user_id: "u1", assignee_kind: "user", bot_silenced_until: "infinity" };
 

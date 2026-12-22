@@ -243,7 +243,7 @@ export function ConversationHeader({
   const comARegraDaIa = (dica: string) =>
     encerrada || conversation.is_group
       ? dica
-      : `${dica} ${t("Se a última mensagem do cliente tem até 10 minutos e ficou sem resposta, a IA responde. Se é mais antiga, ela espera o cliente escrever de novo.")}`;
+      : `${dica} ${t("Se a última mensagem do cliente tem até 10 minutos e ficou sem resposta, a IA tenta responder. Se é mais antiga, ela espera o cliente escrever de novo.")}`;
   /**
    * ASSUMIR A CONVERSA DE UM COLEGA (oficial, item 153). Quem pode reatribuir
    * (atendente ou acima, a mesma régua do Transferir) pega para si sem depender
