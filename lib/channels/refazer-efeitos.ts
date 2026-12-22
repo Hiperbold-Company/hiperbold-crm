@@ -112,7 +112,7 @@ async function jaRespondida(db: SupabaseClient, organizationId: string, m: Mensa
     .eq("direction", "outbound")
     .neq("status", "failed")
     .gt("created_at", m.created_at);
-  if (m.sent_at) consulta = consulta.or(`sent_at.is.null,sent_at.gt.${new Date(m.sent_at).toISOString()}`);
+  if (m.sent_at) consulta = consulta.or(`sent_at.is.null,sent_at.gt."${new Date(m.sent_at).toISOString()}"`);
   const { data, error } = await consulta.limit(1);
   if (error) throw new FalhaTransitoriaDeIngestao("messages", error);
   return (data ?? []).length > 0;

@@ -63,11 +63,12 @@ async function rodarPassos(requestId: string): Promise<{ result: Resultado; falh
   };
   const falhas: string[] = [];
   type Admin = ReturnType<typeof createAdminClient>;
-  // Os efeitos primeiro: a mensagem já está na conversa e o cliente espera a resposta.
+  // O arquivo primeiro: um "PARE" ou a resposta da equipe que ainda está nele precisa entrar antes de
+  // pedirmos resposta da IA a uma mensagem anterior da mesma conversa.
   const passos: Array<[string, (admin: Admin) => Promise<Partial<Resultado>>]> = [
-    ["efeitos", (admin) => refazerEfeitosPendentes(admin, agora, requestId)],
     ["por_qr", (admin) => reprocessarArquivoDeWebhooks(admin, agora, requestId)],
     ["canais", (admin) => reprocessarArquivoDosCanais(admin, agora, requestId)],
+    ["efeitos", (admin) => refazerEfeitosPendentes(admin, agora, requestId)],
   ];
   for (const [nome, passo] of passos) {
     try {

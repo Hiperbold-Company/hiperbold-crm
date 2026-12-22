@@ -94,7 +94,7 @@ function consulta(t: string, op: "select" | "insert" | "update", valores?: Linha
   q.order = (c: string) => (ordem.push(c), q);
   q.or = (expr: string) => {
     // Só a forma que a retomada usa: `col.is.null,col.gt.valor`. As outras seguem sem efeito.
-    const m = /^(\w+)\.is\.null,\1\.gt\.(.+)$/.exec(expr);
+    const m = /^(\w+)\.is\.null,\1\.gt\."(.+)"$/.exec(expr);
     if (m) filtros.push((l) => l[m[1]!] == null || Date.parse(String(l[m[1]!])) > Date.parse(m[2]!));
     return q;
   };

@@ -23,16 +23,22 @@ beforeEach(() => {
 });
 
 it("o primeiro passo cai: os outros rodam, o que fizeram é auditado e a resposta é 500", async () => {
-  p.efeitos.mockRejectedValue(new Error("query_failed"));
+  p.qr.mockRejectedValue(new Error("query_failed"));
   const res = await chamar();
   expect(res.status).toBe(500);
-  expect(p.qr).toHaveBeenCalledTimes(1);
   expect(p.canais).toHaveBeenCalledTimes(1);
-  expect(p.audit).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ processadas: 3 }) }));
+  expect(p.efeitos).toHaveBeenCalledTimes(1);
+  expect(p.audit).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ processadas: 2 }) }));
 });
 
 it("tudo certo: soma os passos e responde 200", async () => {
   const res = await chamar();
   expect(res.status).toBe(200);
   expect((await res.json()).data).toMatchObject({ lidas: 2, processadas: 3 });
+});
+
+it("o arquivo entra antes dos efeitos: o PARE guardado vale antes de pedir resposta da IA", async () => {
+  await chamar();
+  const ordem = [p.qr, p.canais, p.efeitos].map((f) => f.mock.invocationCallOrder[0]!);
+  expect(ordem).toEqual([...ordem].sort((a, b) => a - b));
 });
