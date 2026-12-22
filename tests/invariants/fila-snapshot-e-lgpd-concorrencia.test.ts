@@ -56,10 +56,11 @@ async function anonymize(client:pg.PoolClient,f:Fixture,commit=true) {
   await client.query("select public.fn_lgpd_cascade_redact_contact($1,$2,$3)",[f.org,f.contact,randomUUID()]);
   if(commit) await client.query("commit");
 }
+const updateDireto="update public.contacts set is_anonymized=true,anonymized_at=clock_timestamp() where id=$1 and organization_id=$2 returning id";
+// Desde a 1309 só o servidor grava estes campos: o UPDATE direto que resta é o da chave de serviço.
 async function anonymizeDirect(client:pg.PoolClient,f:Fixture,commit=true) {
-  await client.query("begin; set local role authenticated; set local statement_timeout='5s'");
-  await client.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({role:"authenticated",sub:f.user,aal:"aal1"})]);
-  const result=await client.query("update public.contacts set is_anonymized=true,anonymized_at=clock_timestamp() where id=$1 and organization_id=$2 returning id",[f.contact,f.org]);
+  await begin(client);
+  const result=await client.query(updateDireto,[f.contact,f.org]);
   if(commit) await client.query("commit");
   return result.rowCount;
 }
@@ -124,18 +125,16 @@ describe("congelamento de catálogo e anonimização em duas sessões",()=>{
 });
 
 
-describe("UPDATE direto da sessão também obedece à barreira de anonimização",()=>{
-  it("controle real: ACL/policy permitem a própria org e escondem a vizinha",async()=>{
+describe("UPDATE direto em contacts também obedece à barreira de anonimização",()=>{
+  it("a sessão não anonimiza pela tabela: a própria org é recusada, e a vizinha segue escondida",async()=>{
     const f=await fixture(),other=await fixture(),session=await pool.connect();
     try{
-      // Hiperbold (0967): o UPDATE da sessão em contacts é por coluna (sem as do CPF), então a
-      // pergunta é pela coluna que este caso escreve, não pela tabela inteira.
-      expect((await pool.query("select has_column_privilege('authenticated','public.contacts','is_anonymized','UPDATE') and has_column_privilege('authenticated','public.contacts','anonymized_at','UPDATE') as allowed")).rows[0].allowed).toBe(true);
-      expect(await anonymizeDirect(session,f,false)).toBe(1);
-      expect((await session.query("update contacts set is_anonymized=true,anonymized_at=clock_timestamp() where id=$1 returning id",[other.contact])).rowCount).toBe(0);
-      await session.query("commit");
-      expect((await pool.query("select is_anonymized from contacts where id=$1",[f.contact])).rows[0].is_anonymized).toBe(true);
-      expect((await pool.query("select is_anonymized from contacts where id=$1",[other.contact])).rows[0].is_anonymized).toBe(false);
+      await session.query("begin; set local role authenticated; set local statement_timeout='5s'");
+      await session.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({role:"authenticated",sub:f.user,aal:"aal1"})]);
+      expect((await session.query(updateDireto,[other.contact,other.org])).rowCount).toBe(0);
+      await expect(session.query(updateDireto,[f.contact,f.org])).rejects.toMatchObject({code:"42501",message:"contacts_fusao_e_anonimizacao_so_pelo_servidor"});
+      await session.query("rollback");
+      for(const alvo of [f,other]) expect((await pool.query("select is_anonymized from contacts where id=$1",[alvo.contact])).rows[0].is_anonymized).toBe(false);
     }finally{await session.query("rollback");session.release();}
   });
   it("controle causal: EXISTS sozinho também perde contra UPDATE direto ainda não commitado",async()=>{

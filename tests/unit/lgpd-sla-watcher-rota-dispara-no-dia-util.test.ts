@@ -15,7 +15,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET } from "@/app/api/v1/cron/lgpd-sla-watcher/route";
 
-const { triggerSlaAlarm, audit, banco } = vi.hoisted(() => ({
+const { triggerSlaAlarm, audit, banco, reemissao } = vi.hoisted(() => ({
+  reemissao: { reemitidos: 0, falhas: 0 },
   triggerSlaAlarm: vi.fn(),
   audit: vi.fn(),
   banco: { linhas: [] as unknown[] },
@@ -23,6 +24,8 @@ const { triggerSlaAlarm, audit, banco } = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth/cron-auth", () => ({ autorizaCron: () => true }));
 vi.mock("@/lib/audit", () => ({ audit: (...a: unknown[]) => audit(...a) }));
+// O alvo aqui é o alarme; a reemissão do pedido parado tem o invariante dela.
+vi.mock("@/lib/lgpd/reemitir-pedido-parado", () => ({ reemitirPedidosParados: async () => reemissao }));
 vi.mock("@/lib/branding/saida", () => ({ marcaDaSaida: async () => ({}) }));
 vi.mock("@/lib/lgpd/sla-alarm", () => ({
   triggerSlaAlarm: (...a: unknown[]) => triggerSlaAlarm(...a),
@@ -91,5 +94,16 @@ describe("rota lgpd-sla-watcher: o alarme sai no dia útil do limiar (#2346)", (
     const r = await rodarEm("2031-12-03");
     expect(r.disparados).toEqual(["dr-br"]);
     expect(r.corpo).toMatchObject({ below_threshold: 1, alarmed: 1 });
+  });
+
+  it("a rodada que só devolveu pedido parado à fila também fica registrada", async () => {
+    banco.linhas = [];
+    reemissao.reemitidos = 2;
+    try {
+      expect((await rodarEm("2026-11-17")).corpo).toMatchObject({ alarmed: 0, reemitted: 2 });
+      expect(audit).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ reemitted: 2 }) }));
+    } finally {
+      reemissao.reemitidos = 0;
+    }
   });
 });

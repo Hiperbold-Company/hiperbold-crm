@@ -22,8 +22,11 @@
  * úteis — mesma função que escreve a coluna, mesmo calendário do país da
  * organização.
  *
+ * Antes dos alarmes, a rodada reemite o pedido de exclusão da loja cujo evento não saiu
+ * (`lib/lgpd/reemitir-pedido-parado.ts`).
+ *
  * Auth: `Authorization: Bearer <INTERNAL_CRON_SECRET|INTERNAL_SECRET>` (fail-closed).
- * Audit: emite `lgpd.sla_watcher_run` quando houve alarme, dedup ou erro — tick
+ * Audit: emite `lgpd.sla_watcher_run` quando houve alarme, dedup, reemissão ou erro — tick
  *   de instalação sem solicitação vencida NÃO audita (ver a guarda "cron que não
  *   fez nada não audita", vigiada por `cron-audita-so-quando-ha-efeito.test.ts`).
  */
@@ -35,6 +38,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/lib/audit";
 import { perfilDoPais } from "@/lib/legal/perfil-do-pais";
 import { limiarDeDiasUteisAtingido } from "@/lib/lgpd/sla";
+import { reemitirPedidosParados } from "@/lib/lgpd/reemitir-pedido-parado";
 import { triggerSlaAlarm } from "@/lib/lgpd/sla-alarm";
 import { marcaDaSaida, type MarcaDeSaida } from "@/lib/branding/saida";
 import { STATUS_ENCERRADOS, type LgpdRequest, type LgpdRequestType } from "@/lib/lgpd/types";
@@ -112,6 +116,9 @@ export async function GET(req: NextRequest): Promise<Response> {
   // ────────────────────────────────────────────────────────────────────────
   const supabaseAdmin = createAdminClient();
 
+  // Antes da consulta dos prazos: se ela falhar, o pedido parado já voltou para a fila.
+  const reemissao = await reemitirPedidosParados(supabaseAdmin, agora);
+
   /** O corte do prefiltro para um tipo, no eixo corrido. */
   const corteDoPiso = (tipo: LgpdRequestType): string =>
     new Date(agora.getTime() - PISO_EM_DIAS_CORRIDOS[tipo] * 86_400_000).toISOString();
@@ -140,6 +147,14 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   if (queryError) {
     console.error("[lgpd-sla-watcher] query failed", queryError.message);
+    if (reemissao.reemitidos > 0) {
+      void audit({
+        action: "lgpd.sla_watcher_run",
+        requestId,
+        bypassedRls: true,
+        metadata: { reemitted: reemissao.reemitidos, errors: reemissao.falhas + 1 },
+      });
+    }
     return fail("internal_error", "Failed to query lgpd_requests.", 500, { requestId });
   }
 
@@ -150,7 +165,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   // ────────────────────────────────────────────────────────────────────────
   let alarmedCount = 0;
   let dedupedCount = 0;
-  let errorsCount = 0;
+  let errorsCount = reemissao.falhas;
   /** Linhas que o piso trouxe e o limiar em DIAS ÚTEIS ainda não alcançou. */
   let belowThreshold = 0;
 
@@ -277,7 +292,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   // reencontrado, e num caminho de compliance o registro de que o alarme
   // continua de pé vale mais que a linha economizada. O que sai é só o tick de
   // uma instalação sem nenhuma solicitação vencida — que é o caso normal.
-  if (alarmedCount > 0 || dedupedCount > 0 || errorsCount > 0) {
+  if (alarmedCount > 0 || dedupedCount > 0 || errorsCount > 0 || reemissao.reemitidos > 0) {
     void audit({
       action: "lgpd.sla_watcher_run",
       requestId,
@@ -288,6 +303,7 @@ export async function GET(req: NextRequest): Promise<Response> {
         alarmed: alarmedCount,
         deduped: dedupedCount,
         errors: errorsCount,
+        reemitted: reemissao.reemitidos,
         duration_ms: durationMs,
       },
     });
@@ -300,6 +316,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       alarmed: alarmedCount,
       deduped: dedupedCount,
       errors: errorsCount,
+      reemitted: reemissao.reemitidos,
     },
     { requestId },
   );
