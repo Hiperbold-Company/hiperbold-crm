@@ -7,6 +7,7 @@
  * INTEIRA, não só dentro da página.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as AjudantesDaRota from "@/lib/crm-b2b/route-helpers";
 import { NextRequest } from "next/server";
 
 import {
@@ -65,7 +66,7 @@ vi.mock("@/lib/auth/require-role", () => ({
 }));
 vi.mock("@/lib/propostas/porta", () => ({ sePropostasDesligadas: async () => null }));
 vi.mock("@/lib/crm-b2b/route-helpers", async (orig) => ({
-  ...(await orig<typeof import("@/lib/crm-b2b/route-helpers")>()),
+  ...(await orig<typeof AjudantesDaRota>()),
   seModuloB2bDesligado: async () => null,
 }));
 

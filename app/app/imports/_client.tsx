@@ -43,7 +43,6 @@ export function ImportsListClient() {
   const [message, setMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setCarregando(true);
     const qs = new URLSearchParams({ page: String(pagina), limit: String(tamanho) });
     const res = await fetch(`/api/v1/imports?${qs}`);
     const json = await res.json();
@@ -157,8 +156,12 @@ export function ImportsListClient() {
         tamanho={tamanho}
         total={total}
         carregando={carregando}
-        onPagina={setPagina}
+        onPagina={(n) => {
+          setCarregando(true);
+          setPagina(n);
+        }}
         onTamanho={(n) => {
+          setCarregando(true);
           setTamanho(n);
           setPagina(1);
         }}
