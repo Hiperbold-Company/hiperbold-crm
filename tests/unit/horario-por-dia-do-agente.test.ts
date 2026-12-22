@@ -30,6 +30,7 @@ import {
   horarioParaGravar,
   publicadaIgnoraOHorario,
   type GradeDeHorario,
+  type HorarioComGrade,
 } from "@/lib/ai/agents/horario-por-dia";
 import { versionCreateSchema } from "@/lib/ai/agents/validation";
 
@@ -177,7 +178,7 @@ describe("agente antigo, sem grade: o comportamento de hoje", () => {
   });
 
   it("ao salvar pela tela, o mesmo par vira grade e passa a valer", () => {
-    const salvo = horarioParaGravar({ timezone: FUSO, start: "18:00", end: "08:00", weekdays: [1] })!;
+    const salvo = horarioParaGravar<HorarioComGrade>({ timezone: FUSO, start: "18:00", end: "08:00", weekdays: [1] })!;
     expect(salvo.horario_por_dia).toEqual({ "1": { start: "18:00", end: "08:00" } });
     expect(salvo.start < salvo.end).toBe(true); // espelho nunca invertido
     expect(publicadaIgnoraOHorario(trigger(salvo))).toBe(false);
