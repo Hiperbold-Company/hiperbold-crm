@@ -8402,5 +8402,7 @@
   "A moeda não muda enquanto o negócio tem vendas registradas. Para mudá-la, exclua as vendas antes.": "商机有已登记的销售时不能更改货币。如需更改，请先删除这些销售。",
   "Excluiu um negócio com vendas registradas": "删除了有已登记销售的商机",
   "Registrar eventos, produtos e vendas no negócio": "在商机中登记事件、产品和销售",
-  "Anotar o que aconteceu na ficha do negócio, mexer nos produtos dele e registrar vendas.": "在商机详情中记录发生的事情、修改其产品并登记销售。"
+  "Anotar o que aconteceu na ficha do negócio, mexer nos produtos dele e registrar vendas.": "在商机详情中记录发生的事情、修改其产品并登记销售。",
+  "Registrou uma venda num negócio": "在商机中登记了一笔销售",
+  "Excluiu uma venda de um negócio": "从商机中删除了一笔销售"
 }

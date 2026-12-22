@@ -16872,5 +16872,8 @@
   "Preencha todas as variáveis do modelo do aviso ao atendente.": "Fill in all the variables of the agent notice template.",
   "Se a janela de 24 horas estiver fechada, sai o modelo {modelo}, sem o anexo.": "If the 24-hour window is closed, the template {modelo} is sent, without the attachment.",
   "A janela de resposta do número também precisa cobrir esses horários.": "The number's reply window must also cover these hours.",
-  "Aceitou o risco de conectar por QR Code": "Accepted the risk of connecting by QR code"
+  "Aceitou o risco de conectar por QR Code": "Accepted the risk of connecting by QR code",
+  "Registrou uma venda num negócio": "Recorded a sale on a deal",
+  "Excluiu uma venda de um negócio": "Deleted a sale from a deal",
+  "Excluiu um negócio com vendas registradas": "Deleted a deal with recorded sales"
 }
