@@ -12,9 +12,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLgpdRequest } from "@/hooks/useLgpdRequest";
 import { prazoEmBr } from "@/lib/lgpd/sla";
+import { STATUS_ENCERRADOS_SET } from "@/lib/lgpd/status-encerrados";
 import { SlaTimeline } from "./SlaTimeline";
 import { PreviewPanel } from "./PreviewPanel";
 import { ApproveButton } from "./ApproveButton";
+import { RefuseButton } from "./RefuseButton";
 import { AuditTrail } from "./AuditTrail";
 import type { LgpdRequestStatus, LgpdRequestType } from "@/hooks/useLgpdRequests";
 
@@ -36,6 +38,7 @@ const STATUS_LABELS: Record<LgpdRequestStatus, string> = {
   completed: "Concluído",
   failed: "Falhou",
   pending_review: "Revisão pendente",
+  refused: "Recusado",
 };
 
 const STATUS_VARIANT: Record<
@@ -47,6 +50,7 @@ const STATUS_VARIANT: Record<
   completed: "outline",
   failed: "destructive",
   pending_review: "secondary",
+  refused: "outline",
 };
 
 export function LgpdRequestDetail({ id, hrefDaLista = "/app/lgpd/requests" }: Props) {
@@ -152,6 +156,12 @@ export function LgpdRequestDetail({ id, hrefDaLista = "/app/lgpd/requests" }: Pr
           status={request.status}
           titular={titular}
         />
+        <RefuseButton
+          requestId={request.id}
+          status={request.status}
+          attempts={request.attempts}
+          requestPayload={request.request_payload}
+        />
       </div>
 
       {/* 2-col grid */}
@@ -167,6 +177,7 @@ export function LgpdRequestDetail({ id, hrefDaLista = "/app/lgpd/requests" }: Pr
                 received_at={request.received_at}
                 due_at={request.due_at}
                 request_type={request.request_type}
+                encerrado={STATUS_ENCERRADOS_SET.has(request.status)}
               />
             ) : (
               <p className="text-sm text-muted-foreground">{t("SLA não definido.")}</p>

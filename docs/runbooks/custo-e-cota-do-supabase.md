@@ -185,11 +185,14 @@ mesmo cron e com o piso também dentro do banco:
 | `OUTBOUND_COPIES_RETENTION_DAYS` | `30` | `outbound_copies`. Piso de **7**; as últimas que o anti-repetição compara nunca saem. |
 | `LEAD_CHECKPOINT_RETENTION_DAYS` | `180` | `lead_checkpoints` já superados. Piso de **30**; o vigente de cada atendimento nunca sai. |
 | `BILLING_TRIGGER_ALARM_RETENTION_DAYS` | `90` | `billing_trigger_alarmes` (alarme de gatilho de plano, 1009). Piso de **90**. |
+| `EVENT_CONTENT_RETENTION_DAYS` | `90` | O conteúdo pessoal de `event_log` já processado (1299): as chaves saem do `payload`, a linha fica. Piso de **14**. |
 
 O traço do turno tem um [leitor técnico pela API](../specs/leitor-tecnico-do-traco-do-turno.md), restrito a gerentes da organização. Ele explicita o limite consultável e projeta recibos sem mensagens livres de erro. É uma entrega parcial: a tela permanece na issue #3201; uma lista vazia não prova que houve expurgo.
 
 `event_log` não tem poda, de propósito: é o livro-razão que impede os gatilhos
-de tempo de reenviarem WhatsApp.
+de tempo de reenviarem WhatsApp. As linhas ficam para sempre; o que sai com
+o prazo acima é só o conteúdo pessoal dentro delas. Um evento já esvaziado leva
+`metadata.conteudo_esvaziado_em`, e o Reenviar da automação o recusa.
 
 O piso do audit não é sugestão de estilo: ele mora **dentro** de
 `fn_expurgar_auditoria_vencida`, então nem quem tem a chave de serviço apaga

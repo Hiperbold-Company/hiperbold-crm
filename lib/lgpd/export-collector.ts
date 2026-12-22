@@ -156,6 +156,13 @@ export interface LeadRow {
   pipeline_id: string;
   stage_id: string;
   title: string | null;
+  /**
+   * Os campos personalizados do negócio: a anonimização os apaga e é ali que a
+   * equipe guarda documento e endereço de cobrança do titular, então saem na
+   * cópia dele (só no `data.json`). `description` e `lost_reason` NÃO são
+   * buscados: texto livre da equipe ou da IA, sem registro de quem escreveu.
+   */
+  custom_fields: Record<string, unknown>;
   status: string;
   value_cents: number | null;
   currency: string | null;
@@ -1556,7 +1563,7 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
   if (contactId) {
     const { data, error } = await admin
       .from("crm_leads")
-      .select("id, pipeline_id, stage_id, title, status, value_cents, currency, created_at")
+      .select("id, pipeline_id, stage_id, title, custom_fields, status, value_cents, currency, created_at")
       .eq("organization_id", organizationId)
       .eq("contact_id", contactId)
       .order("created_at", { ascending: false })

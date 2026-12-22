@@ -13,7 +13,8 @@
  *        contacts da Nuvemshop (source='nuvemshop') paginado por chave, com o
  *        último id gravado em request_payload.progress. A organização NUNCA muda
  *        de status: apagar os dados da loja não é apagar o tenant (D-140).
- *   5. Mark status='completed' (or 'partial_failure' for tenant).
+ *   5. Mark status='completed' (or 'pending_review' + 'partial_failure' for
+ *      tenant: a próxima passada recomeça do início e tenta de novo quem falhou).
  *   6. Try Nuvemshop callback (stub when adapter missing).
  *   7. Emit lgpd.redact_applied (success) or lgpd.redact_failed (error).
  *   8. Audit at request-level (the per-contact dense audit row is already
@@ -63,6 +64,12 @@ function readTenantProgress(payload: Record<string, unknown> | null | undefined)
       ? ((raw["failed_contacts"] as unknown[]).filter((x) => typeof x === "string") as string[])
       : [],
   };
+}
+
+/** O `request_payload` sem o marcador de progresso da passada que terminou. */
+function semProgresso(payload: Record<string, unknown> | null | undefined): Record<string, unknown> {
+  const { progress: _progresso, ...resto } = payload ?? {};
+  return resto;
 }
 
 async function tryNuvemshopCallback(
@@ -132,6 +139,15 @@ export async function processLgpdRedact(event: EventRow): Promise<HandlerResult>
     };
   }
 
+  // Recusado por uma pessoa: o evento que já estava na fila não apaga nada.
+  if (req.status === "refused") {
+    return {
+      consumer_key: "lgpd-redact-worker.v1",
+      status: "skipped",
+      detail: "refused",
+    };
+  }
+
   const wrongType = !(
     req.request_type === "redact" || req.request_type === "store_redact"
   );
@@ -145,19 +161,38 @@ export async function processLgpdRedact(event: EventRow): Promise<HandlerResult>
 
   // 2. attempts cap + transition to processing.
   const nextAttempts = req.attempts + 1;
+  if (nextAttempts > MAX_ATTEMPTS && req.status === "pending_review") {
+    // A revisão já é o lugar da pessoa: o pedido fica nela com o motivo real
+    // (`partial_failure`, `no_local_footprint`), e quem opera o reprocessa pela
+    // rota de aprovação, que zera as tentativas. Virar `failed` aqui apagava o
+    // motivo e fechava essa porta.
+    return {
+      consumer_key: "lgpd-redact-worker.v1",
+      status: "skipped",
+      detail: "pending_review_aguarda_operador",
+    };
+  }
+  // Uma pessoa aprovou este pedido (marca gravada pela rota de aprovação):
+  // esgotadas as tentativas, ele volta à revisão com o motivo, nunca `failed`.
+  const aprovadoAMao = req.request_payload?.["aprovacao_manual"] === true;
   if (nextAttempts > MAX_ATTEMPTS) {
     await admin
       .from("lgpd_requests")
-      .update({ status: "failed", error_message: "max_attempts_exceeded" })
+      .update(
+        aprovadoAMao
+          ? { status: "pending_review", error_message: req.error_message ?? "max_attempts_exceeded" }
+          : { status: "failed", error_message: "max_attempts_exceeded" },
+      )
       .eq("organization_id", orgId)
-      .eq("id", requestId);
+      .eq("id", requestId)
+      .eq("status", req.status);
 
     await audit({
       action: "lgpd.redact_failed",
       organizationId: orgId,
       resourceType: "lgpd_request",
       resourceId: requestId,
-      metadata: { reason: "max_attempts_exceeded", attempts: req.attempts },
+      metadata: { reason: "max_attempts_exceeded", attempts: req.attempts, pending_review: aprovadoAMao },
       bypassedRls: true,
     });
 
@@ -168,11 +203,36 @@ export async function processLgpdRedact(event: EventRow): Promise<HandlerResult>
     };
   }
 
-  await admin
+  // Sob guarda do estado E das tentativas lidos: se outra execução, a aprovação
+  // ou a recusa mudou o pedido nesse meio-tempo, nenhuma linha casa e esta
+  // execução não o reabre.
+  const { data: assumido, error: erroAoAssumir } = await admin
     .from("lgpd_requests")
     .update({ status: "processing", attempts: nextAttempts })
     .eq("organization_id", orgId)
-    .eq("id", requestId);
+    .eq("id", requestId)
+    .eq("status", req.status)
+    .eq("attempts", req.attempts)
+    .select("id");
+  if (erroAoAssumir) {
+    // Erro de banco não é corrida perdida: o evento volta para a fila.
+    logger.warn("[lgpd-redact-worker] claim failed", {
+      request_id: shortId(requestId),
+      error_hash: sha256(erroAoAssumir.message),
+    });
+    return {
+      consumer_key: "lgpd-redact-worker.v1",
+      status: "error",
+      detail: "claim_failed",
+    };
+  }
+  if (!assumido?.length) {
+    return {
+      consumer_key: "lgpd-redact-worker.v1",
+      status: "skipped",
+      detail: "status_changed",
+    };
+  }
 
   const scope = req.scope ?? scopeFromEvent;
 
@@ -198,7 +258,8 @@ export async function processLgpdRedact(event: EventRow): Promise<HandlerResult>
             result: { reason: "no_local_footprint" },
           })
           .eq("organization_id", orgId)
-          .eq("id", requestId);
+          .eq("id", requestId)
+          .eq("status", "processing");
 
         await audit({
           action: "lgpd.redact_no_local_footprint",
@@ -287,7 +348,8 @@ export async function processLgpdRedact(event: EventRow): Promise<HandlerResult>
             cascaded_to: {},
           })
           .eq("organization_id", orgId)
-          .eq("id", requestId);
+          .eq("id", requestId)
+          .eq("status", "processing");
 
         await audit({
           action: "lgpd.redact_skipped_already_anonymized",
@@ -419,7 +481,8 @@ export async function processLgpdRedact(event: EventRow): Promise<HandlerResult>
           error_message: null,
         })
         .eq("organization_id", orgId)
-        .eq("id", requestId);
+        .eq("id", requestId)
+        .eq("status", "processing");
 
       // Domain event — applied (consumed by SLA monitor / dashboards).
       await admin.rpc("emit_event" as never, {
@@ -486,6 +549,9 @@ export async function processLgpdRedact(event: EventRow): Promise<HandlerResult>
           .select("id")
           .eq("organization_id", orgId)
           .eq("source", "nuvemshop")
+          // Só quem já existia quando o pedido chegou: o reprocessar pode rodar
+          // dias depois, com a loja reinstalada e clientes novos.
+          .lte("created_at", req.received_at)
           .eq("is_anonymized", false);
         if (progress.last_id) consulta = consulta.gt("id", progress.last_id);
         const { data: batch, error: batchErr } = await consulta
@@ -535,7 +601,8 @@ export async function processLgpdRedact(event: EventRow): Promise<HandlerResult>
           .from("lgpd_requests")
           .update({ request_payload: updatedPayload })
           .eq("organization_id", orgId)
-          .eq("id", requestId);
+          .eq("id", requestId)
+          .eq("status", "processing");
 
         // If the page was short-read we're done.
         if (rows.length < TENANT_BATCH_SIZE) break;
@@ -557,15 +624,22 @@ export async function processLgpdRedact(event: EventRow): Promise<HandlerResult>
             scope: "tenant",
             processed: progress.processed,
             failed_contacts_count: failedCount,
+            // Só os ids, para quem opera achar o contato que falhou.
+            ...(failedCount > 0 ? { failed_contacts: progress.failed_contacts } : {}),
             aggregate_counts: aggregate,
             callback_status: callback.status,
             organization_status: "unchanged",
           },
           cascaded_to: aggregate,
           error_message: failedCount > 0 ? "partial_failure" : null,
+          // O marcador de progresso é de UMA passada. Se ficasse no pedido em
+          // revisão, reprocessar começaria do fim e nunca tentaria de novo quem
+          // falhou.
+          ...(failedCount > 0 ? { request_payload: semProgresso(req.request_payload) } : {}),
         })
         .eq("organization_id", orgId)
-        .eq("id", requestId);
+        .eq("id", requestId)
+        .eq("status", "processing");
 
       await admin.rpc("emit_event" as never, {
         p_event_type: "lgpd.redact_applied",
@@ -630,11 +704,13 @@ export async function processLgpdRedact(event: EventRow): Promise<HandlerResult>
     await admin
       .from("lgpd_requests")
       .update({
-        status: nextAttempts >= MAX_ATTEMPTS ? "failed" : "received",
+        // Aprovado por uma pessoa volta à revisão, de onde ela pode reprocessar.
+        status: nextAttempts < MAX_ATTEMPTS ? "received" : aprovadoAMao ? "pending_review" : "failed",
         error_message: detail.slice(0, 500),
       })
       .eq("organization_id", orgId)
-      .eq("id", requestId);
+      .eq("id", requestId)
+      .eq("status", "processing");
 
     try {
       await admin.rpc("emit_event" as never, {

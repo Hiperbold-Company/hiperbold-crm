@@ -150,6 +150,15 @@ export async function processLgpdExport(event: EventRow): Promise<HandlerResult>
     };
   }
 
+  // Recusado por uma pessoa: o evento que já estava na fila não exporta nada.
+  if (req.status === "refused") {
+    return {
+      consumer_key: "lgpd-export-worker.v1",
+      status: "skipped",
+      detail: "refused",
+    };
+  }
+
   if (req.request_type !== "data_request") {
     return {
       consumer_key: "lgpd-export-worker.v1",
@@ -213,6 +222,7 @@ export async function processLgpdExport(event: EventRow): Promise<HandlerResult>
     .eq("organization_id", orgId)
     .eq("id", requestId)
     .neq("status", "completed")
+    .neq("status", "refused")
     .or(`export_claimed_at.is.null,export_claimed_at.lt.${limiteDaReivindicacao}`)
     .select("id");
 

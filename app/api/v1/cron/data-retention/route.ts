@@ -65,6 +65,8 @@ import { logger } from "@/lib/logger";
 import {
   RETENCAO_ALARMES_DE_GATILHO_DIAS_PADRAO,
   RETENCAO_ALARMES_DE_GATILHO_DIAS_PISO,
+  RETENCAO_CONTEUDO_DE_EVENTOS_DIAS_PADRAO,
+  RETENCAO_CONTEUDO_DE_EVENTOS_DIAS_PISO,
   RETENCAO_RESERVAS_DO_INTERVALO_DIAS_PADRAO,
   RETENCAO_LOTES_DO_HISTORICO_DIAS_PADRAO,
   RETENCAO_AUDITORIA_DIAS_PADRAO,
@@ -121,6 +123,12 @@ export const TAMANHO_DO_LOTE = 1000;
  * transação do último lote para o servidor abortar sozinho.
  */
 export const MAX_LOTES = 20;
+
+/**
+ * Lote do conteúdo de evento processado (1299): 2.000 linhas, 40 mil por rodada. O `UPDATE` do
+ * `event_log` mexe em todos os índices da linha, então o lote fica longe do teto de 10.000 da função.
+ */
+export const TAMANHO_DO_LOTE_DO_CONTEUDO_DE_EVENTOS = 2000;
 
 export interface ResultadoDaRetencao {
   jobs_apagados: number;
@@ -232,6 +240,11 @@ export interface ResultadoDaRetencao {
   lotes_lotes_do_historico: number;
   lotes_do_historico_tem_resto: boolean;
   retencao_lotes_do_historico_dias: number;
+  /** Eventos internos já processados que perderam o conteúdo pessoal (1299). A linha fica. */
+  conteudo_de_eventos_esvaziado: number;
+  lotes_conteudo_de_eventos: number;
+  conteudo_de_eventos_tem_resto: boolean;
+  retencao_conteudo_de_eventos_dias: number;
   /**
    * O traço do turno vencido (migration 9021, issue #3201) — uma linha por
    * execução do agente, e a poda de MAIOR volume da rodada depois da telemetria.
@@ -291,7 +304,8 @@ export interface PodaDb {
       | "fn_expurgar_traco_do_turno_vencido"
       | "fn_podar_alarmes_de_gatilho"
       | "fn_podar_reservas_do_intervalo"
-      | "fn_podar_lotes_do_historico",
+      | "fn_podar_lotes_do_historico"
+      | "fn_esvaziar_conteudo_de_eventos_processados",
     args: { p_retencao_dias: number; p_limite: number },
   ): Promise<{ data: number | null; error: { message: string } | null }>;
   /**
@@ -363,15 +377,17 @@ async function drenar(
     | "fn_expurgar_traco_do_turno_vencido"
     | "fn_podar_alarmes_de_gatilho"
     | "fn_podar_reservas_do_intervalo"
-    | "fn_podar_lotes_do_historico",
+    | "fn_podar_lotes_do_historico"
+    | "fn_esvaziar_conteudo_de_eventos_processados",
   dias: number,
+  lote: number = TAMANHO_DO_LOTE,
 ): Promise<{ apagadas: number; lotes: number; temResto: boolean }> {
   let apagadas = 0;
   let lotes = 0;
   for (let i = 0; i < MAX_LOTES; i += 1) {
     const { data, error } = await db.rpc(nome, {
       p_retencao_dias: dias,
-      p_limite: TAMANHO_DO_LOTE,
+      p_limite: lote,
     });
     if (error) {
       throw new DrenoInterrompido(`${nome}: ${error.message}`, { apagadas, lotes, temResto: false });
@@ -381,7 +397,7 @@ async function drenar(
     apagadas += n;
     // Lote incompleto = a ponta velha acabou. Encerra sem gastar mais uma ida
     // ao banco só para ouvir zero.
-    if (n < TAMANHO_DO_LOTE) return { apagadas, lotes, temResto: false };
+    if (n < lote) return { apagadas, lotes, temResto: false };
   }
   return { apagadas, lotes, temResto: true };
 }
@@ -545,6 +561,7 @@ export async function podarHistorico(
     OUTBOUND_COPIES_RETENTION_DAYS?: string;
     LEAD_CHECKPOINT_RETENTION_DAYS?: string;
     BILLING_TRIGGER_ALARM_RETENTION_DAYS?: string;
+    EVENT_CONTENT_RETENTION_DAYS?: string;
   },
 ): Promise<ResultadoDaRetencao> {
   const fila = interpretarRetencao(ambiente.JOB_QUEUE_RETENTION_DAYS, {
@@ -636,6 +653,12 @@ export async function podarHistorico(
     piso: RETENCAO_ALARMES_DE_GATILHO_DIAS_PISO,
   });
 
+  const conteudoDeEventos = interpretarRetencao(ambiente.EVENT_CONTENT_RETENTION_DAYS, {
+    chave: "EVENT_CONTENT_RETENTION_DAYS",
+    padrao: RETENCAO_CONTEUDO_DE_EVENTOS_DIAS_PADRAO,
+    piso: RETENCAO_CONTEUDO_DE_EVENTOS_DIAS_PISO,
+  });
+
   // As falhas desta rodada, uma por dreno (ver `executarDreno`): a rodada
   // segue e cada uma é reportada pelo NOME.
   const falhas: string[] = [];
@@ -698,7 +721,7 @@ export async function podarHistorico(
   // Da décima terceira à décima sexta: as tabelas append-only da IA (0587). As
   // guardas de cada uma — a última linha do número no ritmo, a janela do
   // anti-repetição nas cópias, o último checkpoint da fronteira e o de job vivo
-  // — moram no CORPO das funções, como o piso. `event_log` não entra: é o
+  // — moram no CORPO das funções, como o piso. A LINHA do `event_log` não entra: é o
   // livro-razão de idempotência dos gatilhos de tempo, e podá-lo reenviaria
   // WhatsApp.
   const telemetriaDrenada = await executarDreno(falhas, "fn_expurgar_telemetria_de_ia_vencida", () => drenar(db, "fn_expurgar_telemetria_de_ia_vencida", telemetriaDeIa.dias), zerado);
@@ -722,6 +745,9 @@ export async function podarHistorico(
   // Os lotes do histórico do app (1090, D-172): cópia crua de conversa que só existe para ser
   // importada. Prazo fixo de 30 dias, processados ou não; piso no CORPO da função.
   const lotesDoHistoricoDrenados = await executarDreno(falhas, "fn_podar_lotes_do_historico", () => drenar(db, "fn_podar_lotes_do_historico", RETENCAO_LOTES_DO_HISTORICO_DIAS_PADRAO), zerado);
+  // O conteúdo dos eventos internos já processados (1299): as chaves com dado pessoal saem do
+  // `payload` e a LINHA fica. Lote próprio, maior: o `event_log` é a tabela de maior volume.
+  const eventosEsvaziados = await executarDreno(falhas, "fn_esvaziar_conteudo_de_eventos_processados", () => drenar(db, "fn_esvaziar_conteudo_de_eventos_processados", conteudoDeEventos.dias, TAMANHO_DO_LOTE_DO_CONTEUDO_DE_EVENTOS), zerado);
 
   return {
     jobs_apagados: jobs.apagadas,
@@ -794,6 +820,10 @@ export async function podarHistorico(
     lotes_lotes_do_historico: lotesDoHistoricoDrenados.lotes,
     lotes_do_historico_tem_resto: lotesDoHistoricoDrenados.temResto,
     retencao_lotes_do_historico_dias: RETENCAO_LOTES_DO_HISTORICO_DIAS_PADRAO,
+    conteudo_de_eventos_esvaziado: eventosEsvaziados.apagadas,
+    lotes_conteudo_de_eventos: eventosEsvaziados.lotes,
+    conteudo_de_eventos_tem_resto: eventosEsvaziados.temResto,
+    retencao_conteudo_de_eventos_dias: conteudoDeEventos.dias,
     retencao_fila_dias: fila.dias,
     retencao_auditoria_dias: auditoria.dias,
     retencao_espelho_dias: espelho.dias,
@@ -821,6 +851,7 @@ export async function podarHistorico(
       copiasEnviadas.aviso,
       checkpoints.aviso,
       alarmesDeGatilho.aviso,
+      conteudoDeEventos.aviso,
     ].filter((a): a is string => a !== null),
     falhas,
   };
@@ -900,7 +931,9 @@ export function houveEfeito(resultado: ResultadoDaRetencao): boolean {
     resultado.reservas_do_intervalo_apagadas > 0 ||
     // Os lotes do histórico do app (1090): conversa crua de cliente apagada — poda sem trilha é
     // encolhimento silencioso.
-    resultado.lotes_do_historico_apagados > 0
+    resultado.lotes_do_historico_apagados > 0 ||
+    // O conteúdo dos eventos processados (1299): dado pessoal que saiu também deixa trilha.
+    resultado.conteudo_de_eventos_esvaziado > 0
   );
 }
 
@@ -966,6 +999,7 @@ async function handle(req: NextRequest): Promise<Response> {
       OUTBOUND_COPIES_RETENTION_DAYS: env.OUTBOUND_COPIES_RETENTION_DAYS,
       LEAD_CHECKPOINT_RETENTION_DAYS: env.LEAD_CHECKPOINT_RETENTION_DAYS,
       BILLING_TRIGGER_ALARM_RETENTION_DAYS: env.BILLING_TRIGGER_ALARM_RETENTION_DAYS,
+      EVENT_CONTENT_RETENTION_DAYS: env.EVENT_CONTENT_RETENTION_DAYS,
     });
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);

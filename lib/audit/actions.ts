@@ -227,6 +227,9 @@ export const AUDIT_ACTIONS = [
   "lgpd.consent_changed",
   "lgpd.art12_notice_sent",
   "lgpd.manually_approved",
+  // Um admin recusou um pedido LGPD que nada tinha executado. `resource_id` é o
+  // pedido; metadata: `refused_reason`, `request_type` e `status_anterior`.
+  "lgpd.request_refused",
   "webhook.hmac_invalid",
   // Uma rodada do cron `webhook-replay` que reprocessou ou desistiu de algum
   // arquivo de webhook do canal por QR (rodada vazia não vira linha).

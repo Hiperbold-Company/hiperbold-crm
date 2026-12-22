@@ -58,7 +58,13 @@ function idDoContato(n: number): string {
 }
 
 function contato(n: number, source: string): Linha {
-  return { id: idDoContato(n), organization_id: ORG, source, is_anonymized: false };
+  return {
+    id: idDoContato(n),
+    organization_id: ORG,
+    source,
+    is_anonymized: false,
+    created_at: "2026-11-01T00:00:00.000Z",
+  };
 }
 
 function evento(): EventRow {
@@ -87,6 +93,7 @@ function montaBanco(contatos: Linha[], payloadDoPedido: Record<string, unknown> 
         scope: "tenant",
         status: "received",
         attempts: 0,
+        received_at: "2026-12-01T00:00:00.000Z",
         contact_id: null,
         external_customer_id: null,
         request_payload: payloadDoPedido,
@@ -157,8 +164,73 @@ describe("D-141: a exclusão da loja alcança todos os contatos, não só metade
     expect(ordemDeAnonimizacao).toHaveLength(118);
     const pedido = banco.tabelas["lgpd_requests"]![0]!;
     expect(pedido["status"]).toBe("pending_review");
-    const progresso = (pedido["request_payload"] as Record<string, unknown>)["progress"] as Record<string, unknown>;
-    expect(progresso["failed_contacts"]).toEqual([idDoContato(7), idDoContato(110)]);
+    const resultado = pedido["result"] as Record<string, unknown>;
+    expect(resultado["failed_contacts"]).toEqual([idDoContato(7), idDoContato(110)]);
+    // O marcador da passada não fica no pedido: a próxima recomeça do início.
+    expect(pedido["request_payload"]).not.toHaveProperty("progress");
+  });
+
+  it("a passada seguinte tenta de novo quem falhou e conclui o pedido", async () => {
+    montaBanco(Array.from({ length: 120 }, (_, i) => contato(i + 1, "nuvemshop")));
+    falhaEm = new Set([idDoContato(7)]);
+    await processLgpdRedact(evento());
+
+    falhaEm = new Set();
+    const r = await processLgpdRedact(evento());
+
+    expect(r.detail).toBe("tenant_completed");
+    expect(ordemDeAnonimizacao).toHaveLength(120);
+    expect(ordemDeAnonimizacao.at(-1)).toBe(idDoContato(7));
+    expect(banco.tabelas["lgpd_requests"]![0]!["status"]).toBe("completed");
+  });
+
+  it("esgotadas as tentativas, o pedido em revisão continua em revisão com o motivo", async () => {
+    montaBanco([contato(1, "nuvemshop")]);
+    Object.assign(banco.tabelas["lgpd_requests"]![0]!, {
+      status: "pending_review",
+      attempts: 3,
+      error_message: "partial_failure",
+    });
+
+    const r = await processLgpdRedact(evento());
+
+    expect(r.detail).toBe("pending_review_aguarda_operador");
+    expect(ordemDeAnonimizacao).toEqual([]);
+    expect(banco.tabelas["lgpd_requests"]![0]).toMatchObject({
+      status: "pending_review",
+      error_message: "partial_failure",
+    });
+  });
+
+  it("aprovado por uma pessoa e sem tentativas: volta à revisão, nunca 'failed'", async () => {
+    montaBanco([contato(1, "nuvemshop")], { aprovacao_manual: true });
+    Object.assign(banco.tabelas["lgpd_requests"]![0]!, { status: "processing", attempts: 3 });
+
+    await processLgpdRedact(evento());
+
+    expect(banco.tabelas["lgpd_requests"]![0]).toMatchObject({
+      status: "pending_review",
+      error_message: "max_attempts_exceeded",
+    });
+  });
+
+  it("contato que entrou depois do pedido não é apagado no reprocessamento", async () => {
+    const novo = { ...contato(2, "nuvemshop"), created_at: "2026-12-10T00:00:00.000Z" };
+    montaBanco([contato(1, "nuvemshop"), novo]);
+
+    await processLgpdRedact(evento());
+
+    expect(ordemDeAnonimizacao).toEqual([idDoContato(1)]);
+  });
+
+  it("pedido recusado não apaga nada, mesmo com o evento já na fila", async () => {
+    montaBanco([contato(1, "nuvemshop")]);
+    banco.tabelas["lgpd_requests"]![0]!["status"] = "refused";
+
+    const r = await processLgpdRedact(evento());
+
+    expect(r.detail).toBe("refused");
+    expect(ordemDeAnonimizacao).toEqual([]);
   });
 
   it("retomada: o ponto gravado é a chave do último contato, não um offset", async () => {

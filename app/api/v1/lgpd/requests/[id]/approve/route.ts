@@ -2,7 +2,8 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 /**
  * POST /api/v1/lgpd/requests/[id]/approve
  *
- * Manually approves an LGPD request that is in 'received' status.
+ * Manually approves an LGPD request that is in 'received' status, or reprocesses
+ * an exclusion that stopped in 'pending_review' (só parte do pedido foi feita).
  * Emits the canonical event to event_log, writes audit lgpd.manually_approved,
  * and transitions status → 'processing'.
  *
@@ -126,7 +127,7 @@ export async function POST(
   const { data: request, error: reqErr } = await admin
     .from("lgpd_requests")
     .select(
-      "id, organization_id, request_type, status, contact_id, external_customer_id, due_at, request_payload",
+      "id, organization_id, request_type, status, attempts, error_message, contact_id, external_customer_id, due_at, request_payload",
     )
     .eq("organization_id", orgId)
     .eq("id", id)
@@ -139,11 +140,13 @@ export async function POST(
     return fail("not_found", t("Solicitação não encontrada."), 404, { requestId });
   }
 
-  // Only 'received' can be approved
-  if (request.status !== "received") {
+  // A exclusão em revisão é REPROCESSADA por esta mesma rota. O pedido de dados
+  // não: ali a revisão é entrega manual do arquivo, já gerado.
+  const reprocessar = request.status === "pending_review" && request.request_type !== "data_request";
+  if (request.status !== "received" && !reprocessar) {
     return fail(
       "conflict",
-      `Solicitação está em status '${request.status}' — apenas 'received' pode ser aprovada.`,
+      `Solicitação está em status '${request.status}' — apenas 'received' (ou exclusão em 'pending_review') pode ser aprovada.`,
       409,
       { requestId },
     );
@@ -155,8 +158,8 @@ export async function POST(
       ? "lgpd.data_request_received"
       : "lgpd.redact_received";
 
-  // Reivindica o pedido ANTES de emitir (D-104): o update só vale se ainda está
-  // `received`. Dois cliques ou duas abas leem `received` ao mesmo tempo, mas só um
+  // Reivindica o pedido ANTES de emitir (D-104): o update só vale se o estado ainda é
+  // o que foi lido. Dois cliques ou duas abas leem o mesmo estado, mas só um
   // update muda a linha; o outro não volta nada e recebe 409, sem emitir o evento
   // de novo (a exportação sairia duas vezes para o titular).
   // ─── A EVIDÊNCIA DO ATO, para o atestado do pedido ───────────────────────
@@ -197,20 +200,28 @@ export async function POST(
     .update({
       status: "processing",
       updated_at: new Date().toISOString(),
-      ...(geraAtestado
+      // O motivo da revisão é do estado que esta aprovação encerra.
+      error_message: null,
+      // As tentativas automáticas já foram gastas; quem reprocessa é a pessoa.
+      ...(reprocessar ? { attempts: 0 } : {}),
+      // Na exclusão, a marca da aprovação manual mora no PEDIDO, gravada junto da
+      // transição: o worker a lê de lá e, esgotadas as tentativas, devolve o
+      // pedido à revisão com o motivo em vez de fechá-lo como `failed`.
+      ...(request.request_type !== "data_request"
         ? {
             request_payload: {
               ...(typeof request.request_payload === "object" && request.request_payload !== null
                 ? (request.request_payload as Record<string, unknown>)
                 : {}),
-              execucao: evidenciaDaExecucao,
+              aprovacao_manual: true,
+              ...(geraAtestado ? { execucao: evidenciaDaExecucao } : {}),
             },
           }
         : {}),
     })
     .eq("organization_id", orgId)
     .eq("id", id)
-    .eq("status", "received")
+    .eq("status", request.status)
     .select("id");
 
   if (updateErr) {
@@ -254,12 +265,22 @@ export async function POST(
     console.error("[lgpd-approve] emit_event failed", emitErr.message);
     const { error: revertErr } = await admin
       .from("lgpd_requests")
-      .update({ status: "received", updated_at: new Date().toISOString() })
+      .update({
+        status: request.status,
+        attempts: request.attempts,
+        error_message: request.error_message,
+        // A marca `aprovacao_manual` sai junto: sem evento, o pedido não foi aprovado.
+        ...(request.request_type !== "data_request" ? { request_payload: request.request_payload } : {}),
+        updated_at: new Date().toISOString(),
+      })
       .eq("organization_id", orgId)
       .eq("id", id)
-      .eq("status", "processing");
+      .eq("status", "processing")
+      // As tentativas que ESTA aprovação deixou: se o worker já assumiu o pedido
+      // por um evento antigo, ele não é puxado de volta no meio da passada.
+      .eq("attempts", reprocessar ? 0 : request.attempts);
     if (revertErr) {
-      console.error("[lgpd-approve] revert to received failed", revertErr.message);
+      console.error("[lgpd-approve] revert after emit failure failed", revertErr.message);
     }
     return fail("internal_error", t("Não foi possível iniciar o processamento. Tente aprovar de novo."), 503, {
       requestId,
@@ -278,6 +299,7 @@ export async function POST(
       approved_reason,
       idempotency_key: idempotencyKey,
       request_type: request.request_type,
+      status_anterior: request.status,
     },
   });
 
