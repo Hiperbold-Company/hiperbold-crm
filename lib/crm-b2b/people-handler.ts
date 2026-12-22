@@ -37,7 +37,7 @@ export async function listPeopleHandler(
     .select(SELECT)
     .eq("organization_id", ctx.organization_id)
     .order("updated_at", { ascending: false })
-    .limit(limit);
+    .limit(limit + 1);
 
   if (opts.search?.trim()) {
     const s = `%${opts.search.trim()}%`;
@@ -46,7 +46,8 @@ export async function listPeopleHandler(
 
   const { data, error } = await q;
   if (error) err(ctx, 500, "internal_error", error.message);
-  return { people: data ?? [] };
+  const rows = data ?? [];
+  return { people: rows.slice(0, limit), has_more: rows.length > limit };
 }
 
 export async function getPersonHandler(supabase: SB, ctx: HandlerCtx, id: string) {

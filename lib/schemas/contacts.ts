@@ -126,6 +126,8 @@ const CAMPO_FORA_DO_PATCH =
 
 export const contactPatchSchema = contactCreateSchema.partial().extend({
   source: z.string().min(1).optional(),
+  /** `null` remove o telefone principal; o handler recusa se houver telefone extra. Vazio segue recusado. */
+  phone_number: contactCreateSchema.shape.phone_number.nullable(),
   /**
    * A ANOTAÇÃO DO CLIENTE (lateral do Inbox) gravada sozinha, no servidor.
    * `custom_fields` SUBSTITUI o mapa inteiro, e duas pessoas editando a
@@ -346,7 +348,7 @@ export function contactPatchSchemaDoPais(perfil: PerfilDoPais) {
   return contactPatchSchema
     .extend({
       cpf: campoDoDocumento(perfil),
-      phone_number: telefoneDoPais(perfil),
+      phone_number: telefoneDoPais(perfil).or(z.null()),
     })
     .superRefine((dados, ctx) => conferirTipoDoDocumento(perfil, dados, ctx));
 }

@@ -55,6 +55,7 @@ type Modo = "fechar" | "fechar-horas" | "abrir";
 
 type Excecao = {
   id: string;
+  user_id: string;
   exception_date: string;
   is_unavailable: boolean;
   start_minute: number;
@@ -107,7 +108,15 @@ function emMinutos(hhmm: string): number {
   return Number(h) * 60 + Number(m);
 }
 
-export function DiasBloqueados({ podeEditar }: { podeEditar: boolean }) {
+export function DiasBloqueados({
+  podeEditar,
+  usuarioAtualId,
+  pessoas,
+}: {
+  podeEditar: boolean;
+  usuarioAtualId: string;
+  pessoas: Array<{ id: string; nome: string }>;
+}) {
   const t = useT();
   const qc = useQueryClient();
   const [data, setData] = useState("");
@@ -132,10 +141,11 @@ export function DiasBloqueados({ podeEditar }: { podeEditar: boolean }) {
   });
 
   const lista = query.data ?? [];
+  const nomes = new Map(pessoas.map((p) => [p.id, p.nome]));
 
   const invalidar = () => {
     // A agenda também muda: um dia fechado tira horários da consulta.
-    void qc.invalidateQueries({ queryKey: ["agenda"] });
+    return qc.invalidateQueries({ queryKey: ["agenda"] });
   };
 
   const criar = useMutation({
@@ -153,9 +163,11 @@ export function DiasBloqueados({ podeEditar }: { podeEditar: boolean }) {
       // ter duas faixas abertas (manhã num lugar, tarde noutro). Sem esta
       // conferência, repetir duas vezes o mesmo trimestre dobraria cada linha
       // em silêncio, e o dono só descobriria pela lista crescendo.
+      // A lista traz as exceções da equipe toda. O POST sem `user_id` grava na
+      // agenda de quem está logado, então só a dele conta como repetida.
       const jaTem = new Set(
         lista
-          .filter((e) => e.is_unavailable === !abrindo)
+          .filter((e) => e.user_id === usuarioAtualId && e.is_unavailable === !abrindo)
           .map((e) => `${e.exception_date}|${e.start_minute}|${e.end_minute}`),
       );
       const novos = alvos.filter(
@@ -180,9 +192,11 @@ export function DiasBloqueados({ podeEditar }: { podeEditar: boolean }) {
       setMotivo("");
       setRepetirAte("");
       setResultado(r);
-      invalidar();
     },
     onError: showApiError,
+    // Um lote que falhou no meio pode ter gravado os primeiros dias. Relê antes
+    // de liberar o botão, para a nova tentativa pular esses e seguir.
+    onSettled: invalidar,
   });
 
   const remover = useMutation({
@@ -333,6 +347,9 @@ export function DiasBloqueados({ podeEditar }: { podeEditar: boolean }) {
           {lista.map((e) => (
             <li key={e.id} className="flex items-center justify-between gap-2 text-sm">
               <span>
+                <strong>
+                  {e.user_id === usuarioAtualId ? t("Você") : (nomes.get(e.user_id) ?? t("Sem nome"))}
+                </strong>{" "}
                 {new Date(`${e.exception_date}T12:00:00`).toLocaleDateString()} · {faixa(e, t)}
                 {/* Com o fechamento parcial, "14:00–15:00" sozinho não diz se a
                     faixa foi aberta ou fechada; o dia inteiro fechado já se lê. */}

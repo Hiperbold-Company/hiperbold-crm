@@ -47,9 +47,11 @@ export async function GET(req: NextRequest): Promise<Response> {
       )
       .eq("organization_id", authz.org.orgId)
       .order("created_at", { ascending: false })
-      .limit(50);
+      // Uma a mais que o teto, só para saber se a lista foi cortada.
+      .limit(51);
     if (error) return falhaInterna("internal_error", error, { requestId });
-    return ok(data ?? [], { requestId });
+    const linhas = data ?? [];
+    return ok(linhas.slice(0, 50), { requestId, meta: { has_more: linhas.length > 50 } });
   } catch (e) {
     return handleRouteError(e, requestId);
   }

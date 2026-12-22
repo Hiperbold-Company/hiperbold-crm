@@ -1084,6 +1084,29 @@ export async function patchContactHandler(
     );
   }
 
+  // Apagar o principal com telefone extra deixaria os extras sem número de
+  // resposta. Recusa ANTES do UPDATE: nada é gravado.
+  if (input.phone_number === null && (existing as { phone_number?: string | null }).phone_number) {
+    const { data: extras, error: errExtras } = await supabase
+      .from("contact_phones")
+      .select("id")
+      .eq("organization_id", ctx.organization_id)
+      .eq("contact_id", contactId)
+      .limit(1);
+    if (errExtras) {
+      throw new ApiError(500, "internal_error", undefined, ctx.requestId, errExtras.message);
+    }
+    if (extras && extras.length > 0) {
+      throw new ApiError(
+        409,
+        "primary_phone_has_extras",
+        undefined,
+        ctx.requestId,
+        traduzir("Este contato tem telefones extras, então o número principal não pode ser removido.", ctx.idioma ?? "pt-BR"),
+      );
+    }
+  }
+
   const tagServiceOrigin = input.tags !== undefined
     ? await observeServiceOrigin(createAdminClient(), ctx.organization_id, contactId)
     : null;

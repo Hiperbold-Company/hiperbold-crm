@@ -34,12 +34,14 @@ export function ImportsListClient() {
   const [rows, setRows] = useState<BatchRow[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [temMais, setTemMais] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/v1/imports");
     const json = await res.json();
     setRows(Array.isArray(json.data) ? json.data : []);
+    setTemMais(json.meta?.has_more === true);
   }, []);
 
   useEffect(() => {
@@ -90,6 +92,12 @@ export function ImportsListClient() {
         </Button>
         {message ? <p className="w-full text-sm text-muted-foreground">{message}</p> : null}
       </Card>
+
+      {temMais ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("Há mais importações: a lista mostra só as 50 mais recentes.")}
+        </p>
+      ) : null}
 
       <Card className="overflow-hidden" data-rd-contatos={rd("tabela")}>
         <Table>

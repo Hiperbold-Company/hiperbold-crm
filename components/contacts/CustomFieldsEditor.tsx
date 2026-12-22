@@ -227,14 +227,16 @@ export function CustomFieldsEditor({ fields, value, onChange, mode, disabled, cl
                 />
               </div>
             );
-          case "number":
+          case "number": {
+            // O agente e o webhook gravam número como texto; a ficha mostra mesmo assim.
+            const numero = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
             return (
               <div key={f.key} className="space-y-2">
                 {labelEl}
                 <Input
                   id={id}
                   type="number"
-                  value={typeof v === "number" ? v : ""}
+                  value={Number.isFinite(numero) ? numero : ""}
                   onChange={(e) =>
                     set(f.key, e.target.value === "" ? null : Number(e.target.value))
                   }
@@ -242,6 +244,7 @@ export function CustomFieldsEditor({ fields, value, onChange, mode, disabled, cl
                 />
               </div>
             );
+          }
           case "currency": {
             const moeda = moedaDoCampo(f, moedaDaOrg);
             const valorNumerico = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : null;

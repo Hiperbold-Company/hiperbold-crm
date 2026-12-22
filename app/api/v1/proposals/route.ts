@@ -39,7 +39,8 @@ export async function GET(req: NextRequest): Promise<Response> {
     .select("id, lead_id, titulo, status, total_cents, moeda, numero, ano, versao, valid_until, created_at, drafted_by_agent_id")
     .eq("organization_id", authz.org.orgId)
     .order("created_at", { ascending: false })
-    .limit(500);
+    // Uma a mais que o teto, só para saber se a lista foi cortada.
+    .limit(501);
   if (status) q = q.eq("status", status);
   // D10: a tela de excluir negócio consulta este filtro para avisar quando
   // há proposta enviada antes de apagar (KanbanCardActions / BulkActionBar).
@@ -47,7 +48,8 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   const { data, error } = await q;
   if (error) return fail("internal_error", "Falha ao listar propostas.", 500, { requestId });
-  return ok(data ?? [], { requestId });
+  const linhas = data ?? [];
+  return ok(linhas.slice(0, 500), { requestId, meta: { has_more: linhas.length > 500 } });
 }
 
 export async function POST(req: NextRequest): Promise<Response> {

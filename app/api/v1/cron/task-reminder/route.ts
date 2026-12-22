@@ -86,9 +86,10 @@ import type { NextRequest } from "next/server";
 import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
-import { ensureConversation, sessaoProntaParaEnvio } from "@/lib/automation/start-conversation";
+import { ensureConversation, escolherSessaoParaEnvio } from "@/lib/automation/start-conversation";
 import { espacarEnvio } from "@/lib/automation/throttle";
 import { contatosDonosDosExtras } from "@/lib/channels/contato-por-telefone";
+import { canalAceitaTextoLivreAgora } from "@/lib/channels/janela";
 import { phoneLookupVariants } from "@/lib/channels/phone-variants";
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import { recursoOcioso } from "@/lib/cron/piso-ocioso";
@@ -321,6 +322,29 @@ export function avisoDaCentral({ tarefa, categoria }: LembreteDecidido) {
   };
 }
 
+/**
+ * O canal aceita texto livre agora, para ESTE contato? A janela de 24h conta da
+ * última mensagem dele naquele canal; sem conversa, está fechada. Leitura que
+ * falha deixa o envio responder, para não perder o lembrete por uma consulta.
+ */
+async function aceitaTextoLivreDoContato(
+  admin: ReturnType<typeof createAdminClient>,
+  input: { organizationId: string; contactId: string; channelSessionId: string; provider: string | null; agora: Date },
+): Promise<boolean> {
+  // Canal sem janela já responde "sim" sem nenhuma mensagem do contato: não consulta.
+  if (canalAceitaTextoLivreAgora(input.provider, null, input.agora)) return true;
+  const { data, error } = await admin
+    .from("conversations")
+    .select("last_inbound_at")
+    .eq("organization_id", input.organizationId)
+    .eq("contact_id", input.contactId)
+    .eq("channel_session_id", input.channelSessionId)
+    .maybeSingle();
+  if (error) return true;
+  const ultima = (data as { last_inbound_at: string | null } | null)?.last_inbound_at ?? null;
+  return canalAceitaTextoLivreAgora(input.provider, ultima, input.agora);
+}
+
 interface Rodada {
   examinadas: number;
   avisadas: number;
@@ -476,7 +500,7 @@ async function rodar(admin: ReturnType<typeof createAdminClient>, requestId: str
     //
     // Sem opt-in a consulta nem sai do canto: não se busca canal da
     // organização, não se busca contato, não se abre conversa. Com opt-in, o
-    // canal vem de `sessaoProntaParaEnvio` (a mesma porta que a automação de
+    // canal vem de `escolherSessaoParaEnvio` (a mesma porta que a automação de
     // mensagens usa) — sem sessão de canal da organização a rodada NEM TENTA.
     const pref = preferencias.get(responsavel) ?? lerPreferenciaDeLembrete(undefined);
     if (pref.whatsapp) {
@@ -488,7 +512,13 @@ async function rodar(admin: ReturnType<typeof createAdminClient>, requestId: str
       // conversa de Instagram e recusado pela janela de 24h fechada. O `create`
       // de contato e a conversa compartilhada ainda chamam sem a opção
       // (continuação do #3358).
-      const canalId = await sessaoProntaParaEnvio(admin, tarefa.organization_id, { preferirTelefone: true });
+      //
+      // O aviso é texto livre: entre dois números, vem o que fala a qualquer hora.
+      const escolha = await escolherSessaoParaEnvio(admin, tarefa.organization_id, {
+        preferirTelefone: true,
+        preferirTextoLivre: true,
+      });
+      const canalId = escolha.id;
       const telefone = pref.whatsapp_numero ?? null;
       let contatoId: string | null = null;
       // A tela grava só dígitos (`5511999990000`) e `contacts.phone_number`
@@ -522,9 +552,22 @@ async function rodar(admin: ReturnType<typeof createAdminClient>, requestId: str
         }
       }
 
+      const canalAceitaTextoLivre =
+        canalId && contatoId
+          ? await aceitaTextoLivreDoContato(admin, {
+              organizationId: tarefa.organization_id,
+              contactId: contatoId,
+              channelSessionId: canalId,
+              provider: escolha.provider,
+              agora,
+            })
+          : false;
+
       const decisao = decidirWhatsappDoLembrete({
         pref,
         temCanal: Boolean(canalId),
+        canalAlcancaTelefone: escolha.atendeuOPedido,
+        canalAceitaTextoLivre,
         temTelefone: Boolean(telefone),
         temContato: Boolean(contatoId),
       });

@@ -40,6 +40,7 @@ export function CompaniesListClient() {
   const t = useT();
   const [rows, setRows] = useState<CompanyRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [temMais, setTemMais] = useState(false);
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
@@ -72,6 +73,7 @@ export function CompaniesListClient() {
     const res = await fetch(`/api/v1/companies${qs}`);
     const json = await res.json();
     setRows(Array.isArray(json.data) ? json.data : []);
+    setTemMais(json.meta?.has_more === true);
     setLoading(false);
   }, [search]);
 
@@ -191,6 +193,12 @@ export function CompaniesListClient() {
           autoComplete="new-password"
         />
       </div>
+
+      {temMais ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("Há mais empresas: a lista mostra só as 50 mais recentes. Use a busca para achar as outras.")}
+        </p>
+      ) : null}
 
       <Card className="overflow-hidden">
         <Table>
