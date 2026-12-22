@@ -30,7 +30,7 @@ const sessaoDa = (conversa: string) =>
 
 beforeAll(() => {
   for (const id of [ORG, OUTRA_ORG]) {
-    sql(`insert into public.organizations (id, slug, legal_name) values ('${id}', 'inv-1275-${id}', 'Invariante 1275');`);
+    sql(`insert into public.organizations (id, slug, legal_name, display_name) values ('${id}', 'inv-1275-${id}', 'Invariante 1275', 'Invariante 1275');`);
   }
 });
 
