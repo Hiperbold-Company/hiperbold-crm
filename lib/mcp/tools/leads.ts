@@ -42,6 +42,8 @@ import { normalizarTag, normalizarTags } from "@/lib/contacts/tag-normalizada";
 import { resolveUserNames } from "./_users";
 import type { McpContext, McpToolDefinition } from "../types";
 import { ApiError } from "@/lib/api/types";
+import { logger } from "@/lib/logger";
+import { pessoasDoNegocioParaIa, type PessoaDoNegocioParaIa } from "@/lib/leads/contatos-relacionados";
 import { chavesForaDaIaDaOrganizacao, chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
 import { chaveEhRestrita, leitorVeCamposRestritos, recortarLinha, type LeitorDosCampos } from "@/lib/campos/recorte-por-papel";
 
@@ -332,7 +334,8 @@ export const crmGetLead: McpToolDefinition<typeof getInputShape> = {
   description:
     "Retorna um lead pelo UUID. Inclui pipeline_id, stage_id, status, owner. " +
     "Governança: owner_user_id + owner_user_name (só o nome, sem email/telefone), stage ({ id, name } legível) e tags[]." +
-    " Em conversa de atendimento, só abre negócio do contato desta conversa.",
+    " Em conversa de atendimento, só abre negócio do contato desta conversa." +
+    " contatos_relacionados: as outras pessoas ligadas ao negócio (nome e papel, ex.: cônjuge, quem paga); não são o cliente desta conversa.",
   inputSchema: getInputShape,
   category: "read",
   requiresRole: "agent",
@@ -367,9 +370,49 @@ export const crmGetLead: McpToolDefinition<typeof getInputShape> = {
       throw new Error("not_found");
     }
     const [enriched] = await enrichLeads(ctx, [lead]);
-    return { lead: enriched };
+    return { lead: enriched, contatos_relacionados: await pessoasDoNegocio(ctx, input.lead_id, lead) };
   },
 };
+
+/**
+ * AS OUTRAS PESSOAS DO NEGÓCIO (#1506) — o cônjuge, quem paga — para o agente.
+ *
+ * Só roda DEPOIS das guardas de `crm_get_lead`: a organização do negócio já foi
+ * conferida (contra a do token/ator, nunca de argumento), o negócio de contato
+ * pessoal já saiu e, em turno de atendimento, o negócio já provou ser do
+ * contato da conversa. Nos caminhos de recusa a função nem é chamada.
+ *
+ * O AGENTE DE IA SEM CONTATO DO TURNO NÃO RECEBE A LISTA: dado de terceiro só
+ * vai à IA amarrado à conversa que ela atende. Token de pessoa (MCP externo)
+ * segue com as guardas da ferramenta (org, papel, "só os meus" do servidor).
+ *
+ * A regra de leitura é a da rota da tela (`lib/leads/contatos-relacionados`),
+ * recortada: só nome e papel, sem anonimizado nem pessoal. Falhar NÃO derruba o
+ * negócio — as pessoas são complemento; o log guarda o motivo, sem nome nem papel.
+ */
+async function pessoasDoNegocio(
+  ctx: McpContext,
+  leadId: string,
+  lead: Record<string, unknown>,
+): Promise<PessoaDoNegocioParaIa[]> {
+  if (ctx.actor.type === "ai_agent") {
+    const doTurno = ctx.contatoDoTurno;
+    if (!doTurno || lead.contact_id !== doTurno) return [];
+  }
+  let erro: string;
+  try {
+    const lidas = await pessoasDoNegocioParaIa(ctx.supabase, {
+      organizationId: ctx.organizationId,
+      leadId,
+    });
+    if (lidas.ok) return lidas.data;
+    erro = lidas.error.message;
+  } catch (e: unknown) {
+    erro = e instanceof Error ? e.message : String(e);
+  }
+  logger.warn("crm_get_lead: contatos relacionados não lidos", { requestId: ctx.requestId, error: erro });
+  return [];
+}
 
 // ---------------------------------------------------------------------------
 // create
