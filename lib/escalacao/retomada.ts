@@ -133,6 +133,8 @@ export type RetomadaResultado =
 
 /** Status em que faz sentido devolver o comando ao agente (encerrada, não). */
 const STATUS_REATIVAVEIS = new Set(["open", "pending", "claimed", "ai_handling"]);
+/** O status que a devolução ESCREVE. Ninguém decide quem manda por ele (cerca `fila-tem-uma-definicao-so`). */
+const STATUS_DEVOLVIDA = "ai_handling";
 
 interface ConversaRow {
   id: string;
@@ -165,7 +167,7 @@ async function confirmarComAIa(supabase: SupabaseClient, organizationId: string,
       last_handoff_at: null,
       last_handoff_reason: null,
       assignee_kind: "ai",
-      status: "ai_handling",
+      status: STATUS_DEVOLVIDA,
       status_changed_at: agora,
     })
     .eq("id", conv.id)
@@ -356,7 +358,7 @@ export async function devolverAtendimentoAoAgente(
   // reporta o conflito em vez de estourar a constraint. A do prazo vencido já fez isto acima.
   if (corte === undefined && !(jaSemTravas && (await confirmarComAIa(supabase, organizationId, conv)))) {
     const proximoStatus = STATUS_REATIVAVEIS.has(conv.status ?? "")
-      ? "ai_handling"
+      ? STATUS_DEVOLVIDA
       : (conv.status ?? "open");
     // A escrita inteira é a função `fn_conversa_devolvida_ao_agente` (migration 1267),
     // que mescla no banco só a chave `ia_retomada`: o resto do `metadata` fica como está
