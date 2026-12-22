@@ -109,6 +109,7 @@ function dbDeAviso(opcoes: {
             destino_jid: null,
             resposta_whatsapp_habilitada: opcoes.enabled ?? true,
             channel_session_id: SESSION,
+            ligado: true,
             destino_modo: opcoes.modo === undefined ? "fixo" : opcoes.modo,
           },
           error: null,
@@ -132,6 +133,7 @@ function dbDeAviso(opcoes: {
     };
     builder.is = () => builder;
     builder.not = () => builder;
+    builder.insert = async () => ({ error: null });
     builder.update = () => builder;
     builder.maybeSingle = async () => resposta();
     // O builder do PostgREST é aguardável: `await select()` devolve a lista.
@@ -265,6 +267,7 @@ describe("lerNumeroInternoDeAviso — o que a leitura quente carrega", () => {
           destino_jid: null,
           resposta_whatsapp_habilitada: true,
           channel_session_id: SESSION,
+          ligado: true,
           destino_modo: "responsavel",
         },
         error: null,

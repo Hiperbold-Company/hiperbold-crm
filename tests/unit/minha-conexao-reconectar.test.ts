@@ -454,9 +454,18 @@ describe("polling do pareamento por sessão (GET channel-sessions/[id])", () => 
       logoutSession: vi.fn(async () => undefined),
     };
     h.waha.mockReturnValue(outro);
+    // Outro número: o aquecimento recomeça e a Central avisa, pelo cliente de serviço.
+    const avisos: Linha[] = [];
+    h.admin.mockReturnValue({
+      from: (nome: string) => ({
+        ...tabela(nome),
+        insert: async (l: Linha) => (avisos.push({ nome, ...l }), { error: null }),
+      }),
+    });
     preparar(ADMIN, "admin");
     const r = await chamar(H(sessao.GET), "GET", null, CANAL_DA_FALHO);
     expect(r.status).toBe(200);
+    expect(avisos).toEqual([expect.objectContaining({ nome: "agent_inbox_items", organization_id: ORG_1, ref_id: CANAL_DA_FALHO })]);
     expect(outro.logoutSession).not.toHaveBeenCalled();
   });
 

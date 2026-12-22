@@ -1881,7 +1881,7 @@ export function CRMSidePanel({
   };
 
   return (
-    <aside data-rd-chat={rd("ficha")} className="flex h-full flex-col gap-4 overflow-y-auto border-l border-border bg-background p-4">
+    <aside data-rd-chat={rd("ficha")} className="flex h-full min-w-0 flex-col gap-4 overflow-x-hidden overflow-y-auto border-l border-border bg-background p-4">
       {/*
         A CASCA (oficial #5472, itens 7 a 10): topo fixo + quatro abas. Daqui
         para baixo nada mudou de conteúdo — o `conteudo` é o MESMO mapa de

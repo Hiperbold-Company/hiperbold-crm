@@ -40,7 +40,16 @@ import { logger } from "@/lib/logger";
 
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "../archived";
 import { extrairAtribuicaoMeta } from "../atribuicao-de-anuncio-oficial";
+import { ehEntradaTardia, METADATA_DA_ENTRADA_TARDIA, type Reprocessamento } from "../entrada-reprocessada";
 import { aplicarEfeitosPosEntrada } from "../pos-entrada";
+import {
+  aplicarEfeitosDaEntradaTardia,
+  conferirEfeitosDaRepetida,
+  marcarConversaTardia,
+  pausarPelaSaidaRetomada,
+} from "../refazer-efeitos";
+import { mensagemDeTitularApagado } from "../titular-na-retomada";
+import { MOTIVO_TITULAR_APAGADO } from "./titular-apagado";
 import { encontrarContatoPorTelefone } from "../contato-por-telefone";
 import { marcarConversaComMensagem } from "../marcar-conversa";
 import { gravarReacaoDeMensagem } from "../reacao";
@@ -49,7 +58,11 @@ import type { ChannelTenantScope } from "../types";
 import { ehAvisoAoAtendente } from "@/lib/automacoes/aviso-na-ingestao";
 import { nomeDeArquivoLimpo } from "@/lib/messaging/media/nome-de-arquivo";
 import { previaDaMensagem } from "@/lib/messaging/previa-da-mensagem";
-import { ehFalhaTransitoria, type ErroDoBanco } from "@/lib/waha/falha-transitoria";
+import {
+  ehFalhaTransitoria,
+  FalhaPermanenteDeIngestao,
+  type ErroDoBanco,
+} from "@/lib/waha/falha-transitoria";
 import type {
   AppContactSyncEvent,
   InboundMessageEvent,
@@ -245,8 +258,11 @@ export async function ingestMetaInbound(
      * nunca acharia a sessão. Quem passa isto já conferiu que o número é dela.
      */
     channelSessionId?: string;
+    /** Só o cron de reprocessamento passa isto. Ver `../entrada-reprocessada.ts`. */
+    reprocessamento?: Reprocessamento;
   },
 ): Promise<IngestOutcome> {
+  const tardia = ehEntradaTardia(dono.reprocessamento, e.sentAt.toISOString());
   let sessao: { id: string; organization_id: string } | null;
   if (dono.channelSessionId) {
     sessao = { id: dono.channelSessionId, organization_id: dono.organizationId };
@@ -285,8 +301,9 @@ export async function ingestMetaInbound(
   // que dispara o pedido de rodízio pelo banco. O identificador aqui chega só em
   // dígitos (`wa_id`), e o `+` é o que a comparação por variantes do nono dígito
   // espera — quem casa é a mesma regra dos outros dois ingestores.
-  if (
-    await consumirRespostaDoSuporteNoWhatsApp(admin, {
+  let consumida: boolean;
+  try {
+    consumida = await consumirRespostaDoSuporteNoWhatsApp(admin, {
       organizationId: orgId,
       channelSessionId: sessao.id,
       identidade: {
@@ -297,9 +314,20 @@ export async function ingestMetaInbound(
       direction: "inbound",
       texto: e.text,
       externalId: e.externalId,
-    })
-  ) {
-    return { status: "ignored", reason: "numero_interno_de_aviso" };
+    });
+  } catch (err) {
+    // A rota trata toda exceção como passageira; aqui a falha sai com a natureza
+    // dela, senão um erro de dado faria a Meta reentregar por dias.
+    return {
+      status: "failed",
+      reason: err instanceof Error ? err.message : "resposta_do_caso",
+      transitoria: !(err instanceof FalhaPermanenteDeIngestao),
+    };
+  }
+  if (consumida) return { status: "ignored", reason: "numero_interno_de_aviso" };
+
+  if (dono.reprocessamento && (await titularApagadoNaRetomada(admin, orgId, e.from, e.sentAt))) {
+    return { status: "ignored", reason: MOTIVO_TITULAR_APAGADO };
   }
 
   const existente = await findContactByVariants(admin, orgId, e.from);
@@ -361,6 +389,7 @@ export async function ingestMetaInbound(
       media_mime: e.media?.mime ?? null,
       sent_at: e.sentAt.toISOString(),
       metadata: {
+        ...(tardia ? METADATA_DA_ENTRADA_TARDIA : {}),
         ...ancoraCtwaDaMensagem(atribuicao),
         ...(e.media ? { meta_media_id: e.media.id, voice: e.media.voice } : {}),
         // Nome original do anexo (#2613) — o cartão do Inbox lê esta chave.
@@ -380,7 +409,14 @@ export async function ingestMetaInbound(
 
   // 23505 = a mesma `external_id` já entrou. Não é erro: é a Meta re-entregando.
   if (erroInsert) {
-    if (erroInsert.code === "23505") return { status: "duplicate" };
+    if (erroInsert.code === "23505") {
+      await conferirEfeitosDaRepetida(admin, {
+        organizationId: orgId,
+        channelSessionId: sessao.id,
+        externalId: e.externalId,
+      });
+      return { status: "duplicate" };
+    }
     return falhou("mensagem", erroInsert);
   }
 
@@ -396,14 +432,16 @@ export async function ingestMetaInbound(
   // fechar. Quem decide o que fazer com a falha agora é uma função só.
   avisarNaoSuportado(e, orgId, "inbound");
 
-  await marcarConversaComMensagem(admin, {
-    organizationId: orgId,
-    conversationId: conversationId as string,
-    direction: "inbound",
-    preview: previewOf(e),
-    at: e.sentAt.toISOString(),
-    canal: "meta",
-  });
+  if (!tardia) {
+    await marcarConversaComMensagem(admin, {
+      organizationId: orgId,
+      conversationId: conversationId as string,
+      direction: "inbound",
+      preview: previewOf(e),
+      at: e.sentAt.toISOString(),
+      canal: "meta",
+    });
+  }
 
   const messageId = (inserida as { id: string } | null)?.id ?? "";
   if (e.media && messageId) {
@@ -422,7 +460,7 @@ export async function ingestMetaInbound(
       );
     }
   }
-  await aplicarEfeitosPosEntrada(admin, {
+  const entrada = {
     organizationId: orgId,
     contactId: contactId as string,
     conversationId: conversationId as string,
@@ -433,13 +471,31 @@ export async function ingestMetaInbound(
     texto: e.naoSuportado ? null : (e.text ?? null),
     nomeDoContato: e.profileName ?? null,
     origem: "meta_webhook",
-  });
+  };
+  if (tardia && messageId) {
+    await aplicarEfeitosDaEntradaTardia(admin, {
+      ...entrada,
+      messageId,
+      enviadaEm: e.sentAt.toISOString(),
+      previa: previewOf(e),
+    });
+  } else await aplicarEfeitosPosEntrada(admin, entrada);
 
   return {
     status: "ingested",
     messageId,
     conversationId: conversationId as string,
   };
+}
+
+/** O telefone da mensagem retomada é de quem pediu para ser apagado? Lança se o banco não respondeu. */
+function titularApagadoNaRetomada(admin: Admin, orgId: string, waId: string, enviadaEm: Date): Promise<boolean> {
+  return mensagemDeTitularApagado(admin as never, {
+    organizationId: orgId,
+    telefone: `+${waId.replace(/\D/g, "")}`,
+    lid: null,
+    enviadaEm: enviadaEm.toISOString(),
+  });
 }
 
 /** Prévia do eco: a MESMA régua da recebida (`previaDaMensagem`), com a legenda no lugar do texto. */
@@ -474,6 +530,8 @@ export async function ingestMetaEcho(
   dono: ChannelTenantScope & {
     /** Ver `ingestMetaInbound`: sessão já resolvida pelo token (canal parceiro). */
     channelSessionId?: string;
+    /** Só o cron de reprocessamento passa isto. Ver `../entrada-reprocessada.ts`. */
+    reprocessamento?: Reprocessamento;
   },
 ): Promise<IngestOutcome> {
   let sessao: { id: string; organization_id: string } | null;
@@ -496,6 +554,11 @@ export async function ingestMetaEcho(
     await registrarMensagemIgnorada(admin, orgId, { direction: "outbound", sessionId: sessao.id });
     return { status: "ignored", reason: "numero_interno_de_aviso" };
   }
+
+  if (dono.reprocessamento && (await titularApagadoNaRetomada(admin, orgId, e.to, e.sentAt))) {
+    return { status: "ignored", reason: MOTIVO_TITULAR_APAGADO };
+  }
+  const tardia = ehEntradaTardia(dono.reprocessamento, e.sentAt.toISOString());
 
   const existente = await findContactByVariants(admin, orgId, e.to);
   const phone = existente?.phone_number
@@ -533,7 +596,7 @@ export async function ingestMetaEcho(
     conversationId: conversationId as string,
     tipo: e.naoSuportado ? "nao_suportado" : e.type,
     enviadaEm: e.sentAt,
-    relerDepoisDeMs: 1_500,
+    ...(dono.reprocessamento ? {} : { relerDepoisDeMs: 1_500 }),
   });
 
   const nomeDoArquivo = nomeDeArquivoLimpo(e.media?.filename);
@@ -554,6 +617,7 @@ export async function ingestMetaEcho(
       media_mime: e.media?.mime ?? null,
       sent_at: e.sentAt.toISOString(),
       metadata: {
+        ...(tardia ? METADATA_DA_ENTRADA_TARDIA : {}),
         from_business_app: true,
         ...(respostaAutomatica ? { [CHAVE_RESPOSTA_AUTOMATICA]: true } : {}),
         ...(e.media ? { meta_media_id: e.media.id, voice: e.media.voice } : {}),
@@ -573,14 +637,16 @@ export async function ingestMetaEcho(
 
   avisarNaoSuportado(e, orgId, "outbound");
 
-  await marcarConversaComMensagem(admin, {
+  const carimbo = {
     organizationId: orgId,
     conversationId: conversationId as string,
     direction: "outbound",
     preview: previewOfEcho(e),
     at: e.sentAt.toISOString(),
     canal: "meta",
-  });
+  } as const;
+  if (dono.reprocessamento) await marcarConversaTardia(admin, carimbo);
+  else await marcarConversaComMensagem(admin, carimbo);
 
   const messageId = (inserida as { id: string } | null)?.id ?? "";
   if (e.media && messageId) {
@@ -600,12 +666,14 @@ export async function ingestMetaEcho(
     }
   }
 
-  await pausarIaPorAtendimentoManual(admin, {
+  const pausa = {
     organizationId: orgId,
     conversationId: conversationId as string,
     canal: "meta",
     ...(respostaAutomatica ? { somenteSeJaSilenciada: true } : {}),
-  });
+  };
+  if (dono.reprocessamento) await pausarPelaSaidaRetomada(admin, { ...pausa, em: carimbo.at });
+  else await pausarIaPorAtendimentoManual(admin, pausa);
 
   await audit({
     action: "message.sent",

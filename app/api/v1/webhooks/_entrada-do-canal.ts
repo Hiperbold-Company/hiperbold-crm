@@ -16,6 +16,7 @@ import { ehFalhaDefinitiva } from "@/lib/channels/falha-da-ingestao";
 import {
   handleInboundWebhook,
   inboundPayloadBelongsToSession,
+  inboundTemProvaDePosse,
   verifyInboundWebhookSignature,
   type InboundWebhookInput,
 } from "@/lib/channels/inbound";
@@ -90,14 +91,19 @@ export async function processarEntradaDoCanal(
   // Exceção: o lote do HISTÓRICO do app (campo `history`, D-172) é conversa crua de meses, já
   // guardado em `meta_historico_lotes` (que esvazia e poda). Arquivá-lo aqui também seria uma
   // segunda cópia sem prazo: vai só o tamanho e o motivo, como na assinatura recusada.
-  const loteDeHistorico = ehLoteDoHistorico(rawBody);
+  // A outra: a entrega sem prova de posse (canal que não assina o corpo), pela mesma razão.
+  const motivoDaOmissao = ehLoteDoHistorico(rawBody)
+    ? "lote do histórico do app"
+    : inboundTemProvaDePosse({ session: sessao, rawBody, headers: req.headers, secret })
+      ? null
+      : "sem prova de posse da conexão";
   const arquivo = await abrirArquivoDoWebhook(admin, {
     organizationId: sessao.organization_id,
     channelSessionId: sessao.id,
     provider: sessao.provider,
-    rawBody: loteDeHistorico ? "" : rawBody,
-    ...(loteDeHistorico
-      ? { corpoOmitido: { motivo: "lote do histórico do app", bytes: Buffer.byteLength(rawBody, "utf8") } }
+    rawBody: motivoDaOmissao ? "" : rawBody,
+    ...(motivoDaOmissao
+      ? { corpoOmitido: { motivo: motivoDaOmissao, bytes: Buffer.byteLength(rawBody, "utf8") } }
       : {}),
     headers: req.headers,
     segredos: [tokenDoCaminho],

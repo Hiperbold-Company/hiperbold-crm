@@ -24,6 +24,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type { Reprocessamento } from "@/lib/channels/entrada-reprocessada";
 import { logger } from "@/lib/logger";
 import { FalhaTransitoriaDeIngestao, PREFIXO_TRANSITORIA } from "@/lib/waha/falha-transitoria";
 import type { WahaEnvelope } from "@/lib/waha/envelope";
@@ -65,9 +66,11 @@ export async function processarEventoWaha(
   envelope: WahaEnvelope,
   requestId: string,
   logId: string | null,
+  /** Só o cron de reprocessamento passa isto. Ver `lib/channels/entrada-reprocessada.ts`. */
+  reprocessamento?: Reprocessamento,
 ): Promise<DesfechoDoEvento> {
   try {
-    await dispatchWahaEvent(admin, session, envelope, requestId);
+    await dispatchWahaEvent(admin, session, envelope, requestId, ...(reprocessamento ? [reprocessamento] : []));
   } catch (err) {
     if (err instanceof FalhaTransitoriaDeIngestao) {
       logger.warn("[waha.webhook] banco indisponível na ingestão — pedindo nova tentativa", {

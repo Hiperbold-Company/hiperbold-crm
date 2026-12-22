@@ -33,6 +33,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { desfechoDoNumeroPareado, reiniciarAquecimentoNaTroca } from "@/lib/channels/troca-de-numero";
 import { logger } from "@/lib/logger";
 import { decryptWebhookSecret } from "@/lib/webhooks/secrets";
 
@@ -293,10 +294,15 @@ async function concluir(
   const apelidoAtual = aparado(linha.display_name);
   const nome = apelidoAtual || lida.perfil || nomeDoCanal({ display_name: null, phone_number: telefoneFinal });
 
+  const agora = new Date().toISOString();
+  // Outro celular: o ritmo do número que saiu não vale para o novo.
+  const trocouONumero = desfechoDoNumeroPareado(linha.phone_number, lida.telefone) === "numero_novo";
+  const doNumeroNovo = trocouONumero ? { warmup_started_at: agora, warmup_completed_at: null } : {};
   const patch: Record<string, unknown> = {
     status: "WORKING",
-    last_status_change_at: new Date().toISOString(),
+    last_status_change_at: agora,
     phone_number: telefoneFinal,
+    ...doNumeroNovo,
     ...(apelidoAtual ? {} : { display_name: nome }),
   };
   // CONDICIONAL: só a linha que ainda não estava WORKING muda. Duas abas (ou a aba e a
@@ -313,15 +319,20 @@ async function concluir(
   if (error) return falhaDaGravacao(error);
   const concluiuAgora = Array.isArray(mudadas) && mudadas.length > 0;
 
+  let virouONumero = concluiuAgora;
   if (!concluiuAgora && numeroNovo && numeroNovo !== numeroAnterior) {
     // Outra chamada (ou a varredura) já pôs WORKING, mas o número que conectou é outro.
-    const { error: erroDoNumero } = await admin
+    let doNumero = admin
       .from("channel_sessions")
-      .update({ phone_number: telefoneFinal })
+      .update({ phone_number: telefoneFinal, ...doNumeroNovo })
       .eq("organization_id", linha.organization_id)
       .eq("id", linha.id)
       .is("archived_at", null);
+    // Na troca, só quem vira a linha anuncia: a outra chamada pode já ter gravado o número novo.
+    if (trocouONumero && linha.phone_number) doNumero = doNumero.eq("phone_number", linha.phone_number);
+    const { data: numeroGravado, error: erroDoNumero } = await doNumero.select("id");
     if (erroDoNumero) return falhaDaGravacao(erroDoNumero);
+    virouONumero = Array.isArray(numeroGravado) && numeroGravado.length > 0;
   }
 
   // A volta das mensagens: confere (e, se faltar, registra) o NOSSO webhook. Idempotente:
@@ -354,6 +365,18 @@ async function concluir(
   } catch (erro) {
     logger.warn("[reconexao] o aviso de conexão não foi fechado; a varredura fecha depois", {
       detail: erro instanceof Error ? erro.message : "erro",
+    });
+  }
+
+  // Depois de fechar o aviso de queda, que fecha todo aviso aberto desta conexão.
+  if (trocouONumero && virouONumero) {
+    await reiniciarAquecimentoNaTroca(admin, {
+      organizationId: linha.organization_id,
+      channelSessionId: linha.id,
+      numeroAnterior: linha.phone_number as string,
+      numeroNovo: lida.telefone as string,
+      agora,
+      apelido: apelidoAtual || (linha.phone_number as string),
     });
   }
 

@@ -47,6 +47,15 @@ interface Grupo {
   iaResponde?: boolean;
 }
 
+/**
+ * #5365 — por que a lista pode vir vazia sem que o número esteja fora de grupo
+ * nenhum. Vem do SERVIDOR (`meta.causa`), que leu o filtro da sessão no canal;
+ * a tela não deduz causa nem inventa lista. Ausente = causa não medida.
+ */
+interface CausaDoVazio {
+  codigo: "ignore_groups_ligado";
+}
+
 const AVISO_DE_VOLUME =
   "A partir de agora, o WhatsApp deste número passa a enviar mensagens de todos os grupos para o sistema. Só os grupos ligados aparecem no chat; os outros são descartados.";
 
@@ -100,6 +109,7 @@ export function GruposSheet({
 }) {
   const t = useT();
   const [grupos, setGrupos] = useState<Grupo[] | null>(null);
+  const [causa, setCausa] = useState<CausaDoVazio | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [pendente, setPendente] = useState<Grupo | null>(null);
   const [salvando, setSalvando] = useState<string | null>(null);
@@ -114,11 +124,16 @@ export function GruposSheet({
     total: number;
     acao: "ligar" | "desligar";
   } | null>(null);
+  // #5365 — a ação "Liberar a leitura de grupos" e a confirmação de volume dela.
+  const [confirmarLiberar, setConfirmarLiberar] = useState(false);
+  const [liberando, setLiberando] = useState(false);
 
   const carregar = useCallback(async () => {
     setErro(null);
     const res = await fetch(`/api/v1/channel-sessions/${channelId}/groups`);
-    const j = (await res.json().catch(() => null)) as { data?: Grupo[] } | null;
+    const j = (await res.json().catch(() => null)) as
+      | { data?: Grupo[]; meta?: { causa?: CausaDoVazio } }
+      | null;
     if (!res.ok || !j?.data) {
       setErro(
         res.status === 502
@@ -128,6 +143,7 @@ export function GruposSheet({
       return;
     }
     setGrupos(j.data);
+    setCausa(j.meta?.causa ?? null);
   }, [channelId, t]);
 
   useEffect(() => {
@@ -161,6 +177,53 @@ export function GruposSheet({
       return;
     }
     void gravar(g, enabled);
+  }
+
+  /**
+   * #5365 — "Liberar a leitura de grupos": a ação da própria aba.
+   *
+   * Antes o passo a passo mandava editar o filtro no painel do canal e
+   * reiniciar a sessão POR FORA — e pelo CRM isso desfazia o conserto, porque a
+   * (re)conexão ressincroniza o filtro a partir dos grupos ligados. Aqui o
+   * servidor abre o filtro, registra a decisão no CRM e a (re)conexão passa a
+   * respeitá-la; a tela só recarrega a lista depois.
+   *
+   * A mensagem de falha é ARMADA e aplicada DEPOIS do `carregar()` do `finally`
+   * (que limpa `erro` no início), como em `desligarTodos`.
+   */
+  async function liberarLeitura() {
+    setConfirmarLiberar(false);
+    setLiberando(true);
+    setErro(null);
+    let mensagemDeFalha: string | null = null;
+    try {
+      const res = await fetch(`/api/v1/channel-sessions/${channelId}/groups`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ liberar_leitura: true }),
+      });
+      if (!res.ok) {
+        mensagemDeFalha =
+          res.status === 502
+            ? t("O WhatsApp não confirmou a mudança. Nada foi alterado; tente de novo.")
+            : t("Não foi possível liberar a leitura de grupos.");
+      } else {
+        const j = (await res.json().catch(() => null)) as
+          | { data?: { registrada_no_crm?: boolean } }
+          | null;
+        // Liberou agora, mas não ficou gravado no CRM: a próxima conexão pode
+        // fechar o filtro de novo, e quem precisa saber disso é o operador.
+        if (j?.data?.registrada_no_crm === false) {
+          mensagemDeFalha = t(
+            "A leitura foi liberada agora, mas não consegui registrar isso no CRM: a próxima conexão pode voltar a bloquear os grupos.",
+          );
+        }
+      }
+    } finally {
+      setLiberando(false);
+      await carregar();
+      if (mensagemDeFalha) setErro(mensagemDeFalha);
+    }
   }
 
   /**
@@ -434,10 +497,41 @@ export function GruposSheet({
               </li>
             ))}
           </ul>
-          {grupos?.length === 0 && (
-            <p className="text-sm text-muted-foreground">
-              {t("Este número não está em nenhum grupo.")}
-            </p>
+          {grupos?.length === 0 && causa === null && (
+            <p className="text-sm text-muted-foreground">{t("Nenhum grupo encontrado")}</p>
+          )}
+          {grupos?.length === 0 && causa !== null && (
+            <div role="status" className="flex flex-col gap-3 rounded-md border p-3 text-sm">
+              <p>
+                {t(
+                  "A lista veio vazia. Este número pode estar em grupos que o sistema ainda não consegue ler, porque a leitura de grupos está bloqueada nesta conexão.",
+                )}
+              </p>
+              {confirmarLiberar ? (
+                <div role="alertdialog" className="flex flex-col gap-2">
+                  <p>{t(AVISO_DE_VOLUME)}</p>
+                  <div className="flex gap-2">
+                    <Button size="sm" disabled={liberando} onClick={() => void liberarLeitura()}>
+                      {t("Liberar mesmo assim")}
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setConfirmarLiberar(false)}>
+                      {t("Cancelar")}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <Button size="sm" variant="outline" disabled={liberando} onClick={() => setConfirmarLiberar(true)}>
+                    {t("Liberar a leitura de grupos")}
+                  </Button>
+                </div>
+              )}
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  "A liberação continua valendo quando o número reconecta. Desligar o último grupo ligado desfaz a liberação.",
+                )}
+              </p>
+            </div>
           )}
           {grupos && grupos.length > 0 && filtrados.length === 0 && (
             <p className="text-sm text-muted-foreground">{t("Nenhum grupo encontrado")}</p>

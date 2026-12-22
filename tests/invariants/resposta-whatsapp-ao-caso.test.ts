@@ -1,5 +1,25 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import pg from "pg";
+
+import { consumirComResultado } from "@/lib/escalacao/resposta-whatsapp-ao-caso";
+
+import { pgComoSupabase } from "../pg-como-supabase";
+
+const envia = vi.hoisted(() => vi.fn(async () => ({ externalId: "ack" })));
+vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
+vi.mock("@/lib/escalacao/aviso-ao-suporte.handler", () => ({
+  criarTransporteDoAviso: async () => ({
+    configurado: async () => true,
+    resolveDestino: async () => ({ to: "destino" }),
+    envia,
+  }),
+}));
+vi.mock("@/lib/agent-engine/pacing/ledger-supabase", () => ({
+  criarPacingDoCanal: async () => ({
+    decide: async () => ({ liberado: true }),
+    registraEnvio: async () => undefined,
+  }),
+}));
 
 /** Prova o caminho Postgres real: autorização, idempotência, eventos e fila juntos. */
 const container = process.env.TEST_DB_CONTAINER;
@@ -326,5 +346,67 @@ describe("resposta do funcionário pelo WhatsApp", () => {
       }),
     ).toBe("unauthorized");
     await intocado(CASE_UNTOUCHED);
+  });
+});
+
+describe("o comando com o código curto, contra as tabelas reais", () => {
+  const mensagem = (texto: string, externalId: string) => ({
+    organizationId: ORG,
+    channelSessionId: SESSION,
+    identidade: { kind: "phone" as const, phone: PHONE, lid: null },
+    direction: "inbound" as const,
+    texto,
+    externalId,
+  });
+
+  /** As leituras e o recibo vão ao Postgres; a RPC, pelo caminho com credencial de serviço. */
+  function cliente() {
+    const db = pgComoSupabase(pool) as unknown as { from: unknown };
+    return {
+      from: (db.from as (t: string) => unknown).bind(db),
+      rpc: async (nome: string, a: Record<string, unknown>) =>
+        nome === "fn_responder_caso_por_whatsapp"
+          ? {
+              data: await reply({
+                caseId: a.p_case as string,
+                action: a.p_action as "resolved",
+                body: a.p_body as string,
+                messageKey: a.p_message_key as string,
+                phones: a.p_phone_variants as string[],
+              }),
+              error: null,
+            }
+          : { data: null, error: null },
+    } as never;
+  }
+
+  it("a reentrega do código errado deixa um recibo só e uma resposta só", async () => {
+    envia.mockClear();
+    for (let i = 0; i < 2; i += 1) {
+      expect(
+        (await consumirComResultado(cliente(), mensagem("RESPONDER #FFFF Pode.", "wamid-errado"))).result,
+      ).toBe("malformed");
+    }
+    expect(envia).toHaveBeenCalledTimes(1);
+    const recibos = await pool.query(
+      `select octet_length(request_hash) as bytes, status_code from public.idempotency_keys
+        where organization_id = $1 and endpoint = 'whatsapp:confirmacao-do-comando-de-caso'`,
+      [ORG],
+    );
+    expect(recibos.rows).toEqual([{ bytes: 32, status_code: 200 }]);
+  });
+
+  // Os três casos do arquivo têm o MESMO código (#0618), e só este espera a equipe.
+  it("com o mesmo código em casos já respondidos, responde o que ainda espera", async () => {
+    const status = await pool.query(
+      "select id from public.agent_cases where organization_id = $1 and status = 'awaiting_human'",
+      [ORG],
+    );
+    expect(status.rows).toEqual([{ id: CASE_UNTOUCHED }]);
+    expect(
+      (await consumirComResultado(cliente(), mensagem("RESPONDER #0618 Pode.", "wamid-codigo"))).result,
+    ).toBe("accepted");
+    const caso = await pool.query("select status from public.agent_cases where id = $1", [CASE_UNTOUCHED]);
+    expect(caso.rows[0].status).toBe("resolved");
   });
 });

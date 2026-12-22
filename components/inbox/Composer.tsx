@@ -11,6 +11,7 @@ import {
   type ClipboardEvent,
   type DragEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import { ArrowRight, DotsThree, PaperPlaneTilt } from "@/lib/ui/icons";
 import { Button } from "@/components/ui/button";
@@ -137,6 +138,17 @@ function avisoDeRascunhoIndisponivel(motivo: MotivoDeRecusa, t: (texto: string) 
     default:
       return t("O texto sugerido não foi encontrado. A conversa abriu sem ele.");
   }
+}
+
+/**
+ * Campo e envio descem JUNTOS quando não cabem ao lado dos ícones (tablet, visual
+ * antigo). 8.25rem = campo de 80px + vão de 8 + botão de 44; o `flex-wrap` é para
+ * o gravador aberto, mais largo que o botão. No redesign os dois seguem filhos
+ * diretos da caixa, porque o CSS dele mira `caixa > enviar`.
+ */
+function CampoEEnvio({ solto, children }: { solto: boolean; children: ReactNode }) {
+  if (solto) return <>{children}</>;
+  return <div className="flex min-w-0 grow basis-[8.25rem] flex-wrap items-end gap-2">{children}</div>;
 }
 
 interface Props {
@@ -1589,7 +1601,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             usuarioId={usuarioId}
           />
         )}
-        <div data-rd-chat={rd("caixa")} className="flex flex-wrap items-end gap-2 sm:flex-nowrap">
+        <div data-rd-chat={rd("caixa")} className="flex flex-wrap items-end gap-2">
           {/* O "+" existe nos DOIS modos desde a F3 da #1863: em "Nota interna"
               ele abre o mesmo menu, com as DUAS primeiras opções — foto/vídeo e
               documento — porque a nota passou a aceitar anexo. A terceira
@@ -1710,6 +1722,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
               <DotsThree size={20} weight="bold" aria-hidden />
             </button>
           )}
+          <CampoEEnvio solto={redesignLigado}>
           <textarea
             ref={amarrarCampo}
             value={text}
@@ -1770,7 +1783,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
               // 16px abaixo do `md`: o Safari do iPhone AMPLIA a página ao focar
               // campo com fonte menor, e a conversa sai do quadro. 44px de alvo
               // até o `lg`, como o resto dos botões de toque.
-              "max-h-40 min-h-11 min-w-0 flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-base md:text-sm lg:min-h-9",
+              "max-h-40 min-h-11 min-w-20 flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-base md:text-sm lg:min-h-9",
               "placeholder:text-muted-foreground focus:ring-1 focus:ring-ring focus:outline-hidden",
             )}
             disabled={mode === "note" ? isDisabled : respostaBarrada}
@@ -1810,6 +1823,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           ) : (
             active && anexos.voz && <AudioRecorder conversationId={conversationId} disabled={respostaBarrada} />
           )}
+          </CampoEEnvio>
         </div>
       </div>
       <AttachmentPreviewDialog

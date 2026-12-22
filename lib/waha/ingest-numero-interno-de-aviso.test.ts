@@ -7,6 +7,7 @@ vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 
 import { dispatchWahaEvent, type WahaEnvelope, type WahaPayload } from "@/lib/waha/ingest";
 import { limparCacheDoNumeroInterno } from "@/lib/escalacao/numero-interno-de-aviso";
+import { FalhaTransitoriaDeIngestao } from "@/lib/waha/falha-transitoria";
 
 /**
  * O ECO DO AVISO DE CASO NÃO VIRA CONTATO NEM CONVERSA — EM NENHUM MODO.
@@ -51,7 +52,7 @@ interface Duplo {
  * escrita. `config: null` = organização que nunca ligou o aviso.
  */
 function bancoDeMentira(
-  config: { telefone_destino: string | null; destino_jid: string | null } | null,
+  config: ({ telefone_destino: string | null; destino_jid: string | null } & Record<string, unknown>) | null,
 ): Duplo {
   const rpcs: Array<{ fn: string; args: Record<string, unknown> }> = [];
   const inserts: Array<{ tabela: string; linha: Record<string, unknown> }> = [];
@@ -208,5 +209,40 @@ describe("eco do aviso de caso para o número interno de avisos (fromMe)", () =>
 
     expect(contatos(rpcs)).toHaveLength(1);
     expect(conversas(rpcs)).toHaveLength(1);
+  });
+});
+
+describe("resposta da equipe a um caso com o banco fora do ar", () => {
+  it("a ingestão lança falha passageira: é ela que faz a rota pedir a reentrega", async () => {
+    limparCacheDoNumeroInterno();
+    const { admin, rpcs } = bancoDeMentira({
+      telefone_destino: NUMERO_DO_AVISO,
+      destino_jid: null,
+      resposta_whatsapp_habilitada: true,
+      channel_session_id: SESSAO,
+      ligado: true,
+    });
+    const banco = admin as { rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown> };
+    const original = banco.rpc;
+    banco.rpc = async (fn, args) =>
+      fn === "fn_responder_caso_por_whatsapp"
+        ? { data: null, error: { code: "57014", message: "statement timeout" } }
+        : original(fn, args);
+
+    await expect(
+      dispatchWahaEvent(
+        admin as never,
+        sessao as never,
+        envelope({
+          id: "false_5519999999999@c.us_3EB0CASO",
+          from: "5519999999999@c.us",
+          fromMe: false,
+          body: "RESPONDER 0b1f7a2e-0000-4000-8000-000000000001 Pode dar 10%.",
+          timestamp: 1_760_000_000,
+        }),
+        "req-1",
+      ),
+    ).rejects.toBeInstanceOf(FalhaTransitoriaDeIngestao);
+    expect(contatos(rpcs)).toHaveLength(0);
   });
 });

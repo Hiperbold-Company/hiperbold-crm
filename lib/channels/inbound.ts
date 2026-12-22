@@ -31,6 +31,7 @@ import {
   HEADER_TIMESTAMP,
   verifyGraphPartnerSignature,
 } from "./graph-parceiro/webhook";
+import { ehFalhaDefinitiva } from "./falha-da-ingestao";
 import { ehLeituraDePassagem, sincronizarSaudeDaConexao } from "./health";
 import { lerEnvelopeMeta } from "./meta/envelope";
 import { ingestMetaAppContactSync, ingestMetaEcho, ingestMetaInbound, type IngestOutcome } from "./meta/ingest";
@@ -52,6 +53,7 @@ import { aplicarEdicaoZernio, ingestZernioInbound } from "./zernio/ingest";
 import { lerEnvelopeZernio } from "./zernio/envelope";
 import { parseZernioEdicao, verifyZernioSignature } from "./zernio/webhook";
 import type { ChannelProvider } from "./types";
+import { PREFIXO_TRANSITORIA } from "@/lib/waha/falha-transitoria";
 
 /** Curto demais para ser segredo — placeholder ou lixo de decrypt. */
 const MIN_SECRET_LEN = 16;
@@ -207,6 +209,29 @@ function uazapiPayloadBelongsToSession(input: InboundWebhookInput): boolean {
 }
 
 /**
+ * O remetente provou que é DONO desta conexão? Quem não provou só deixa o FATO no arquivo, sem o
+ * corpo: a UAZAPI não assina, e quem conhece só a URL escreveria o que quisesse em
+ * `webhook_events_log`. Os outros canais já provaram pela assinatura.
+ *
+ * A prova é o token da instância no corpo ou, no evento que não o repete, o número dono igual ao
+ * da conexão. Conexão sem número (ainda no QR) não tem com o que comparar.
+ */
+export function inboundTemProvaDePosse(input: InboundWebhookInput): boolean {
+  if (input.session.provider !== CHANNEL_PROVIDER_UAZAPI) return true;
+  let corpo: { token?: unknown; owner?: unknown } | null;
+  try {
+    corpo = JSON.parse(input.rawBody) as { token?: unknown; owner?: unknown } | null;
+  } catch {
+    return false;
+  }
+  if (!corpo || typeof corpo !== "object") return false;
+  if (typeof corpo.token === "string" && tokenDoEventoConfere(corpo.token, input.secret)) return true;
+  const final = (v: unknown) => (typeof v === "string" ? v.replace(/\D/g, "").slice(-8) : "");
+  const dono = final(corpo.owner);
+  return dono.length === 8 && dono === final(input.session.phone_number);
+}
+
+/**
  * O EVENTO É DESTA CONEXÃO?
  *
  * ─── O defeito, medido numa instalação real (23/09/2026) ─────────────────────
@@ -299,7 +324,26 @@ function cabecalhoDoEventoZernio(rawBody: string): { evento: string | null; cont
   };
 }
 
+/**
+ * O motivo que sai daqui vai para `webhook_events_log.error_message`, e é o prefixo que o cron
+ * `webhook-replay` procura: sem ele, a mensagem que o banco recusou por um instante só voltava
+ * se o provedor ainda estivesse reentregando.
+ */
 export async function handleInboundWebhook(
+  admin: SupabaseClient,
+  input: InboundWebhookInput,
+): Promise<InboundWebhookOutcome> {
+  try {
+    const r = await despacharPorCanal(admin, input);
+    if (!r.ok && r.code === "tentar_de_novo") return { ...r, message: `${PREFIXO_TRANSITORIA} ${r.message}` };
+    return r;
+  } catch (err) {
+    if (ehFalhaDefinitiva(err)) throw err;
+    throw new Error(`${PREFIXO_TRANSITORIA} ${err instanceof Error ? err.message : "ingest_failed"}`, { cause: err });
+  }
+}
+
+async function despacharPorCanal(
   admin: SupabaseClient,
   input: InboundWebhookInput,
 ): Promise<InboundWebhookOutcome> {

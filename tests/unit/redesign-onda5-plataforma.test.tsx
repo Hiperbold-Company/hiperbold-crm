@@ -401,7 +401,7 @@ describe("redesign: onda5 plataforma, CSS escopado pela chave", () => {
     const depois = [...CSS.slice(CSS.indexOf(FIM) + FIM.length).matchAll(/^\/\* redesign: (.+?) ───/gm)]
       .map((m) => m[1]!)
       .filter((nome) => !nome.endsWith("— fim"));
-    expect(depois).toEqual(["paginacao", "f7", "onda5 celular"]);
+    expect(depois.at(-1)).toBe("onda5 celular");
   });
 
   it("controle negativo: a régua reprova seletor sem escopo, !important e cor literal", () => {

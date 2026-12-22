@@ -4,9 +4,6 @@ import { criarBancoEmMemoria, type BancoEmMemoria } from "../../../../../../test
 
 const estado = vi.hoisted(() => ({ banco: null as unknown, processados: [] as Array<{ org: string; evento: string }> }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => estado.banco }));
-vi.mock("@/lib/webhooks/secrets", () => ({
-  decryptWebhookSecret: vi.fn(async (_db: unknown, cifrado: string) => (cifrado === "cifrado-a" ? CHAVE_A : null)),
-}));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("@/lib/calendly/processar", () => ({
   processarAvisoDoCalendly: vi.fn(async (_db: unknown, ctx: { organizationId: string }, evento: string) => {
@@ -55,7 +52,10 @@ function pedido(token: string, assinatura: string | null) {
 }
 
 let banco: BancoEmMemoria;
+/** O que o RPC de decifra responde; `null` = o normal, pela cifra. */
+let decifra: { data: null; error: { code: string; message: string } } | null = null;
 beforeEach(() => {
+  decifra = null;
   estado.processados.length = 0;
   banco = criarBancoEmMemoria({
     tenant_integrations: [
@@ -67,6 +67,8 @@ beforeEach(() => {
       { id: ORG_B, settings: { calendly: { enabled: true } } },
     ],
   });
+  banco.rpc = (async (_nome: string, a: { ciphertext: string }) =>
+    decifra ?? { data: a.ciphertext === "\\xcifrado-a" ? CHAVE_A : null, error: null }) as never;
   estado.banco = banco;
 });
 
@@ -84,6 +86,29 @@ describe("POST /api/v1/webhooks/calendly/[token]", () => {
     expect(res.status).toBe(401);
     const res2 = await pedido(TOKEN_A, null);
     expect(res2.status).toBe(401);
+    expect(estado.processados).toHaveLength(0);
+  });
+
+  it("banco oscilando na decifra ou na empresa: 5xx para o Calendly reentregar, nunca 401 nem 200", async () => {
+    const assinatura = () => assinarComoOCalendly(corpo, CHAVE_A, agora());
+    decifra = { data: null, error: { code: "57014", message: "statement timeout" } };
+    expect((await pedido(TOKEN_A, assinatura())).status).toBe(500);
+
+    // Controle: segredo que não abre (chave trocada) continua assinatura inválida.
+    decifra = { data: null, error: { code: "39000", message: "Wrong key or corrupt data" } };
+    expect((await pedido(TOKEN_A, assinatura())).status).toBe(401);
+
+    decifra = null;
+    const from = banco.from.bind(banco);
+    banco.from = ((tabela: string) => {
+      const q = from(tabela);
+      if (tabela === "organizations") {
+        const falha = Promise.resolve({ data: null, error: { code: "57014", message: "timeout" } });
+        (q as { maybeSingle: unknown }).maybeSingle = () => falha;
+      }
+      return q;
+    }) as BancoEmMemoria["from"];
+    expect((await pedido(TOKEN_A, assinatura())).status).toBe(500);
     expect(estado.processados).toHaveLength(0);
   });
 

@@ -45,7 +45,7 @@ export function AvisoDeTransferencia({ ligada }: { ligada: boolean }) {
         </Label>
         <p className="text-xs text-muted-foreground">
           {t(
-            "Cada transferência manda uma mensagem ao mesmo número e conta no limite diário dele. Desligue para receber só os avisos de casos.",
+            "O aviso de transferência exige uma conexão que aceite texto livre. Cada aviso vai para o mesmo número e conta no limite diário dele. Desligue para receber só os avisos de casos.",
           )}
         </p>
       </div>

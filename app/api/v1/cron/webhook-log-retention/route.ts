@@ -57,6 +57,7 @@ import type { NextRequest } from "next/server";
 
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { podarMarcasDosEfeitos } from "@/lib/channels/efeitos-da-entrada";
 import {
   ErroAoApagarLinhasVelhas,
   LOTE_PADRAO,
@@ -184,6 +185,20 @@ export async function GET(req: NextRequest): Promise<Response> {
     });
   }
 
+  // As MARCAS dos efeitos da entrada (1273), pelo mesmo prazo do corpo: sem o corpo, nada mais
+  // se retoma. Try próprio, como as duas acima.
+  let marcas = 0;
+  try {
+    const dias = Number(env.WEBHOOK_LOG_BODY_RETENTION_DAYS);
+    const prazo = Number.isFinite(dias) && dias >= 3 ? dias : 7;
+    marcas = await podarMarcasDosEfeitos(admin, new Date(Date.now() - prazo * 86_400_000).toISOString());
+  } catch (err) {
+    const detalhe = err instanceof Error ? err.message : String(err);
+    void audit(linhaDeFalhaDePoda("efeitos_da_entrada", detalhe, requestId));
+    registraFalhaDePoda("marcas dos efeitos", err, requestId);
+    avisaSentry(err, requestId, "efeitos_da_entrada");
+  }
+
   // A captação passou e o arquivo forense não. A rodada responde 500 pelo
   // MESMO motivo de quando a captação falha — a poda que segura o espaço é a
   // que o operador precisa ver parada — e o que a captação conseguiu vem em
@@ -195,7 +210,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     });
   }
 
-  return ok({ ...arquivo, captacao }, { requestId });
+  return ok({ ...arquivo, captacao, marcas_dos_efeitos: marcas }, { requestId });
 }
 
 /**

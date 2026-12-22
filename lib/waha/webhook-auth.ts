@@ -77,7 +77,7 @@ export interface WahaWebhookAuthInput {
   /** Segredo por sessão já decifrado (null quando não há/não decifrou). */
   sessionSecret: string | null;
   /**
-   * Só a rota POR TOKEN passa, dizendo se o RPC de decifra lançou nesta
+   * Só a rota POR TOKEN passa, dizendo se a decifra falhou nesta
    * leitura. Presente, liga as regras da rota por token (cabeçalho); ausente
    * (rota global), a regra é a de sempre.
    */
@@ -87,9 +87,9 @@ export interface WahaWebhookAuthInput {
 /**
  * Classifica o segredo da sessão da rota por token.
  *
- *  - `indisponivel` só quando o RPC de decifra LANÇOU: a última
- *    `fn_decrypt_oauth` do baseline lança quando um pacote real não abre
- *    (chave mestra trocada, dado corrompido) e em erro de banco.
+ *  - `indisponivel` quando o RPC de decifra LANÇOU (pacote real que não abre,
+ *    erro de banco) ou devolveu NULL para um pacote cifrado (sem a chave mestra
+ *    no banco). Quem distingue é `sessaoDoWebhook` (`ehPacoteCifrado`).
  *  - `proprio` com um segredo decifrado de tamanho de segredo.
  *  - todo o resto é `placeholder` (regra antiga): a função devolve NULL de
  *    propósito para o que não é pacote (o `'\x00'` da reserva, `Buffer.from([0])`

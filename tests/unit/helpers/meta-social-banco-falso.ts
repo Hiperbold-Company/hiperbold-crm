@@ -159,6 +159,7 @@ export function bancoFalso(inicial: Record<string, Linha[]> = {}) {
         // Cópias, como o PostgREST: quem leu não segura a linha viva do banco.
         return { data: alvo.slice(0, limite).map((l) => ({ ...l })), error: null };
       },
+      abortSignal: () => q,
       maybeSingle() {
         const r = q.executar();
         const d = r.data as Linha[] | null;

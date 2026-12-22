@@ -5,7 +5,7 @@ import {
   consumirRespostaDoSuporteNoWhatsApp,
 } from "@/lib/escalacao/resposta-whatsapp-ao-caso";
 import { limparCacheDoNumeroInterno } from "@/lib/escalacao/numero-interno-de-aviso";
-import { FalhaTransitoriaDeIngestao } from "@/lib/waha/falha-transitoria";
+import { FalhaPermanenteDeIngestao, FalhaTransitoriaDeIngestao } from "@/lib/waha/falha-transitoria";
 import { identidadeDoRemetente, parseChatId, type WahaPayload } from "@/lib/waha/ingest";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
@@ -42,6 +42,7 @@ function db(options: { enabled?: boolean; result?: string; error?: string; jid?:
     destino_jid: options.jid ?? null,
     resposta_whatsapp_habilitada: options.enabled ?? true,
     channel_session_id: SESSION,
+    ligado: true,
   };
   const rpc = vi.fn(async (..._args: unknown[]) => ({
     data: options.result ?? "accepted",
@@ -58,6 +59,7 @@ function db(options: { enabled?: boolean; result?: string; error?: string; jid?:
       data: resolvedCfg,
       error: null,
     });
+    builder.insert = async () => ({ error: null });
     builder.update = () => builder;
     builder.then = (resolve: (x: unknown) => unknown) => resolve({ error: null });
     return builder;
@@ -163,12 +165,12 @@ describe("confirmações de comando pelo WhatsApp", () => {
     expect(chave(sao)).toBe(chave(falha));
   });
 
-  it("falha definitiva da RPC é registrada, não derruba o webhook nem cria conversa do suporte", async () => {
+  it("falha definitiva da RPC sobe como permanente, para a rota arquivar o erro, sem resposta ao suporte", async () => {
     const { db: client } = db({ error: "22023" });
     await expect(consumirRespostaDoSuporteNoWhatsApp(
       client,
       entry(`RESPONDER ${CASE} Resolvido`),
-    )).resolves.toBe(true);
+    )).rejects.toBeInstanceOf(FalhaPermanenteDeIngestao);
     expect(mocks.send).not.toHaveBeenCalled();
   });
 
