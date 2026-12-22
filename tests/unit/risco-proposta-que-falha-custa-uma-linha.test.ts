@@ -56,7 +56,16 @@ function adminDuble() {
     from(tabela: string) {
       if (tabela === "crm_leads") {
         return {
-          select: () => ({ eq: async () => ({ data: [{ organization_id: ORG }], error: null }) }),
+          select: () => ({
+            eq: () => ({
+              order: () => ({
+                // Uma empresa por vez: a segunda leitura (`gt`) não acha mais nenhuma.
+                limit: () => Object.assign(Promise.resolve({ data: [{ organization_id: ORG }], error: null }), {
+                  gt: async () => ({ data: [], error: null }),
+                }),
+              }),
+            }),
+          }),
         };
       }
       if (tabela === "crm_lead_risk_states") {
