@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { ehSenhaComum } from "./senhas-comuns";
+
 export const loginSchema = z.object({
   email: z.string().email("Email inválido"),
   password: z.string().min(8, "Senha deve ter pelo menos 8 caracteres"),
@@ -19,12 +21,64 @@ export const organizationNameSchema = z
   .min(2, "Nome da empresa deve ter pelo menos 2 caracteres")
   .max(120, "Nome da empresa deve ter no máximo 120 caracteres");
 
+/**
+ * O mínimo de quem ESCOLHE a senha: cadastro, aceite de convite e redefinição. NÃO vale no login:
+ * `loginSchema` segue com 8, senão quem já tem conta com senha curta ficaria trancado fora.
+ */
+export const MINIMO_DA_SENHA = 12;
+export const MENSAGEM_DA_SENHA_CURTA = "Senha deve ter pelo menos 12 caracteres";
+/** Senha da lista local, um caractere só repetido, ou sequência de teclado, alfabeto ou dígitos. */
+export const MENSAGEM_DA_SENHA_COMUM = "Essa senha é comum demais; escolha outra";
+
+/** Qualquer trecho deste tamanho, igual a uma sequência óbvia, já torna a senha previsível. */
+const JANELA_DA_SEQUENCIA = 8;
+const SEQUENCIAS_OBVIAS = [
+  "0123456789",
+  "9876543210",
+  "abcdefghijklmnopqrstuvwxyz",
+  "zyxwvutsrqponmlkjihgfedcba",
+  "qwertyuiop",
+  "poiuytrewq",
+  "asdfghjkl",
+  "lkjhgfdsa",
+  "zxcvbnm",
+  "mnbvcxz",
+  "qazwsxedc",
+  "1qaz2wsx",
+  "1q2w3e4r",
+] as const;
+
+function temSequenciaObvia(valor: string): boolean {
+  const normalizada = valor.toLowerCase().replace(/\s+/g, "");
+  return SEQUENCIAS_OBVIAS.some((sequencia) => {
+    for (let i = 0; i + JANELA_DA_SEQUENCIA <= sequencia.length; i++) {
+      if (normalizada.includes(sequencia.slice(i, i + JANELA_DA_SEQUENCIA))) return true;
+    }
+    return false;
+  });
+}
+
+/** Abaixo do mínimo não acrescenta nada: a frase do tamanho sozinha já explica. */
+function recusaSenhaFraca(valor: string, ctx: z.RefinementCtx): void {
+  if (valor.length < MINIMO_DA_SENHA) return;
+  const umCaractereSo = new Set(valor.trim()).size <= 1;
+  if (ehSenhaComum(valor) || umCaractereSo || temSequenciaObvia(valor)) {
+    ctx.addIssue({ code: "custom", message: MENSAGEM_DA_SENHA_COMUM });
+  }
+}
+
+/** A senha de quem cria conta, com ou sem convite. */
+const senhaNova = z
+  .string()
+  .min(MINIMO_DA_SENHA, MENSAGEM_DA_SENHA_CURTA)
+  .superRefine(recusaSenhaFraca);
+
 const signupBase = {
   org_name: organizationNameSchema,
   /** Plano da cobrança do revendedor escolhido no link de cadastro (upstream). */
   cobranca_plan_id: z.string().uuid().optional(),
   email: z.string().email("Email inválido"),
-  password: z.string().min(8, "Senha deve ter pelo menos 8 caracteres"),
+  password: senhaNova,
   password_confirm: z.string(),
   /** Dica do `?plano=` do site (ver `lib/auth/plano-escolhido.ts`); a ação sanitiza de novo. */
   plano_escolhido: z.string().max(40).optional(),
@@ -95,7 +149,7 @@ export const signupComConviteSchema = z
      */
     full_name: z.string().trim().min(2, "Informe seu nome").max(120),
     email: z.string().email("Email inválido"),
-    password: z.string().min(8, "Senha deve ter pelo menos 8 caracteres"),
+    password: senhaNova,
     password_confirm: z.string(),
   })
   .refine((v) => v.password === v.password_confirm, {
@@ -115,10 +169,11 @@ export const resetPasswordSchema = z
   .object({
     password: z
       .string()
-      .min(8, "Senha deve ter pelo menos 8 caracteres")
+      .min(MINIMO_DA_SENHA, MENSAGEM_DA_SENHA_CURTA)
       .regex(/[A-Za-zÀ-ÿ]/, "Senha deve ter pelo menos uma letra")
       .regex(/[0-9]/, "Senha deve ter pelo menos um número")
-      .regex(/[^A-Za-zÀ-ÿ0-9\s]/, "Senha deve ter pelo menos um símbolo"),
+      .regex(/[^A-Za-zÀ-ÿ0-9\s]/, "Senha deve ter pelo menos um símbolo")
+      .superRefine(recusaSenhaFraca),
     password_confirm: z.string(),
     // Código TOTP: só exigido quando a conta tem MFA (a sessão de recovery é
     // AAL1 e o GoTrue pede AAL2 para trocar a senha). Opcional no schema; a

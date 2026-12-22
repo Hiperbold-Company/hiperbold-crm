@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { FaixaDoTesteGratis } from "@/components/cobranca/FaixaDoTesteGratis";
+import { BotaoFecharAviso, useAvisoFechavel } from "@/components/ui/aviso-fechavel";
 import { useT } from "@/hooks/i18n/useT";
 import type { FaixaDaCobranca as Faixa } from "@/lib/cobranca/faixa";
 import { formatadorDeData } from "@/lib/cobranca/fuso";
@@ -14,14 +15,29 @@ const PAINEL = "/app/settings/billing";
 /**
  * A faixa da cobrança em `/app` (spec §9). É porta, não trava: leva a pagar em
  * um clique (o link da fatura) ou ao painel do plano. Só o admin a vê.
+ * A urgente (pagamento em aberto, teste acabado) não fecha; a informativa fecha até mudar.
  */
-export function FaixaDaCobranca({ faixa, fuso = null }: { faixa: Exclude<Faixa, null>; fuso?: string | null }) {
+export function FaixaDaCobranca({
+  faixa,
+  fuso = null,
+  orgId = "",
+}: {
+  faixa: Exclude<Faixa, null>;
+  fuso?: string | null;
+  /** Fechar numa empresa não esconde o aviso de outra. */
+  orgId?: string;
+}) {
   const t = useT();
   const idioma = useIdioma();
   const dia = (v: string | null) => (v ? formatadorDeData(idioma, fuso, { day: "2-digit", month: "2-digit" }).format(new Date(v)) : "");
-  if (faixa.tipo === "teste") return <FaixaDoTesteGratis dias={faixa.dias} />;
+  const { fechado, fechar } = useAvisoFechavel(
+    `cobranca:${orgId}`,
+    faixa.tipo === "cancelamento" ? `cancelamento:${faixa.ate}` : faixa.tipo,
+  );
+  if (faixa.tipo === "teste") return <FaixaDoTesteGratis dias={faixa.dias} orgId={orgId} />;
 
   const urgente = faixa.tipo === "atraso" || faixa.tipo === "teste_acabou" || faixa.tipo === "avise_o_admin";
+  if (fechado && !urgente) return null;
   const estilo = urgente || faixa.tipo === "cancelada" ? "border-error-fg/30 bg-error-bg text-error-fg" : "border-info-fg/30 bg-info-bg text-info-fg";
   const texto =
     faixa.tipo === "atraso"
@@ -48,9 +64,10 @@ export function FaixaDaCobranca({ faixa, fuso = null }: { faixa: Exclude<Faixa, 
     );
 
   return (
-    <div role={urgente ? "alert" : "status"} className={`flex flex-wrap items-center justify-center gap-3 border-b px-4 py-2 text-sm ${estilo}`}>
+    <div role={urgente ? "alert" : "status"} className={`relative flex flex-wrap items-center justify-center gap-3 border-b py-2 text-sm ${urgente ? "px-4" : "px-12"} ${estilo}`}>
       <span>{texto}</span>
       {acao}
+      {!urgente && <BotaoFecharAviso aoFechar={fechar} className="absolute top-1/2 right-3 -translate-y-1/2" />}
     </div>
   );
 }

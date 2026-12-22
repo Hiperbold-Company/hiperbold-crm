@@ -3,6 +3,7 @@ import type { CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
 import type { InterfaceSettings, PortasDaPessoa } from "@/lib/navigation/interface";
 import Link from "next/link";
 
+import { AvisoSemOrganizacao } from "@/components/shell/AvisoSemOrganizacao";
 import { Card } from "@/components/ui/card";
 import type { Role } from "@/lib/auth/types";
 import { permissaoDaCapacidade } from "@/lib/extensions/capacidades";
@@ -117,6 +118,8 @@ export function NavHub({
         {subtitle && <p className="text-sm text-muted-foreground">{traduzir(subtitle, locale)}</p>}
         <LinkDeAjudaDaTela />
       </header>
+
+      {role === null && <AvisoSemOrganizacao idioma={locale} />}
 
       {secoes.map(({ section, items }) => (
         <section

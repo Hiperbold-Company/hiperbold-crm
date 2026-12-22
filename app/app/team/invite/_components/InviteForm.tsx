@@ -145,7 +145,7 @@ export function InviteForm({ bloqueio }: { bloqueio?: BloqueioDoBotao } = {}) {
                       <div className="text-xs text-muted-foreground">
                         {s.email_dispatched
                           ? t("Email enviado.")
-                          : t("Resend não configurado — link copiável abaixo (DEV).")}
+                          : t("O convite foi criado, mas o e-mail não saiu. Copie o link abaixo e envie por outro canal.")}
                       </div>
                       {!s.email_dispatched ? (
                         <code className="mt-1 block text-xs break-all">{s.accept_url}</code>
