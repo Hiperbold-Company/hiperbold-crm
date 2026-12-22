@@ -195,6 +195,19 @@ describe("fetch: só a navegação sem rede ganha resposta do SW", () => {
     expect(await (resposta as Response).text()).toContain("Sin conexión");
   });
 
+  it.each([
+    ["tr-TR", "Bağlantı yok", 'lang="tr"'],
+    ["zh-CN", "无网络连接", 'lang="zh-CN"'],
+    ["en-US", "No connection", 'lang="en"'],
+    ["fr-FR", "Sem conexão", 'lang="pt"'],
+  ])("página offline com aparelho em %s", async (lingua, titulo, lang) => {
+    const sw = carregar({ lingua, fetch: async () => Promise.reject(new TypeError("x")) });
+    const { resposta } = await disparar(sw.handlers.fetch, { ...navegacao(), preloadResponse: Promise.resolve(undefined) });
+    const html = await (resposta as Response).text();
+    expect(html).toContain(titulo);
+    expect(html).toContain(lang);
+  });
+
   it.each([307, 500])("resposta %i do servidor passa intacta (é o MESMO objeto)", async (status) => {
     const doServidor = new Response(null, { status });
     const sw = carregar({ fetch: async () => doServidor });

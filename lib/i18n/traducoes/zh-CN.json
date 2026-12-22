@@ -5416,6 +5416,8 @@
   "Encontra um cliente pelo nome, telefone ou e-mail, para o agente saber com quem está falando antes de responder.": "通过姓名、电话或邮箱查找客户，让 AI 智能体在回复前知道正在与谁对话。",
   "Entrada automática de contatos": "自动联系人入口",
   "Envia uma mensagem de WhatsApp para o cliente. Ele recebe de verdade, no celular dele, e não dá para desfazer.": "向客户发送 WhatsApp 消息。对方会在手机上真实收到，且无法撤销。",
+  "Guardar um arquivo na conversa": "在对话中保存文件",
+  "Guarda um arquivo (PDF, foto) na conversa para poder ser enviado ao cliente em seguida. Nada sai para o cliente por conta desta ação: o arquivo fica pronto no sistema e o envio é outro passo.": "将文件（PDF、照片）保存到对话中，以便随后发送给客户。此操作不会向客户发送任何内容：文件在系统中准备好，发送是另一个步骤。",
   "Equipe de atendimento": "客服团队",
   "Faz uma origem voltar a receber contatos, ou parar. Desligada, o formulário do seu site continua no ar e ninguém do outro lado é avisado.": "让某个来源重新接收联系人，或停止接收。关闭后，你网站上的表单仍在线，但对方不会收到任何通知。",
   "Faz uma regra passar a rodar sozinha, sempre que o gatilho dela acontecer, ou parar de rodar. Ligada, ela pode falar com clientes de verdade.": "让规则在其触发条件发生时自动运行，或停止运行。开启后，它可能真正联系客户。",
@@ -7711,7 +7713,7 @@
   "Só um administrador da organização pode conferir o domínio.": "只有组织管理员可以检查域名。",
   "Use uma chave Full Access para conferir o domínio da conta. A chave é cifrada e não volta à tela.": "请使用 Full Access 密钥以便检查账户域名。密钥会被加密，不会再显示。",
   "Verificação precisa de atenção na Resend": "验证需要在 Resend 中处理",
-  "Use um endereço de e-mail como contato@suaempresa.com": "请使用类似 contato@suaempresa.com 的邮箱地址",
+  "Use um endereço de e-mail como contato@suaempresa.com": "请使用类似 contact@yourcompany.com 的邮箱地址",
   "Cole a chave da sua conta Resend.": "请粘贴你的 Resend 账户密钥。",
   "Para a linha sumir quando o campo estiver vazio, envolva-a: {{#campo}}rótulo {{campo}}{{/campo}}.": "要在字段为空时让该行消失，请这样包裹：{{#campo}}标签 {{campo}}{{/campo}}。",
   "Quando uma ligação recebida não for atendida": "当来电未被接听时",
@@ -8779,5 +8781,8 @@
   "A IA não pode escrever: o saldo ou o limite de gasto com IA da empresa acabou. Escreva você ao cliente ou aprove de novo depois.": "AI 无法发消息：公司的 AI 余额或支出上限已用完。请由您联系客户，或稍后重新批准。",
   "A conversa está com {nome} e a IA não escreve nela. Combine com {nome} quem escreve ao cliente.": "该会话由 {nome} 负责，AI 不会在其中发消息。请与 {nome} 商定由谁联系客户。",
   "Não foi possível agendar a mensagem. A sugestão continua no negócio para você tentar de novo.": "无法安排消息。建议仍保留在该商机中，您可以重试。",
-  "A moeda deste negócio mudou depois de um envio à Meta. Para não contar em dobro, o valor na moeda nova não é enviado sozinho. Se a moeda estiver errada, corrija no negócio e use o botão de reprocessamento.": "此商机的币种在向 Meta 发送后已更改。为避免重复计算，新币种的金额不会自动发送。如果币种有误，请在商机中更正，然后使用重新处理按钮。"
+  "A moeda deste negócio mudou depois de um envio à Meta. Para não contar em dobro, o valor na moeda nova não é enviado sozinho. Se a moeda estiver errada, corrija no negócio e use o botão de reprocessamento.": "此商机的币种在向 Meta 发送后已更改。为避免重复计算，新币种的金额不会自动发送。如果币种有误，请在商机中更正，然后使用重新处理按钮。",
+  "contato@suaempresa.com": "contact@yourcompany.com",
+  "interno\nequipe\nfamilia": "内部\n团队\n家人",
+  "socio\nequipe": "合伙人\n团队"
 }

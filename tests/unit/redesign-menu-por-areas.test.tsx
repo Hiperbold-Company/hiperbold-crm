@@ -54,6 +54,7 @@ vi.mock("@/components/shell/redesign/TodasAsSecoes", () => ({ TodasAsSecoes: () 
 import { BarraDaArea } from "@/components/shell/redesign/BarraDaArea";
 import { ColunaDaIA } from "@/components/shell/redesign/ColunaDaIA";
 import { MenuLateral } from "@/components/shell/redesign/MenuLateral";
+import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
 import {
   lerOrigemNasConfiguracoes,
@@ -187,5 +188,36 @@ describe("Configurações no v2: a tela que mora em outra área mantém a coluna
     marcarOrigemNasConfiguracoes("/app/settings/tenant/agenda");
     monta("/app/settings/tenant/agenda");
     expect(coluna()).toBeNull();
+  });
+});
+
+describe("rótulo curto no trilho recolhido", () => {
+  function trilho(locale: string, collapsed: boolean) {
+    h.pathname = "/app/contacts";
+    render(
+      <IdiomaProvider locale={locale}>
+        <ProvedorDoRedesign ligado>
+          <MenuLateral collapsed={collapsed} />
+        </ProvedorDoRedesign>
+      </IdiomaProvider>,
+    );
+    return screen.getByRole("navigation", { name: /Main navigation|Navegação principal/ });
+  }
+
+  it("em inglês, recolhido, Conversas vira Inbox (Conversations partia no meio da palavra)", () => {
+    const menu = trilho("en", true);
+    expect(within(menu).getByRole("link", { name: /Inbox/ })).toBeTruthy();
+    expect(within(menu).queryByRole("link", { name: /Conversations/ })).toBeNull();
+  });
+
+  it("em inglês, aberto, segue Conversations", () => {
+    const menu = trilho("en", false);
+    expect(within(menu).getByRole("link", { name: /Conversations/ })).toBeTruthy();
+  });
+
+  it("em português, recolhido, segue Conversas", () => {
+    const menu = trilho("pt-BR", true);
+    expect(within(menu).getByRole("link", { name: /Conversas/ })).toBeTruthy();
+    expect(within(menu).queryByRole("link", { name: /Caixa de entrada/ })).toBeNull();
   });
 });

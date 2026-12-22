@@ -10785,6 +10785,9 @@ export const DICIONARIO: Traducoes = {
     es: "Es lo que el cliente lee como remitente. Déjalo en blanco para usar el del sistema.",
   },
   "Responder para": { es: "Responder a" },
+  "contato@suaempresa.com": { es: "contacto@tuempresa.com" },
+  "interno\nequipe\nfamilia": { es: "interno\nequipo\nfamilia" },
+  "socio\nequipe": { es: "socio\nequipo" },
   "Use um endereço de e-mail como contato@suaempresa.com": {
     es: "Usa una dirección de correo como contacto@tuempresa.com",
   },
@@ -17940,6 +17943,9 @@ export const DICIONARIO: Traducoes = {
     {
       es: "Envía un mensaje de WhatsApp al cliente. Lo recibe de verdad, en su celular, y no se puede deshacer.",
     },
+  "Guardar um arquivo na conversa": { es: "Guardar un archivo en la conversación" },
+  "Guarda um arquivo (PDF, foto) na conversa para poder ser enviado ao cliente em seguida. Nada sai para o cliente por conta desta ação: o arquivo fica pronto no sistema e o envio é outro passo.":
+    { es: "Guarda un archivo (PDF, foto) en la conversación para poder enviarlo al cliente después. Nada sale hacia el cliente por esta acción: el archivo queda listo en el sistema y el envío es otro paso." },
   "Equipe de atendimento": { es: "Equipo de atención" },
   "Faz uma origem voltar a receber contatos, ou parar. Desligada, o formulário do seu site continua no ar e ninguém do outro lado é avisado.":
     {

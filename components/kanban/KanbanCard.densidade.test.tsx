@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 import { buildCardInput } from "@/lib/kanban/card-state";
 import type { Lead } from "@/lib/types/leads";
 
@@ -94,7 +95,7 @@ const LEAD = {
   tarefas: [],
 } as unknown as Lead;
 
-function montar(denso: boolean) {
+function montar(denso: boolean, locale = "pt-BR") {
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const card = buildCardInput(LEAD, {
     stageName: "Negociação",
@@ -105,6 +106,7 @@ function montar(denso: boolean) {
     now: AGORA,
   });
   return render(
+    <IdiomaProvider locale={locale}>
     <QueryClientProvider client={cliente}>
       <DragDropContext onDragEnd={() => undefined}>
         <Droppable droppableId="etapa-1" type="LEAD">
@@ -122,7 +124,8 @@ function montar(denso: boolean) {
           )}
         </Droppable>
       </DragDropContext>
-    </QueryClientProvider>,
+    </QueryClientProvider>
+    </IdiomaProvider>,
   );
 }
 
@@ -141,6 +144,22 @@ describe("rodapé e contato do card (decisão de 17/11)", () => {
     // As datas exatas continuam a um passar de mouse, no tempo na etapa.
     const tempo = container.querySelector("[data-tempo-na-etapa]") as HTMLElement;
     expect(tempo.getAttribute("title")).toMatch(/Criado em .* · Última movimentação /);
+  });
+});
+
+describe("datas do card no idioma da pessoa (fase 6)", () => {
+  it("em inglês a dica usa mês/dia, como o resto da tela", () => {
+    const { container } = montar(false, "en");
+    const titulo = (container.querySelector("[data-tempo-na-etapa]") as HTMLElement).getAttribute("title") ?? "";
+    const esperado = new Intl.DateTimeFormat("en-US", { dateStyle: "short" }).format(new Date(LEAD.created_at));
+    expect(titulo).toContain(esperado);
+  });
+
+  it("em português segue dia/mês", () => {
+    const { container } = montar(false, "pt-BR");
+    const titulo = (container.querySelector("[data-tempo-na-etapa]") as HTMLElement).getAttribute("title") ?? "";
+    const esperado = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short" }).format(new Date(LEAD.created_at));
+    expect(titulo).toContain(esperado);
   });
 });
 
