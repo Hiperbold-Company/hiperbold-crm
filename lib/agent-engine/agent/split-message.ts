@@ -69,6 +69,10 @@ export function splitIntoBubbles(text: string, maxChars: number): string[] {
  * primeira lia "R$ 10" como preço fechado de um produto de R$ 10.990.
  * Medido em produção (2026-09-04): a moto DT3 (R$ 10.990) anunciada
  * como "R$ 10" reais.
+ *
+ * E nenhuma pontuação fecha frase quando vem colada no caractere seguinte: sem
+ * esta guarda, o "?" de uma query string partia o link
+ * ("/pagina/?campo=1" saía como "/pagina/? campo=1").
  */
 function splitSentences(text: string): string[] {
   const out: string[] = [];
@@ -79,6 +83,8 @@ function splitSentences(text: string): string[] {
     const end = m.index + m[0].length;
     const prevChar = text[m.index - 1];
     const nextChar = text[end];
+    const coladaNoSeguinte = nextChar !== undefined && !/\s/.test(nextChar);
+    if (coladaNoSeguinte) continue;
     const isNumeroPartido =
       m[0] === "." &&
       prevChar !== undefined &&
