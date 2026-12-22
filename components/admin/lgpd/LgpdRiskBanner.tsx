@@ -4,16 +4,15 @@ import { Warning } from "@/lib/ui/icons";
 import type { AdminLgpdRequest } from "@/hooks/useAdminLGPDRequests";
 import { BotaoFecharAviso, useAvisoFechavel } from "@/components/ui/aviso-fechavel";
 import { useT } from "@/hooks/i18n/useT";
+import { STATUS_ENCERRADOS_SET } from "@/lib/lgpd/status-encerrados";
 
 interface LgpdRiskBannerProps {
   requests: AdminLgpdRequest[];
 }
 
-const TERMINAL_STATUSES = new Set(["completed", "failed"]);
-
 export function LgpdRiskBanner({ requests }: LgpdRiskBannerProps) {
   const t = useT();
-  const active = requests.filter((r) => !TERMINAL_STATUSES.has(r.status));
+  const active = requests.filter((r) => !STATUS_ENCERRADOS_SET.has(r.status));
   const critical = active.filter(
     (r) => r.risk_level === "expired" || r.risk_level === "at_risk",
   );

@@ -89,7 +89,7 @@ export const crmListPrivacyRequests: McpToolDefinition<typeof inputShape> = {
     // O modelo precisa da CONSEQUÊNCIA, não só do estado: "existe pedido de
     // exclusão aberto" tem que virar "não insista com esta pessoa".
     const exclusaoAberta = linhas.some(
-      (l) => l.request_type === "redact" && l.status !== "completed" && l.status !== "rejected",
+      (l) => l.request_type === "redact" && l.status !== "completed" && l.status !== "refused",
     );
 
     return {

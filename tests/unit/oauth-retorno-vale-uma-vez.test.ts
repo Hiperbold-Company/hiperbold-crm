@@ -99,11 +99,14 @@ describe("o retorno do OAuth vale uma vez", () => {
   });
 
   it("Nuvemshop: o mesmo state na segunda volta é recusado sem trocar código", async () => {
-    const { issueState } = await import("@/lib/nuvemshop/state");
+    const { issueState, verifyState } = await import("@/lib/nuvemshop/state");
+    const { assinarVinculo, NOME_DO_VINCULO } = await import("@/lib/agenda/google/vinculo");
     const { GET } = await import("@/app/api/v1/integrations/nuvemshop/callback/route");
     const state = issueState(randomUUID(), { userId: randomUUID(), authSessionId: randomUUID() });
     const pedido = () =>
-      new NextRequest(`http://localhost/api/v1/integrations/nuvemshop/callback?code=c&state=${encodeURIComponent(state)}`);
+      new NextRequest(`http://localhost/api/v1/integrations/nuvemshop/callback?code=c&state=${encodeURIComponent(state)}`, {
+        headers: { cookie: `${NOME_DO_VINCULO}=${assinarVinculo(verifyState(state)!.nonce, SEGREDO)}` },
+      });
 
     const primeira = await GET(pedido());
     expect(primeira.headers.get("location")).not.toContain("error=");

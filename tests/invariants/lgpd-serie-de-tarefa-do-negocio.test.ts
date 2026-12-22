@@ -18,9 +18,11 @@ import { criarProximaDaSerie, gerarOcorrencias } from "@/lib/tarefas/recorrencia
  *
  *   1. série presa a um negócio do titular (`crm_leads.contact_id`) e as
  *      ocorrências dela ficam com título e descrição redigidos;
- *   2. idem para o negócio ligado ao titular só pelo `crm_lead_links`;
- *   3. a série fica desligada e não gera mais nada, nem pela conclusão nem
- *      pelo agendador;
+ *   2. a do negócio de OUTRA pessoa, a que o titular só está vinculado
+ *      (`crm_lead_links`), continua ligada e gerando: dela saem só o nome completo,
+ *      o e-mail e o telefone do titular (1294);
+ *   3. a série do negócio do titular fica desligada e não gera mais nada, nem pela
+ *      conclusão nem pelo agendador;
  *   4. a série de OUTRO contato, não anonimizado, não muda nada.
  */
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
@@ -140,8 +142,8 @@ beforeAll(async () => {
     [ETAPA, ORG, FUNIL],
   );
   await pool.query(
-    `insert into contacts (id, organization_id, name, display_name)
-     values ($1, $4, 'Maria Silva', null), ($2, $4, 'João Pereira', null), ($3, $4, 'Pedro Alves', null)`,
+    `insert into contacts (id, organization_id, name, display_name, phone_number)
+     values ($1, $4, 'Maria Silva', null, '+5511999990000'), ($2, $4, 'João Pereira', null, null), ($3, $4, 'Pedro Alves', null, null)`,
     [TITULAR, OUTRO, VIZINHO, ORG],
   );
   await pool.query(
@@ -159,8 +161,8 @@ beforeAll(async () => {
 
   serieDireta = await criarSerie(NEGOCIO_DIRETO, "Maria");
   ocorrenciaDireta = await criarOcorrencia(serieDireta, NEGOCIO_DIRETO, "Maria");
-  serieLigada = await criarSerie(NEGOCIO_LIGADO, "Maria");
-  ocorrenciaLigada = await criarOcorrencia(serieLigada, NEGOCIO_LIGADO, "Maria");
+  serieLigada = await criarSerie(NEGOCIO_LIGADO, "Maria Silva");
+  ocorrenciaLigada = await criarOcorrencia(serieLigada, NEGOCIO_LIGADO, "Maria Silva");
   serieVizinha = await criarSerie(NEGOCIO_VIZINHO, "Pedro");
   ocorrenciaVizinha = await criarOcorrencia(serieVizinha, NEGOCIO_VIZINHO, "Pedro");
 });
@@ -175,32 +177,45 @@ describe("anonimizar o titular alcança a série presa a um negócio dele (1074)
     expect((await linha(serieDireta)).ativa).toBe(true);
   });
 
-  it("a cascata real redige série e ocorrência do negócio do titular e do negócio ligado pelo crm_lead_links", async () => {
+  it("a cascata real redige série e ocorrência do negócio do titular", async () => {
     await pool.query("select public.fn_lgpd_cascade_redact_contact($1, $2, gen_random_uuid())", [ORG, TITULAR]);
 
-    for (const id of [serieDireta, ocorrenciaDireta, serieLigada, ocorrenciaLigada]) {
+    for (const id of [serieDireta, ocorrenciaDireta]) {
       const l = await linha(id);
       expect(l.title).toBe("Tarefa anonimizada");
       expect(l.description).toBeNull();
     }
   });
 
-  it("as duas séries ficam desligadas e não geram mais nada, nem pela conclusão nem pelo agendador", async () => {
-    expect((await linha(serieDireta)).ativa).toBe(false);
-    expect((await linha(serieLigada)).ativa).toBe(false);
-
-    for (const serie of [serieDireta, serieLigada]) {
-      const resultado = await criarProximaDaSerie(
-        db,
-        { id: serie, organization_id: ORG, recurrence_source_id: null, due_date: SEGUNDA_PASSADA },
-        SEGUNDA_8H,
-      );
-      expect(resultado).toMatchObject({ criada: false, motivo: "desligada" });
+  it("no negócio de outra pessoa sai só o nome completo e o telefone dele", async () => {
+    for (const id of [serieLigada, ocorrenciaLigada]) {
+      const l = await linha(id);
+      expect(l.title).toBe("Ligar para [contato anonimizado] no [contato anonimizado]");
+      expect(l.description).toBe(DESCRICAO);
     }
+  });
 
+  it("a série do titular fica desligada e não gera mais nada; a do negócio de outra pessoa segue gerando", async () => {
+    expect((await linha(serieDireta)).ativa).toBe(false);
+    expect((await linha(serieLigada)).ativa).toBe(true);
+
+    const desligada = await criarProximaDaSerie(
+      db,
+      { id: serieDireta, organization_id: ORG, recurrence_source_id: null, due_date: SEGUNDA_PASSADA },
+      SEGUNDA_8H,
+    );
+    expect(desligada).toMatchObject({ criada: false, motivo: "desligada" });
+
+    await criarProximaDaSerie(
+      db,
+      { id: serieLigada, organization_id: ORG, recurrence_source_id: null, due_date: SEGUNDA_PASSADA },
+      SEGUNDA_8H,
+    );
     await gerarOcorrencias(db, SEGUNDA_8H);
     expect(await ocorrenciasDe(serieDireta)).toBe(1);
-    expect(await ocorrenciasDe(serieLigada)).toBe(1);
+    expect(await ocorrenciasDe(serieLigada)).toBe(2);
+    const { rows } = await pool.query("select 1 from crm_tasks where recurrence_source_id = $1 and title like '%Maria%'", [serieLigada]);
+    expect(rows).toHaveLength(0);
   });
 
   it("a série do vizinho, que não foi anonimizado, segue com o texto, ligada e gerando", async () => {

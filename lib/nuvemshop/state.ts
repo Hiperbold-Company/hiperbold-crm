@@ -31,8 +31,14 @@ function b64urlDecode(s: string): string {
   return Buffer.from(s, "base64url").toString("utf8");
 }
 
-export function issueState(orgId: string, actor?: { userId: string; authSessionId: string }): string {
-  const nonce = randomBytes(16).toString("hex");
+/** Onde a Nuvemshop devolve o navegador: é também o alcance do cookie de vínculo. */
+export const CAMINHO_DO_CALLBACK = "/api/v1/integrations/nuvemshop/callback";
+
+export function issueState(
+  orgId: string,
+  actor?: { userId: string; authSessionId: string },
+  nonce: string = randomBytes(16).toString("hex"),
+): string {
   const exp = Date.now() + TTL_MS;
   const payload = `${orgId}.${nonce}.${exp}${actor ? `.${actor.userId}.${actor.authSessionId}` : ""}`;
   const sig = createHmac("sha256", key()).update(payload, "utf8").digest("hex");

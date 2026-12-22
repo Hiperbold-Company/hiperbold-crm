@@ -51,6 +51,8 @@ export interface PayloadDoRetorno {
   context_snapshot?: string | null;
   /** De onde veio o agendamento (ex.: `reactivation`). */
   source?: string;
+  /** A proposta que a pessoa aprovou (`source: "reactivation"`). */
+  proposal_id?: string;
 }
 
 export interface RetornoAgendado {

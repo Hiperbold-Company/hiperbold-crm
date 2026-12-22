@@ -222,3 +222,18 @@ describe("o CSV de auditoria lê além de 1.000", () => {
     expect(dadosDoCsv(csv)).toHaveLength(TETO_DO_EXPORT);
   });
 });
+
+describe("o nome do arquivo diz quando o CSV parou no teto", () => {
+  it.each([
+    [TETO_DO_EXPORT + 1, /-parcial\.csv"$/, "true"],
+    [3, /audit-\d{4}-\d{2}-\d{2}\.csv"$/, null],
+  ])("com %i registros", async (quantos, nome, cabecalho) => {
+    const linhas = Array.from({ length: quantos }, (_, k) => auditoria(k + 1));
+    vi.mocked(createClient).mockResolvedValue(fakeSupabase({ api_audit_log: linhas }).client as never);
+
+    const res = await chamar();
+
+    expect(res.headers.get("Content-Disposition")).toMatch(nome);
+    expect(res.headers.get("X-Export-Truncado")).toBe(cabecalho);
+  });
+});

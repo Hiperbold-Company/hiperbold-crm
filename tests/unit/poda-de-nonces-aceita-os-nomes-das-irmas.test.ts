@@ -75,6 +75,8 @@ const PODAS = [
   // 1060: as reservas do intervalo por contato.
   "fn_podar_reservas_do_intervalo",
   "fn_podar_lotes_do_historico",
+  // 1299: o conteúdo pessoal dos eventos processados.
+  "fn_esvaziar_conteudo_de_eventos_processados",
 ];
 
 const ALVO = "fn_expurgar_nonces_de_oauth";
@@ -135,7 +137,7 @@ describe("a poda de nonces de OAuth aceita os nomes das irmãs", () => {
   it("o cron fala dois nomes, e são estes", () => {
     const citados = [...new Set(CRON.match(/\bp_[a-z_]+\b/g) ?? [])].sort();
     expect(citados).toEqual([...NOMES_DO_CRON].sort());
-    expect(CRON).toMatch(/await db\.rpc\(nome, \{\s*p_retencao_dias: dias,\s*p_limite: TAMANHO_DO_LOTE,/);
+    expect(CRON).toMatch(/await db\.rpc\(nome, \{\s*p_retencao_dias: dias,\s*p_limite: lote,/);
   });
 
   it("as podas do mesmo laço declaram exatamente os dois nomes", () => {

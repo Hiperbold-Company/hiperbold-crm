@@ -13,6 +13,7 @@ import { gravarDadosCadastrais } from "@/lib/tenants/dados-cadastrais";
 import { MENSAGEM_CHECKOUT_STRIPE_ABERTO, MENSAGEM_PAIS_COM_ASSINATURA_VIVA } from "@/lib/billing/stripe/provedor";
 import { ERRO_PAIS_COM_ASSINATURA_VIVA, ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO } from "@/lib/organizacao/configuracao";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { statusEncerradosIn } from "@/lib/lgpd/status-encerrados";
 import { ok, fail, falhaInterna } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { randomUUID } from "node:crypto";
@@ -118,7 +119,7 @@ export async function GET(
       // "não fechado" mas soma só o que vence nos próximos 5 dias — os dois
       // números divergem de propósito: este é o total do tenant, aquele é a
       // fila de SLA da plataforma.
-      .not("status", "in", "(completed,failed)"),
+      .not("status", "in", statusEncerradosIn()),
     // `llm_calls` e não `ai_invocations`: a migration 0130 deixou a segunda sem
     // nenhum escritor (`lib/ai/log-invocation.ts` passou a gravar na primeira).
     // Lendo a tabela morta, este contador viraria ZERO em 30 dias para todo

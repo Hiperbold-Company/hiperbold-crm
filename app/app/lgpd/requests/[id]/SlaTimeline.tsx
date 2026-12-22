@@ -11,6 +11,8 @@ interface SlaTimelineProps {
   received_at: string;
   due_at: string;
   request_type: string;
+  /** Pedido encerrado (concluído, falhou, recusado): o prazo não corre mais. */
+  encerrado?: boolean;
 }
 
 interface Milestone {
@@ -62,7 +64,7 @@ function milestoneStatus(
   return "future";
 }
 
-export function SlaTimeline({ received_at, due_at, request_type }: SlaTimelineProps) {
+export function SlaTimeline({ received_at, due_at, request_type, encerrado = false }: SlaTimelineProps) {
   const localeDaData = useLocaleDeData();
   const t = useT();
   const receivedAt = new Date(received_at);
@@ -93,7 +95,7 @@ export function SlaTimeline({ received_at, due_at, request_type }: SlaTimelinePr
 
   const daysElapsed = differenceInDays(now, receivedAt);
 
-  const tomDoPrazo = progress >= 1 ? "erro" : progress >= 0.75 ? "aviso" : "sucesso";
+  const tomDoPrazo = encerrado ? "sucesso" : progress >= 1 ? "erro" : progress >= 0.75 ? "aviso" : "sucesso";
 
   return (
     <div className="space-y-4">
@@ -102,11 +104,13 @@ export function SlaTimeline({ received_at, due_at, request_type }: SlaTimelinePr
         <div className="flex justify-between text-xs text-muted-foreground">
           <span>D+{daysElapsed} ({t("hoje")})</span>
           <span>
-            {diasRestantes > 0
-              ? `${diasRestantes}${t("d restantes")}`
-              : diasRestantes === 0
-                ? t("vence hoje")
-                : `${Math.abs(diasRestantes)}${t("d em atraso")}`}
+            {encerrado
+              ? "—"
+              : diasRestantes > 0
+                ? `${diasRestantes}${t("d restantes")}`
+                : diasRestantes === 0
+                  ? t("vence hoje")
+                  : `${Math.abs(diasRestantes)}${t("d em atraso")}`}
           </span>
         </div>
         <Progress valor={progressPct} rotulo={t("Prazo da solicitação")} tom={tomDoPrazo} />

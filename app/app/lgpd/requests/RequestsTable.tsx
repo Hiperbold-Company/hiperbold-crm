@@ -35,6 +35,7 @@ import {
   type LgpdRequestType,
   type SlaBucket,
 } from "@/hooks/useLgpdRequests";
+import { STATUS_ENCERRADOS_SET } from "@/lib/lgpd/status-encerrados";
 import { SlaBanner } from "./SlaBanner";
 
 // ── Label helpers ─────────────────────────────────────────────────────────────
@@ -51,6 +52,7 @@ const STATUS_LABELS: Record<LgpdRequestStatus, string> = {
   completed: "Concluído",
   failed: "Falhou",
   pending_review: "Revisão pendente",
+  refused: "Recusado",
 };
 
 const STATUS_VARIANT: Record<
@@ -62,6 +64,7 @@ const STATUS_VARIANT: Record<
   completed: "default",
   failed: "destructive",
   pending_review: "outline",
+  refused: "outline",
 };
 
 const SLA_VARIANT: Record<
@@ -114,7 +117,6 @@ function fmtRelative(iso: string, t: (texto: string) => string): string {
 const ALL = "__ALL__";
 
 type Aba = "abertos" | "encerrados" | "all";
-const ENCERRADOS = new Set<LgpdRequestStatus>(["completed", "failed"]);
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -142,10 +144,10 @@ export function RequestsTable({
   const todas = q.data?.data ?? [];
   const meta = q.data?.meta;
   // Redesign: as abas filtram a página carregada (a rota só filtra por um status).
-  const rows = !ligado || aba === "all" ? todas : todas.filter((r) => ENCERRADOS.has(r.status) === (aba === "encerrados"));
+  const rows = !ligado || aba === "all" ? todas : todas.filter((r) => STATUS_ENCERRADOS_SET.has(r.status) === (aba === "encerrados"));
   // O número só vale quando a página é a lista inteira.
   const listaCompleta = !!meta && !meta.has_more && meta.page === 1;
-  const nAbertos = todas.filter((r) => !ENCERRADOS.has(r.status)).length;
+  const nAbertos = todas.filter((r) => !STATUS_ENCERRADOS_SET.has(r.status)).length;
   const colunas = ligado ? 6 : 8;
 
   const Casca = ligado ? "section" : Fragment;
@@ -212,6 +214,7 @@ export function RequestsTable({
             <SelectItem value="completed">{t(STATUS_LABELS.completed)}</SelectItem>
             <SelectItem value="failed">{t(STATUS_LABELS.failed)}</SelectItem>
             <SelectItem value="pending_review">{t(STATUS_LABELS.pending_review)}</SelectItem>
+            <SelectItem value="refused">{t(STATUS_LABELS.refused)}</SelectItem>
           </SelectContent>
         </Select>
 
@@ -338,7 +341,8 @@ export function RequestsTable({
               </TableRow>
             ) : (
               rows.map((r) => {
-                const due = distanciaDoPrazo(r.due_at, t);
+                const due = distanciaDoPrazo(r.due_at, r.status, t);
+                const encerrado = STATUS_ENCERRADOS_SET.has(r.status);
                 const subject = ligado && r.contact_name
                   ? r.contact_name
                   : r.external_customer_id
@@ -348,7 +352,7 @@ export function RequestsTable({
                     : "—";
 
                 if (ligado) {
-                  const prazoTom = r.sla_bucket === "overdue" || r.sla_bucket === "critical" ? "erro" : r.sla_bucket === "warning" ? "atencao" : "ok";
+                  const prazoTom = encerrado ? undefined : r.sla_bucket === "overdue" || r.sla_bucket === "critical" ? "erro" : r.sla_bucket === "warning" ? "atencao" : "ok";
                   return (
                     <TableRow key={r.id} data-rd-ajustes="linha-pedido">
                       <TableCell>
@@ -366,7 +370,7 @@ export function RequestsTable({
                       </TableCell>
                       <TableCell data-tom={prazoTom}>
                         <span>{due.label}</span>
-                        <small data-tom={prazoTom}>{t(SLA_LABELS[r.sla_bucket])}</small>
+                        {!encerrado && <small data-tom={prazoTom}>{t(SLA_LABELS[r.sla_bucket])}</small>}
                       </TableCell>
                       <TableCell>
                         <span data-rd-ajustes="aviso-info" data-status={r.status}>
@@ -409,9 +413,13 @@ export function RequestsTable({
                       {due.label}
                     </TableCell>
                     <TableCell className="max-md:hidden">
-                      <Badge variant={SLA_VARIANT[r.sla_bucket]} className="text-xs">
-                        {t(SLA_LABELS[r.sla_bucket])}
-                      </Badge>
+                      {encerrado ? (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      ) : (
+                        <Badge variant={SLA_VARIANT[r.sla_bucket]} className="text-xs">
+                          {t(SLA_LABELS[r.sla_bucket])}
+                        </Badge>
+                      )}
                     </TableCell>
                     <TableCell className="max-md:p-0">
                       <Badge

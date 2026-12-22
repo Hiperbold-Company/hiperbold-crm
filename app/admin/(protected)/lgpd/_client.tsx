@@ -78,6 +78,7 @@ export function LgpdAdminClient() {
       { id: "pending_review", rotulo: t("Revisão") },
       { id: "completed", rotulo: t("Concluído") },
       { id: "failed", rotulo: t("Falhou") },
+      { id: "refused", rotulo: t("Recusado") },
     ];
     const q = busca.trim().toLowerCase();
     const visiveis = rows.filter(
@@ -187,6 +188,7 @@ export function LgpdAdminClient() {
             <SelectItem value="pending_review">{t("Revisão")}</SelectItem>
             <SelectItem value="completed">{t("Concluído")}</SelectItem>
             <SelectItem value="failed">{t("Falhou")}</SelectItem>
+            <SelectItem value="refused">{t("Recusado")}</SelectItem>
           </SelectContent>
         </Select>
 

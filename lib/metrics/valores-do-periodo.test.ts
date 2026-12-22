@@ -138,6 +138,13 @@ describe("separarValoresDoPeriodo", () => {
     expect(brl.recorrente_mensal_centavos).toBe(50000);
   });
 
+  it("com duas moedas a contagem de recorrência soma as duas", () => {
+    const janela = { from: "2000-01-01T00:00:00Z", to: "2100-01-01T00:00:00Z" };
+    const negocio = (currency: string) => ganho({ currency, recurring_value_cents: 100 });
+    const valores = separarValoresDoPeriodo({ negocios: [negocio("BRL"), negocio("USD")], janela });
+    expect(valores.recorrente_mensal.negocios).toBe(2);
+  });
+
   it("a moeda da organização é a reserva quando o negócio não traz a própria", () => {
     const valores = separarValoresDoPeriodo({
       janela: JANELA,

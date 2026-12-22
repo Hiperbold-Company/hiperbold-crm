@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { expect, it, vi } from "vitest";
-import { issueState } from "@/lib/nuvemshop/state";
+import { assinarVinculo, NOME_DO_VINCULO } from "@/lib/agenda/google/vinculo";
+import { issueState, verifyState } from "@/lib/nuvemshop/state";
+const SEGREDO=vi.hoisted(()=>"um-segredo-de-teste-bem-comprido");
+vi.mock("@/lib/env",()=>({env:{INTERNAL_SECRET:SEGREDO,NEXT_PUBLIC_APP_URL:"http://localhost:3000"}}));
 const fake=vi.hoisted(()=>({audit:vi.fn(),allowed:vi.fn(async()=>true),integration:"fa220000-0000-4000-8000-000000000001"}));
 vi.mock("@/lib/audit",()=>({audit:fake.audit}));
 vi.mock("@/lib/impersonate/support",()=>({supportCallbackWriteAllowed:fake.allowed}));
@@ -16,7 +19,7 @@ it("callback sem JWT encaminha identidade do state validado e recurso UUID à au
  const actor=randomUUID(),session=randomUUID(),org=randomUUID();
  const state=issueState(org,{userId:actor,authSessionId:session});
  const {GET}=await import("@/app/api/v1/integrations/nuvemshop/callback/route");
- const response=await GET(new NextRequest(`http://localhost/api/v1/integrations/nuvemshop/callback?code=local&state=${encodeURIComponent(state)}`));
+ const response=await GET(new NextRequest(`http://localhost/api/v1/integrations/nuvemshop/callback?code=local&state=${encodeURIComponent(state)}`,{headers:{cookie:`${NOME_DO_VINCULO}=${assinarVinculo(verifyState(state)!.nonce, SEGREDO)}`}}));
  expect(response.status).toBe(307);
  expect(fake.allowed).toHaveBeenCalledWith(org,actor,session);
  expect(fake.audit).toHaveBeenCalledWith(expect.objectContaining({action:"nuvemshop.connected",actorUserId:actor,actorAuthSessionId:session,organizationId:org,resourceId:fake.integration}));

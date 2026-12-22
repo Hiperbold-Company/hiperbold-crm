@@ -15,6 +15,7 @@ import {
   lerIdentificadoresGoogle,
   type IdentificadoresGoogle,
 } from "@/lib/plataformas-de-anuncio/google/identificadores";
+import { ehOrigemGoogleSemClique } from "@/lib/plataformas-de-anuncio/google/metadados-da-campanha";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ehPlataformaConhecida } from "@/lib/plataformas-de-anuncio/registry";
@@ -55,7 +56,7 @@ export async function lerAtribuicao(
 
   const { data, error } = await admin
     .from("contacts")
-    .select("phone_number, source_metadata")
+    .select("phone_number, source_metadata, is_anonymized, is_blocked, is_personal, consent")
     .eq("id", contactId)
     .eq("organization_id", organizationId)
     .maybeSingle();
@@ -63,7 +64,14 @@ export async function lerAtribuicao(
   if (error) throw new Error("Não foi possível ler a origem do contato.");
   if (!data) return { temAtribuicao: false, motivo: "sem_contato" };
 
-  const linha = data as { phone_number: string | null; source_metadata: unknown };
+  const linha = data as {
+    phone_number: string | null;
+    source_metadata: unknown;
+    is_anonymized?: boolean;
+    is_blocked?: boolean;
+    is_personal?: boolean;
+    consent?: { marketing?: { declined_at?: unknown } } | null;
+  };
   const meta =
     linha.source_metadata && typeof linha.source_metadata === "object"
       ? (linha.source_metadata as Record<string, unknown>)
@@ -89,9 +97,28 @@ export async function lerAtribuicao(
   // O `cliqueDeOrigem` vazio é o que troca a identidade no transporte — é ele
   // que faz o evento sair `system_generated` com `fbc`/`fbp` em vez de
   // `business_messaging` com `ctwa_clid`.
+  // Origem Google sem clique: o navegador apagou `gclid`/`gbraid`/`wbraid`, mas
+  // o sufixo da campanha ainda diz que veio do Google. Palpite por horário fica
+  // de fora, e contato que não pode receber marketing também: sem clique, o
+  // telefone é a única coisa que o liga ao anúncio.
+  const googleSemClique =
+    !clique &&
+    meta.origem_inferida_por !== "horario" &&
+    (!meta.ad_platform || meta.ad_platform === "site" || meta.ad_platform === "google_ads") &&
+    ehOrigemGoogleSemClique(meta);
+  const restringido = Boolean(
+    linha.is_anonymized ||
+      linha.is_blocked ||
+      linha.is_personal ||
+      linha.consent?.marketing?.declined_at,
+  );
+
+  // Origem Google não cai no ramo de página, que é exclusivo da Meta.
   const daPagina =
-    meta.ad_click_source === "site" ||
-    (!clique && meta.ad_platform === "site" && utmDaMeta(meta.utm_source));
+    !googleSemClique &&
+    meta.ad_platform !== "google_ads" &&
+    (meta.ad_click_source === "site" ||
+      (!clique && meta.ad_platform === "site" && utmDaMeta(meta.utm_source)));
   if (daPagina) {
     return {
       temAtribuicao: true,
@@ -101,6 +128,15 @@ export async function lerAtribuicao(
         telefone,
         ...(fbc || fbp ? { identidadeDoNavegador: { fbc, fbp } } : {}),
       },
+    };
+  }
+
+  // Sai sem `adIdentifiers`: o envio leva o telefone em hash, e o handler pula
+  // quando nem isso há.
+  if (googleSemClique && !restringido) {
+    return {
+      temAtribuicao: true,
+      atribuicao: { plataforma: "google_ads", cliqueDeOrigem: "", telefone },
     };
   }
 

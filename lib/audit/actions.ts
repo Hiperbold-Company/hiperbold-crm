@@ -227,6 +227,9 @@ export const AUDIT_ACTIONS = [
   "lgpd.consent_changed",
   "lgpd.art12_notice_sent",
   "lgpd.manually_approved",
+  // Um admin recusou um pedido LGPD que nada tinha executado. `resource_id` é o
+  // pedido; metadata: `refused_reason`, `request_type` e `status_anterior`.
+  "lgpd.request_refused",
   "webhook.hmac_invalid",
   // Uma rodada do cron `webhook-replay` que reprocessou ou desistiu de algum
   // arquivo de webhook do canal por QR (rodada vazia não vira linha).
@@ -591,6 +594,10 @@ export const AUDIT_ACTIONS = [
   "followup.scheduled",
   "followup.cancelled",
   "lead.reactivation_proposed",
+  // A decisão da pessoa sobre a proposta. O envio, quando agendado, entra à
+  // parte como `followup.scheduled`; sem envio, o metadata leva o motivo.
+  "lead.reactivation_accepted",
+  "lead.reactivation_dismissed",
   // A marca da INSTALAÇÃO (nome, logo, cor, selo) trocada em `platform_branding`
   // — mutação de plataforma, não de tenant, e por isso sem `organization_id`.
   // Auditável porque muda a fachada que TODOS os clientes daquela instalação
@@ -1999,6 +2006,10 @@ export const AUDIT_ACTIONS = [
   // Outro celular pareado na MESMA conexão: o aquecimento do número anterior deixou de valer.
   // Só os quatro últimos dígitos de cada número.
   "channel.numero_trocado",
+  // A mesma loja da Nuvemshop em duas organizações: o webhook foi recusado com 409.
+  "nuvemshop.webhook_store_in_multiple_orgs",
+  // A loja foi conectada em OUTRA organização e esta a perdeu (credenciais apagadas).
+  "nuvemshop.store_released_to_other_org",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

@@ -56,6 +56,7 @@ import { lerAtribuicao } from "./leitura-da-atribuicao";
 import { lerValorDaConversa } from "./valor-da-conversa";
 import { lerVendaPeloCanal } from "./venda-pelo-canal";
 import { ehEventoDeEtapa } from "./regras-google";
+import { telefoneCriptografado } from "@/lib/plataformas-de-anuncio/google/telefone";
 import {
   EVENTOS_DE_ETAPA_NO_CANAL,
   ehEventoDeEtapaMeta,
@@ -498,6 +499,19 @@ export async function processarConversao(
   if (compraDaMeta) {
     const saida = await conferirCompra(true);
     if (saida) return saida;
+  }
+
+  // Google sem clique: a única identidade é o telefone em hash. Sem o opt-in ou
+  // sem telefone válido o evento sairia anônimo. Protocolo já aberto segue para
+  // a consulta.
+  if (
+    plataforma === "google_ads" &&
+    !cliqueDeOrigem &&
+    !registro?.remote_request_id &&
+    !(credencial.credencial.google?.enviarTelefone && telefoneCriptografado(telefone))
+  ) {
+    await registra("skipped", "google_sem_clique_sem_telefone");
+    return ok("skipped", "google_sem_clique_sem_telefone");
   }
 
   const conversao: ConversaoOffline = {
