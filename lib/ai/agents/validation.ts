@@ -107,6 +107,10 @@ const triggerConfigSchema = z
         exclude_pipeline_ids: [],
       }),
     concurrency: z.enum(["one_per_conversation", "one_per_contact"]).default("one_per_conversation"),
+    // Áudio do cliente passa a conversa para a equipe (`agent/pausa-por-audio.ts`,
+    // oficial #6498). Opcional e sem default, de propósito: versão antiga sem a
+    // chave lê como desligado, e salvar não grava a chave em quem nunca mexeu.
+    pausar_em_audio: z.boolean().optional(),
   })
   .strict();
 

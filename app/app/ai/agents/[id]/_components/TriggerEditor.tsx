@@ -72,6 +72,12 @@ export interface TriggerValue {
     exclude_pipeline_ids?: string[];
   };
   concurrency: "one_per_conversation" | "one_per_contact";
+  /**
+   * Passar para a equipe quando o cliente mandar áudio (oficial #6498).
+   * Ausente = desligado (o padrão); desligar APAGA a chave, para o gatilho
+   * voltar a ser o padrão e o agente não reabrir no modo avançado à toa.
+   */
+  pausar_em_audio?: boolean;
 }
 
 interface Props {
@@ -471,6 +477,27 @@ export function TriggerEditor({
             <SelectItem value="one_per_contact">{t("Um de cada vez por cliente")}</SelectItem>
           </SelectContent>
         </Select>
+      </div>
+
+      <div className="space-y-1">
+        <div data-rd-agente={rda("interruptor")} className="flex items-center gap-2">
+          <Switch
+            checked={value.pausar_em_audio === true}
+            onCheckedChange={(v) => {
+              const semAChave: TriggerValue = { ...value };
+              delete semAChave.pausar_em_audio;
+              onChange(v ? { ...semAChave, pausar_em_audio: true } : semAChave);
+            }}
+            disabled={disabled}
+            id="pausar_em_audio"
+          />
+          <Label htmlFor="pausar_em_audio">{t("Passar para a equipe quando o cliente mandar áudio")}</Label>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {t(
+            "A IA não responde ao áudio: a conversa vai para a equipe e aparece um aviso na Central. Para a IA voltar, use \"Devolver ao automático\" na conversa.",
+          )}
+        </p>
       </div>
 
       {/* `@container`: os campos decidem pela largura DESTE cartão, não da janela. */}

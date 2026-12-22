@@ -67,6 +67,7 @@ import {
 // #4880 (ponto 2) — o desfecho da citação pedida pelo modelo.
 import { decidirCitacaoDoEnvio, resolverCitacaoDoEnvio, semRefDeCitacao } from './citacao-do-envio';
 import { esperarMidiaDerivavel } from './espera-da-midia';
+import { passarAudioParaEquipe, temAudioSemResposta } from './pausa-por-audio';
 import { derivacaoPendenteDoGatilho, marcarRespostaSemTexto } from '@/lib/escalacao/handoff-tecnico';
 import { TETO_DA_ESPERA_DA_DERIVACAO_MS } from '@/lib/messaging/media/derivable';
 import { citationsFromHits, searchKnowledge } from './search-knowledge';
@@ -3923,6 +3924,25 @@ async function executarTurnoDoAgente(
       });
       throw new JobSettledError('intervalo mínimo entre respostas — job reagendado');
     }
+  }
+
+  // ÁUDIO PASSA PARA A EQUIPE (`pausa-por-audio.ts`, oficial #6498): opção da
+  // versão. Depois dos portões que decidem se o agente atende (pausa, público,
+  // pedido de humano, opt-out, janela, intervalo) e antes de qualquer envio ou
+  // modelo. Só no turno de resposta: follow-up não responde a áudio nenhum.
+  if (
+    !preview &&
+    agentConfig?.pausarEmAudio === true &&
+    liveJob().kind === 'inbound_turn' &&
+    (await temAudioSemResposta(pool, tenantId, input.conversationId))
+  ) {
+    await passarAudioParaEquipe(
+      pool,
+      { tenantId, leadId, conversationId: input.conversationId },
+      { log: runLog },
+    );
+    runLog.info('áudio do cliente — conversa passada para a equipe sem resposta da IA');
+    return;
   }
 
   // ROTEIRO DE ATENDIMENTO (módulo opcional `fluxos_atendimento`, #1130). Entra

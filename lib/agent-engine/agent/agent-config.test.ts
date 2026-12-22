@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type pg from 'pg';
 
+import { versionCreateSchema } from '@/lib/ai/agents/validation';
+
 import { escolherAgenteDoNumero, loadPublishedAgentConfig, loadPublishedAgentConfigById } from './agent-config';
 
 const baseRow = {
@@ -387,5 +389,34 @@ describe('público do agente — quem atende no mesmo número (#3722)', () => {
     const pool = poolDaSelecao([VENDAS, SUPORTE], { tags: ['cliente ativo'], funis: [] });
     const cfg = await loadPublishedAgentConfig(pool, 'org1', NUMERO, CONTATO);
     expect(cfg?.agentId).toBe('suporte');
+  });
+});
+
+describe('passar para a equipe em áudio — a leitura da opção do gatilho (oficial #6498)', () => {
+  const ler = async (trigger_config: unknown) =>
+    (await loadPublishedAgentConfig(poolWith({ ...baseRow, trigger_config }), 'org1', 'cs1'))?.pausarEmAudio;
+
+  it('só `true` booleano liga; ausente, nulo, falso e texto ficam desligados', async () => {
+    expect(await ler({ pausar_em_audio: true })).toBe(true);
+    // jsonb livre: "true" em texto NÃO é a escolha de ninguém na tela, e esta
+    // opção cala o agente — na dúvida, ele continua respondendo.
+    expect(await ler({ pausar_em_audio: 'true' })).toBe(false);
+    expect(await ler({ pausar_em_audio: 1 })).toBe(false);
+    expect(await ler({ pausar_em_audio: false })).toBe(false);
+    expect(await ler({})).toBe(false);
+    expect(await ler(null)).toBe(false);
+    expect(await ler(undefined)).toBe(false);
+  });
+
+  it('o schema da versão aceita a chave como booleano e recusa texto', () => {
+    const gatilho = versionCreateSchema.shape.trigger_config;
+    expect(gatilho.safeParse({ pausar_em_audio: true }).success).toBe(true);
+    expect(gatilho.safeParse({ pausar_em_audio: 'true' }).success).toBe(false);
+    // Ausente continua ausente: salvar não grava a chave em quem nunca mexeu.
+    const semChave = gatilho.safeParse({});
+    expect(semChave.success && semChave.data !== undefined && 'pausar_em_audio' in semChave.data).toBe(false);
+    // CONTROLE: o schema é `.strict()` — chave que ele não conhece é recusada,
+    // então o `true` acima não é o schema aceitando qualquer coisa.
+    expect(gatilho.safeParse({ pausar_em_audios: true }).success).toBe(false);
   });
 });
