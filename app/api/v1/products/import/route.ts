@@ -272,8 +272,6 @@ export async function POST(req: NextRequest): Promise<Response> {
     ...(p.custo_cents !== undefined ? { custo_cents: p.custo_cents } : {}),
     ...(p.marca !== undefined ? { marca: p.marca } : {}),
     ...(p.categoria !== undefined ? { categoria: p.categoria } : {}),
-    controla_estoque: p.controla_estoque,
-    quantidade: p.quantidade,
     origem: "planilha",
   });
 
@@ -314,6 +312,11 @@ export async function POST(req: NextRequest): Promise<Response> {
     return {
       ...base(p),
       ...(existente ? {} : { moeda }),
+      // Sem a coluna de quantidade, o produto que já existe mantém o saldo: gravar o padrão
+      // zeraria o estoque e devolveria produto esgotado à vitrine da IA (oficial 18802e54e6).
+      ...(p.controla_estoque || !existente
+        ? { controla_estoque: p.controla_estoque, quantidade: p.quantidade }
+        : {}),
       ...(p.id ? { id: p.id } : {}),
       ...(p.fotos ? { fotos: p.fotos } : {}),
     };

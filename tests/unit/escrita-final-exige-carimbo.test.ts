@@ -62,12 +62,6 @@ export function chamadasSemCarimbo(arquivo: string, fonte: string): string[] {
   return ruins;
 }
 
-/**
- * As quatro que faltam, em arquivo de outra frente. A lista só encolhe: chamada nova
- * sem carimbo passa do número e reprova, e trocar uma destas pede baixar o número.
- */
-const AINDA_SEM_CARIMBO: Record<string, number> = { "lib/agent-engine/agent/inbound-turn.ts": 4 };
-
 describe("a escrita final do job leva o carimbo do claim", () => {
   it("nenhuma chamada em lib/ e workers/ fica sem carimbo obrigatório", () => {
     const ruins: string[] = [];
@@ -79,8 +73,7 @@ describe("a escrita final do job leva o carimbo do claim", () => {
         const fonte = readFileSync(caminho, "utf-8");
         if (![...FUNCOES].some((f) => fonte.includes(f))) continue;
         chamadas += (fonte.match(/\b(completeJob|failJob|cancelJob|rescheduleJob|adiarAteORecarregar)\(/g) ?? []).length;
-        const doArquivo = chamadasSemCarimbo(rel, fonte);
-        if (doArquivo.length !== (AINDA_SEM_CARIMBO[rel] ?? 0)) ruins.push(...doArquivo, `${rel}: ${doArquivo.length}`);
+        ruins.push(...chamadasSemCarimbo(rel, fonte));
       }
     }
     // A cerca precisa achar as chamadas, senão passa vazia.

@@ -47,6 +47,12 @@ export function meetPgSupabase(pool: pg.Pool) {
       this.conditions.push([k, "is", v]);
       return this;
     }
+    /** Só `not.is.null`, a única negação que o envio usa (a trava do replay). */
+    not(k: string, op: string, v: unknown) {
+      if (op !== "is" || v !== null) throw Error(`negação de teste não suportada: ${op}`);
+      this.conditions.push([k, "is not", v]);
+      return this;
+    }
     in(k: string, v: unknown[]) {
       this.conditions.push([k, "in", v]);
       return this;
@@ -91,6 +97,8 @@ export function meetPgSupabase(pool: pg.Pool) {
               .map(([k, op, v]) =>
                 op === "is"
                   ? `${field(k)} is null`
+                  : op === "is not"
+                    ? `${field(k)} is not null`
                   : op === "in"
                     ? `${field(k)}=any(${param(v)})`
                     : `${field(k)}${op}${param(v)}`,

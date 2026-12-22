@@ -2,9 +2,8 @@
 /**
  * A RECHECAGEM DA ESPERA GRAVA O BATIMENTO NA MESMA LINHA (#5278).
  *
- * Neste fork a espera já é UMA linha por regra e evento (`created_at` = desde
- * quando espera, `retry_at` = próxima volta); o UPDATE consolidado do #5099 do
- * oficial NÃO existe aqui. O que faltava era o BATIMENTO: sem ele, a lista ordenada por `created_at` afunda a
+ * A espera é UMA linha por regra e evento (`created_at` = desde quando espera,
+ * `retry_at` = próxima volta). Sem o BATIMENTO, a lista ordenada por `created_at` afunda a
  * espera longa e ainda viva atrás das execuções novas.
  *
  * O que este arquivo prova, no motor de verdade:
@@ -210,6 +209,21 @@ describe("a espera consolidada ganha batimento sem virar duas linhas (#5278)", (
     expect(execucoes, "a ação não pode rodar enquanto a espera corre").toBe(0);
   });
 
-  // A rechecagem por UPDATE na mesma linha (espera consolidada, oficial #5099) não
-  // existe no fork: aqui cada adiamento é uma linha nova, que nasce vista agora.
+  it("⭐ a rechecagem atualiza a MESMA linha: batimento novo, começo da espera intacto", async () => {
+    const { cliente, tabelas, contadores } = mundo();
+    await runAutomationForEvent(cliente, evento());
+    const espera = tabelas.automation_rule_runs![0]!;
+    const inicio = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+    espera.created_at = inicio;
+    espera.last_seen_at = inicio;
+
+    await runAutomationForEvent(cliente, evento());
+
+    const linhas = tabelas.automation_rule_runs!;
+    expect(linhas, "a rechecagem abriu uma segunda linha de espera").toHaveLength(1);
+    expect(linhas[0]!.created_at).toBe(inicio);
+    expect(Date.parse(String(linhas[0]!.last_seen_at))).toBeGreaterThan(Date.parse(inicio));
+    expect(contadores()).toEqual({ inseridos: 1, atualizados: 1 });
+    expect(execucoes).toBe(0);
+  });
 });

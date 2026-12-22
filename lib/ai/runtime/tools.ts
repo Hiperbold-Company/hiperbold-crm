@@ -678,6 +678,7 @@ function wrapMcpTool(
           void abreAvisoDeBuscaVazia(input.supabase, {
             organizationId: input.ctx.organizationId,
             agentId: input.ctx.actor.type === "ai_agent" ? (input.ctx.actor.agent_id ?? null) : null,
+            contactId: input.contatoDoTurno ?? null,
             requestId: input.ctx.requestId,
             toolName: def.name,
             capacidade: catalogEntry(def.name)?.rotulo ?? null,

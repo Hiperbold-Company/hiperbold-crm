@@ -32,10 +32,15 @@
  * `baseline.sql` inteiro: quem recusa é a guarda REAL, no SQL REAL.
  */
 import pg from "pg";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+// O registro de auditoria abre a sessão do Next, que não existe aqui; não é o que se mede.
+vi.mock("@/lib/audit", () => ({ audit: async () => undefined }));
 
 import { guardServiceEffect, requireCurrentAutonomousTurn, withServiceJob } from "@/lib/atendimento/fronteira-server";
 import type { JobRow } from "@/lib/agent-engine/queue/queue";
+import { devolverAtendimentoAoAgente } from "@/lib/escalacao/retomada";
+import { GOV_AGENT_A, seedGov } from "./gov-helpers";
 import { sql } from "./psql-transporte";
 
 const ORG = "59250001-0000-4000-8000-000000000001";
@@ -184,5 +189,141 @@ describe("«Devolver ao automático» tira a vez do turno antigo", () => {
     const job = await turnoAtual();
 
     await expect(requireCurrentAutonomousTurn(pool, job)).resolves.toBeUndefined();
+  });
+});
+
+/** Como o PostgREST atende a sessão de `usuario`: papel `authenticated`, com a RLS valendo. */
+async function comoSessao(usuario: string, texto: string, params: unknown[]) {
+  const c = await pool.connect();
+  try {
+    await c.query("begin");
+    await c.query("set local role authenticated");
+    await c.query("select set_config('request.jwt.claims',$1,true)", [
+      JSON.stringify({ sub: usuario, role: "authenticated", aal: "aal1" }),
+    ]);
+    const r = await c.query(texto, params);
+    await c.query("commit");
+    return r;
+  } catch (err) {
+    await c.query("rollback");
+    throw err;
+  } finally {
+    c.release();
+  }
+}
+
+/** O client do PostgREST traduzido para SQL: só o transporte é dublê; funções, gatilhos e RLS são os do baseline. */
+function clienteDoBanco(): Parameters<typeof devolverAtendimentoAoAgente>[0]["supabase"] {
+  const consulta = (tabela: string) => {
+    let dados: Record<string, unknown> | null = null;
+    let modo: "select" | "update" | "insert" = "select";
+    let colunas = "*";
+    let resto = "";
+    const filtros: string[] = [];
+    const params: unknown[] = [];
+    const p = (v: unknown) => `$${params.push(v)}`;
+    const executar = async () => {
+      try {
+        const chaves = Object.keys(dados ?? {});
+        const valores = chaves.map((c) => p(dados![c]));
+        const onde = filtros.length ? ` where ${filtros.join(" and ")}` : "";
+        const texto =
+          modo === "select"
+            ? `select ${colunas} from public.${tabela}${onde}${resto}`
+            : modo === "update"
+              ? `update public.${tabela} set ${chaves.map((c, i) => `${c}=${valores[i]}`).join(",")}${onde} returning ${colunas}`
+              : `insert into public.${tabela} (${chaves.join(",")}) values (${valores.join(",")}) returning ${colunas}`;
+        return { data: (await comoSessao(GOV_AGENT_A, texto, params)).rows as unknown[], error: null };
+      } catch (err) {
+        return { data: null, error: { message: (err as Error).message } };
+      }
+    };
+    const q = {
+      select: (c = "*") => ((colunas = c), q),
+      update: (d: Record<string, unknown>) => ((modo = "update"), (dados = d), q),
+      insert: (d: Record<string, unknown>) => ((modo = "insert"), (dados = d), q),
+      eq: (c: string, v: unknown) => (filtros.push(`${c} = ${p(v)}`), q),
+      neq: (c: string, v: unknown) => (filtros.push(`${c} <> ${p(v)}`), q),
+      gt: (c: string, v: unknown) => (filtros.push(`${c} > ${p(v)}`), q),
+      gte: (c: string, v: unknown) => (filtros.push(`${c} >= ${p(v)}`), q),
+      is: (c: string) => (filtros.push(`${c} is null`), q),
+      in: (c: string, v: unknown[]) => (filtros.push(`${c} = any(${p(v)})`), q),
+      or: (texto: string) => {
+        const m = /^(\w+)\.is\.null,\1\.lte\."(.+)"$/.exec(texto);
+        if (!m) throw new Error(`dublê: or não traduzido ${texto}`);
+        filtros.push(`(${m[1]} is null or ${m[1]} <= ${p(m[2])}::timestamptz)`);
+        return q;
+      },
+      order: (c: string, o?: { ascending?: boolean }) => ((resto += ` order by ${c}${o?.ascending === false ? " desc" : ""}`), q),
+      limit: (n: number) => ((resto += ` limit ${n}`), q),
+      maybeSingle: async () => {
+        const r = await executar();
+        return r.error ? r : { data: r.data![0] ?? null, error: null };
+      },
+      then: (ok: (v: unknown) => unknown, falha?: (e: unknown) => unknown) => executar().then(ok, falha),
+    };
+    return q;
+  };
+  return {
+    from: consulta,
+    rpc: async (nome: string, args: Record<string, unknown>) => {
+      const chaves = Object.keys(args);
+      try {
+        const { rows } = await comoSessao(
+          GOV_AGENT_A,
+          `select to_jsonb(public.${nome}(${chaves.map((c, i) => `${c} => $${i + 1}`).join(", ")})) as r`,
+          chaves.map((c) => (args[c] !== null && typeof args[c] === "object" ? JSON.stringify(args[c]) : args[c])),
+        );
+        return { data: rows[0]?.r ?? null, error: null };
+      } catch (err) {
+        return { data: null, error: { message: (err as Error).message } };
+      }
+    },
+  } as unknown as Parameters<typeof devolverAtendimentoAoAgente>[0]["supabase"];
+}
+
+describe("devolver uma conversa que JÁ está com a IA não derruba a resposta em andamento", () => {
+  beforeAll(() => {
+    seedGov();
+    sql(`insert into public.user_organizations (organization_id,user_id,role,accepted_at)
+      values ('${ORG}','${GOV_AGENT_A}','agent',now()) on conflict do nothing;`);
+  });
+
+  const devolver = () =>
+    devolverAtendimentoAoAgente(
+      {
+        supabase: clienteDoBanco(),
+        organizationId: ORG,
+        actor: { type: "user", id: GOV_AGENT_A },
+        requestId: "req-devolver",
+      } as Parameters<typeof devolverAtendimentoAoAgente>[0],
+      { conversationId: CONVERSATION, expectedAssignee: null },
+    );
+
+  it("sem trava nenhuma: o turno que está respondendo continua autorizado", async () => {
+    sql(`update public.conversations set status='ai_handling', assignee_kind='ai' where id='${CONVERSATION}';`);
+    seedTurno();
+    const job = await turnoAtual();
+
+    expect(await devolver()).toMatchObject({ ok: true });
+
+    await expect(requireCurrentAutonomousTurn(pool, job)).resolves.toBeUndefined();
+    expect(sql(`select status || '/' || assignee_kind from public.conversations where id='${CONVERSATION}';`)).toBe(
+      "ai_handling/ai",
+    );
+  });
+
+  it.each([
+    ["conversa em silêncio", `update public.conversations set bot_silenced_until='infinity' where id='${CONVERSATION}';`],
+    ["contato só com humano", `update public.contacts set force_human=true where id='${CONTACT}';`],
+  ])("controle, %s: a devolução é de verdade e o turno antigo perde a vez", async (_nome, trava) => {
+    seedTurno();
+    const job = await turnoAtual();
+    sql(trava);
+
+    expect(await devolver()).toMatchObject({ ok: true });
+
+    await expect(requireCurrentAutonomousTurn(pool, job)).rejects.toThrow("service_boundary_stale");
+    expect(danoQueOTurnoAntigoFaria()).toEqual({ silencio: "nulo", forceHuman: "false" });
   });
 });

@@ -143,8 +143,8 @@ const JOB_DO_TURNO = {
   kind: "inbound_turn",
   payload: {},
   attempts: 1,
-  claimed_by: "w",
-  claimed_at: TERCA_19H,
+  locked_by: "w",
+  claim_acquired_at: TERCA_19H.toISOString(),
   /** Enfileirado às 19h — a guarda só procura decisão a partir daqui. */
   created_at: TERCA_19H,
 };

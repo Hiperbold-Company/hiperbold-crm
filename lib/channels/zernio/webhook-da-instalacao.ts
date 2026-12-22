@@ -56,8 +56,10 @@ export const MAXIMO_DE_PERFIS_NO_FILTRO = 50;
 export const CAMINHO_DA_ENTRADA_DA_INSTALACAO = "/api/v1/webhooks/canal-da-instalacao";
 
 /** O segredo em vigor, ou `null` quando a instalação ainda não registrou o webhook. */
-export async function segredoDoWebhookDaInstalacao(): Promise<string | null> {
-  return (await valorDaInstalacao(CHAVE_DO_SEGREDO)).valor;
+export async function segredoDoWebhookDaInstalacao(
+  opcoes: { lancarSeNaoLeu?: boolean } = {},
+): Promise<string | null> {
+  return (await valorDaInstalacao(CHAVE_DO_SEGREDO, opcoes)).valor;
 }
 
 /** O id da assinatura que a instalação registrou, ou `null`. */

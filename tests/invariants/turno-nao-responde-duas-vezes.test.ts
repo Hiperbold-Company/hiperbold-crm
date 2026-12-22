@@ -288,6 +288,14 @@ describe("a régua: outro turno já viu e respondeu a última mensagem do client
     expect(await m.regua.ultimaInboundJaRespondida(pool, alvo(crypto.randomUUID()))).toBe(false);
   });
 
+  it("reação do cliente à resposta não pede outra resposta", async () => {
+    await inbound("365,00 2x na semana", T("04:04"));
+    await turnoTerminado({ vistoAte: T("04:04"), envio: { status: "accepted", em: T("04:26") } });
+    const reacao = await inbound("👍", T("04:40"));
+    await pool.query("update messages set type = 'reaction' where id = $1", [reacao]);
+    expect(await m.regua.ultimaInboundJaRespondida(pool, alvo(crypto.randomUUID()))).toBe(true);
+  });
+
   it("o próprio job não conta (retentativa depois de enviar é assunto do send_ledger)", async () => {
     await inbound("365,00 2x na semana", T("04:04"));
     const proprio = await turnoTerminado({

@@ -105,6 +105,7 @@ export async function anotarUltimaInboundVista(
 /**
  * `true` quando OUTRO turno de resposta deste contato, nesta conversa, viu a
  * inbound mais nova do cliente e enviou resposta. Sem inbound na conversa, `false`.
+ * Reação não conta: não pede resposta, e contá-la faria a IA responder de novo.
  */
 export async function ultimaInboundJaRespondida(
   db: Queryable,
@@ -127,6 +128,7 @@ export async function ultimaInboundJaRespondida(
     `with ultima as (
        select max(created_at) as em from messages
         where organization_id = $1 and conversation_id = $2 and direction = 'inbound'
+          and type not in ('reaction', 'system')
      ),
      autorizada as (
        select metadata->'resposta_sem_texto'->>'message_id' as message_id,
@@ -191,15 +193,14 @@ export async function ultimaInboundJaRespondida(
  * (`coalesce(sent_at, created_at)`, o relógio do aparelho): é o drain quem
  * decide qual mensagem ganha turno. Uma mensagem reentregue com atraso (webhook
  * que voltou 503, replay) chega DEPOIS da anotação com relógio ANTERIOR ao da
- * última lida; o drain pula o evento dela como superado, e descartar a resposta
- * por causa dela deixaria o cliente sem ninguém respondendo.
+ * última lida. Esta resposta, que é às mensagens mais novas que ela, sai: até
+ * `ATRASO_MAXIMO_DA_REENTREGUE_MS` a atrasada ganha turno próprio no drain, e acima
+ * disso o drain a pula, então descartar aqui deixaria o cliente sem ninguém.
  *
  * A REAÇÃO (👍) é inbound, mas não tem turno próprio: descartar a resposta por
- * causa dela deixaria o cliente sem ninguém. Ela não conta como começo do teto, e
- * quando é a mais nova da conversa a resposta SAI, mesmo com um texto novo antes
- * dela: o drain ainda ordena com a reação e pularia o evento desse texto como
- * superado, então segurar esta resposta arriscaria o silêncio. Responder a mais é
- * o lado seguro.
+ * causa dela deixaria o cliente sem ninguém. Por isso ela não conta aqui, nem como
+ * começo do teto, nem como mensagem mais nova — a mesma regra do drain. Texto novo
+ * seguido de reação descarta: o turno desse texto responde.
  *
  * ## O teto
  *
@@ -229,16 +230,17 @@ export async function respostaFicouObsoleta(
      pendente as (
        select min(m.created_at) as em from messages m cross join ultima_out o
         where m.organization_id = $1 and m.conversation_id = $2 and m.direction = 'inbound'
-          and m.type <> 'reaction'
+          and m.type not in ('reaction', 'system')
           and (o.em is null or m.created_at > o.em)
      ),
      mais_nova as (
-       select created_at as em, type from messages
+       select created_at as em from messages
         where organization_id = $1 and conversation_id = $2 and direction = 'inbound'
+          and type not in ('reaction', 'system')
         order by coalesce(sent_at, created_at) desc, created_at desc, id desc
         limit 1
      )
-     select coalesce((select m.type <> 'reaction' and m.em > v.em from mais_nova m cross join vista v), false)
+     select coalesce((select m.em > v.em from mais_nova m cross join vista v), false)
             and coalesce((select em from pendente) > now() - ($4 * interval '1 millisecond'), false)
             as obsoleta`,
     [alvo.organizationId, alvo.conversationId, alvo.jobId, tetoMs],

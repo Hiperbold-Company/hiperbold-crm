@@ -18,6 +18,7 @@ const estado = {
   support: null as null | Record<string, unknown>,
   leiturasDoContrato: 0,
   inicioPendente: false,
+  destinoDaBusca: "document",
 };
 
 const SEM_PLANO = {
@@ -86,7 +87,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
-  headers: async () => new Headers({ "x-pathname": estado.caminho }),
+  headers: async () => new Headers({ "x-pathname": estado.caminho, "sec-fetch-dest": estado.destinoDaBusca }),
 }));
 vi.mock("@/lib/branding/instalacao", () => ({ marcaDaInstalacao: async () => ({}) }));
 vi.mock("@/lib/branding/organizacao", () => ({
@@ -119,6 +120,7 @@ beforeEach(() => {
   estado.support = null;
   estado.leiturasDoContrato = 0;
   estado.inicioPendente = false;
+  estado.destinoDaBusca = "document";
 });
 
 describe("layout de /app: organização sem plano", () => {
@@ -187,6 +189,15 @@ describe("entrada /app", () => {
     expect(await destinoDoLayout()).toBe("/app/inicio");
     const { default: AppHome } = await import("@/app/app/page");
     await expect(AppHome()).rejects.toThrow("REDIRECT:/app/inicio");
+  });
+
+  it("na navegação interna (quem acaba de entrar) o layout não redireciona: a página é que faz", async () => {
+    estado.caminho = "/app";
+    estado.contrato = { ...SEM_PLANO, status: "ativa" };
+    estado.destinoDaBusca = "empty";
+    expect(await destinoDoLayout()).toBeNull();
+    const { default: AppHome } = await import("@/app/app/page");
+    await expect(AppHome()).rejects.toThrow("REDIRECT:/app/inbox");
   });
 
   it("o onboarding pendente vence a entrada", async () => {
