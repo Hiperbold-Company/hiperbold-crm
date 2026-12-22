@@ -41,6 +41,12 @@ import { type NextRequest } from "next/server";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { foiAnonimizada } from "@/lib/escalacao/cartao-da-passagem";
+import {
+  ferramentasDoTurnoDaPassagem,
+  JANELA_DO_TURNO_MS,
+  lerEnviosDoTurno,
+} from "@/lib/escalacao/envios-do-turno";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { logger } from "@/lib/logger";
 import { createClient } from "@/lib/supabase/server";
@@ -58,6 +64,12 @@ export const dynamic = "force-dynamic";
  * primeira passagem de um atendimento longo sumir sem ninguém saber que sumiu.
  */
 const TETO_DE_PASSAGENS = 20;
+
+/**
+ * Teto de rastros lidos por conversa. A passagem não guarda `job_id`: ela se
+ * liga ao turno pelo horário (`ferramentasDoTurnoDaPassagem`).
+ */
+const TETO_DE_TRACOS = 20;
 
 /** As colunas que a tela lê. Um literal só — o supabase-js infere a linha do TIPO da string. */
 const COLUNAS =
@@ -110,12 +122,74 @@ export async function GET(_req: NextRequest, { params }: RouteParams): Promise<R
 
   const linhas = data ?? [];
   const nomes = await nomesDosAtendentes(linhas.map((l) => l.reconhecido_por));
+  const tracos = await lerTracosDaConversa(
+    supabase,
+    id,
+    org.orgId,
+    linhas.filter((l) => !foiAnonimizada(l)).map((l) => l.criado_em),
+  );
+  // Teto cheio: antes do rastro mais antigo lido pode haver outros, e a passagem
+  // anterior a ele seria ligada ao turno errado. Ela fica sem afirmação.
+  const medidoDesde =
+    tracos.length < TETO_DE_TRACOS ? -Infinity : Date.parse(tracos.at(-1)!.created_at);
 
   return ok(
     // `reconhecido_por` continua na linha mesmo sem nome: o dono é a VERDADE, o
     // nome é a cortesia. Cair para `null` aqui faria o cartão ler uma passagem
     // assumida como "devolvida ao automático".
-    linhas.map((l) => ({ ...l, reconhecido_por_nome: nomes.get(l.reconhecido_por ?? "") ?? null })),
+    linhas.map((l) => {
+      // Só o RESUMO sai daqui: o rastro cru traz erro livre de ferramenta, e a
+      // leitura oficial dele (`/api/v1/ai/turn-traces`) exige `manager`.
+      const envios = foiAnonimizada(l) || Date.parse(l.criado_em) < medidoDesde
+        ? null
+        : lerEnviosDoTurno(ferramentasDoTurnoDaPassagem(l.criado_em, tracos));
+      return {
+        ...l,
+        ...(envios === null ? {} : { envios_do_turno: envios }),
+        reconhecido_por_nome: nomes.get(l.reconhecido_por ?? "") ?? null,
+      };
+    }),
     { requestId },
   );
+}
+
+/**
+ * Os rastros dos turnos reais (prévia não envia nada) desta conversa, pelo client
+ * da sessão. Melhor esforço: se a leitura falhar, o cartão sai sem o filtro em
+ * vez de não carregar.
+ *
+ * Só o período que pode ser de alguma das passagens (`criadasEm`, em ordem
+ * cronológica); sem passagem, não há leitura.
+ */
+async function lerTracosDaConversa(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  conversationId: string,
+  organizationId: string,
+  criadasEm: string[],
+): Promise<Array<{ created_at: string; ferramentas: unknown }>> {
+  const primeira = criadasEm[0];
+  const ultima = criadasEm.at(-1);
+  if (!primeira || !ultima) return [];
+  try {
+    const { data, error } = await supabase
+      .from("agent_turn_traces")
+      .select("created_at, ferramentas")
+      .eq("conversation_id", conversationId)
+      .eq("organization_id", organizationId)
+      .eq("is_dry_run", false)
+      .gte("created_at", primeira)
+      .lte("created_at", new Date(Date.parse(ultima) + JANELA_DO_TURNO_MS).toISOString())
+      .order("created_at", { ascending: false })
+      .limit(TETO_DE_TRACOS);
+    if (error) {
+      logger.warn("[passagens] rastro do turno indisponível", {
+        conversation_id: conversationId,
+        error: error.message,
+      });
+      return [];
+    }
+    return data ?? [];
+  } catch {
+    return [];
+  }
 }

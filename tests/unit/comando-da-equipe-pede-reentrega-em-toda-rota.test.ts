@@ -121,7 +121,7 @@ function novoBanco(sessaoDosAvisos: string): BancoEmMemoria {
       ],
       config_aviso_de_caso: [{
         organization_id: ORG, telefone_destino: `+${EQUIPE}`, destino_jid: null,
-        resposta_whatsapp_habilitada: true, channel_session_id: sessaoDosAvisos, destino_modo: "fixo",
+        ligado: true, resposta_whatsapp_habilitada: true, channel_session_id: sessaoDosAvisos, destino_modo: "fixo",
       }],
       contacts: [], conversations: [], messages: [], webhook_events_log: [],
     },

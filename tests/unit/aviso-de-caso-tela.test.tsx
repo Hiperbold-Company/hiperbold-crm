@@ -175,6 +175,19 @@ describe("o número oficial com modelo aprovado (migration 9094)", () => {
     expect(screen.queryByTestId("bloco-do-modelo")).toBeNull();
   });
 
+  it("conexão só de modelo diz que NÃO manda o aviso de transferência (319)", () => {
+    montar(
+      estado({
+        conexoes: [oficialComModelo],
+        config: { ...configOficial(MODELO.id), ligado: true },
+        avisos: [{ codigo: "casos_desligados", bloqueia: false }],
+      }),
+    );
+    expect(screen.getByTestId("alerta-casos_desligados")).toHaveTextContent(/texto livre/i);
+    expect(screen.getByText(/uma tentativa de aviso por episódio/i)).toHaveTextContent(/texto livre/i);
+    expect(screen.getByTestId("bloco-do-modelo")).toHaveTextContent(/não envia avisos de transferência/i);
+  });
+
   it("o bloqueio do modelo vira frase, com o caminho para criar um", () => {
     montar(
       estado({

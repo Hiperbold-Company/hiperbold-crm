@@ -24,6 +24,7 @@
  * exatamente o que mais precisa de aviso, e represá-lo até as 7h entrega um
  * aviso sobre algo que já tem oito horas de espera.
  */
+import { codigoCurtoDoCaso } from "@/lib/escalacao/codigo-curto-do-caso";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -654,6 +655,6 @@ describe("aviso ao suporte — RESPONDER/PERGUNTAR só para o número da empresa
     const r = await aplicaAvisoDeCaso(deps, evento());
     expect(r.status).toBe("ok");
     expect(estado.enviados[0]?.to).toBe("5531992220002@c.us");
-    expect(estado.enviados[0]?.body).toContain(`RESPONDER ${CASO}`);
+    expect(estado.enviados[0]?.body).toContain(`RESPONDER ${codigoCurtoDoCaso(CASO)}`);
   });
 });

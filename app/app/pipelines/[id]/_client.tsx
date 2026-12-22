@@ -483,7 +483,12 @@ export function PipelinePageClient({
           fora da viewport em telas estreitas. De `sm:` pra cima volta a ser
           uma linha só, como sempre foi. */}
       <header
-        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+        // No visual antigo o cabeçalho quebra: a 768 px com a barra lateral aberta
+        // sobram 480 px, e o grupo de ações não cabe ao lado do nome.
+        className={cn(
+          "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
+          !ligado && "sm:flex-wrap",
+        )}
         data-rd-pipeline={rd("cabecalho")}
       >
         {ligado ? (
@@ -524,7 +529,7 @@ export function PipelinePageClient({
             )}
           </div>
         ) : (
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
           {/* A DENSIDADE DOS CARDS (issue #3461, item 2) mora AO LADO das abas
               da visão, e só no Quadro: é a mesma família de escolha ("como eu
               olho este funil"), mas ela não muda o que se vê — muda quanto cabe.
