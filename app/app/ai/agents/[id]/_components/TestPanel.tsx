@@ -25,7 +25,12 @@ import { useTelefoneExemplo } from "@/hooks/contacts/useTelefoneExemplo";
 import type { AgentRow } from "@/hooks/ai/useAgent";
 import type { AgentVersionRow } from "@/hooks/ai/useAgentVersions";
 
+import { useMarcaDoAgente } from "@/lib/redesign/agente";
+
 import { RunTrace } from "./RunTrace";
+import { ContatoDoTeste, type ContatoEscolhidoDoTeste } from "./ContatoDoTeste";
+
+type ModoDoContato = "exemplo" | "cadastrado";
 
 interface Props {
   agent: AgentRow;
@@ -128,8 +133,13 @@ export function TestPanel({ agent, draft, published, readOnly }: Props) {
   const telefoneExemplo = useTelefoneExemplo();
   const target = draft ?? published;
   const qc = useQueryClient();
+  const rda = useMarcaDoAgente();
 
   const [message, setMessage] = React.useState("");
+  const [modoDoContato, setModoDoContato] = React.useState<ModoDoContato>("exemplo");
+  const [contatoCadastrado, setContatoCadastrado] = React.useState<ContatoEscolhidoDoTeste | null>(null);
+  /** O nome do contato com que o ÚLTIMO teste rodou — a linha "Testando como". */
+  const [testadoComo, setTestadoComo] = React.useState<string | null>(null);
   const [contactName, setContactName] = React.useState("");
   const [contactPhone, setContactPhone] = React.useState("");
   const [pending, setPending] = React.useState(false);
@@ -148,17 +158,47 @@ export function TestPanel({ agent, draft, published, readOnly }: Props) {
       ? `v${target.version_number} ${t("(publicada)")}`
       : `v${target.version_number} ${t("(rascunho)")}`;
 
+  /**
+   * Trocar o modo ou o contato zera o resultado do teste. Só pergunta quando já
+   * há um resultado na tela — sem ele não há o que perder.
+   */
+  function confirmarTroca(): boolean {
+    if (!result) return true;
+    if (!window.confirm(t("Trocar o contato apaga a conversa de teste. Continuar?"))) return false;
+    setResult(null);
+    setTestadoComo(null);
+    return true;
+  }
+
+  function trocarModo(modo: ModoDoContato) {
+    if (modo === modoDoContato || !confirmarTroca()) return;
+    setModoDoContato(modo);
+    setContatoCadastrado(null);
+  }
+
+  function trocarContato(contato: ContatoEscolhidoDoTeste | null) {
+    if (!confirmarTroca()) return;
+    setContatoCadastrado(contato);
+  }
+
   async function handleRun() {
     if (!message.trim()) {
       toast.error(t("Informe uma mensagem de teste."));
       return;
     }
     if (!target) return;
+    if (modoDoContato === "cadastrado" && !contatoCadastrado) {
+      toast.error(t("Escolha um contato cadastrado para o teste."));
+      return;
+    }
     setPending(true);
     setResult(null);
     try {
       const body: Record<string, unknown> = { sample_message: message.trim() };
-      if (contactName.trim() || contactPhone.trim()) {
+      if (modoDoContato === "cadastrado" && contatoCadastrado) {
+        // Só o id: a ficha é lida no servidor, pela organização da sessão.
+        body.contact_id = contatoCadastrado.id;
+      } else if (contactName.trim() || contactPhone.trim()) {
         body.sample_contact = {
           ...(contactName.trim() ? { name: contactName.trim() } : {}),
           ...(contactPhone.trim() ? { phone: contactPhone.trim() } : {}),
@@ -180,6 +220,11 @@ export function TestPanel({ agent, draft, published, readOnly }: Props) {
         { timeoutMs: 120_000 },
       );
       setResult(res.data);
+      setTestadoComo(
+        modoDoContato === "cadastrado" && contatoCadastrado
+          ? (contatoCadastrado.nome ?? contatoCadastrado.telefone_mascarado)
+          : null,
+      );
       qc.invalidateQueries({ queryKey: agentRunsKey(agent.id) });
       toast.success(t("Teste executado."));
     } catch (err) {
@@ -194,7 +239,7 @@ export function TestPanel({ agent, draft, published, readOnly }: Props) {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div data-rd-agente={rda("teste")} className="grid gap-6 lg:grid-cols-2">
       <div className="flex flex-col gap-4">
         <div>
           <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
@@ -229,28 +274,74 @@ export function TestPanel({ agent, draft, published, readOnly }: Props) {
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <div className="space-y-2">
-            <Label htmlFor="test-name">{t("Nome (opcional)")}</Label>
-            <Input
-              id="test-name"
-              value={contactName}
-              onChange={(e) => setContactName(e.target.value)}
-              placeholder="Maria"
+        <div
+          data-rd-agente={rda("teste-modo")}
+          role="group"
+          aria-label={t("Contato")}
+          className={
+            rda("teste-modo")
+              ? undefined
+              : "inline-flex w-full rounded-md border border-border p-0.5 md:w-fit"
+          }
+        >
+          {(
+            [
+              ["exemplo", t("Contato de exemplo")],
+              ["cadastrado", t("Contato cadastrado")],
+            ] as const
+          ).map(([modo, rotulo]) => (
+            <button
+              key={modo}
+              type="button"
+              aria-pressed={modoDoContato === modo}
               disabled={pending || readOnly}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="test-phone">{t("Telefone (opcional)")}</Label>
-            <Input
-              id="test-phone"
-              value={contactPhone}
-              onChange={(e) => setContactPhone(e.target.value)}
-              placeholder={telefoneExemplo}
-              disabled={pending || readOnly}
-            />
-          </div>
+              onClick={() => trocarModo(modo)}
+              className={
+                rda("teste-modo")
+                  ? undefined
+                  : `flex-1 rounded-sm px-3 py-1 text-sm md:flex-none ${
+                      modoDoContato === modo
+                        ? "bg-muted font-medium text-foreground"
+                        : "text-muted-foreground"
+                    } disabled:opacity-50`
+              }
+            >
+              {rotulo}
+            </button>
+          ))}
         </div>
+
+        {modoDoContato === "cadastrado" ? (
+          <ContatoDoTeste
+            agentId={agent.id}
+            value={contatoCadastrado}
+            onChange={trocarContato}
+            disabled={pending || readOnly}
+          />
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-2">
+              <Label htmlFor="test-name">{t("Nome (opcional)")}</Label>
+              <Input
+                id="test-name"
+                value={contactName}
+                onChange={(e) => setContactName(e.target.value)}
+                placeholder="Maria"
+                disabled={pending || readOnly}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="test-phone">{t("Telefone (opcional)")}</Label>
+              <Input
+                id="test-phone"
+                value={contactPhone}
+                onChange={(e) => setContactPhone(e.target.value)}
+                placeholder={telefoneExemplo}
+                disabled={pending || readOnly}
+              />
+            </div>
+          </div>
+        )}
 
         <Button onClick={handleRun} disabled={pending || readOnly} className="self-start">
           {pending ? t("Executando…") : t("Executar teste")}
@@ -272,6 +363,11 @@ export function TestPanel({ agent, draft, published, readOnly }: Props) {
 
         {result ? (
           <>
+            {testadoComo ? (
+              <p data-testid="teste-testando-como" className="text-xs text-muted-foreground">
+                {t("Testando como {nome}").replace("{nome}", testadoComo)}
+              </p>
+            ) : null}
             {result.stub ? (
               <p className="rounded-md border border-border/60 bg-muted/40 p-2 text-xs text-muted-foreground">
                 {t(

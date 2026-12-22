@@ -34,7 +34,14 @@ export type PecaDoAgente =
   | "horario"
   | "horario-dia"
   | "horario-obs"
-  | "horario-resumo";
+  | "horario-resumo"
+  // Aba Teste (item 99, contato cadastrado): o painel, o seletor de modo (reusa
+  // o CSS de `seg`), o cartão do contato, o aviso (reusa `aviso`) e a lista da busca.
+  | "teste"
+  | "teste-modo"
+  | "teste-contato"
+  | "teste-aviso"
+  | "teste-busca";
 
 export type MarcaDoAgente = (peca: PecaDoAgente) => PecaDoAgente | undefined;
 
