@@ -194,6 +194,13 @@ export async function ultimaInboundJaRespondida(
  * última lida; o drain pula o evento dela como superado, e descartar a resposta
  * por causa dela deixaria o cliente sem ninguém respondendo.
  *
+ * A REAÇÃO (👍) é inbound, mas não tem turno próprio: descartar a resposta por
+ * causa dela deixaria o cliente sem ninguém. Ela não conta como começo do teto, e
+ * quando é a mais nova da conversa a resposta SAI, mesmo com um texto novo antes
+ * dela: o drain ainda ordena com a reação e pularia o evento desse texto como
+ * superado, então segurar esta resposta arriscaria o silêncio. Responder a mais é
+ * o lado seguro.
+ *
  * ## O teto
  *
  * Um cliente que escreve sem parar faria todo turno ficar obsoleto antes de
@@ -222,15 +229,16 @@ export async function respostaFicouObsoleta(
      pendente as (
        select min(m.created_at) as em from messages m cross join ultima_out o
         where m.organization_id = $1 and m.conversation_id = $2 and m.direction = 'inbound'
+          and m.type <> 'reaction'
           and (o.em is null or m.created_at > o.em)
      ),
      mais_nova as (
-       select created_at as em from messages
+       select created_at as em, type from messages
         where organization_id = $1 and conversation_id = $2 and direction = 'inbound'
         order by coalesce(sent_at, created_at) desc, created_at desc, id desc
         limit 1
      )
-     select coalesce((select m.em > v.em from mais_nova m cross join vista v), false)
+     select coalesce((select m.type <> 'reaction' and m.em > v.em from mais_nova m cross join vista v), false)
             and coalesce((select em from pendente) > now() - ($4 * interval '1 millisecond'), false)
             as obsoleta`,
     [alvo.organizationId, alvo.conversationId, alvo.jobId, tetoMs],
