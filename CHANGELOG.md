@@ -8,6 +8,48 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.34.0] — 2026-12-22
+
+### Adicionado
+
+- **Venda do Google sem o identificador de clique pode ser enviada pelo telefone** Quando o navegador apaga o identificador do clique, mas o link da campanha mostra que o contato veio do Google, a venda passa a ser enviada usando o telefone codificado. Só acontece com o envio do telefone ligado na conexão do Google, e nunca para contato bloqueado, pessoal, anonimizado ou que recusou marketing.
+
+- **Recusar um pedido de LGPD com motivo e reprocessar uma exclusão que parou** Em LGPD, no detalhe do pedido, o administrador pode recusar um pedido que não procede. É preciso escrever o motivo, que fica no registro de auditoria. Nada é apagado e o prazo para de correr. Só dá para recusar o que ainda não começou a ser executado. O sistema não avisa a pessoa sobre a recusa: responda a ela pelo canal da sua empresa.
+
+  A exclusão que ficou em Revisão pendente ganha o botão de aprovar de novo. Ela recomeça e tenta outra vez os contatos que falharam. Antes, um pedido assim podia terminar como Falhou sem outra saída.
+
+### Alterado
+
+- **Registros internos deixam de guardar conteúdo pessoal depois de 90 dias** O CRM anota internamente cada acontecimento, como mensagem recebida ou telefone acrescentado, e essas anotações guardavam para sempre um trecho da mensagem, o telefone e o texto de comentários do Instagram. Agora esse conteúdo sai depois de 90 dias. As conversas, os contatos e os negócios não mudam. O botão de reenviar uma automação só funciona enquanto o conteúdo do acontecimento original existe; depois disso, o CRM avisa e não envia pela metade.
+
+  Quem cuida do servidor pode mudar o prazo com a variável EVENT_CONTENT_RETENTION_DAYS, de no mínimo 14 dias.
+
+### Corrigido
+
+- **Busca de conversas mais rápida nas integrações** A busca pelo texto da última mensagem, usada por integrações e agentes, deixou de ler todas as conversas.
+
+- **Filtro «Hoje» das conversões no fuso da empresa e parâmetros da Meta para copiar** No histórico de conversões, «Hoje» começa na meia-noite da empresa. Em Links rastreáveis há os parâmetros de URL prontos para colar no anúncio da Meta.
+
+- **Cliques de anúncio do Google vindos de iPhone voltam ao Google** Formulários e webhooks de entrada agora reconhecem o identificador de clique que o Google usa no iPhone (gbraid e wbraid), e a venda volta ao anúncio certo. Os IDs de campanha, grupo e anúncio do Google passam a ser tratados como origem do contato, e não como campo do card.
+
+- **Anonimizar o contato apaga a transcrição das ligações dele** A transcrição das ligações de um contato anonimizado continuava guardada. Agora ela é apagada junto com o telefone, inclusive nos contatos que já tinham sido anonimizados.
+
+- **Anonimizar um contato não apaga mais o negócio de outra pessoa** Quando o contato anonimizado estava só vinculado ao negócio de outra pessoa, o CRM apagava o título, os campos e as atividades desse negócio. Agora o negócio fica: saem o vínculo e o nome com sobrenome, o e-mail e o telefone do contato anonimizado, inclusive nas notas, nos resumos e na conversa da outra pessoa. Na dúvida, o dado fica: um primeiro nome sozinho, um nome igual ao de alguém da equipe ou um telefone que também é da outra pessoa não são trocados. A tarefa que se repete nesse negócio continua funcionando. O cartão de contato dele também sai de qualquer conversa.
+
+- **Anonimizar um contato limpa também o arquivo técnico das mensagens** O CRM guarda por alguns dias uma cópia técnica do que chega pelo WhatsApp e pelas redes sociais. Ao anonimizar um contato, o que é dele sai dessa cópia na hora, e uma mensagem dele que ainda estava na fila não entra mais. As mensagens de outras pessoas não mudam.
+
+- **A cópia dos dados do cliente traz os campos personalizados dos negócios** Quando um cliente pede a cópia dos dados dele, o arquivo passa a trazer os campos personalizados dos negócios, onde muitas equipes guardam documento e endereço de cobrança. A descrição do negócio continua fora, porque é texto da equipe ou da IA. Confira os campos do seu funil: se a equipe anota neles algo sobre outra pessoa, isso também vai no arquivo.
+
+- **Pedido de privacidade concluído guarda só a prova** Depois de concluído, o pedido de privacidade deixa de guardar o nome, o e-mail, o telefone e o endereço de envio de quem pediu. Continuam o número do cliente na loja, o tipo, as datas, o resultado e a auditoria. Pedidos abertos ou recusados não mudam.
+
+- **Prazo dos pedidos de LGPD: listas, filtros e avisos certos** Pedido de LGPD já encerrado não aparece mais como atrasado, nem na lista, nem no detalhe, nem nos contadores. Ao filtrar por prazo, a lista mostra todos os pedidos daquele prazo, e não só os da primeira página. O aviso de prazo por e-mail passa a contar dias úteis, como o próprio prazo, e chega no dia certo em vez de alguns dias antes. No detalhe do pedido, no painel do administrador, os textos longos aparecem inteiros.
+
+- **Nuvemshop: pedidos de privacidade sem repetição e loja em uma empresa só** Um aviso repetido da Nuvemshop não cria outro pedido de privacidade. O pedido de exclusão passa a guardar só o número do cliente na loja. Ao conectar uma loja que estava em outra empresa da instalação, a conexão antiga é desligada; um pedido de apagar a loja que chegue logo depois fica em revisão e só pode ser recusado, porque é da empresa anterior. A autorização da loja precisa terminar no mesmo navegador em que começou.
+
+- **Acertos nos relatórios** A contagem de negócios com recorrência soma todas as moedas. O índice de atrito avisa quando não consegue ler a configuração. O CSV de auditoria cortado em 10 mil linhas leva «parcial» no nome. O faturamento sem datas abre no mês da empresa. Porcentagens usam o separador do idioma.
+
+- **Retomar contato envia a mensagem ou avisa por que não vai enviar** Ao aprovar "Retomar contato" no funil, a IA agora escreve ao cliente no próximo horário de envio permitido. Quando a mensagem não vai sair, a tela diz na hora o motivo (por exemplo, nenhum agente de IA atende o número, o saldo ou o limite de gasto com IA acabou ou a conversa está com alguém da equipe) e oferece o botão para abrir a conversa. A sugestão continua no negócio, para aprovar de novo quando o motivo passar. Se algo impedir o envio depois da aprovação, a Central mostra um aviso. Aprovar não tira a conversa de quem atende e, com dois negócios do mesmo cliente, sai uma mensagem só a cada 24 horas. Se o negócio fechar ou mudar de contato antes do envio, a mensagem não sai e o motivo fica na linha do tempo do negócio. Retomadas aprovadas antes desta versão não são reenviadas.
+
 ## [2.33.1] — 2026-12-22
 
 ### Corrigido
@@ -16136,7 +16178,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.33.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.34.0...HEAD
+[2.34.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.33.1...v2.34.0
 [2.33.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.33.0...v2.33.1
 [2.33.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.32.0...v2.33.0
 [2.32.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.31.0...v2.32.0
