@@ -7,7 +7,6 @@
  * do evento (o mesmo em todas as tentativas), o protocolo e a ação.
  */
 import { tagDeIdioma } from "@/lib/i18n/datas";
-import { formatCentsBRL } from "@/lib/money";
 import {
   PERIODOS,
   rotuloDoEvento,
@@ -233,7 +232,10 @@ export function HistoricoDeEnvios({
                       <dd>
                         {l.valorCentavos === null
                           ? t("sem valor")
-                          : formatCentsBRL(l.valorCentavos, tagDeIdioma(idioma))}
+                          : (l.valorCentavos / 100).toLocaleString(tagDeIdioma(idioma), {
+                              style: "currency",
+                              currency: l.moeda || "BRL",
+                            })}
                       </dd>
                       {l.ocorridoEm && (
                         <>

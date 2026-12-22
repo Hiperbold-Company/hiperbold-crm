@@ -67,6 +67,7 @@ import { AtalhosDoNegocio } from "@/components/kanban/AtalhosDoCard";
 import type { AtalhoDoCard } from "@/lib/leads/atalhos-do-card";
 import { corDoAvatar, useMarcaDoChat } from "@/components/inbox/redesign/marca";
 import { iniciaisDoNome } from "@/lib/ui/iniciais";
+import { padraoDiaEMes } from "@/lib/i18n/datas";
 
 interface Props {
   conversation: ConversationWithContact | null;
@@ -334,7 +335,7 @@ function formatMoney(cents: number | null, currency: string | null, tag: string)
 }
 
 function shortDate(iso: string, locale: Locale): string {
-  return format(new Date(iso), "dd/MM/yy HH:mm", { locale: locale });
+  return format(new Date(iso), `${padraoDiaEMes(locale)}/yy HH:mm`, { locale: locale });
 }
 
 /**

@@ -1,6 +1,6 @@
 /**
  * O texto que chega a `t()` por variável ou propriedade e a varredura de chave não resolve
- * (`t(erro)`, `t(estado.rotulo)`, `t(MAPA[x] ?? y)`): todo literal em português atribuído, no MESMO
+ * (`t(erro)`, `t(estado.rotulo)`, `t(MAPA[x] ?? y)`): todo literal atribuído, no MESMO
  * arquivo, a um nome que alguma chamada `t()`/`traduzir()` do arquivo lê. Concatenação de literais
  * (`"a " + "b"`) conta como a frase inteira, que é a chave em execução.
  */
@@ -10,8 +10,13 @@ import ts from "typescript";
 
 import { arquivosDeCodigo, caminhoRelativo } from "./varrer-codigo";
 
-/** Acento do português, palavra funcional ou frase que começa com maiúscula e tem espaço. */
-const PARECE_FRASE = /[çãõêôàáéíóúâ]|\b(não|de|do|da|para|com|sem|em|um|uma|que)\b|^\p{Lu}\p{Ll}+ \p{L}/u;
+/**
+ * O que NÃO é texto de tela e por isso não é cobrado: valor de enum ou identificador de uma palavra
+ * minúscula (`open`, `assign_owner`), sigla (`WAHA`) e classe CSS (`sm:w-56`, `bg-x/60`).
+ * LIMITE: um rótulo de uma palavra só, todo minúsculo (`"ativo"`) ou todo maiúsculo, passa sem
+ * inglês. Cobrar isso também traria só ruído de enum e classe.
+ */
+const NAO_E_TEXTO = /^([a-z0-9_]*|[A-Z0-9_]+|(?=[^ ]*[-:[/])[a-z0-9_:\-/[\]]+)$/;
 
 function literal(no: ts.Expression): string | null {
   if (ts.isStringLiteralLike(no)) return no.text;
@@ -80,7 +85,7 @@ export function frasesPorVariavel(raizes: readonly string[]): Map<string, string
     };
     colher(fonte);
     const registra = (texto: string, no: ts.Node) => {
-      if (!PARECE_FRASE.test(texto) || achadas.has(texto)) return;
+      if (NAO_E_TEXTO.test(texto) || achadas.has(texto)) return;
       achadas.set(texto, `${rel}:${fonte.getLineAndCharacterOfPosition(no.getStart()).line + 1}`);
     };
     const visita = (no: ts.Node): void => {

@@ -32493,7 +32493,7 @@ export const DICIONARIO: Traducoes = {
   "Não é possível mudar de {{de}} para {{para}}.": { es: "No es posible cambiar de {{de}} a {{para}}.", en: "Cannot change from {{de}} to {{para}}." },
   "O estado da cadência mudou. Recarregue a tela.": { es: "El estado de la cadencia cambió. Recarga la pantalla.", en: "The cadence status changed. Reload the screen." },
   "A cadência está no ar. Pause antes de excluir.": { es: "La cadencia está activa. Páusala antes de eliminarla.", en: "The cadence is live. Pause it before deleting." },
-  "Exclusão não encontrada.": { es: "Exclusión no encontrada.", en: "Deletion not found." },
+  "Exclusão não encontrada.": { es: "Supresión no encontrada.", en: "Suppression not found." },
   "Informe um telefone.": { es: "Informa un teléfono.", en: "Enter a phone number." },
   "Telefone fora do formato de envio — use o número com DDI e DDD.": { es: "Teléfono fuera del formato de envío — usa el número con código de país y de área.", en: "Phone number not in sending format — use the number with country and area code." },
   "Já existe um texto salvo com esse nome.": { es: "Ya existe un texto guardado con ese nombre.", en: "There is already a saved text with that name." },
@@ -32549,8 +32549,8 @@ export const DICIONARIO: Traducoes = {
   "cliente": { es: "cliente", en: "customer" },
   "Não entendi o que mudar no campo.": { es: "No entendí qué cambiar en el campo.", en: "I didn't understand what to change in the field." },
   "Campo não encontrado.": { es: "Campo no encontrado.", en: "Field not found." },
-  "entidade deve ser contato ou negocio.": { es: "entidad debe ser contacto o negocio.", en: "entity must be contact or deal." },
-  "Não entendi o campo. Informe entidade, key, label e type.": { es: "No entendí el campo. Informa entidad, key, label y type.", en: "I didn't understand the field. Send entidade, key, label and type." },
+  "entidade deve ser contato ou negocio.": { es: "entidade debe ser contato o negocio.", en: "entidade must be contato or negocio." },
+  "Não entendi o campo. Informe entidade, key, label e type.": { es: "No entendí el campo. Informa entidade, key, label y type.", en: "I didn't understand the field. Send entidade, key, label and type." },
   "O endereço informado não é um destino permitido pela política de rede.": { es: "La dirección informada no es un destino permitido por la política de red.", en: "The address provided is not a destination allowed by the network policy." },
   "Esta conexão está desativada. Ative-a para consultar os dados.": { es: "Esta conexión está desactivada. Actívala para consultar los datos.", en: "This connection is disabled. Enable it to query the data." },
   "O endereço desta conexão não é um destino permitido pela política de rede.": { es: "La dirección de esta conexión no es un destino permitido por la política de red.", en: "This connection's address is not a destination allowed by the network policy." },
@@ -32741,6 +32741,11 @@ export const DICIONARIO: Traducoes = {
   "Não conseguimos confirmar o número da conexão depois da volta. As conversas do período fora do ar não foram recuperadas.": { es: "No pudimos confirmar el número de la conexión después de volver. Las conversaciones del período sin conexión no se recuperaron.", en: "We could not confirm the connection's number after it came back. Conversations from the offline period were not recovered." },
   "A conexão voltou, mas \"Guardar o histórico\" está desligado nela: não há como recuperar as conversas do período fora do ar.": { es: "La conexión volvió, pero \"Guardar el historial\" está desactivado en ella: no hay forma de recuperar las conversaciones del período sin conexión.", en: "The connection is back, but \"Keep history\" is off on it: conversations from the offline period cannot be recovered." },
   "Aguardando a data do retorno": { es: "Esperando la fecha del retorno", en: "Waiting for the follow-up date" },
+  "ID da solicitação": { es: "ID de la solicitud", en: "Request ID" },
+  "Contato anonimizado (LGPD) em {data} — edição bloqueada.": { es: "Contacto anonimizado (LGPD) el {data} — edición bloqueada.", en: "Anonymized contact (LGPD) on {data} — editing locked." },
+  "Este contato já foi anonimizado em {data}.": { es: "Este contacto ya fue anonimizado el {data}.", en: "This contact was anonymized on {data}." },
+  "Discando...": { es: "Marcando...", en: "Dialing..." },
+  "Custo AI / dia (US$)": { es: "Costo IA / día (US$)", en: "AI cost / day (US$)" },
 };
 
 /**

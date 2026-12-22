@@ -21,6 +21,7 @@
  */
 import { format, isSameDay, subDays } from "date-fns";
 import type { Locale } from "date-fns";
+import { padraoDiaEMes } from "@/lib/i18n/datas";
 
 /** A data de uma string ISO, ou `null` para vazio/inválido. */
 export function diaDaConversa(iso: string | null | undefined): Date | null {
@@ -68,5 +69,5 @@ export function rotuloDoDiaDaLista(
   if (!quando) return "";
   if (isSameDay(quando, agora)) return t("Hoje");
   if (isSameDay(quando, subDays(agora, 1))) return t("Ontem");
-  return format(quando, "EEE, dd/MM", { locale });
+  return format(quando, `EEE, ${padraoDiaEMes(locale)}`, { locale });
 }

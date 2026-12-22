@@ -8462,7 +8462,7 @@
   "Não é possível mudar de {{de}} para {{para}}.": "无法从 {{de}} 改为 {{para}}。",
   "O estado da cadência mudou. Recarregue a tela.": "节奏状态已变化。请刷新页面。",
   "A cadência está no ar. Pause antes de excluir.": "节奏正在运行。请先暂停再删除。",
-  "Exclusão não encontrada.": "未找到该删除请求。",
+  "Exclusão não encontrada.": "未找到该屏蔽记录。",
   "Informe um telefone.": "请填写电话号码。",
   "Telefone fora do formato de envio — use o número com DDI e DDD.": "电话号码格式不符合发送要求——请带国家和地区代码。",
   "Já existe um texto salvo com esse nome.": "已存在同名的保存文本。",
@@ -8522,7 +8522,7 @@
   "cliente": "客户",
   "Não entendi o que mudar no campo.": "无法识别要修改的字段内容。",
   "Campo não encontrado.": "未找到字段。",
-  "entidade deve ser contato ou negocio.": "实体必须是联系人或商机。",
+  "entidade deve ser contato ou negocio.": "entidade 必须是 contato 或 negocio。",
   "Não entendi o campo. Informe entidade, key, label e type.": "无法识别该字段。请提供 entidade、key、label 和 type。",
   "O endereço informado não é um destino permitido pela política de rede.": "所填地址不是网络策略允许的目标。",
   "Esta conexão está desativada. Ative-a para consultar os dados.": "此连接已停用。启用后才能查询数据。",
@@ -8747,5 +8747,10 @@
   "O número da conexão mudou na reconexão. As conversas do período fora do ar não foram recuperadas, para não trazer mensagens de outro aparelho.": "重新连接后号码发生了变化。为避免带入其他设备的消息，离线期间的会话未予恢复。",
   "Não conseguimos confirmar o número da conexão depois da volta. As conversas do período fora do ar não foram recuperadas.": "连接恢复后无法确认号码。离线期间的会话未予恢复。",
   "A conexão voltou, mas \"Guardar o histórico\" está desligado nela: não há como recuperar as conversas do período fora do ar.": "连接已恢复，但该连接未开启“保存历史记录”：离线期间的会话无法恢复。",
-  "Aguardando a data do retorno": "等待回访日期"
+  "Aguardando a data do retorno": "等待回访日期",
+  "ID da solicitação": "请求 ID",
+  "Contato anonimizado (LGPD) em {data} — edição bloqueada.": "联系人已于 {data} 匿名化（LGPD）——编辑已锁定。",
+  "Este contato já foi anonimizado em {data}.": "此联系人已于 {data} 匿名化。",
+  "Discando...": "正在拨号...",
+  "Custo AI / dia (US$)": "AI 成本 / 天（US$）"
 }

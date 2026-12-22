@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "@/hooks/i18n/useT";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -68,6 +69,7 @@ export function AttachmentPreviewDialog({
   onRemove,
 }: Props) {
   const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
   const [caption, setCaption] = useState(legendaInicial ?? "");
   // A legenda é reposta NA MESMA renderização em que a fila muda, e não num
   // efeito depois dela: com o efeito, um Enviar entre a troca da fila e o
@@ -170,7 +172,7 @@ export function AttachmentPreviewDialog({
               <FileText size={28} weight="duotone" className="text-primary" aria-hidden />
               <div className="text-sm">
                 <p className="font-medium">{capa.file.name}</p>
-                <p className="text-xs text-muted-foreground">{formatBytes(capa.file.size)}</p>
+                <p className="text-xs text-muted-foreground">{formatBytes(capa.file.size, tagDoIdioma)}</p>
               </div>
             </div>
           )}

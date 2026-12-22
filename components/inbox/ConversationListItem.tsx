@@ -37,6 +37,7 @@ import { phoneForDisplay } from "@/lib/channels/phone-variants";
 import { iniciaisDoNome } from "@/lib/ui/iniciais";
 import { rotuloDoCanalDaConversa } from "@/lib/channels/estado";
 import { corDoAvatar, useMarcaDoChat } from "@/components/inbox/redesign/marca";
+import { padraoDiaEMes } from "@/lib/i18n/datas";
 
 interface Props {
   conversation: ConversationWithContact;
@@ -171,7 +172,7 @@ function relativeTime(iso: string | null, locale: Locale, now: Date): string {
   if (sameDay) return format(d, "HH:mm");
   const diff = (now.getTime() - d.getTime()) / (1000 * 60 * 60 * 24);
   if (diff < 7) return formatDistanceStrict(d, now, { addSuffix: false, locale: locale });
-  return format(d, "dd/MM");
+  return format(d, padraoDiaEMes(locale));
 }
 
 /**

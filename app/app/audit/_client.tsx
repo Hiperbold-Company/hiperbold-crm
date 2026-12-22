@@ -184,7 +184,7 @@ export function AuditClient() {
                 [t("Código da ação"), r.action],
                 [t("Quando"), fmtDate(r.created_at, tagDoIdioma)],
                 [t("Recurso"), `${r.resource_type ?? "—"}${r.resource_id ? `:${r.resource_id}` : ""}`],
-                ["Request ID", r.request_id ?? "—"],
+                [t("ID da solicitação"), r.request_id ?? "—"],
               ].map(([rotulo, valor]) => (
                 <div
                   key={rotulo}
@@ -282,7 +282,7 @@ export function AuditClient() {
               <TableHead>{t("Ator")}</TableHead>
               <TableHead>{t("Ação")}</TableHead>
               <TableHead>{t("Recurso")}</TableHead>
-              <TableHead>Request ID</TableHead>
+              <TableHead>{t("ID da solicitação")}</TableHead>
               <TableHead>Metadata</TableHead>
             </TableRow>
           </TableHeader>

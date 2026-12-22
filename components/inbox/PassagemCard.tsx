@@ -9,6 +9,7 @@ import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import type { CartaoDaPassagem } from "@/lib/escalacao/cartao-da-passagem";
 import { Robot, Warning } from "@/lib/ui/icons";
+import { padraoDiaEMes } from "@/lib/i18n/datas";
 
 interface Props {
   cartao: CartaoDaPassagem;
@@ -67,7 +68,7 @@ export function PassagemCard({ cartao, contatoId, onAssumir, assumindo }: Props)
   const t = useT();
   const localeDaData = useLocaleDeData();
   const tituloId = useId();
-  const hora = format(new Date(cartao.criadoEm), "dd/MM HH:mm", { locale: localeDaData });
+  const hora = format(new Date(cartao.criadoEm), `${padraoDiaEMes(localeDaData)} HH:mm`, { locale: localeDaData });
 
   if (cartao.recolhido) {
     return (

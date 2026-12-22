@@ -97,7 +97,7 @@ function dayLabel(
 ): string {
   if (isToday(d)) return t("Hoje");
   if (isYesterday(d)) return t("Ontem");
-  return format(d, "dd/MM/yyyy", { locale: locale });
+  return format(d, "P", { locale: locale });
 }
 
 export function ChatThread({

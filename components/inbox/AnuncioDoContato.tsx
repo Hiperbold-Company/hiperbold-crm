@@ -35,7 +35,7 @@ export function AnuncioDoContato({
   const quando = (iso: string | null) => {
     if (!iso) return null;
     const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? null : format(d, "dd/MM/yyyy HH:mm", { locale: localeDaData });
+    return Number.isNaN(d.getTime()) ? null : format(d, "P HH:mm", { locale: localeDaData });
   };
   const nomes = [
     [t("Campanha"), hierarquia.data?.campaign_name],

@@ -356,10 +356,12 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
         >
           <ShieldCheck size={18} weight="duotone" aria-hidden />
           <span>
-            {t("Contato anonimizado (LGPD)")}
-            {contact.anonymized_at &&
-              ` em ${format(new Date(contact.anonymized_at), "P", { locale: localeDaData })}`}
-            {t(" — edição bloqueada.")}
+            {contact.anonymized_at
+              ? t("Contato anonimizado (LGPD) em {data} — edição bloqueada.").replace(
+                  "{data}",
+                  format(new Date(contact.anonymized_at), "P", { locale: localeDaData }),
+                )
+              : `${t("Contato anonimizado (LGPD)")}${t(" — edição bloqueada.")}`}
           </span>
         </div>
       )}
@@ -1129,10 +1131,12 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
               </div>
               {contact.is_anonymized ? (
                 <p className="text-sm text-muted-foreground">
-                  {t("Este contato já foi anonimizado")}
-                  {contact.anonymized_at &&
-                    ` em ${format(new Date(contact.anonymized_at), "P HH:mm", { locale: localeDaData })}`}
-                  .
+                  {contact.anonymized_at
+                    ? t("Este contato já foi anonimizado em {data}.").replace(
+                        "{data}",
+                        format(new Date(contact.anonymized_at), "P HH:mm", { locale: localeDaData }),
+                      )
+                    : `${t("Este contato já foi anonimizado")}.`}
                 </p>
               ) : (
                 <Button variant="destructive" onClick={() => setAnonOpen(true)}>
