@@ -438,6 +438,70 @@ describe("a retomada aprovada sai, com a fronteira do atendimento capturada na a
     expect(await crons(d.contato)).toHaveLength(1);
   });
 
+  it("saiu uma retomada há menos de 24 h: a de outro negócio do mesmo contato espera", async () => {
+    const c = await novoCaso();
+    const outro = await outroNegocio(c);
+    await decidir(c);
+    await disparar();
+    const job = await rodarFila(c.contato);
+    expect(enviados).toHaveLength(1);
+
+    const r = await decidir(outro);
+    expect(r).toMatchObject({ status: "pending", envio_agendado: false, motivo: "retomada_recente" });
+    expect(r.mensagem).toBe("Este contato já recebeu uma mensagem de retomada nas últimas 24 horas.");
+    expect(await statusDaProposta(outro)).toBe("pending");
+    expect(await crons(c.contato)).toHaveLength(1);
+
+    // Passadas as 24 h, ela vai.
+    await pool.query(`update send_ledger set updated_at = now() - interval '25 hours' where job_id = $1`, [job]);
+    expect((await decidir(outro)).envio_agendado).toBe(true);
+  });
+
+  it("a retomada que falhou não impede a próxima", async () => {
+    const c = await novoCaso();
+    const outro = await outroNegocio(c);
+    await decidir(c);
+    await disparar();
+    const job = await rodarFila(c.contato);
+    await pool.query(`update send_ledger set status = 'failed' where job_id = $1`, [job]);
+    expect((await decidir(outro)).envio_agendado).toBe(true);
+  });
+
+  it("o aceite só existe junto com o agendamento: interrompido no meio, a proposta segue esperando", async () => {
+    const c = await novoCaso();
+    // Segura o contato e para a aprovação logo antes de agendar, onde o processo poderia morrer.
+    const trava = await pool.connect();
+    let resposta: Promise<Record<string, unknown>>;
+    try {
+      await trava.query("begin");
+      await trava.query("select public.fn_service_lock($1,$2)", [ORG, c.contato]);
+      resposta = decidir(c);
+      await vi.waitFor(
+        async () => {
+          const { rows } = await pool.query(
+            `select 1 from pg_locks where locktype = 'advisory' and not granted
+               and database = (select oid from pg_database where datname = current_database())`,
+          );
+          expect(rows).toHaveLength(1);
+        },
+        { timeout: 10_000, interval: 50 },
+      );
+      expect(await statusDaProposta(c)).toBe("pending");
+    } finally {
+      await trava.query("rollback");
+      trava.release();
+    }
+    expect((await resposta).envio_agendado).toBe(true);
+    expect(await statusDaProposta(c)).toBe("accepted");
+  });
+
+  it("a mesma proposta aprovada duas vezes ao mesmo tempo: uma aprova, a outra recebe 409", async () => {
+    const c = await novoCaso();
+    const respostas = await Promise.all([decidirComErro(c), decidirComErro(c)]);
+    expect(respostas.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await crons(c.contato)).toHaveLength(1);
+  });
+
   it("a recusa não agenda nem escreve nada na tela", async () => {
     const c = await novoCaso();
     expect(await decidir(c, "dismiss")).toMatchObject({ status: "dismissed", envio_agendado: false, mensagem: null });
@@ -527,17 +591,33 @@ describe("o que não vai sair é dito na hora, e nada é agendado", () => {
     const antes = (await crons(c.contato)).length;
     const conversaAntes = await conversa(c);
     const r = await decidir(c);
-    expect(r).toMatchObject({ status: "accepted", envio_agendado: false, motivo });
-    expect(r.mensagem).toMatch(/^Aprovada/);
+    expect(r).toMatchObject({ status: "pending", envio_agendado: false, motivo });
+    expect(r.mensagem).not.toMatch(/Aprovada/);
+    // O veto não consome a proposta: continua no negócio, para aprovar de novo.
+    expect(await statusDaProposta(c)).toBe("pending");
     expect(r.conversation_id).toBe(motivo === "contato_anonimizado" ? null : c.conversa);
     expect(await crons(c.contato)).toHaveLength(antes);
     expect(await conversa(c)).toEqual(conversaAntes);
-    expect(mocks.audit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: "lead.reactivation_accepted",
-        metadata: expect.objectContaining({ envio_agendado: false, motivo }),
-      }),
+    expect(mocks.audit).not.toHaveBeenCalled();
+    const { rows: registros } = await pool.query(
+      `select 1 from crm_lead_activities where lead_id = $1 and type = 'reactivation_accepted'`,
+      [c.negocio],
     );
+    expect(registros).toEqual([]);
+  });
+
+  it("veto passageiro: passou o motivo, a mesma proposta é aprovada", async () => {
+    const pausado = await novoCaso();
+    await pool.query(`update ai_agents set paused_at = now() where id = $1`, [AGENTE]);
+    expect((await decidir(pausado)).motivo).toBe("agente_pausado");
+    await pool.query(`update ai_agents set paused_at = null where id = $1`, [AGENTE]);
+    expect((await decidir(pausado)).envio_agendado).toBe(true);
+
+    const semSaldo = await novoCaso();
+    await estourarTeto();
+    expect((await decidir(semSaldo)).motivo).toBe("sem_saldo_de_ia");
+    await soltarTeto();
+    expect((await decidir(semSaldo)).envio_agendado).toBe(true);
   });
 
   it("diz o nome de quem atende", async () => {
@@ -587,7 +667,8 @@ describe("o que não vai sair é dito na hora, e nada é agendado", () => {
 
   it("sem conversa: não cria uma para poder agendar", async () => {
     const c = await novoCaso({ conversa: false });
-    expect(await decidir(c)).toMatchObject({ envio_agendado: false, motivo: "sem_conversa", conversation_id: null });
+    expect(await decidir(c)).toMatchObject({ status: "pending", envio_agendado: false, motivo: "sem_conversa", conversation_id: null });
+    expect(await statusDaProposta(c)).toBe("pending");
     const { rows } = await pool.query(`select 1 from conversations where contact_id = $1`, [c.contato]);
     expect(rows).toEqual([]);
   });
@@ -595,6 +676,7 @@ describe("o que não vai sair é dito na hora, e nada é agendado", () => {
   it("grupo", async () => {
     const c = await novoCaso({ grupo: true });
     expect(await decidir(c)).toMatchObject({ envio_agendado: false, motivo: "grupo", conversation_id: c.conversa });
+    expect(await statusDaProposta(c)).toBe("pending");
   });
 
   it("agente assistido: agenda, e a tela diz que é uma sugestão a revisar", async () => {
@@ -641,6 +723,35 @@ describe("a falha depois da aprovação aparece na Central", () => {
     expect(await avisos(c.contato)).toEqual([
       { title: "A retomada aprovada não foi enviada", ref_kind: "conversation", ref_id: c.conversa },
     ]);
+  });
+
+  it.each<[string, (c: Caso) => Promise<unknown>]>([
+    ["fechou", (c) => pool.query(`update crm_leads set status = 'won', closed_at = now() where id = $1`, [c.negocio])],
+    ["foi excluído", (c) => pool.query(`delete from crm_leads where id = $1`, [c.negocio])],
+    [
+      "mudou de contato",
+      async (c) => pool.query(`update crm_leads set contact_id = $2 where id = $1`, [c.negocio, (await novoCaso()).contato]),
+    ],
+  ])("o negócio %s entre a aprovação e o turno: nada sai, e não é falha", async (_nome, mudar) => {
+    const c = await novoCaso();
+    expect((await decidir(c)).envio_agendado).toBe(true);
+    await mudar(c);
+    await disparar();
+    const job = await rodarFila(c.contato);
+    expect(enviados).toEqual([]);
+    expect(await statusDo(job)).toBe("done");
+    expect(await avisos(c.contato)).toEqual([]);
+  });
+
+  it("o negócio fechou e uma pessoa mudou o atendimento: a recusa da trava também não alarma", async () => {
+    const c = await novoCaso();
+    await decidir(c);
+    await disparar();
+    await pool.query(`update crm_leads set status = 'won', closed_at = now() where id = $1`, [c.negocio]);
+    await pool.query(`update conversations set status = 'closed' where id = $1`, [c.conversa]);
+    await rodarFila(c.contato);
+    expect(enviados).toEqual([]);
+    expect(await avisos(c.contato)).toEqual([]);
   });
 
   it("trabalho antigo, sem fronteira: a trava continua recusando, e ele não é reaberto", async () => {

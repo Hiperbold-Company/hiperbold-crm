@@ -48,7 +48,7 @@ export type MotivoSemEnvio =
   | "agente_pausado"
   | "janela_fechada"
   | "retorno_ja_agendado"
-  | "falha";
+  | "retomada_recente";
 
 export type VerificacaoDaRetomada =
   /** `rascunho` = agente assistido: a mensagem espera a aprovação na conversa. */
@@ -217,11 +217,15 @@ export async function verificarEnvioDaRetomada(
 
 export type AgendamentoDaRetomada =
   | { agendada: true; retorno: RetornoAgendado }
-  | { agendada: false; motivo: "retorno_ja_agendado" }
+  /** A proposta já não espera decisão: outra pessoa decidiu, ou o prazo acabou. */
+  | { agendada: false; motivo: "proposta_decidida" }
+  | { agendada: false; motivo: "retorno_ja_agendado" | "retomada_recente" }
   | { agendada: false; motivo: "conversa_com_a_equipe"; atendente: string | null };
 
 /**
- * Reabre (se preciso), captura a fronteira e agenda, numa transação só e sob a
+ * Aceita a proposta, reabre (se preciso), captura a fronteira e agenda, numa
+ * transação só: não existe aceite sem mensagem agendada, nem se o processo morrer
+ * no meio, e um veto não consome a proposta. Sob a
  * trava de atendimento do contato (`fn_service_lock`): duas aprovações do mesmo
  * contato, simultâneas ou de negócios diferentes, dão UMA mensagem.
  *
@@ -229,7 +233,14 @@ export type AgendamentoDaRetomada =
  */
 export async function agendarRetomada(
   pool: pg.Pool,
-  alvo: { organizationId: string; contactId: string; conversationId: string; proposalId: string },
+  alvo: {
+    organizationId: string;
+    leadId: string;
+    contactId: string;
+    conversationId: string;
+    proposalId: string;
+    userId: string;
+  },
 ): Promise<AgendamentoDaRetomada> {
   const { organizationId, contactId, conversationId } = alvo;
   const tx = await pool.connect();
@@ -237,6 +248,18 @@ export async function agendarRetomada(
   try {
     await tx.query("begin");
     await tx.query("select public.fn_service_lock($1, $2)", [organizationId, contactId]);
+
+    const aceite = await tx.query(
+      `update crm_lead_reactivations
+          set status = 'accepted', decided_at = now(), decided_by_user_id = $4
+        where organization_id = $1 and lead_id = $2 and id = $3
+          and status = 'pending' and expires_at > now()`,
+      [organizationId, alvo.leadId, alvo.proposalId, alvo.userId],
+    );
+    if (aceite.rowCount !== 1) {
+      await tx.query("rollback");
+      return { agendada: false, motivo: "proposta_decidida" };
+    }
 
     const retornos = criaRetornoDbPg(tx);
     // O agendador ANTES da fila: ao disparar, um vira o outro na mesma
@@ -257,10 +280,26 @@ export async function agendarRetomada(
       return { agendada: false, motivo: "retorno_ja_agendado" };
     }
 
+    // DEPOIS da fila: um turno que terminou entre as duas leituras já deixou o recibo.
+    // `accepted` é a que saiu de fato; vetada ou com falha não impede.
+    const { rows: recentes } = await tx.query(
+      `select 1 from send_ledger l
+         join job_queue j on j.id = l.job_id and j.organization_id = l.organization_id
+        where l.organization_id = $1 and l.contact_id = $2 and l.status = 'accepted'
+          and l.updated_at > now() - interval '24 hours'
+          and j.kind = 'followup_turn' and j.payload->>'source' = 'reactivation'
+        limit 1`,
+      [organizationId, contactId],
+    );
+    if (recentes.length > 0) {
+      await tx.query("rollback");
+      return { agendada: false, motivo: "retomada_recente" };
+    }
+
     // Relida sob a trava: alguém pode ter assumido depois da verificação.
     const { rows } = await tx.query<DonoDaConversa & { active_ai_agent_id: string | null }>(
       `select status, assignee_kind, assigned_to_user_id, assigned_to_user_name, active_ai_agent_id
-         from conversations where organization_id = $1 and id = $2 and contact_id = $3 for update`,
+         from conversations where organization_id = $1 and id = $2 and contact_id = $3 for no key update`,
       [organizationId, conversationId, contactId],
     );
     const conversa = rows[0];
@@ -338,8 +377,8 @@ async function reabrirSemDistribuir(
 }
 
 /**
- * O agendamento falhou: a proposta volta a esperar decisão, para a pessoa tentar
- * de novo. `false` = não voltou (já venceu, ou há outra viva no negócio).
+ * O registro da decisão falhou depois de agendada: a proposta volta a esperar, para
+ * a pessoa tentar de novo. `false` = não voltou (já venceu, ou há outra viva no negócio).
  */
 export async function desfazerAceite(
   pool: pg.Pool,
@@ -369,7 +408,10 @@ export async function cancelarRetomada(pool: pg.Pool, organizationId: string, re
   return (rowCount ?? 0) > 0;
 }
 
-/** O que a tela diz a quem acabou de aprovar. */
+/**
+ * O que a tela diz a quem clicou em aprovar. Só a primeira forma é aprovação: com
+ * um veto nada é gravado, e a proposta segue esperando.
+ */
 export function mensagemDaRetomada(
   t: (texto: string) => string,
   r: { envia: true; modo: "mensagem" | "rascunho" } | { envia: false; motivo: MotivoSemEnvio; atendente?: string | null },
@@ -383,42 +425,42 @@ export function mensagemDaRetomada(
   }
   switch (r.motivo) {
     case "sem_contato":
-      return t("Aprovada, mas nenhuma mensagem vai sair: este negócio não tem contato.");
+      return t("Nenhuma mensagem vai sair: este negócio não tem contato.");
     case "sem_conversa":
-      return t("Aprovada. Ainda não há conversa com este cliente, então comece você a conversa.");
+      return t("Ainda não há conversa com este cliente, então comece você a conversa.");
     case "grupo":
-      return t("Aprovada. A IA não escreve em grupos, então escreva você no grupo.");
+      return t("A IA não escreve em grupos, então escreva você no grupo.");
     case "contato_bloqueado":
-      return t("Aprovada, mas nenhuma mensagem vai sair: este contato está bloqueado.");
+      return t("Nenhuma mensagem vai sair: este contato está bloqueado.");
     case "contato_anonimizado":
-      return t("Aprovada, mas nenhuma mensagem vai sair: os dados deste contato foram apagados.");
+      return t("Nenhuma mensagem vai sair: os dados deste contato foram apagados.");
     case "conta_parada":
-      return t("Aprovada, mas nenhuma mensagem vai sair: a conta da empresa está parada.");
+      return t("Nenhuma mensagem vai sair: a conta da empresa está parada.");
     case "canal_indisponivel":
-      return t("Aprovada, mas nenhuma mensagem vai sair: a conexão desta conversa está pausada ou foi excluída.");
+      return t("Nenhuma mensagem vai sair: a conexão desta conversa está pausada ou foi excluída.");
     case "sem_saldo_de_ia":
-      return t("Aprovada, mas a IA não pode escrever: o saldo ou o limite de gasto com IA da empresa acabou. Escreva você ao cliente.");
+      return t("A IA não pode escrever: o saldo ou o limite de gasto com IA da empresa acabou. Escreva você ao cliente ou aprove de novo depois.");
     case "conversa_com_a_equipe":
       if (r.atendente) {
-        return t("Aprovada. A conversa está com {nome} e a IA não escreve nela. Combine com {nome} quem escreve ao cliente.").replaceAll(
+        return t("A conversa está com {nome} e a IA não escreve nela. Combine com {nome} quem escreve ao cliente.").replaceAll(
           "{nome}",
           () => r.atendente ?? "",
         );
       }
-      return t("Aprovada. A conversa está com a equipe e a IA não escreve nela, então escreva você ao cliente.");
+      return t("A conversa está com a equipe e a IA não escreve nela, então escreva você ao cliente.");
     case "ia_nao_atende_o_contato":
-      return t("Aprovada. A IA não está liberada para atender este cliente, então escreva você.");
+      return t("A IA não está liberada para atender este cliente, então escreva você.");
     case "sem_agente":
-      return t("Aprovada. Nenhum agente de IA atende este número, então escreva você ao cliente.");
+      return t("Nenhum agente de IA atende este número, então escreva você ao cliente.");
     case "agente_pausado":
-      return t("Aprovada. O agente de IA deste número está pausado, então escreva você ao cliente.");
+      return t("O agente de IA deste número está pausado. Escreva você ao cliente ou aprove de novo depois.");
     case "janela_fechada":
       return t(
-        "Aprovada, mas a IA não pode escrever: o cliente não responde há mais de 24 horas e este número não tem modelo de mensagem aprovado.",
+        "A IA não pode escrever: o cliente não responde há mais de 24 horas e este número não tem modelo de mensagem aprovado.",
       );
     case "retorno_ja_agendado":
-      return t("Aprovada. Este cliente já tem um retorno agendado, então nenhuma outra mensagem foi criada.");
-    case "falha":
-      return t("Aprovada, mas não foi possível agendar a mensagem. Escreva você ao cliente.");
+      return t("Este cliente já tem um retorno agendado, então nenhuma outra mensagem foi criada.");
+    case "retomada_recente":
+      return t("Este contato já recebeu uma mensagem de retomada nas últimas 24 horas.");
   }
 }

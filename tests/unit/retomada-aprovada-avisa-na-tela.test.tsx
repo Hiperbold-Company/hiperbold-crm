@@ -45,10 +45,10 @@ function abrir() {
 describe("aprovar a retomada responde na tela", () => {
   it("não vai sair: mostra o motivo e leva à conversa", async () => {
     resposta = {
-      status: "accepted",
+      status: "pending",
       envio_agendado: false,
       motivo: "sem_agente",
-      mensagem: "Aprovada. Nenhum agente de IA atende este número, então escreva você ao cliente.",
+      mensagem: "Nenhum agente de IA atende este número, então escreva você ao cliente.",
       conversation_id: "conv-1",
     };
     abrir();
@@ -74,7 +74,7 @@ describe("aprovar a retomada responde na tela", () => {
   });
 
   it("sem conversa: avisa sem oferecer um caminho que não existe", async () => {
-    resposta = { status: "accepted", envio_agendado: false, motivo: "sem_conversa", mensagem: "Aprovada. Ainda não há conversa.", conversation_id: null };
+    resposta = { status: "pending", envio_agendado: false, motivo: "sem_conversa", mensagem: "Ainda não há conversa.", conversation_id: null };
     abrir();
     fireEvent.click(screen.getByRole("button", { name: "Retomar contato com este negócio" }));
     await screen.findByText(/Ainda não há conversa/);

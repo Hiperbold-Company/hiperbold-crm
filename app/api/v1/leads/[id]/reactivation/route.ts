@@ -10,8 +10,9 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * ⚠️ A TRAVA COMPARA A IDENTIDADE DA PROPOSTA (`proposal_id`), não o estado do
  * lead. Entre o render e o clique a proposta pode ter VENCIDO — e aceitar uma
  * proposta vencida executaria, em nome de quem clicou, uma decisão que o
- * sistema já registrou como não tomada. O `eq("status", "pending")` no UPDATE é
- * o que fecha a corrida no banco: quem perder recebe 409 e vê a tela atualizada.
+ * sistema já registrou como não tomada. O `status = 'pending'` no UPDATE (o da
+ * recusa aqui, o do aceite em `agendarRetomada`, junto com o agendamento) fecha a
+ * corrida no banco: quem perder recebe 409 e vê a tela atualizada.
  *
  * Mesmo raciocínio da wave 4, um degrau adiante: lá a trava era contra o agente
  * reescrever a proposta; aqui é contra o RELÓGIO tê-la encerrado.
@@ -72,26 +73,8 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
 
   const supabase = await createClient();
 
-  // O UPDATE condicional É a trava: `status = 'pending'` no WHERE. Ler-e-depois-
-  // escrever deixaria a janela em que o watcher vence a proposta no meio.
-  // Aceitar exige o prazo de pé: o vencimento é um cron, e entre o prazo e a
-  // rodada dele a proposta vencida ainda está `pending`.
-  let decidir = supabase
-    .from("crm_lead_reactivations")
-    .update({
-      status: decision === "accept" ? "accepted" : "dismissed",
-      decided_at: new Date().toISOString(),
-      decided_by_user_id: userId,
-    })
-    .eq("id", proposal_id)
-    .eq("lead_id", leadId)
-    .eq("organization_id", orgId)
-    .eq("status", "pending");
-  if (decision === "accept") decidir = decidir.gt("expires_at", new Date().toISOString());
-  const { data: decidida, error } = await decidir.select("id, expires_at").maybeSingle();
-
-  if (error) return falhaInterna("internal_error", error, { requestId });
-  if (!decidida) {
+  /** A proposta não espera mais decisão: diz por quê, para a pessoa não clicar de novo. */
+  const jaDecidida = async (): Promise<Response> => {
     // Não distinguimos "não existe" de "já não está pendente" na MENSAGEM por
     // vazamento? Não: aqui distinguir ajuda e não expõe nada — a pessoa precisa
     // saber que a proposta venceu, senão ela clica de novo achando que falhou.
@@ -144,7 +127,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       );
     }
     return fail("not_found", t("Sugestão não encontrada."), 404, { requestId });
-  }
+  };
 
   const { data: lead } = await supabase
     .from("crm_leads")
@@ -154,12 +137,22 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     .maybeSingle();
   const contactId = (lead as { contact_id: string | null } | null)?.contact_id ?? null;
 
-  // Aceite e agendamento andam juntos: sem um, o outro é desfeito.
-  const voltaAEsperar = () =>
-    desfazerAceite(getRequestPool(), { organizationId: orgId, leadId, proposalId: proposal_id, userId });
   let retornoId: string | null = null;
   let envio: VerificacaoDaRetomada | null = null;
   if (decision === "accept") {
+    // Lida com o acesso de quem clicou: a escrita vai pelo pool, que ignora a RLS.
+    const { data: viva, error } = await supabase
+      .from("crm_lead_reactivations")
+      .select("id")
+      .eq("id", proposal_id)
+      .eq("lead_id", leadId)
+      .eq("organization_id", orgId)
+      .eq("status", "pending")
+      .gt("expires_at", new Date().toISOString())
+      .maybeSingle();
+    if (error) return falhaInterna("internal_error", error, { requestId });
+    if (!viva) return jaDecidida();
+
     try {
       const pool = getRequestPool();
       const { llmCfg, log, knobs } = requestTurnDeps();
@@ -173,25 +166,55 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       if (envio.envia && contactId) {
         const agendamento = await agendarRetomada(pool, {
           organizationId: orgId,
+          leadId,
           contactId,
           conversationId: envio.conversationId,
           proposalId: proposal_id,
+          userId,
         });
         if (agendamento.agendada) retornoId = agendamento.retorno.id;
+        else if (agendamento.motivo === "proposta_decidida") return jaDecidida();
         else envio = { envia: false, conversationId: envio.conversationId, ...agendamento };
       }
     } catch (err) {
       registraFalhaDoEnvio(err, { orgId, leadId, requestId });
-      if (await voltaAEsperar()) {
-        return fail(
-          "internal_error",
-          t("Não foi possível agendar a mensagem. A sugestão continua no negócio para você tentar de novo."),
-          500,
-          { requestId },
-        );
-      }
-      envio = { envia: false, motivo: "falha", conversationId: null };
+      return fail(
+        "internal_error",
+        t("Não foi possível agendar a mensagem. A sugestão continua no negócio para você tentar de novo."),
+        500,
+        { requestId },
+      );
     }
+
+    // Veto: nada foi gravado e a proposta segue esperando. Não é decisão tomada,
+    // então não há atividade nem auditoria; a tela diz o motivo.
+    if (!envio.envia) {
+      return ok(
+        {
+          id: proposal_id,
+          status: "pending",
+          envio_agendado: false,
+          motivo: envio.motivo,
+          mensagem: mensagemDaRetomada(t, envio),
+          conversation_id: envio.conversationId,
+        },
+        { requestId },
+      );
+    }
+  } else {
+    // O UPDATE condicional É a trava: `status = 'pending'` no WHERE. Ler-e-depois-
+    // escrever deixaria a janela em que o watcher vence a proposta no meio.
+    const { data: recusada, error } = await supabase
+      .from("crm_lead_reactivations")
+      .update({ status: "dismissed", decided_at: new Date().toISOString(), decided_by_user_id: userId })
+      .eq("id", proposal_id)
+      .eq("lead_id", leadId)
+      .eq("organization_id", orgId)
+      .eq("status", "pending")
+      .select("id")
+      .maybeSingle();
+    if (error) return falhaInterna("internal_error", error, { requestId });
+    if (!recusada) return jaDecidida();
   }
 
   const atividade = await emitLeadActivity(supabase, {
@@ -227,7 +250,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     // disparado, a mensagem segue e a falha do registro fica no aviso acima.
     const parado = !retornoId || (await cancelarRetomada(getRequestPool(), orgId, retornoId).catch(() => false));
     if (parado) {
-      if (decision === "accept") await voltaAEsperar();
+      if (decision === "accept") {
+        await desfazerAceite(getRequestPool(), { organizationId: orgId, leadId, proposalId: proposal_id, userId });
+      }
       return fail(
         "activity_write_failed",
         t("A decisão não pôde ser registrada. Nada foi enviado ao cliente."),
@@ -258,18 +283,16 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     requestId,
     metadata: {
       proposal_id,
-      ...(envio ? { envio_agendado: envio.envia, motivo: envio.envia ? null : envio.motivo } : {}),
+      ...(envio ? { envio_agendado: true, motivo: null } : {}),
     },
   });
 
   return ok(
     {
-      id: (decidida as { id: string }).id,
+      id: proposal_id,
       status: decision === "accept" ? "accepted" : "dismissed",
-      // `false` numa aceitação é estado REAL, não erro: quem consome distingue
-      // "autorizado e a caminho" de "autorizado e parado", e `motivo` diz por quê.
-      envio_agendado: envio?.envia === true,
-      motivo: envio && !envio.envia ? envio.motivo : null,
+      envio_agendado: envio !== null,
+      motivo: null,
       /** Pronta para a tela, no idioma de quem aprovou. `null` na recusa. */
       mensagem: envio ? mensagemDaRetomada(t, envio) : null,
       conversation_id: envio?.conversationId ?? null,
