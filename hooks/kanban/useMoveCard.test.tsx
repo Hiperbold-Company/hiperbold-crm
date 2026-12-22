@@ -48,6 +48,7 @@ function quadro(ocultos = false) {
     stages: [
       { id: "s1", is_won: false, is_lost: false },
       { id: "s2", is_won: false, is_lost: false },
+      { id: "ganho", is_won: true, is_lost: false },
       { id: "perdido", is_won: false, is_lost: true },
     ],
     leads: [
@@ -163,6 +164,21 @@ describe("useMoveCard — sem recarregar o quadro", () => {
       });
     });
     expect(cache(qc).leads.find((l) => l.id === "a")).toMatchObject({ stage_id: "perdido", status: "lost" });
+  });
+
+  it("(c'') com os perdidos escondidos, o cartão ganho FICA no quadro, na coluna de Ganho", async () => {
+    const { qc, r } = montar(true);
+    await waitFor(() => expect(r.result.current.board.data).toBeDefined());
+    post.mockResolvedValue({
+      data: { id: "a", stage_id: "ganho", position_in_stage: 1, updated_at: T1, status: "won" },
+    });
+    await act(async () => {
+      await r.result.current.mover.mutateAsync({
+        leadId: "a", stageId: "ganho", positionInStage: 1, expectedUpdatedAt: T0,
+      });
+    });
+    expect(cache(qc).leads.find((l) => l.id === "a")).toMatchObject({ stage_id: "ganho", status: "won" });
+    expect(post.mock.calls[0]?.[1]).toMatchObject({ stage_id: "ganho", position_in_stage: 1 });
   });
 
   it("(d) dois moves seguidos do mesmo cartão: o segundo parte do updated_at gravado pelo primeiro", async () => {
