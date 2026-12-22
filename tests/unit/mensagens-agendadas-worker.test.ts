@@ -20,6 +20,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { criarBancoEmMemoria, type Linha } from "@/tests/helpers/banco-em-memoria";
 import { ApiError } from "@/lib/api/types";
 import {
+  MOTIVO_ANEXO_APAGADO,
   MOTIVO_ANONIMIZADO,
   MOTIVO_MODELO_NAO_APROVADO,
   MOTIVO_OPT_OUT,
@@ -151,6 +152,7 @@ beforeEach(() => {
     }) as unknown as DepsDoWorker["enviar"],
     espacar: vi.fn(async () => undefined),
     adiar: vi.fn(async () => null),
+    anexoExiste: vi.fn(async () => true),
   };
 });
 
@@ -522,5 +524,84 @@ describe("mensagem agendada que se repete", () => {
     expect(enviados).toEqual([]);
     expect(linha(tabelas, "r1")).toMatchObject({ status: "agendada", send_at: "2026-11-24T11:59:00.000Z" });
     expect(tabelas.scheduled_message_envios![0]).toMatchObject({ status: "falhou", motivo: MOTIVO_PRESA });
+  });
+});
+
+describe("a agendada com anexo (migration 1302)", () => {
+  const CAMINHO = `${ORG}/${CONVERSA}/out-1.pdf`;
+  const comAnexo = (extra: Linha = {}) =>
+    agendada("s1", {
+      body: "",
+      media_storage_path: CAMINHO,
+      media_filename: "Orçamento.pdf",
+      media_mime: "application/pdf",
+      media_size_bytes: 1234,
+      ...extra,
+    });
+
+  it("manda o arquivo uma vez só, com o tipo do MIME; sem legenda não vai texto", async () => {
+    const { admin } = montar({ linhas: [comAnexo()] });
+    await rodarMensagensAgendadas(admin, AGORA, "req", deps);
+    await rodarMensagensAgendadas(admin, AGORA, "req", deps);
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0]).toMatchObject({
+      type: "document",
+      media_storage_path: CAMINHO,
+      media_filename: "Orçamento.pdf",
+      media_mime: "application/pdf",
+      media_size_bytes: 1234,
+    });
+    expect(enviados[0]).not.toHaveProperty("body");
+  });
+
+  it("imagem com legenda", async () => {
+    const { admin } = montar({ linhas: [comAnexo({ media_mime: "image/png", body: "Veja" })] });
+    await rodarMensagensAgendadas(admin, AGORA, "req", deps);
+    expect(enviados[0]).toMatchObject({ type: "image", body: "Veja" });
+  });
+
+  it("arquivo apagado antes da hora: não envia nada, nem só a legenda, e a série acaba", async () => {
+    deps.anexoExiste = vi.fn(async () => false);
+    const { admin, tabelas } = montar({
+      linhas: [
+        comAnexo({ body: "Segue o orçamento" }),
+        { ...comAnexo({ recorrencia: "diaria", inicio_local: "2026-11-17T08:59", tz: "America/Sao_Paulo" }), id: "s2" },
+      ],
+    });
+    await rodarMensagensAgendadas(admin, AGORA, "req", deps);
+    expect(enviados).toEqual([]);
+    expect(linha(tabelas, "s1")).toMatchObject({ status: "falhou", motivo: MOTIVO_ANEXO_APAGADO });
+    expect(linha(tabelas, "s2")).toMatchObject({ status: "falhou", motivo: MOTIVO_ANEXO_APAGADO });
+  });
+
+  it("Storage que não respondeu não é arquivo apagado: a linha volta para a fila", async () => {
+    deps.anexoExiste = vi.fn(async () => {
+      throw new Error("timeout");
+    });
+    const { admin, tabelas } = montar({ linhas: [comAnexo()] });
+    await rodarMensagensAgendadas(admin, AGORA, "req", deps);
+    expect(enviados).toEqual([]);
+    expect(linha(tabelas, "s1").status).toBe("agendada");
+  });
+
+  it("anexo apagado pela LGPD entre a reserva e o envio: cancela e nada sai", async () => {
+    const { admin, tabelas } = montar({ linhas: [comAnexo({ body: "Oi" })] });
+    deps.espacar = vi.fn(async () => {
+      Object.assign(linha(tabelas, "s1"), { media_storage_path: null });
+    });
+    await rodarMensagensAgendadas(admin, AGORA, "req", deps);
+    expect(enviados).toEqual([]);
+    expect(linha(tabelas, "s1")).toMatchObject({ status: "cancelada", motivo: MOTIVO_ANONIMIZADO });
+  });
+
+  it("janela fechada com modelo: sai só o modelo, sem o anexo", async () => {
+    const { admin } = montar({
+      lastInbound: "2026-11-15T10:00:00Z",
+      modelos: [modeloDoEspelho("retomada", "APPROVED")],
+      linhas: [comAnexo({ template: { name: "retomada", language: "pt_BR", values: {}, body: "x" } })],
+    });
+    await rodarMensagensAgendadas(admin, AGORA, "req", deps);
+    expect(enviados[0]).toMatchObject({ type: "template" });
+    expect(enviados[0]).not.toHaveProperty("media_storage_path");
   });
 });

@@ -18,6 +18,7 @@ import { fail, falhaInterna, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { conferirAnexo, type AnexoDaAgendada } from "@/lib/mensagens-agendadas/anexo";
 import { criarAgendadaSchema } from "@/lib/mensagens-agendadas/schema";
 import type { ModeloDaAgendada } from "@/lib/mensagens-agendadas/regras";
 import {
@@ -119,6 +120,18 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<R
     modelo = conferido.valor;
   }
 
+  // O anexo (migration 1302): da pasta desta conversa, existente e de tipo aceito.
+  let anexo: AnexoDaAgendada | null = null;
+  if (input.anexo) {
+    try {
+      const conferido = await conferirAnexo(servico, { organizationId: org.orgId, conversationId: id }, input.anexo);
+      if (!conferido.ok) return fail(conferido.codigo, t(conferido.mensagem), 422, { requestId });
+      anexo = conferido.anexo;
+    } catch (erro) {
+      return falhaInterna("internal_error", erro, { requestId });
+    }
+  }
+
   // A SÉRIE (migration 1056): começa no horário escolhido, em hora de parede
   // no fuso da organização. Uma série ocupa UMA vaga do teto de pendentes.
   let serie: SerieParaGravar | null = null;
@@ -143,6 +156,7 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<R
       userId: user.id,
       conversa: conversa.valor!,
       body: input.body,
+      anexo,
       sendAt,
       modelo,
       serie,
@@ -161,6 +175,7 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<R
         conversation_id: id,
         send_at: gravada.valor.send_at,
         com_modelo: modelo !== null,
+        com_anexo: anexo !== null,
         recorrencia: serie?.recorrencia ?? "nenhuma",
       },
     });

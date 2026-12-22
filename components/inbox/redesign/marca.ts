@@ -73,6 +73,8 @@ export type PecaDoChat =
   | "seletores"
   | "bolha-linha"
   | "bolha"
+  // oficial #5980: o anexo dentro do balão da mensagem agendada
+  | "agendada-anexo"
   | "autor"
   | "rodape-da-bolha"
   | "nota-linha"

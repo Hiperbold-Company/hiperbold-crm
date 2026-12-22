@@ -5,6 +5,7 @@ import { randomId } from "@/lib/random-id";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
+import { ProfissionaisDoServico } from "@/components/agenda/ProfissionaisDoServico";
 import { useT } from "@/hooks/i18n/useT";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { apiClient } from "@/lib/api/client";
@@ -122,7 +123,7 @@ export function ConfiguracaoDoServico({ typeId, name, pessoas, onClose, onEditTy
       </div>
       <details className="rounded-md border border-border p-3"><summary className="cursor-pointer font-medium">{t("Opções adicionais")} · {draft.professionals.length} {t("profissionais")} · {draft.resources.length} {t("recursos")}</summary><div className="mt-3 space-y-4">
         <label className="block space-y-1">{t("Fuso do serviço")}<input className={field} data-config-field="service_timezone" value={draft.service_timezone} onChange={(e) => change({ service_timezone: e.target.value })}/></label>
-      <fieldset className="space-y-2"><legend className="font-medium">{t("Profissionais habilitados")}</legend><p className="text-sm text-text-muted">{t("Quando escolhidos, a reserva também respeita a jornada e os conflitos do profissional.")}</p><div className="flex flex-wrap gap-4">{pessoas.map((p) => <label className="flex gap-2" key={p.id}><Checkbox checked={draft.professionals.includes(p.id)} onChange={() => change({ professionals: toggle(draft.professionals, p.id) })}/>{p.nome}</label>)}</div></fieldset>
+      <ProfissionaisDoServico escolhidos={draft.professionals} pessoas={pessoas} individual={draft.booking_mode === "individual"} onChange={(professionals) => change({ professionals })}/>
       <fieldset className="space-y-2"><legend className="font-medium">{t("Recursos opcionais")}</legend>{data.resources.filter((r) => r.is_active || draft.resources.some((s) => s.resource_id === r.id)).map((r) => {
         const selected = draft.resources.find((s) => s.resource_id === r.id);
         return <div className="flex items-center gap-3" key={r.id}><label className="flex gap-2"><Checkbox checked={!!selected} onChange={() => change({ resources: selected ? draft.resources.filter((s) => s.resource_id !== r.id) : [...draft.resources, { resource_id: r.id, units: 1 }] })}/>{r.name}</label>{selected && <label className="block space-y-1">{t("Unidades necessárias")}<input className={field} type="number" min={1} max={r.capacity} value={selected.units} onChange={(e) => change({ resources: draft.resources.map((s) => s.resource_id === r.id ? { ...s, units: Number(e.target.value) } : s) })}/></label>}</div>;
