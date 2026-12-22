@@ -10,6 +10,8 @@ Enquanto houver venda registrada, o valor do negócio é a soma delas. Sem venda
 
 A venda conta na meta, no Desempenho e nas Origens no dia informado, mesmo sem marcar o negócio como ganho, e nunca conta duas vezes se ele for ganho depois. Empresa que não registra vendas vê os mesmos números de sempre.
 
-Num negócio que já estava ganho, o valor original continua no mês do fechamento e a venda nova soma no dia dela. Marcar como ganho avisa quando as vendas registradas e o valor do negócio são diferentes.
+Num negócio que já estava ganho, o valor original continua no mês do fechamento e a venda nova soma no dia dela. Marcar como ganho avisa quando as vendas registradas e o valor do negócio são diferentes, e marcar como perdido avisa que as vendas continuam contando. Os dois avisos valem também para vários negócios de uma vez.
 
-Atendente ou acima registra. Exclui a venda quem a registrou, ou um gerente. Negócio com venda registrada só um gerente exclui, e o valor dele não se edita à mão.
+A venda é de quem era o responsável pelo negócio quando ela foi registrada: passar o negócio para outra pessoa não muda a meta de quem vendeu.
+
+Atendente ou acima registra. Exclui a venda quem a registrou, ou um gerente. Negócio com venda registrada só um gerente exclui, e nem o valor nem a moeda dele se editam à mão.

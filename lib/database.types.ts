@@ -9150,6 +9150,7 @@ export type Database = {
       crm_lead_vendas: {
         Row: {
           created_at: string;
+          chave_idempotencia: string | null;
           created_by: string | null;
           data: string;
           do_fechamento: boolean;
@@ -9157,12 +9158,14 @@ export type Database = {
           lead_id: string;
           observacao: string | null;
           organization_id: string;
+          owner_user_id: string | null;
           valor_cents: number;
           vendida_em: string;
         };
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          chave_idempotencia?: string | null;
           created_by?: string | null;
           data: string;
           do_fechamento?: boolean;
@@ -9170,11 +9173,13 @@ export type Database = {
           lead_id: string;
           observacao?: string | null;
           organization_id: string;
+          owner_user_id?: string | null;
           valor_cents: number;
           vendida_em?: string;
         };
         Update: {
           created_at?: string;
+          chave_idempotencia?: string | null;
           created_by?: string | null;
           data?: string;
           do_fechamento?: boolean;
@@ -9182,6 +9187,7 @@ export type Database = {
           lead_id?: string;
           observacao?: string | null;
           organization_id?: string;
+          owner_user_id?: string | null;
           valor_cents?: number;
           vendida_em?: string;
         };

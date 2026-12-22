@@ -2,6 +2,8 @@
 --
 -- Parte da definição da 1300 (último toque e anúncio). Empresa sem venda registrada recebe o mesmo resultado
 -- (provado em tests/invariants/vendas-do-negocio.test.ts, contra o corpo antigo). Idempotente.
+--
+-- Com filtro de atendente: criado, aberto e perdido seguem o dono do NEGÓCIO; a venda segue o dono DELA (1305).
 
 create or replace function public.fn_desempenho_origens(
   p_org uuid,
@@ -17,13 +19,13 @@ as $$
   with
   escopo as (
     select l.status, l.value_cents, l.currency, l.lost_reason,
-           (l.created_at >= p_from and l.created_at < p_to) as criado,
+           (d.meu and l.created_at >= p_from and l.created_at < p_to) as criado,
            -- 1308: negócio com venda registrada é ganho pela data das vendas; os demais, pelo fechamento.
            case when l.valor_pelas_vendas then vd.q
                 when l.status = 'won' and l.closed_at >= p_from and l.closed_at < p_to then 1
                 else 0 end as ganhos_no_periodo,
            case when l.valor_pelas_vendas then vd.v else l.value_cents end as valor_ganho_cents,
-           (l.status = 'lost' and coalesce(l.lost_reason, '') <> 'moved_to_another_pipeline'
+           (d.meu and l.status = 'lost' and coalesce(l.lost_reason, '') <> 'moved_to_another_pipeline'
               and l.closed_at >= p_from and l.closed_at < p_to) as perdido_no_periodo,
            nullif(lower(btrim(t.utm->>'utm_source')), '') as src,
            nullif(lower(btrim(t.utm->>'utm_medium')), '') as med,
@@ -33,6 +35,7 @@ as $$
            lower(coalesce(a.ad->>'id', a.ad->>'nome')) as anuncio,
            a.ad->>'id' as anuncio_id, a.ad->>'nome' as anuncio_nome, a.ad->>'campanha' as anuncio_campanha
     from public.crm_leads l
+    cross join lateral (select (p_owner is null or l.owner_user_id is not distinct from p_owner) as meu) d
     left join public.contacts c on c.id = l.contact_id and c.organization_id = l.organization_id
     -- O ÚLTIMO TOQUE (migration 1262): o retrato inteiro do último recadastro quando ele traz
     -- alguma UTM; senão os campos do negócio (o primeiro toque). Nunca chave a chave: misturar o
@@ -117,13 +120,15 @@ as $$
         from public.crm_lead_vendas v
        where l.valor_pelas_vendas
          and v.lead_id = l.id and v.organization_id = l.organization_id
+         and (p_owner is null or v.owner_user_id = p_owner)
          and v.vendida_em >= p_from and v.vendida_em < p_to
     ) vd
     where l.organization_id = p_org
       and (p_pipeline is null or l.pipeline_id = p_pipeline)
-      and (p_owner is null or l.owner_user_id = p_owner)
-      and ((l.created_at >= p_from and l.created_at < p_to)
-        or (l.status in ('won', 'lost') and l.closed_at >= p_from and l.closed_at < p_to)
+      -- O negócio com vendas entra mesmo de outro dono: quem decide é o dono de cada venda.
+      and (p_owner is null or l.owner_user_id = p_owner or l.valor_pelas_vendas)
+      and ((d.meu and l.created_at >= p_from and l.created_at < p_to)
+        or (d.meu and l.status in ('won', 'lost') and l.closed_at >= p_from and l.closed_at < p_to)
         or vd.q > 0)
   ),
   moeda as (

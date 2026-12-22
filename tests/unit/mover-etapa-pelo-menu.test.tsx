@@ -224,6 +224,26 @@ describe("Ganho num negócio com vendas registradas (1305)", () => {
     await waitFor(() => expect(ganhosEnviados()).toHaveLength(1));
     expect(screen.queryByTestId("ganhar-com-vendas")).toBeNull();
   });
+
+  it.each(["Marcar como perdido", "Perdido"])("%s avisa que as vendas continuam contando", async (item) => {
+    const user = userEvent.setup();
+    const alvo = vendido(50_000);
+    montar([alvo]);
+    await abrirMenuDoMovido(user, alvo);
+    await user.click(screen.getByRole("menuitem", { name: item }));
+    expect(await screen.findByTestId("perder-com-vendas")).toHaveTextContent(
+      "Este negócio tem vendas registradas. Elas continuam contando na meta e nos relatórios.",
+    );
+  });
+
+  it("perder um negócio sem vendas não mostra o aviso", async () => {
+    const user = userEvent.setup();
+    montar();
+    await abrirMenuDoMovido(user);
+    await user.click(screen.getByRole("menuitem", { name: "Marcar como perdido" }));
+    await screen.findByRole("dialog", { name: "Marcar como perdido" });
+    expect(screen.queryByTestId("perder-com-vendas")).toBeNull();
+  });
 });
 
 describe("Mover para… no menu do card", () => {

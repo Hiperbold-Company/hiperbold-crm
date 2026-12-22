@@ -30,23 +30,31 @@ export function ganhoDiverge(
   );
 }
 
-/** A confirmação do Ganho quando as vendas registradas e o valor do negócio são números diferentes. */
+/** Quantos negócios do lote a janela nomeia; os demais viram contagem. */
+const NOMEADOS = 5;
+
+/**
+ * A confirmação do Ganho quando as vendas registradas e o valor do negócio são números diferentes. No lote,
+ * uma linha por negócio que diverge, com o nome dele.
+ */
 export function GanharComVendasDialog({
-  lead,
+  leads,
+  emLote = false,
   onOpenChange,
   onConfirm,
 }: {
-  /** `null` fecha. */
-  lead: Lead | null;
+  /** Os que divergem. Vazio fecha. */
+  leads: readonly Lead[];
+  emLote?: boolean;
   onOpenChange: (aberto: boolean) => void;
   onConfirm: () => void;
 }) {
   const t = useT();
   const rd = useMarcaDoPipeline();
-  const valor = (cents: number | null | undefined) =>
-    formatValorDoNegocio(cents ?? 0, lead?.currency ?? MOEDA_PADRAO);
+  const valor = (lead: Lead, cents: number | null | undefined) =>
+    formatValorDoNegocio(cents ?? 0, lead.currency ?? MOEDA_PADRAO);
   return (
-    <AlertDialog open={lead !== null} onOpenChange={onOpenChange}>
+    <AlertDialog open={leads.length > 0} onOpenChange={onOpenChange}>
       <AlertDialogContent
         onClick={(e) => e.stopPropagation()}
         data-testid="ganhar-com-vendas"
@@ -55,10 +63,22 @@ export function GanharComVendasDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{t("Marcar como ganho")}</AlertDialogTitle>
           <AlertDialogDescription>
-            <span className="block font-medium tabular-nums text-text" data-testid="ganhar-com-vendas-valores">
-              {t("Vendas registradas")}: {valor(lead?.value_cents)}; {t("valor do negócio era")}{" "}
-              {valor(lead?.valor_digitado_cents)}
-            </span>
+            {leads.slice(0, NOMEADOS).map((lead) => (
+              <span
+                key={lead.id}
+                className="block font-medium tabular-nums text-text"
+                data-testid="ganhar-com-vendas-valores"
+              >
+                {emLote ? `${lead.title} · ` : null}
+                {t("Vendas registradas")}: {valor(lead, lead.value_cents)}; {t("valor do negócio era")}{" "}
+                {valor(lead, lead.valor_digitado_cents)}
+              </span>
+            ))}
+            {leads.length > NOMEADOS && (
+              <span className="block">
+                {t("e mais {n} na mesma situação").replace("{n}", String(leads.length - NOMEADOS))}
+              </span>
+            )}
             <span className="mt-1 block">
               {t("Na meta e nos relatórios contam as vendas registradas. Se faltou alguma, registre antes.")}
             </span>

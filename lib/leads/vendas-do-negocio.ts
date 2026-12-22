@@ -40,6 +40,40 @@ export async function fechamentoGravadoJunto(
 }
 
 /**
+ * O que já ficou registrado de uma venda. Serve à nova tentativa de um registro cuja resposta se perdeu:
+ * completa o que faltou sem repetir o que há. Leitura que falha conta como ausente: sobra é melhor que falta.
+ */
+export async function rastroDaVenda(
+  admin: SupabaseClient,
+  organizationId: string,
+  leadId: string,
+  vendaId: string,
+): Promise<{ atividade: boolean; auditoria: boolean }> {
+  const [atividade, auditoria] = await Promise.all([
+    admin
+      .from("crm_lead_activities")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .eq("lead_id", leadId)
+      .eq("type", "lead_sale_registered")
+      .eq("source_id", vendaId)
+      .limit(1)
+      .maybeSingle(),
+    admin
+      .from("api_audit_log")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .eq("resource_type", "crm_lead")
+      .eq("resource_id", leadId)
+      .eq("action", "lead.sale_registered")
+      .eq("metadata->>venda_id", vendaId)
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  return { atividade: atividade.data !== null, auditoria: auditoria.data !== null };
+}
+
+/**
  * "Venda registrada/excluída" na linha do tempo do negócio. Nunca leva o valor nem a observação: a linha
  * vai junto em captura e exportação, e o valor mora no `api_audit_log` (mesma régua dos produtos).
  */

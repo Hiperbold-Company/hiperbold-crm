@@ -1,8 +1,7 @@
 // @vitest-environment node
 /**
- * Excluir negócio com venda registrada (migration 1305): só o gerente para cima, e a auditoria guarda o que
- * foi embora. A exclusão de um cartão e a do lote passam pela mesma rota. A garantia no banco está em
- * `tests/invariants/vendas-do-negocio.test.ts`.
+ * Excluir negócio com venda registrada (migration 1305): só o gerente para cima. A exclusão de um cartão e a do lote passam pela mesma rota. A garantia no banco, e a
+ * auditoria do que foi embora, estão em `tests/invariants/vendas-do-negocio.test.ts`.
  */
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -95,12 +94,11 @@ describe("excluir negócio com venda registrada", () => {
     expect(vi.mocked(audit).mock.calls[0]![0]!.metadata).not.toHaveProperty("vendas_apagadas");
   });
 
-  it("gerente exclui, e a auditoria guarda quantidade e valor", async () => {
+  it("gerente exclui; as vendas apagadas quem audita é o banco, e a rota não repete", async () => {
     expect((await excluir("manager", [SEM_VENDA, COM_VENDA])).status).toBe(200);
     expect(negocios).toHaveLength(0);
-    expect(vi.mocked(audit).mock.calls[0]![0]!.metadata).toMatchObject({
-      vendas_apagadas: { quantidade: 2, negocios: [{ lead_id: COM_VENDA, valor_cents: 70_000, currency: "BRL" }] },
-    });
+    expect(audit).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(audit).mock.calls[0]![0]!.metadata).not.toHaveProperty("vendas_apagadas");
   });
 
   it("venda registrada entre a leitura e a exclusão: a recusa do banco vira a mesma mensagem, não 500", async () => {

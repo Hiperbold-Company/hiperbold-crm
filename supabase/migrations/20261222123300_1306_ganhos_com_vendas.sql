@@ -2,7 +2,8 @@
 --
 -- Uma linha por GANHO, com os nomes de coluna de crm_leads para as leituras trocarem só a tabela:
 --  a) negócio Ganho SEM venda registrada: o próprio negócio, na data do fechamento (como sempre foi);
---  b) cada venda registrada, em qualquer etapa do negócio: closed_at é o dia da venda;
+--  b) cada venda registrada, em qualquer etapa do negócio: closed_at é o dia da venda e o dono é o da
+--     VENDA (quem tinha o negócio quando ela foi registrada), não o de hoje;
 --  c) negócio Ganho COM venda e COM mensalidade: só a mensalidade, na data do fechamento. O valor
 --     único dele já entrou por (b). conta_venda = falso: não é mais uma venda.
 -- `status` é o do GANHO (sempre 'won'); o do negócio está em `status_do_negocio`.
@@ -19,7 +20,7 @@ select l.id, l.id as lead_id, null::uuid as venda_id, l.organization_id,
 union all
 select v.id, l.id, v.id, l.organization_id,
        'won'::text, l.status,
-       l.title, l.pipeline_id, l.stage_id, l.contact_id, l.owner_user_id,
+       l.title, l.pipeline_id, l.stage_id, l.contact_id, v.owner_user_id,
        v.valor_cents, l.currency, null, null, null,
        v.vendida_em, l.updated_at, true, public.tags_efetivas(l)
   from public.crm_lead_vendas v
@@ -37,7 +38,7 @@ revoke all on public.crm_ganhos from public, anon, authenticated;
 grant select on public.crm_ganhos to authenticated, service_role;
 
 comment on view public.crm_ganhos is
-  'Um ganho por linha: negócio Ganho sem venda registrada (closed_at do negócio) + cada venda registrada (closed_at = dia da venda) + a mensalidade do Ganho que tem vendas (conta_venda falso). Fonte única de meta, receita e desempenho (1306).';
+  'Um ganho por linha: negócio Ganho sem venda registrada (closed_at do negócio) + cada venda registrada (closed_at = dia da venda, owner_user_id = dono da venda) + a mensalidade do Ganho que tem vendas (conta_venda falso). Fonte única de meta, receita e desempenho (1306).';
 
 create or replace function public.fn_receita_ganha_mensal(
   p_org uuid,

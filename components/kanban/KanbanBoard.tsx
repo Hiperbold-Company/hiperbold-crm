@@ -518,6 +518,7 @@ export function KanbanBoard({
         }}
         pipelineId={pipelineId}
         submitting={moveCard.isPending}
+        comVendas={data?.leads.find((l) => l.id === perdaPendente?.leadId)?.valor_pelas_vendas ? 1 : 0}
         onConfirm={(lostReason, lostReasonDetail) => {
           if (!perdaPendente) return;
           setPerdaPendente(null);
@@ -525,7 +526,7 @@ export function KanbanBoard({
         }}
       />
       <GanharComVendasDialog
-        lead={ganhoPendente?.lead ?? null}
+        leads={ganhoPendente ? [ganhoPendente.lead] : []}
         onOpenChange={(aberto) => {
           if (!aberto) setGanhoPendente(null);
         }}

@@ -28,6 +28,7 @@ export const FRASES_DA_AUDITORIA: Readonly<Record<string, string>> = {
   "lead.lost": "Marcou um negócio como perdido",
   "lead.sale_registered": "Registrou uma venda num negócio",
   "lead.sale_removed": "Excluiu uma venda de um negócio",
+  "lead.deleted_with_sales": "Excluiu um negócio com vendas registradas",
   "lead.bulk_action": "Fez uma ação em vários negócios de uma vez",
   "lead.imported": "Importou negócios",
   "lead.tags_changed": "Mudou as tags de um negócio",

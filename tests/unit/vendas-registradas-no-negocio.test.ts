@@ -96,6 +96,20 @@ describe("quem escreve o valor", () => {
     expect(JSON.stringify(vi.mocked(emitLeadActivity).mock.calls[0]![1])).not.toContain("value_cents");
   });
 
+  it("trocar a moeda do negócio com vendas é recusado; a mesma moeda, ou o negócio sem vendas, passa", async () => {
+    const { db, linha } = bancoCom({ valor_pelas_vendas: true, currency: "BRL" });
+    await expect(
+      updateLeadHandler(db as never, ctx, LEAD, { title: "Outro nome", currency: "USD" }),
+    ).rejects.toMatchObject({ status: 422, code: "valor_pelas_vendas", message: expect.stringContaining("moeda") });
+    expect(linha).toMatchObject({ title: "Negócio", currency: "BRL" });
+    await updateLeadHandler(db as never, ctx, LEAD, { title: "Mesma moeda", currency: "BRL" });
+    expect(linha.title).toBe("Mesma moeda");
+
+    const sem = bancoCom({ valor_pelas_vendas: false, currency: "BRL" });
+    await updateLeadHandler(sem.db as never, ctx, LEAD, { currency: "USD" });
+    expect(sem.linha.currency).toBe("USD");
+  });
+
   it("editar o negócio sem vendas grava o valor digitado", async () => {
     const { db, linha } = bancoCom({ valor_pelas_vendas: false });
     await updateLeadHandler(db as never, ctx, LEAD, { value_cents: 5_000 });

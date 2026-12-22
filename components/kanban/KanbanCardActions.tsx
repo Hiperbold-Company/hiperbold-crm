@@ -323,7 +323,7 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
       )}
       {ganhoOpen && (
         <GanharComVendasDialog
-          lead={lead}
+          leads={[lead]}
           onOpenChange={setGanhoOpen}
           onConfirm={() => winMutation.mutate({ leadId: lead.id })}
         />
@@ -333,6 +333,7 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
         onOpenChange={setLoseOpen}
         leadId={lead.id}
         pipelineId={pipelineId}
+        comVendas={lead.valor_pelas_vendas ? 1 : 0}
       />
       <MoveToOtherPipelineDialog
         open={moveOpen}

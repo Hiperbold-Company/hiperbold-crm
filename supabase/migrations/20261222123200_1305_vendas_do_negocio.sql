@@ -9,7 +9,10 @@
 --  4. A primeira venda num negócio já Ganho e com valor não apaga a receita que ele já contava: o banco
 --     grava junto o VALOR DO FECHAMENTO, como venda, no instante do fechamento (`do_fechamento`). Quando
 --     só ela sobra, sai também, e o negócio volta ao que era.
---  5. Negócio com venda registrada só o gerente para cima exclui (gatilho, além da rota).
+--  5. Negócio com venda registrada só o gerente para cima exclui (gatilho, além da rota), e o gatilho
+--     guarda as vendas apagadas na auditoria.
+--  6. A venda é de quem era dono do negócio quando ela foi registrada (`owner_user_id`, só o gatilho
+--     escreve). O negócio troca de mãos; o que já foi vendido, não.
 --
 -- Por que a soma mora em gatilho: o valor do negócio tem muitos escritores (ficha, importação,
 -- automação, MCP, lote, proposta). A regra num lugar só vale para todos, como na 0972.
@@ -20,7 +23,8 @@
 -- Negócio sem venda não muda em nada: a flag é falsa, a coluna é nula, e o gatilho segue a 0972.
 --
 -- Sem contato, moeda nem etiquetas na venda: os três são do negócio. Assim a fusão de contatos e a
--- LGPD alcançam a venda pelo negócio, e não há segunda cópia para divergir.
+-- LGPD alcançam a venda pelo negócio, e não há segunda cópia para divergir. Por isso a moeda do negócio
+-- não muda enquanto houver venda: R$ 500 já vendidos virariam US$ 500 nos relatórios.
 --
 -- Escrita só pelo servidor (a rota confere permissão e visibilidade): `authenticated` tem SELECT.
 -- Nenhum gatilho faz HTTP. Idempotente.
@@ -40,7 +44,11 @@ begin
     observacao text,
     -- O valor que o negócio já tinha quando recebeu a primeira venda depois de Ganho. Só o gatilho grava.
     do_fechamento boolean not null default false,
+    -- O dono do negócio no momento do registro. Nulo = sem dono; nunca se lê o dono atual no lugar.
+    owner_user_id uuid references auth.users(id) on delete set null,
     created_by uuid references auth.users(id) on delete set null,
+    -- A `Idempotency-Key` do registro: gravou e a resposta se perdeu, a nova tentativa acha a venda.
+    chave_idempotencia uuid,
     created_at timestamptz not null default now(),
     -- Teto igual ao da tela (R$ 100 milhões): com 200 vendas a soma cabe no inteiro seguro do JavaScript.
     constraint crm_lead_vendas_valor_valido check (valor_cents > 0 and (do_fechamento or valor_cents <= 10000000000)),
@@ -59,7 +67,11 @@ create index if not exists crm_lead_vendas_lead_idx
   on public.crm_lead_vendas (lead_id, data);
 create unique index if not exists crm_lead_vendas_um_fechamento_uidx
   on public.crm_lead_vendas (lead_id) where do_fechamento;
+create unique index if not exists crm_lead_vendas_chave_uidx
+  on public.crm_lead_vendas (organization_id, chave_idempotencia) where chave_idempotencia is not null;
 -- Para o `set null` da exclusão de um usuário não varrer a tabela.
+create index if not exists crm_lead_vendas_owner_idx
+  on public.crm_lead_vendas (owner_user_id) where owner_user_id is not null;
 create index if not exists crm_lead_vendas_created_by_idx
   on public.crm_lead_vendas (created_by) where created_by is not null;
 
@@ -100,11 +112,15 @@ grant select on public.crm_lead_vendas to authenticated;
 grant all on public.crm_lead_vendas to service_role;
 
 comment on table public.crm_lead_vendas is
-  'Vendas registradas em UM negócio, em qualquer etapa (recompra permitida). Enquanto houver venda, crm_leads.value_cents é a soma delas (gatilho, 1305). Contato, moeda e dono são os do negócio.';
+  'Vendas registradas em UM negócio, em qualquer etapa (recompra permitida). Enquanto houver venda, crm_leads.value_cents é a soma delas (gatilho, 1305). Contato e moeda são os do negócio.';
 comment on column public.crm_lead_vendas.vendida_em is
   'Meio-dia de `data` no fuso da empresa, preenchido pelo gatilho: é o que os relatórios comparam com a janela.';
 comment on column public.crm_lead_vendas.do_fechamento is
   'O valor que o negócio já Ganho tinha antes da primeira venda, no instante do fechamento. Gravada e removida pelo gatilho (1305).';
+comment on column public.crm_lead_vendas.owner_user_id is
+  'O dono do negócio quando a venda foi registrada, gravado pelo gatilho (1305). É a ele que os relatórios atribuem a venda.';
+comment on column public.crm_lead_vendas.chave_idempotencia is
+  'A Idempotency-Key do registro, única por empresa: repetir a tentativa devolve esta venda em vez de gravar outra (1305).';
 comment on column public.crm_lead_vendas.observacao is
   'Texto livre da equipe. Apagado quando o contato do negócio é anonimizado; valor e data ficam.';
 
@@ -123,15 +139,27 @@ as $$
 declare
   v_org uuid;
   v_contato uuid;
+  v_dono uuid;
   v_fuso text;
   v_status text;
   v_valor bigint;
   v_fechado timestamptz;
   v_vendas bigint;
 begin
+  if tg_op = 'UPDATE' then
+    -- O dono da venda não se edita. Mais fundo que 1 é o `set null` da exclusão do usuário.
+    if pg_trigger_depth() = 1 then
+      new.owner_user_id := old.owner_user_id;
+    end if;
+    if (new.lead_id, new.organization_id, new.data, new.valor_cents, new.observacao)
+       is not distinct from (old.lead_id, old.organization_id, old.data, old.valor_cents, old.observacao) then
+      return new;
+    end if;
+  end if;
+
   -- O lock do negócio faz duas vendas simultâneas passarem uma de cada vez pela contagem e pela soma.
-  select l.organization_id, l.contact_id, l.status, l.value_cents, l.closed_at
-    into v_org, v_contato, v_status, v_valor, v_fechado
+  select l.organization_id, l.contact_id, l.owner_user_id, l.status, l.value_cents, l.closed_at
+    into v_org, v_contato, v_dono, v_status, v_valor, v_fechado
     from public.crm_leads l where l.id = new.lead_id for no key update;
   if v_org is null or v_org is distinct from new.organization_id then
     raise exception 'Registro vinculado não encontrado.' using errcode = '23503';
@@ -142,6 +170,11 @@ begin
       where o.id = new.organization_id
         and exists (select 1 from pg_timezone_names z where z.name = o.timezone)),
     'America/Sao_Paulo') into v_fuso;
+
+  -- O dono é o do negócio agora, venha o que vier de fora. Vale também para a venda do fechamento.
+  if tg_op = 'INSERT' then
+    new.owner_user_id := v_dono;
+  end if;
 
   -- Só este gatilho declara a venda do fechamento: de fora, é venda comum.
   if tg_op = 'INSERT' and pg_trigger_depth() = 1 then
@@ -187,7 +220,7 @@ revoke execute on function public.fn_crm_lead_vendas_antes() from public, anon, 
 
 drop trigger if exists trg_crm_lead_vendas_antes on public.crm_lead_vendas;
 create trigger trg_crm_lead_vendas_antes
-  before insert or update of lead_id, organization_id, data, valor_cents, observacao on public.crm_lead_vendas
+  before insert or update of lead_id, organization_id, data, valor_cents, observacao, owner_user_id on public.crm_lead_vendas
   for each row execute function public.fn_crm_lead_vendas_antes();
 
 -- ---- a venda mudou: o valor do negócio se refaz ----
@@ -298,21 +331,62 @@ $$;
 
 revoke execute on function public.fn_crm_leads_valor_pelos_itens() from public, anon, authenticated;
 
--- ---- excluir negócio que tem venda: gerente para cima ----
--- A rota já recusa; aqui fica a garantia para quem apaga pela REST com a própria sessão. O servidor
--- (sem usuário na sessão) passa: a permissão dele é conferida na rota.
-create or replace function public.fn_crm_leads_excluir_com_venda()
+-- ---- a moeda do negócio não muda enquanto houver venda ----
+-- A rota já recusa; aqui fica a garantia para quem escreve pela REST. Declarar a moeda que faltava pode.
+create or replace function public.fn_crm_leads_moeda_com_venda()
 returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
 begin
-  if auth.uid() is not null
-     and exists (select 1 from public.crm_lead_vendas v where v.lead_id = old.id)
-     and not public.fn_is_platform_admin()
+  raise exception 'A moeda não muda enquanto o negócio tem venda registrada.' using errcode = 'PT422';
+end;
+$$;
+
+revoke execute on function public.fn_crm_leads_moeda_com_venda() from public, anon, authenticated;
+
+-- ---- excluir negócio que tem venda: gerente para cima, com as vendas na auditoria ----
+-- A rota já recusa; aqui fica a garantia para quem apaga pela REST com a própria sessão. O servidor
+-- (sem usuário na sessão) passa: a permissão dele é conferida na rota. O que se apagou é registrado
+-- só aqui, uma linha por negócio, para a rota e a REST deixarem o mesmo rastro sem repetir.
+create or replace function public.fn_crm_leads_excluir_com_venda()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_vendas bigint;
+  v_detalhe jsonb;
+begin
+  if auth.uid() is null then
+    return old;
+  end if;
+  select count(*), jsonb_agg(jsonb_build_object(
+           'venda_id', v.id, 'valor_cents', v.valor_cents, 'data', v.data,
+           'owner_user_id', v.owner_user_id, 'do_fechamento', v.do_fechamento) order by v.data, v.id)
+    into v_vendas, v_detalhe
+    from public.crm_lead_vendas v where v.lead_id = old.id;
+  if v_vendas = 0 then
+    return old;
+  end if;
+  if not public.fn_is_platform_admin()
      and not coalesce(public.fn_role_at_least(old.organization_id, 'manager'), false) then
     raise exception 'Negócio com venda registrada só pode ser excluído por um gerente.' using errcode = '42501';
+  end if;
+  -- A empresa sendo apagada inteira não tem onde guardar; e auditoria que falha não segura a exclusão.
+  if exists (select 1 from public.organizations o where o.id = old.organization_id) then
+    begin
+      insert into public.api_audit_log
+        (organization_id, actor_user_id, acting_as_platform_admin, action, resource_type, resource_id, metadata)
+      values
+        (old.organization_id, auth.uid(), public.fn_is_platform_admin(), 'lead.deleted_with_sales', 'crm_lead', old.id,
+         jsonb_build_object('quantidade', v_vendas, 'valor_cents', old.value_cents, 'currency', old.currency,
+                            'vendas', v_detalhe));
+    exception when others then
+      raise warning 'auditoria da exclusão do negócio % não gravada: %', old.id, sqlerrm;
+    end;
   end if;
   return old;
 end;
@@ -364,6 +438,11 @@ begin
     for each row
     when (new.valor_pelas_vendas or new.valor_digitado_cents is not null)
     execute function public.fn_crm_leads_valor_pelos_itens();
+  create or replace trigger trg_crm_leads_moeda_com_venda
+    before update of currency on public.crm_leads
+    for each row
+    when (old.valor_pelas_vendas and old.currency is not null and new.currency is distinct from old.currency)
+    execute function public.fn_crm_leads_moeda_com_venda();
   create or replace trigger trg_crm_leads_excluir_com_venda
     before delete on public.crm_leads
     for each row execute function public.fn_crm_leads_excluir_com_venda();

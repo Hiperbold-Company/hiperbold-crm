@@ -19,6 +19,8 @@ const ORG = "22222222-2222-4222-8222-222222222222";
 const VIZINHA = "33333333-3333-4333-8333-333333333333";
 const NEGOCIO = "44444444-4444-4444-8444-444444444444";
 const CONTATO = "55555555-5555-4555-8555-555555555555";
+/** Dona da venda v1; o negócio já não é dela. */
+const ANA = "55555555-5555-4555-8555-555555555551";
 type Linha = Record<string, unknown>;
 
 /** Banco em memória que APLICA filtros, ordem, faixa e contagem. */
@@ -77,7 +79,7 @@ beforeEach(() => {
         },
       ],
       crm_ganhos: [
-        ganho("v1"),
+        ganho("v1", { owner_user_id: ANA }),
         ganho("v2", { value_cents: 2_000, closed_at: "2026-09-20T15:00:00.000Z" }),
         ganho("mensalidade", { conta_venda: false, venda_id: null, value_cents: null, recurring_value_cents: 500 }),
         ganho("de-fora", { organization_id: VIZINHA, value_cents: 99_999 }),
@@ -109,6 +111,12 @@ describe("as rotas com vendas registradas", () => {
       [NEGOCIO, "v1", 1_000],
       [NEGOCIO, "v2", 2_000],
     ]);
+  });
+
+  it("lista de ganhos por atendente: vale o dono da VENDA, mesmo com o negócio já em outras mãos", async () => {
+    const { GET } = await import("@/app/api/v1/metrics/negocios/lista/route");
+    const data = await ler(GET(new NextRequest(`http://localhost/x?${JANELA}&tipo=ganhos&owner_user_id=${ANA}`)));
+    expect(data.negocios.map((n: Linha) => [n.venda_id, n.owner_user_id])).toEqual([["v1", ANA]]);
   });
 
   it("lista de em aberto: o negócio aparece sem o valor que já entrou como venda", async () => {

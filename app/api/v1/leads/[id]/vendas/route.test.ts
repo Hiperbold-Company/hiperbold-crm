@@ -158,11 +158,113 @@ describe("POST /api/v1/leads/:id/vendas", () => {
     });
   });
 
+  describe("a resposta do banco se perde", () => {
+    /** Grava como o banco, com a unicidade da chave. `perdeResposta`: a linha entra e volta erro de rede. */
+    function bancoQueGrava(opcoes: { perdeResposta: boolean; teto?: boolean }) {
+      const real = clienteDeItens(banco) as { from: (t: string) => Record<string, (...a: never[]) => unknown> };
+      vi.mocked(createAdminClient).mockReturnValue({
+        from: (tabela: string) => {
+          const q = real.from(tabela);
+          if (tabela !== "crm_lead_vendas") return q;
+          return Object.assign(q, {
+            insert: (linha: Record<string, unknown>) => ({
+              select: () => ({
+                single: async () => {
+                  const linhas = banco.tabelas.crm_lead_vendas!;
+                  if (opcoes.teto) return { data: null, error: { code: "PT422", message: "teto" } };
+                  const chave = linha.chave_idempotencia;
+                  if (chave && linhas.some((l) => l.chave_idempotencia === chave)) {
+                    return { data: null, error: { code: "23505", message: "crm_lead_vendas_chave_uidx" } };
+                  }
+                  const nova = { id: `nova-${linhas.length}`, created_at: "2026-12-21T10:00:00Z", ...linha };
+                  linhas.push(nova);
+                  return opcoes.perdeResposta ? { data: null, error: { code: "", message: "fetch failed" } } : { data: nova, error: null };
+                },
+              }),
+            }),
+          });
+        },
+      } as never);
+    }
+    const daChave = () => banco.tabelas.crm_lead_vendas!.filter((v) => v.chave_idempotencia === CHAVE);
+    /** Rede fora também na releitura: a primeira tentativa termina em 500, sem rastro nenhum. */
+    async function primeiraTentativaPerdida() {
+      bancoQueGrava({ perdeResposta: true });
+      const comRede = vi.mocked(createAdminClient).getMockImplementation()!;
+      let gravou = false;
+      vi.mocked(createAdminClient).mockImplementation(() => {
+        const cliente = comRede() as unknown as { from: (t: string) => Record<string, unknown> };
+        return {
+          from: (tabela: string) => {
+            const q = cliente.from(tabela);
+            if (tabela !== "crm_lead_vendas") return q;
+            if (gravou) return Object.assign(q, { maybeSingle: async () => ({ data: null, error: { message: "fetch failed" } }) });
+            gravou = true;
+            return q;
+          },
+        } as never;
+      });
+      expect((await registrar(VALIDA)).status).toBe(500);
+      expect(daChave()).toHaveLength(1);
+      expect(audit).not.toHaveBeenCalled();
+      expect(banco.inseridos.crm_lead_activities).toBeUndefined();
+    }
+
+    it("a nova tentativa com a mesma chave devolve a venda gravada e completa auditoria e linha do tempo", async () => {
+      await primeiraTentativaPerdida();
+      bancoQueGrava({ perdeResposta: false });
+      const res = await registrar(VALIDA);
+      expect(res.status).toBe(201);
+      expect((await res.json()).data).toMatchObject({ id: daChave()[0]!.id, valor_cents: 18000 });
+      expect(daChave()).toHaveLength(1);
+      expect(audit).toHaveBeenCalledTimes(1);
+      expect(banco.inseridos.crm_lead_activities).toHaveLength(1);
+    });
+
+    it("na repetição da venda de número 200, o teto não vira recusa", async () => {
+      await primeiraTentativaPerdida();
+      bancoQueGrava({ perdeResposta: false, teto: true });
+      expect((await registrar(VALIDA)).status).toBe(201);
+      expect(daChave()).toHaveLength(1);
+    });
+
+    it("auditoria e linha do tempo que já existem não se repetem", async () => {
+      await primeiraTentativaPerdida();
+      const vendaId = daChave()[0]!.id;
+      banco.tabelas.crm_lead_activities!.push({ id: "x", organization_id: ORG, lead_id: NEGOCIO, type: "lead_sale_registered", source_id: vendaId });
+      (banco.tabelas.api_audit_log ??= []).push({
+        id: "y", organization_id: ORG, resource_type: "crm_lead", resource_id: NEGOCIO,
+        action: "lead.sale_registered", "metadata->>venda_id": vendaId,
+      });
+      bancoQueGrava({ perdeResposta: false });
+      expect((await registrar(VALIDA)).status).toBe(201);
+      expect(audit).not.toHaveBeenCalled();
+      expect(banco.inseridos.crm_lead_activities).toBeUndefined();
+    });
+
+    it.each([
+      ["outro valor", { ...VALIDA, valor_cents: 99 }, NEGOCIO],
+      ["outro negócio", VALIDA, "44444444-4444-4444-8444-444444444445"],
+      ["outro dia", { ...VALIDA, data: "2026-12-20" }, NEGOCIO],
+    ])("a mesma chave com %s é 409, e nunca devolve a venda errada", async (_nome, corpo, negocio) => {
+      banco.tabelas.crm_leads!.push({ id: "44444444-4444-4444-8444-444444444445", organization_id: ORG, contact_id: null, value_cents: 1 });
+      await primeiraTentativaPerdida();
+      // O recibo venceu (a rota o libera no erro); quem segura é a chave gravada na venda.
+      bancoQueGrava({ perdeResposta: false });
+      const res = await registrar(corpo, negocio);
+      expect(res.status).toBe(409);
+      expect((await res.json()).error.code).toBe("idempotency_conflict");
+      expect(daChave()).toHaveLength(1);
+      expect(audit).not.toHaveBeenCalled();
+    });
+  });
+
   it("o teto de vendas do banco vira 422, não 500", async () => {
     const real = clienteDeItens(banco) as { from: (t: string) => unknown };
     vi.mocked(createAdminClient).mockReturnValue({
       from: (tabela: string) => tabela !== "crm_lead_vendas" ? real.from(tabela) : ({
         insert: () => ({ select: () => ({ single: async () => ({ data: null, error: { code: "PT422", message: "teto" } }) }) }),
+        select: () => (real.from(tabela) as { select: () => unknown }).select(),
       }),
     } as never);
     const res = await registrar(VALIDA);

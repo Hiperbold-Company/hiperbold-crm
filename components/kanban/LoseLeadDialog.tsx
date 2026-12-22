@@ -46,6 +46,8 @@ interface LoseLeadDialogProps {
   motivos?: string[];
   /** Modo LOTE: quantos negócios a confirmação alcança — muda só o texto da janela. */
   quantidade?: number;
+  /** Quantos dos negócios têm vendas registradas: a perda não as apaga, e quem perde precisa saber. */
+  comVendas?: number;
 }
 
 const MAX_LEN = 500;
@@ -58,6 +60,7 @@ export function LoseLeadDialog({
   onConfirm,
   submitting = false,
   quantidade,
+  comVendas = 0,
   onPerdido,
   motivos,
 }: LoseLeadDialogProps) {
@@ -130,6 +133,17 @@ export function LoseLeadDialog({
             {t("Informe o motivo. Essa informação ajuda a melhorar o funil.")}
           </DialogDescription>
         </DialogHeader>
+
+        {comVendas > 0 && (
+          <p className="rounded-md border border-warning bg-warning-bg px-3 py-2 text-xs text-warning-fg" data-testid="perder-com-vendas">
+            {quantidade && quantidade > 1
+              ? t("Negócios selecionados com vendas registradas: {n}.").replace("{n}", String(comVendas))
+              : t("Este negócio tem vendas registradas.")}{" "}
+            {t(
+              "Elas continuam contando na meta e nos relatórios. Para tirá-las, exclua cada uma na seção Vendas da ficha do negócio.",
+            )}
+          </p>
+        )}
 
         <div className="grid gap-3">
           <Label>{t("Motivo")}</Label>

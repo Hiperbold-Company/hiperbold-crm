@@ -32407,6 +32407,14 @@ export const DICIONARIO: Traducoes = {
   "Vendas registradas": { es: "Ventas registradas", en: "Recorded sales" },
   "valor do negócio era": { es: "el valor del negocio era", en: "the deal value was" },
   "Na meta e nos relatórios contam as vendas registradas. Se faltou alguma, registre antes.": { es: "En la meta y en los informes cuentan las ventas registradas. Si falta alguna, regístrela antes.", en: "Goals and reports count the recorded sales. If one is missing, record it first." },
+  "Negócios selecionados com vendas registradas: {n}.": { es: "Negocios seleccionados con ventas registradas: {n}.", en: "Selected deals with recorded sales: {n}.", "zh-CN": "所选商机中有已登记销售的：{n}。" },
+  "Este negócio tem vendas registradas.": { es: "Este negocio tiene ventas registradas.", en: "This deal has recorded sales.", "zh-CN": "此商机有已登记的销售。" },
+  "Elas continuam contando na meta e nos relatórios. Para tirá-las, exclua cada uma na seção Vendas da ficha do negócio.": { es: "Siguen contando en la meta y en los informes. Para quitarlas, elimina cada una en la sección Ventas de la ficha del negocio.", en: "They still count toward the goal and the reports. To remove them, delete each one in the Sales section of the deal record.", "zh-CN": "它们仍计入目标和报告。如需移除，请在商机详情的“销售”部分逐一删除。" },
+  "e mais {n} na mesma situação": { es: "y {n} más en la misma situación", en: "and {n} more in the same situation", "zh-CN": "另有 {n} 个情况相同" },
+  "A moeda não muda enquanto o negócio tem vendas registradas. Para mudá-la, exclua as vendas antes.": { es: "La moneda no cambia mientras el negocio tenga ventas registradas. Para cambiarla, elimina antes las ventas.", en: "The currency can't change while the deal has recorded sales. To change it, delete the sales first.", "zh-CN": "商机有已登记的销售时不能更改货币。如需更改，请先删除这些销售。" },
+  "Excluiu um negócio com vendas registradas": { es: "Eliminó un negocio con ventas registradas", en: "Deleted a deal with recorded sales", "zh-CN": "删除了有已登记销售的商机" },
+  "Registrar eventos, produtos e vendas no negócio": { es: "Registrar eventos, productos y ventas en el negocio", en: "Log events, products and sales on the deal", "zh-CN": "在商机中登记事件、产品和销售" },
+  "Anotar o que aconteceu na ficha do negócio, mexer nos produtos dele e registrar vendas.": { es: "Anotar lo que pasó en la ficha del negocio, modificar sus productos y registrar ventas.", en: "Note what happened on the deal record, change its products and record sales.", "zh-CN": "在商机详情中记录发生的事情、修改其产品并登记销售。" },
 };
 
 /**

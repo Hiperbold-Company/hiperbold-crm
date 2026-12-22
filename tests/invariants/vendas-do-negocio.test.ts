@@ -406,7 +406,164 @@ describe("primeira venda num negócio já Ganho e com valor", () => {
   });
 });
 
+describe("de quem é a venda", () => {
+  const passarPara = (n: number, dono: string | null) =>
+    sql(`set session_replication_role = replica;
+         update public.crm_leads set owner_user_id = ${dono ? `'${dono}'` : "null"} where id = '${lead(n)}';`);
+  const receitaDo = (dono: string, mes: string) =>
+    Number(
+      como(
+        GERENTE,
+        `select receita_cents from public.fn_receita_ganha_mensal('${COM}', '${mes}', 1, 'America/Sao_Paulo', null, '${dono}');`,
+      ),
+    );
+  const desempenho = (de: string, ate: string, dono: string | null) =>
+    JSON.parse(
+      como(
+        GERENTE,
+        `select public.fn_desempenho_negocios('${COM}', '${de}', '${ate}', null, ${dono ? `'${dono}'` : "null"})::text;`,
+      ),
+    );
+  const origem = (de: string, ate: string, dono: string | null) =>
+    JSON.parse(
+      como(
+        GERENTE,
+        `select (public.fn_desempenho_origens('${COM}', '${de}', '${ate}', null, ${dono ? `'${dono}'` : "null"})->'por_source')::text;`,
+      ),
+    ) as Array<Record<string, unknown>>;
+  const NOVEMBRO = ["2029-11-01T03:00Z", "2029-12-01T03:00Z"] as const;
+  const DEZEMBRO = ["2029-12-01T03:00Z", "2030-01-01T03:00Z"] as const;
+  const DOIS_MESES = ["2029-11-01T03:00Z", "2030-01-01T03:00Z"] as const;
+  const donosDe = (n: number) =>
+    noBanco(`select string_agg(coalesce(owner_user_id::text, 'ninguém'), '|' order by data) from public.crm_lead_vendas where lead_id = '${lead(n)}';`);
+
+  it("Ana vende em novembro, o negócio passa a Bruno em dezembro: novembro continua da Ana, sem contar duas vezes", () => {
+    novoNegocio(60, { created_at: "'2029-11-02T12:00Z'", custom_fields: `'{"utm_source":"dono"}'` });
+    registrar(60, 1000, "2029-11-05");
+    passarPara(60, OUTRO_AGENTE);
+    registrar(60, 300, "2029-12-05");
+    expect(donosDe(60)).toBe(`${AGENTE}|${OUTRO_AGENTE}`);
+
+    expect([receitaDo(AGENTE, "2029-11-01"), receitaDo(OUTRO_AGENTE, "2029-11-01")]).toEqual([1000, 0]);
+    expect([receitaDo(AGENTE, "2029-12-01"), receitaDo(OUTRO_AGENTE, "2029-12-01")]).toEqual([0, 300]);
+    expect(receitaDe("2029-11-01") + receitaDe("2029-12-01")).toBe(1300);
+
+    // O ganho segue o dono da venda; o "criado" e o "aberto" seguem o dono do negócio.
+    const cartao = (janela: readonly [string, string], dono: string | null) => {
+      const { cartoes } = desempenho(...janela, dono);
+      return [cartoes.criados.quantidade, cartoes.ganhos.quantidade, cartoes.ganhos.valor_cents, cartoes.carteira.quantidade > 0];
+    };
+    expect(cartao(NOVEMBRO, AGENTE).slice(0, 3)).toEqual([0, 1, 1000]);
+    expect(cartao(DEZEMBRO, AGENTE).slice(0, 3)).toEqual([0, 0, 0]);
+    expect(cartao(NOVEMBRO, OUTRO_AGENTE)).toEqual([1, 0, 0, true]);
+    expect(cartao(DEZEMBRO, OUTRO_AGENTE)).toEqual([0, 1, 300, true]);
+    expect(cartao(DOIS_MESES, null).slice(0, 3)).toEqual([1, 2, 1300]);
+    const ranking = desempenho(...DOIS_MESES, null).atendentes as Array<Record<string, unknown>>;
+    expect(ranking.map((a) => [a.user_id, a.criados, a.ganhos, a.valor_ganho_cents])).toEqual([
+      [AGENTE, 0, 1, 1000],
+      [OUTRO_AGENTE, 1, 1, 300],
+    ]);
+
+    const linha = (dono: string | null) =>
+      origem(...DOIS_MESES, dono).filter((o) => o.chave === "dono").map((o) => [o.total, o.ganhos, o.valor_ganho_cents, o.abertos]);
+    expect(linha(AGENTE)).toEqual([[0, 1, 1000, 0]]);
+    expect(linha(OUTRO_AGENTE)).toEqual([[1, 1, 300, 1]]);
+    expect(linha(null)).toEqual([[1, 2, 1300, 1]]);
+  });
+
+  it("negócio perdido depois da venda: a perda é do dono atual, a venda continua de quem vendeu", () => {
+    sql(`set session_replication_role = replica;
+         update public.crm_leads set status = 'lost', lost_reason = 'price', closed_at = '2029-12-20T12:00Z' where id = '${lead(60)}';`);
+    const cartoes = (dono: string) => desempenho(...DOIS_MESES, dono).cartoes;
+    expect(cartoes(AGENTE).perdidos.quantidade).toBe(0);
+    expect(cartoes(AGENTE).ganhos).toEqual({ quantidade: 1, valor_cents: 1000 });
+    expect(cartoes(OUTRO_AGENTE).perdidos.quantidade).toBe(1);
+  });
+
+  it("a visibilidade não mudou: o atendente que perdeu o acesso ao negócio não lê a venda antiga", () => {
+    const conta = `select count(*) from public.crm_ganhos where lead_id = '${lead(60)}';`;
+    expect(countAs(AGENTE, conta)).toBe(0);
+    expect(countAs(OUTRO_AGENTE, conta)).toBe(2);
+    apagarVendas(60);
+  });
+
+  it("sem dono fica sem dono: nem de fora, nem o dono que o negócio ganhar depois", () => {
+    novoNegocio(61, { owner_user_id: "null" });
+    sql(`insert into public.crm_lead_vendas (organization_id, lead_id, valor_cents, data, owner_user_id)
+         values ('${COM}', '${lead(61)}', 100, '2030-02-01', '${AGENTE}');`);
+    passarPara(61, OUTRO_AGENTE);
+    sql(`update public.crm_lead_vendas set owner_user_id = '${GERENTE}' where lead_id = '${lead(61)}';`);
+    expect(donosDe(61)).toBe("ninguém");
+    expect(receitaDo(OUTRO_AGENTE, "2030-02-01")).toBe(0);
+    expect(receitaDe("2030-02-01")).toBe(100);
+    apagarVendas(61);
+  });
+
+  it("o valor do fechamento leva o dono do negócio, e excluir o usuário deixa a venda sem dono", () => {
+    const EX = id("1111", 9);
+    sql(`set session_replication_role = replica;
+         insert into auth.users (id, email) values ('${EX}', 'v-ex@invariant.test');`);
+    novoNegocio(62, { status: "'won'", closed_at: "'2030-03-10T15:00Z'", value_cents: "5000", owner_user_id: `'${EX}'` });
+    registrar(62, 200, "2030-04-01");
+    expect(donosDe(62)).toBe(`${EX}|${EX}`);
+    sql(`delete from auth.users where id = '${EX}';`);
+    expect(donosDe(62)).toBe("ninguém|ninguém");
+    expect(receitaDe("2030-03-01")).toBe(5000);
+    apagarVendas(62);
+  });
+});
+
+describe("a chave da tentativa, gravada na venda", () => {
+  const CHAVE = id("7777", 1);
+  const comChave = (n: number, empresa = COM) =>
+    sql(`insert into public.crm_lead_vendas (organization_id, lead_id, valor_cents, data, chave_idempotencia)
+         values ('${empresa}', '${lead(n)}', 100, '2030-05-01', '${CHAVE}');`);
+
+  it("é única por empresa, em qualquer negócio; sem chave, a recompra igual entra", () => {
+    novoNegocio(70);
+    novoNegocio(71);
+    comChave(70);
+    expect(() => comChave(70)).toThrow(/crm_lead_vendas_chave_uidx/);
+    expect(() => comChave(71)).toThrow(/crm_lead_vendas_chave_uidx/);
+    expect(valorDe(70)).toBe("100");
+    registrar(70, 100, "2030-05-01");
+    registrar(70, 100, "2030-05-01");
+    expect(valorDe(70)).toBe("300");
+    novoNegocio(72, { organization_id: `'${SEM}'`, pipeline_id: `'${FUNIL_SEM}'`, stage_id: `'${ETAPA_SEM}'`, owner_user_id: "null" });
+    comChave(72, SEM);
+    expect(valorDe(72)).toBe("100");
+    apagarVendas(70);
+    apagarVendas(72);
+  });
+});
+
+describe("a moeda do negócio com venda", () => {
+  it("a sessão não a troca pela REST; sem venda, troca; declarar a que faltava passa", () => {
+    const trocar = (n: number, moeda: string) =>
+      como(GERENTE, `update public.crm_leads set currency = '${moeda}' where id = '${lead(n)}';`);
+    const moedaDe = (n: number) => noBanco(`select currency from public.crm_leads where id = '${lead(n)}';`);
+    novoNegocio(80);
+    registrar(80, 100, "2030-06-01");
+    expect(() => trocar(80, "USD")).toThrow(/moeda não muda/);
+    trocar(80, "BRL");
+    expect(moedaDe(80)).toBe("BRL");
+    apagarVendas(80);
+    trocar(80, "USD");
+    expect(moedaDe(80)).toBe("USD");
+    novoNegocio(81, { currency: "null" });
+    registrar(81, 100, "2030-06-01");
+    trocar(81, "BRL");
+    expect(moedaDe(81)).toBe("BRL");
+    apagarVendas(81);
+  });
+});
+
 describe("excluir negócio com venda registrada", () => {
+  const auditoria = (n: number) =>
+    noBanco(`select coalesce(json_agg(json_build_array(actor_user_id, action, metadata->'quantidade', metadata->'valor_cents', metadata->'currency',
+                    jsonb_array_length(metadata->'vendas'))), '[]')::text
+               from public.api_audit_log where organization_id = '${COM}' and resource_id = '${lead(n)}';`).replace(/\s/g, "");
+
   const excluir = (pessoa: string, n: number) =>
     como(pessoa, `delete from public.crm_leads where id = '${lead(n)}';`);
   const existe = (n: number) => noBanco(`select count(*) from public.crm_leads where id = '${lead(n)}';`);
@@ -419,10 +576,14 @@ describe("excluir negócio com venda registrada", () => {
     registrar(51, 100, "2028-07-01");
     expect(() => excluir(AGENTE, 51)).toThrow(/só pode ser excluído por um gerente/);
     expect(existe(51)).toBe("1");
+    expect([auditoria(50), auditoria(51)]).toEqual(["[]", "[]"]);
   });
 
-  it("o gerente exclui, e as vendas vão junto", () => {
+  it("o gerente exclui pela REST, as vendas vão junto e a auditoria guarda o que foi, uma vez", () => {
+    sql(`update public.crm_lead_vendas set observacao = 'texto livre' where lead_id = '${lead(51)}';`);
     excluir(GERENTE, 51);
+    expect(auditoria(51)).toBe(`[["${GERENTE}","lead.deleted_with_sales",1,100,"BRL",1]]`);
+    expect(noBanco(`select count(*) from public.api_audit_log where resource_id = '${lead(51)}' and metadata::text like '%texto livre%';`)).toBe("0");
     expect(existe(51)).toBe("0");
     expect(noBanco(`select count(*) from public.crm_lead_vendas where lead_id = '${lead(51)}';`)).toBe("0");
   });

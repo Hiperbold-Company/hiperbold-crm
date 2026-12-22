@@ -1416,6 +1416,21 @@ export async function updateLeadHandler(
     );
   }
 
+  // Trocar a moeda viraria R$ 500 já vendidos em US$ 500 (o gatilho da 1305 também recusa). Declarar a que
+  // faltava, ou reenviar a mesma, passa.
+  if (comVendas && input.currency !== undefined && existing.currency != null && input.currency !== existing.currency) {
+    throw new ApiError(
+      422,
+      "valor_pelas_vendas",
+      undefined,
+      ctx.requestId,
+      traduzir(
+        "A moeda não muda enquanto o negócio tem vendas registradas. Para mudá-la, exclua as vendas antes.",
+        ctx.idioma ?? "pt-BR",
+      ),
+    );
+  }
+
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (input.title !== undefined) patch.title = input.title;
   if (input.description !== undefined) patch.description = input.description;

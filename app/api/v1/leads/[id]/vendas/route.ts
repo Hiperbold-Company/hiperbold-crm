@@ -12,8 +12,12 @@
  * Primeira venda em negócio já Ganho e com valor: o banco grava junto o valor do fechamento, na data dele, e
  * a auditoria guarda esse valor (`valor_original_cents`).
  *
- * EXIGE `Idempotency-Key` (400 sem ela): venda em dobro é receita em dobro. Reenviar a mesma tentativa devolve a venda já gravada. O recibo não guarda a
- * observação (texto livre fica só na venda, onde a LGPD o alcança).
+ * EXIGE `Idempotency-Key` (400 sem ela): venda em dobro é receita em dobro. Reenviar a mesma tentativa devolve
+ * a venda já gravada. O recibo não guarda a observação (texto livre fica só na venda, onde a LGPD o alcança).
+ * A chave mora também na própria venda, única por empresa: quando o banco gravou e a resposta se perdeu não há
+ * recibo, e é por ela que a nova tentativa acha a venda e completa a auditoria e a linha do tempo que faltaram.
+ *
+ * A venda é de quem é dono do negócio neste momento (`owner_user_id`, gravado pelo banco).
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
@@ -28,6 +32,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 import {
   fechamentoGravadoJunto,
   registrarAtividadeDeVenda,
+  rastroDaVenda,
   valorDoNegocioDepoisDaVenda,
 } from "@/lib/leads/vendas-do-negocio";
 import { exigirPermissao } from "@/lib/permissoes/servidor";
@@ -54,6 +59,19 @@ class VendaRecusada extends Error {
     super("venda_recusada");
   }
 }
+
+/** A chave já é de uma venda diferente desta (outro negócio, valor, dia, texto ou pessoa): 409. */
+class ChaveDeOutraVenda extends Error {}
+
+type VendaDaChave = {
+  id: string;
+  created_at: string;
+  lead_id: string;
+  valor_cents: number;
+  data: string;
+  observacao: string | null;
+  created_by: string | null;
+};
 
 export async function GET(_req: NextRequest, ctx: Contexto): Promise<Response> {
   const requestId = randomUUID();
@@ -115,9 +133,33 @@ export async function POST(req: NextRequest, ctx: Contexto): Promise<Response> {
   if (leadErr) return falhaInterna("internal_error", leadErr, { requestId });
   if (!lead) return fail("not_found", t("Negócio não encontrado."), 404, { requestId });
 
+  /**
+   * A venda que ESTA chave já gravou, ou `null`. LANÇA quando a chave é de outra venda. Observação nula na
+   * gravada vale como igual: o banco a descarta quando o contato foi anonimizado.
+   */
+  async function vendaDaChave(): Promise<VendaDaChave | null> {
+    const { data } = await createAdminClient()
+      .from("crm_lead_vendas")
+      .select("id, created_at, lead_id, valor_cents, data, observacao, created_by")
+      .eq("organization_id", org.orgId)
+      .eq("chave_idempotencia", chave)
+      .maybeSingle();
+    if (!data) return null;
+    const gravada = data as VendaDaChave;
+    const mesma =
+      gravada.lead_id === leadId &&
+      Number(gravada.valor_cents) === venda.valor_cents &&
+      gravada.data === venda.data &&
+      gravada.created_by === user.id &&
+      (gravada.observacao === null || gravada.observacao === venda.observacao);
+    if (!mesma) throw new ChaveDeOutraVenda();
+    return gravada;
+  }
+
   /** LANÇA quando o banco recusa: tentativa que falhou não deixa recibo. */
   async function gravar(): Promise<{ resposta: VendaGravada; status: number }> {
-    const { data: criada, error } = await createAdminClient()
+    const admin = createAdminClient();
+    const { data: criada, error } = await admin
       .from("crm_lead_vendas")
       .insert({
         organization_id: org.orgId,
@@ -126,44 +168,57 @@ export async function POST(req: NextRequest, ctx: Contexto): Promise<Response> {
         data: venda.data,
         observacao: venda.observacao,
         created_by: user.id,
+        chave_idempotencia: chave,
       })
       .select("id, created_at")
       .single();
-    if (error && (error.code === "PT422" || error.code === "23514")) throw new VendaRecusada(error.code);
-    if (error || !criada) throw error ?? new Error("insert sem retorno");
-    const { id: vendaId, created_at: criadaEm } = criada as { id: string; created_at: string };
+    // Qualquer recusa, e não só a do índice único da chave: com 200 vendas, a repetição da última esbarra
+    // no teto antes de chegar ao índice.
+    const repetida = error || !criada ? await vendaDaChave() : null;
+    if (!repetida) {
+      if (error && (error.code === "PT422" || error.code === "23514")) throw new VendaRecusada(error.code);
+      if (error || !criada) throw error ?? new Error("insert sem retorno");
+    }
+    const { id: vendaId, created_at: criadaEm } = (repetida ?? criada) as { id: string; created_at: string };
+    const jaTem = repetida
+      ? await rastroDaVenda(admin, org.orgId, leadId, vendaId)
+      : { atividade: false, auditoria: false };
     const fechamento = await fechamentoGravadoJunto(supabase, org.orgId, leadId, criadaEm);
 
-    await registrarAtividadeDeVenda(supabase, {
-      tipo: "lead_sale_registered",
-      organizationId: org.orgId,
-      leadId,
-      contactId: (lead as { contact_id: string | null }).contact_id,
-      userId: user.id,
-      vendaId,
-      data: venda.data,
-      requestId,
-    });
-    await audit({
-      organizationId: org.orgId,
-      actorUserId: user.id,
-      action: "lead.sale_registered",
-      resourceType: "crm_lead",
-      resourceId: leadId,
-      requestId,
-      metadata: {
-        venda_id: vendaId,
-        valor_cents: venda.valor_cents,
+    if (!jaTem.atividade) {
+      await registrarAtividadeDeVenda(supabase, {
+        tipo: "lead_sale_registered",
+        organizationId: org.orgId,
+        leadId,
+        contactId: (lead as { contact_id: string | null }).contact_id,
+        userId: user.id,
+        vendaId,
         data: venda.data,
-        ...(fechamento
-          ? {
-              negocio_ja_ganho: true,
-              valor_original_cents: fechamento.valor_cents,
-              data_do_fechamento: fechamento.data,
-            }
-          : {}),
-      },
-    });
+        requestId,
+      });
+    }
+    if (!jaTem.auditoria) {
+      await audit({
+        organizationId: org.orgId,
+        actorUserId: user.id,
+        action: "lead.sale_registered",
+        resourceType: "crm_lead",
+        resourceId: leadId,
+        requestId,
+        metadata: {
+          venda_id: vendaId,
+          valor_cents: venda.valor_cents,
+          data: venda.data,
+          ...(fechamento
+            ? {
+                negocio_ja_ganho: true,
+                valor_original_cents: fechamento.valor_cents,
+                data_do_fechamento: fechamento.data,
+              }
+            : {}),
+        },
+      });
+    }
     return {
       status: 201,
       resposta: {
@@ -174,6 +229,9 @@ export async function POST(req: NextRequest, ctx: Contexto): Promise<Response> {
       },
     };
   }
+
+  const chaveEmConflito = () =>
+    fail("idempotency_conflict", t("Esta chave de idempotência já foi usada com outro conteúdo."), 409, { requestId });
 
   try {
     const desfecho = await comIdempotencia<VendaGravada>({
@@ -186,14 +244,7 @@ export async function POST(req: NextRequest, ctx: Contexto): Promise<Response> {
       corpo: { lead_id: leadId, ...venda },
       executar: gravar,
     });
-    if (desfecho.tipo === "conflito") {
-      return fail(
-        "idempotency_conflict",
-        t("Esta chave de idempotência já foi usada com outro conteúdo."),
-        409,
-        { requestId },
-      );
-    }
+    if (desfecho.tipo === "conflito") return chaveEmConflito();
     if (desfecho.tipo === "em_curso") {
       return fail(
         "idempotency_in_progress",
@@ -204,6 +255,7 @@ export async function POST(req: NextRequest, ctx: Contexto): Promise<Response> {
     }
     return ok(desfecho.resposta, { requestId, status: 201 });
   } catch (erro) {
+    if (erro instanceof ChaveDeOutraVenda) return chaveEmConflito();
     if (erro instanceof VendaRecusada) {
       return fail(
         "validation_failed",

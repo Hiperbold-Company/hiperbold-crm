@@ -66,12 +66,6 @@ interface LeadMovidoEmLote {
   pipeline_id: string;
 }
 
-/** O que a exclusão de negócios com venda registrada levou junto. */
-interface VendasApagadas {
-  quantidade: number | null;
-  negocios: Array<{ lead_id: string; valor_cents: number | null; currency: string | null }>;
-}
-
 export async function POST(req: NextRequest): Promise<Response> {
   const supportDenied = await requireSupportWrite();
   if (supportDenied) return supportDenied;
@@ -190,7 +184,6 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   const recusadasPorTeto: Array<{ contact_id: string; lead_ids: string[]; tags: string[] }> = [];
   /** As vendas registradas que a exclusão levou: vão para a auditoria. */
-  let vendasApagadas: VendasApagadas | null = null;
   const nowIso = new Date().toISOString();
 
   switch (input.action) {
@@ -793,20 +786,11 @@ export async function POST(req: NextRequest): Promise<Response> {
           { requestId, details: { lead_ids: leadIds } },
         );
       const comVenda = visible.filter((linha) => linha.valor_pelas_vendas);
-      if (comVenda.length > 0) {
-        if (!roleAtLeast(authz.org.role, "manager")) return recusaPorVenda(comVenda.map((l) => l.id));
-        const { count, error: vendasErr } = await supabase
-          .from("crm_lead_vendas")
-          .select("id", { count: "exact", head: true })
-          .eq("organization_id", organizationId)
-          .in("lead_id", comVenda.map((l) => l.id));
-        if (vendasErr) return falhaInterna("internal_error", vendasErr, { requestId });
-        vendasApagadas = {
-          quantidade: count ?? null,
-          // Com vendas, `value_cents` É a soma delas (gatilho). Por negócio: as moedas não se somam.
-          negocios: comVenda.map((l) => ({ lead_id: l.id, valor_cents: l.value_cents, currency: l.currency })),
-        };
+      if (comVenda.length > 0 && !roleAtLeast(authz.org.role, "manager")) {
+        return recusaPorVenda(comVenda.map((l) => l.id));
       }
+      // As vendas que vão junto entram na auditoria pelo mesmo gatilho (`lead.deleted_with_sales`), que vale
+      // também para quem apaga pela REST: repeti-las aqui duplicaria a linha.
       // crm_leads has no `is_archived` column → real DELETE.
       const { data, error } = await supabase
         .from("crm_leads")
@@ -862,7 +846,6 @@ export async function POST(req: NextRequest): Promise<Response> {
       count: updatedCount,
       updated_count: updatedCount,
       ...(input.action === "assign" ? { owner_user_id: input.params.owner_user_id } : {}),
-      ...(vendasApagadas ? { vendas_apagadas: vendasApagadas } : {}),
       params: "params" in input ? input.params : {},
     },
   });

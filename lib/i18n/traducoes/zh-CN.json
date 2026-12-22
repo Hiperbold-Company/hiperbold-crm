@@ -8394,5 +8394,13 @@
   "A conexão do aviso ao atendente só envia modelo aprovado. Escolha um modelo em vez de escrever o texto.": "客服通知的连接只能发送已批准的模板。请选择模板，而不是编写文本。",
   "Escreva o texto do aviso ao atendente.": "请编写客服通知的内容。",
   "O modelo do aviso ao atendente não existe nesta conexão, não está aprovado ou tem variável que não é texto. Escolha outro modelo.": "客服通知的模板在此连接中不存在、未获批准，或包含非文本变量。请选择其他模板。",
-  "Preencha todas as variáveis do modelo do aviso ao atendente.": "请填写客服通知模板的所有变量。"
+  "Preencha todas as variáveis do modelo do aviso ao atendente.": "请填写客服通知模板的所有变量。",
+  "Negócios selecionados com vendas registradas: {n}.": "所选商机中有已登记销售的：{n}。",
+  "Este negócio tem vendas registradas.": "此商机有已登记的销售。",
+  "Elas continuam contando na meta e nos relatórios. Para tirá-las, exclua cada uma na seção Vendas da ficha do negócio.": "它们仍计入目标和报告。如需移除，请在商机详情的“销售”部分逐一删除。",
+  "e mais {n} na mesma situação": "另有 {n} 个情况相同",
+  "A moeda não muda enquanto o negócio tem vendas registradas. Para mudá-la, exclua as vendas antes.": "商机有已登记的销售时不能更改货币。如需更改，请先删除这些销售。",
+  "Excluiu um negócio com vendas registradas": "删除了有已登记销售的商机",
+  "Registrar eventos, produtos e vendas no negócio": "在商机中登记事件、产品和销售",
+  "Anotar o que aconteceu na ficha do negócio, mexer nos produtos dele e registrar vendas.": "在商机详情中记录发生的事情、修改其产品并登记销售。"
 }

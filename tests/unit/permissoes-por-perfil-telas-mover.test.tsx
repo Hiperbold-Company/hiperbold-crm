@@ -139,6 +139,7 @@ describe("barra de seleção — Mover para…", () => {
     stages: [],
     pipelineId: "p-1",
     tagsExistentes: [],
+    leadDe: () => undefined,
     onClear: () => undefined,
   };
 

@@ -68,6 +68,8 @@ interface GanhoDaLista {
   venda_id: string | null;
   value_cents: number | null;
   closed_at: string | null;
+  /** O dono da venda; no negócio Ganho sem venda, o do negócio. */
+  owner_user_id: string | null;
 }
 
 export async function GET(req: NextRequest): Promise<Response> {
@@ -114,7 +116,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (tipo === "ganhos") {
     let g = supabase
       .from("crm_ganhos")
-      .select("id, lead_id, venda_id, value_cents, closed_at", { count: "exact" })
+      .select("id, lead_id, venda_id, value_cents, closed_at, owner_user_id", { count: "exact" })
       .eq("organization_id", pedido.orgId)
       .eq("conta_venda", true)
       .gte("closed_at", from)
@@ -144,7 +146,8 @@ export async function GET(req: NextRequest): Promise<Response> {
     )
     .eq("organization_id", pedido.orgId);
   if (pedido.pipelineId) q = q.eq("pipeline_id", pedido.pipelineId);
-  if (pedido.ownerUserId) q = q.eq("owner_user_id", pedido.ownerUserId);
+  // Nos ganhos, o dono que filtra é o da VENDA (já aplicado na view), não o de hoje do negócio.
+  if (pedido.ownerUserId && tipo !== "ganhos") q = q.eq("owner_user_id", pedido.ownerUserId);
   // 1180: o filtro é pelas etiquetas EFETIVAS (negócio + contato), já
   // normalizadas no banco — a MESMA soma dos cartões. As grafias só dizem se
   // há o que listar.
@@ -184,7 +187,16 @@ export async function GET(req: NextRequest): Promise<Response> {
     linhas = ganhosDaPagina.flatMap((g) => {
       const l = porId.get(g.lead_id);
       if (!l) return [];
-      return [{ ...l, venda_id: g.venda_id, value_cents: g.value_cents, closed_at: g.closed_at, valor_pelas_vendas: false }];
+      return [
+        {
+          ...l,
+          venda_id: g.venda_id,
+          value_cents: g.value_cents,
+          closed_at: g.closed_at,
+          owner_user_id: g.owner_user_id,
+          valor_pelas_vendas: false,
+        },
+      ];
     });
   }
 

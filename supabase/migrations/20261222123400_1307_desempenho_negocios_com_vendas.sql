@@ -2,6 +2,10 @@
 --
 -- Parte da definição da 1180. Empresa sem venda registrada recebe o mesmo resultado, número a número
 -- (provado em tests/invariants/vendas-do-negocio.test.ts, contra o corpo antigo). Idempotente.
+--
+-- Por atendente: criado, perdido, aberto e movimentação seguem o dono do NEGÓCIO; o ganho que vem de uma
+-- venda segue o dono da VENDA (1305). Assim o filtro por dono não a perde nem a conta duas vezes quando
+-- o negócio troca de mãos.
 
 create or replace function public.fn_desempenho_negocios(
   p_org uuid,
@@ -35,27 +39,36 @@ as $$
            -- 1180: as etiquetas EFETIVAS do negócio = as do negócio somadas às do
            -- contato dele (mesma organização). Grafia crua, para o rótulo da
            -- opção; a régua de comparação é aplicada abaixo.
-           coalesce(l.tags, '{}'::text[]) || coalesce(c.tags, '{}'::text[]) as tags
+           coalesce(l.tags, '{}'::text[]) || coalesce(c.tags, '{}'::text[]) as tags,
+           (p_owner is null or l.owner_user_id is not distinct from p_owner) as do_dono
     from public.crm_leads l
     left join public.contacts c
       on c.id = l.contact_id and c.organization_id = l.organization_id
     where l.organization_id = p_org
       and (p_pipeline is null or l.pipeline_id = p_pipeline)
-      and (p_owner is null or l.owner_user_id = p_owner)
+      and (p_owner is null or l.owner_user_id = p_owner
+           -- 1307: o negócio que já mudou de dono entra só pelas vendas deste atendente.
+           or (l.valor_pelas_vendas and exists (
+                 select 1 from public.crm_lead_vendas v
+                  where v.lead_id = l.id and v.organization_id = p_org and v.owner_user_id = p_owner)))
   ),
-  escopo as (
+  recorte as (
     select b.id, b.status, b.value_cents, b.currency, b.owner_user_id, b.created_at,
-           b.closed_at, b.stage_id, b.pipeline_id, b.lost_reason, b.valor_pelas_vendas
+           b.closed_at, b.stage_id, b.pipeline_id, b.lost_reason, b.valor_pelas_vendas, b.do_dono
     from base b cross join alvo
     where alvo.tag is null
        or exists (select 1 from unnest(b.tags) t where left(lower(btrim(t)), 40) = alvo.tag)
   ),
-  -- 1307: cada venda registrada do recorte, pela data DELA. Dono e moeda são os do negócio.
+  escopo as (
+    select * from recorte r where r.do_dono
+  ),
+  -- 1307: cada venda registrada do recorte, pela data e pelo dono DELA. A moeda é a do negócio.
   vendas as (
-    select v.lead_id, v.vendida_em, v.valor_cents, e.currency, e.owner_user_id
+    select v.lead_id, v.vendida_em, v.valor_cents, e.currency, v.owner_user_id
     from public.crm_lead_vendas v
-    join escopo e on e.id = v.lead_id
+    join recorte e on e.id = v.lead_id
     where v.organization_id = p_org
+      and (p_owner is null or v.owner_user_id = p_owner)
       and v.vendida_em >= p_from and v.vendida_em < p_to
   ),
   opcoes_de_tag as (
@@ -70,11 +83,11 @@ as $$
   ),
   moeda as (
     select coalesce((
-      select e.currency from escopo e
+      select e.currency from recorte e
       where e.value_cents is not null and e.currency is not null
-        and ((e.created_at >= p_from and e.created_at < p_to)
+        and ((e.do_dono and ((e.created_at >= p_from and e.created_at < p_to)
           or (e.closed_at >= p_from and e.closed_at < p_to)
-          or e.status = 'open'
+          or e.status = 'open'))
           or (e.valor_pelas_vendas and exists (select 1 from vendas v where v.lead_id = e.id)))
       group by e.currency
       order by count(*) desc, e.currency
@@ -238,6 +251,6 @@ revoke execute on function public.fn_desempenho_negocios(uuid, timestamptz, time
 grant execute on function public.fn_desempenho_negocios(uuid, timestamptz, timestamptz, uuid, uuid, text) to authenticated, service_role;
 
 comment on function public.fn_desempenho_negocios(uuid, timestamptz, timestamptz, uuid, uuid, text) is
-  'Migrations 0981, 1057, 1180 e 1307: ganhos = negócios Ganhos sem venda registrada (closed_at) mais cada venda registrada (vendida_em); agregações da aba Negócios de Desempenho (cartões, série diária no fuso da organização, abertos por etapa ou funil, movimentações de etapa, ranking por responsável), com filtro opcional pela tag EFETIVA do negócio (as do negócio somadas às do contato, comparadas por left(lower(btrim), 40)) e as tags em uso. SECURITY INVOKER: a RLS de crm_leads e contacts escopa o atendente.';
+  'Migrations 0981, 1057, 1180 e 1307: ganhos = negócios Ganhos sem venda registrada (closed_at) mais cada venda registrada (vendida_em, pelo dono da venda); agregações da aba Negócios de Desempenho (cartões, série diária no fuso da organização, abertos por etapa ou funil, movimentações de etapa, ranking por responsável), com filtro opcional pela tag EFETIVA do negócio (as do negócio somadas às do contato, comparadas por left(lower(btrim), 40)) e as tags em uso. SECURITY INVOKER: a RLS de crm_leads e contacts escopa o atendente.';
 
 notify pgrst, 'reload schema';

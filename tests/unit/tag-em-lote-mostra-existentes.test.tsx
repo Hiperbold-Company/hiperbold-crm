@@ -68,6 +68,7 @@ vi.mock("@/components/kanban/KanbanBoard", () => ({
 function renderBarra() {
   return render(
     <BulkActionBar
+      leadDe={() => undefined}
       selectedIds={["l-1", "l-2"]}
       stages={[]}
       pipelineId="p-1"
