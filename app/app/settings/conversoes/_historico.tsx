@@ -16,7 +16,7 @@ import {
   type LinhaDoHistorico,
   type Situacao,
 } from "@/lib/conversoes/historico";
-import { MOTIVO_LEGIVEL } from "@/lib/conversoes/estado-da-conexao";
+import { MOTIVO_LEGIVEL, semReenvio } from "@/lib/conversoes/estado-da-conexao";
 import type { RegraDeConversaoGoogle } from "@/lib/conversoes/regras-google";
 import { traduzir } from "@/lib/i18n/dicionario";
 import type { Idioma } from "@/lib/i18n/idiomas";
@@ -53,10 +53,6 @@ const ROTULO_CURTO: Record<Exclude<Situacao, "todas">, string> = {
   aguardando: "Aguardando",
   nao_enviado: "Não enviado",
 };
-
-/** Venda que não existe mais, ou envio que não pode se repetir. O valor coberto por outro envio pode ser conferido de novo. */
-const semReenvio = (motivo: string | null) =>
-  motivo === "envio_sem_confirmacao" || (motivo ?? "").startsWith("venda_excluida");
 
 export function HistoricoDeEnvios({
   linhas,

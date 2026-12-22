@@ -312,6 +312,18 @@ describe("o handler escolhe UM caminho", () => {
     expect(gravados.at(-1)).toMatchObject({ status: "sent", platform: "meta_ads", event_name: "Purchase" });
   });
 
+  it("a reserva guarda por qual conexão saiu: por outra, a repetição não seria reconhecida", async () => {
+    const admin = fakeAdmin({ sessao: CANAL_COM_PONTE, vendaPeloCanal: true });
+    const rpc = vi.spyOn(admin, "rpc");
+    vi.mocked(createAdminClient).mockReturnValue(admin as never);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(resposta({ eventsReceived: 1, eventsFailed: 0 }));
+
+    await conversaoDeVendaHandler.handle(evento);
+
+    const reserva = rpc.mock.calls.find(([nome, args]) => nome === "fn_reservar_compra_meta" && args?.p_reservar);
+    expect(reserva?.[1]).toMatchObject({ p_destino: "canal:S1" });
+  });
+
   it("com a conexão direta ligada, a venda segue por ela — UMA vez, e o canal não é chamado", async () => {
     vi.mocked(createAdminClient).mockReturnValue(
       fakeAdmin({ sessao: CANAL_COM_PONTE, conexao: "ligada" }) as never,

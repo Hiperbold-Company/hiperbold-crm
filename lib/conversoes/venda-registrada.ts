@@ -38,11 +38,14 @@ export async function reservarCompra(
   vendaId: string | null,
   reservar: boolean,
   daConversa?: { valorCentavos: number; moeda: string },
+  /** Quem recebe: o conjunto de dados ou o canal. Só o identificador. Mudou desde a reserva, não se repete. */
+  destino?: string,
 ): Promise<CompraReservada> {
   const { data, error } = await admin.rpc("fn_reservar_compra_meta", {
     p_org: organizationId,
     p_lead: leadId,
     p_reservar: reservar,
+    ...(destino ? { p_destino: destino } : {}),
     ...(vendaId ? { p_venda: vendaId } : {}),
     ...(daConversa
       ? { p_valor_conversa: daConversa.valorCentavos, p_moeda_conversa: daConversa.moeda }

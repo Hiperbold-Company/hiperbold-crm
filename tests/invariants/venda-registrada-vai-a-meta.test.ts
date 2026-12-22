@@ -44,6 +44,12 @@ const semResposta = (venda: string | null = null) => concluir(venda, "skipped", 
 
 const linhas = `select string_agg(event_name || ' ' || status || ':' || coalesce(reason, '-') || ':' || value_cents, ',' order by event_name)
   from public.ad_conversion_dispatches where lead_id = '${GOV_LEAD}';`;
+const envelhecer = (tempo: string) =>
+  `update public.ad_conversion_dispatches set envio_iniciado_em = now() - interval '${tempo}' where envio_iniciado_em is not null;`;
+const pedir = (evento: string) => `select public.fn_solicitar_reenvio_conversao('${GOV_ORG}', '${GOV_LEAD}', '${evento}');`;
+const varrer = "select public.fn_varrer_compras_meta_sem_resposta();";
+/** A repetição foi recusada: não prova nada sobre a primeira tentativa, e a reserva fica. */
+const recusarRepeticao = (venda: string | null = null) => concluir(venda, "error", "recusado_pela_plataforma", false);
 const esvaziar = "update public.event_log set status = 'done' where event_type = 'ad_conversion.retry_requested';";
 const fila = `select coalesce(string_agg(payload->>'event_name', ',' order by payload->>'event_name'), '-') from public.event_log
   where event_type = 'ad_conversion.retry_requested' and status = 'pending' and payload->>'lead_id' = '${GOV_LEAD}';`;
@@ -173,15 +179,16 @@ describe("a conta do que falta enviar", () => {
     ).toBe("enviar|Purchase|700");
   });
 
-  it("só desconta envio na mesma moeda", () => {
-    const emDolar = [
-      negocio("won", 1000),
-      enviar(),
-      `update public.crm_leads set currency = 'USD' where id = '${GOV_LEAD}';`,
-      vender(V1, 300),
-    ];
-    expect(caso(...emDolar, conferir(V1))).toBe(`enviar|Venda:${V1}|300`);
-    expect(caso(...emDolar, enviar(V1), conferir())).toBe("enviar|Purchase:2|1000");
+  it("moeda trocada depois de um envio: o total não vai de novo, vira pendência; voltando a moeda, ela se resolve", () => {
+    const moeda = (m: string) => `update public.crm_leads set currency = '${m}' where id = '${GOV_LEAD}';`;
+    const emDolar = [negocio("won", 1000), enviar(), moeda("USD")];
+    expect(caso(...emDolar, conferir())).toBe("moeda_trocada|Purchase:2|1000");
+    expect(caso(...emDolar, conferir(), linhas)).toBe("Purchase sent:-:1000,Purchase:2 skipped:moeda_trocada:1000");
+    expect(caso(...emDolar, conferir(), pedir("Purchase:2"))).toBe("t");
+    expect(caso(...emDolar, conferir(), moeda("BRL"), conferir())).toBe("ja_enviado_nas_vendas|Purchase:2|1000");
+    // A venda registrada depois do envio é dinheiro novo; a que já existia pode estar dentro dele.
+    expect(caso(...emDolar, vender(V1, 300, 60), conferir(V1))).toBe(`enviar|Venda:${V1}|300`);
+    expect(caso(...emDolar, vender(V1, 300, -60), conferir(V1))).toBe(`moeda_trocada|Venda:${V1}|300`);
   });
 
   it("outra empresa não lê nem reserva", () => {
@@ -245,19 +252,70 @@ describe("a reserva", () => {
   });
 
   it("passado o prazo de repetir, a parte encerra contada, sem botão, e a seguinte leva só o que falta", () => {
-    const envelhecer = (tempo: string) =>
-      `update public.ad_conversion_dispatches set envio_iniciado_em = now() - interval '${tempo}' where envio_iniciado_em is not null;`;
     const base = [negocio("won", 1000), semResposta(), negocio("won", 1500)];
     expect(caso(...base, envelhecer("46 hours"), conferir())).toBe("enviar|Purchase|1000");
     expect(caso(...base, envelhecer("48 hours"), conferir())).toBe("enviar|Purchase:2|500");
     expect(caso(...base, envelhecer("48 hours"), conferir(), linhas)).toBe("Purchase skipped:envio_sem_confirmacao:1000");
-    expect(
-      caso(...base, envelhecer("48 hours"), `select public.fn_solicitar_reenvio_conversao('${GOV_ORG}', '${GOV_LEAD}', 'Purchase');`),
-    ).toBe("f");
     expect(caso(negocio("won", 1000), semResposta(), envelhecer("48 hours"), conferir()), "nada falta").toBe("ja_enviada");
     expect(caso(negocio("open", null), vender(V1, 500), semResposta(V1), envelhecer("48 hours"), conferir(V1))).toBe(
       "envio_sem_confirmacao",
     );
+  });
+
+  describe("a repetição foi recusada e o prazo passou: ninguém voltaria a pedir", () => {
+    // Ganho de 1000 sem resposta, reaberto e ganho por 5000; a repetição dos 1000 foi recusada.
+    const base = [negocio("won", 1000), semResposta(), negocio("won", 5000), recusarRepeticao(), esvaziar];
+
+    it("o botão encerra a parte e chama o Ganho, que leva a diferença", () => {
+      expect(caso(...base, envelhecer("46 hours"), conferir()), "no prazo, ainda repete").toBe("enviar|Purchase|1000");
+      expect(caso(...base, envelhecer("48 hours"), pedir("Purchase"))).toBe("t");
+      const depois = [...base, envelhecer("48 hours"), pedir("Purchase")];
+      expect(caso(...depois, linhas)).toBe("Purchase skipped:envio_sem_confirmacao:1000");
+      expect(caso(...depois, fila)).toBe("Purchase");
+      expect(caso(...depois, conferir())).toBe("enviar|Purchase:2|4000");
+      expect(caso(...depois, esvaziar, pedir("Purchase")), "encerrada não volta").toBe("f");
+    });
+
+    it("a varredura faz o mesmo sem botão, uma vez só, também na parada sem conexão", () => {
+      expect(caso(...base, envelhecer("46 hours"), varrer)).toBe("0");
+      expect(caso(...base, envelhecer("48 hours"), varrer)).toBe("1");
+      expect(caso(...base, envelhecer("48 hours"), varrer, varrer), "a rodada seguinte não acha nada").toBe("0");
+      expect(caso(...base, envelhecer("48 hours"), varrer, fila)).toBe("Purchase");
+      const semConexao = "update public.ad_conversion_dispatches set reason = 'sem_conexao';";
+      expect(caso(...base, semConexao, envelhecer("48 hours"), varrer, fila)).toBe("Purchase");
+      expect(caso(...base, envelhecer("48 hours"), varrer, conferir())).toBe("enviar|Purchase:2|4000");
+    });
+
+    it("negócio aberto: encerra sem chamar o Ganho, e a venda registrada já leva o que passa do contado", () => {
+      const aberto = [negocio("won", 1000), semResposta(), mudar("open"), recusarRepeticao(), vender(V1, 5000)];
+      expect(caso(...aberto, esvaziar, envelhecer("48 hours"), varrer, fila)).toBe("-");
+      expect(caso(...aberto, envelhecer("48 hours"), varrer, conferir(V1))).toBe(`enviar|Venda:${V1}|4000`);
+    });
+
+    it("venda sem resposta em negócio ganho: o envio de outra venda, ao encerrá-la, chama o Ganho", () => {
+      const comVendas = [negocio("won", 1000), enviar(), vender(V1, 300), semResposta(V1), vender(V2, 200, 2), esvaziar];
+      expect(caso(...comVendas, envelhecer("48 hours"), conferir(V2), fila)).toBe("Purchase");
+    });
+
+    it("empresa parada fica para quando voltar", () => {
+      const parar = `update public.organizations set status = 'suspended' where id = '${GOV_ORG}';`;
+      expect(caso(...base, envelhecer("48 hours"), parar, varrer)).toBe("0");
+    });
+  });
+
+  it("o destino mudou: não repete no outro conjunto; encerra e leva só o que falta", () => {
+    const para = (destino: string) => `, null, null, '${destino}'`;
+    const base = [negocio("won", 1000), reservar(null, para("CONJUNTO-A")), negocio("won", 1500)];
+    expect(caso(...base, reservar(null, para("CONJUNTO-A"))), "mesmo destino, repete").toBe("enviar|Purchase|1000");
+    expect(caso(...base, reservar(null, para("CONJUNTO-B")))).toBe("enviar|Purchase:2|500");
+    expect(caso(...base, reservar(null, para("CONJUNTO-B")), linhas)).toBe(
+      "Purchase skipped:envio_sem_confirmacao:1000,Purchase:2 skipped:nova_tentativa_agendada:500",
+    );
+    expect(caso(negocio("won", 1000), reservar(null, para("CONJUNTO-A")), reservar(null, para("CONJUNTO-B")))).toBe("ja_enviada");
+    const venda = [negocio("open", null), vender(V1, 500), reservar(V1, para("CONJUNTO-A")), reservar(V1, para("CONJUNTO-B"))];
+    expect(caso(...venda)).toBe("envio_sem_confirmacao");
+    expect(caso(...venda, conferir(V1)), "nem voltando a conferir sem destino").toBe("envio_sem_confirmacao");
+    expect(caso(...venda, pedir(`Venda:${V1}`))).toBe("f");
   });
 
   it("sem reserva, a data gravada é a do Ganho de agora; com reserva, a primeira", () => {
@@ -366,16 +424,17 @@ describe("portas", () => {
   it("só o servidor calcula, conclui e enfileira", () => {
     for (const papel of ["anon", "authenticated"])
       for (const f of [
-        "fn_reservar_compra_meta(uuid,uuid,uuid,boolean,bigint,text)",
+        "fn_reservar_compra_meta(uuid,uuid,uuid,boolean,bigint,text,text)",
         "fn_concluir_compra_meta(uuid,uuid,text,text,text,text,boolean,boolean,uuid)",
         "fn_enfileirar_compra_meta(uuid,uuid,text)",
+        "fn_encerrar_compra_meta(uuid,uuid,text,text)",
+        "fn_varrer_compras_meta_sem_resposta(integer)",
         "fn_crm_lead_vendas_conversao()",
       ])
         expect(caso(`select has_function_privilege('${papel}', 'public.${f}', 'execute');`), `${papel} ${f}`).toBe("f");
   });
 
   it("o reenvio vale para a venda que existe e não foi enviada, e para as outras partes e o Ganho coberto", () => {
-    const pedir = (evento: string) => `select public.fn_solicitar_reenvio_conversao('${GOV_ORG}', '${GOV_LEAD}', '${evento}');`;
     const venda = pedir(`Venda:${V1}`);
     const base = [negocio("open", null), vender(V1, 500)];
     expect(caso(...base, venda), "já há pedido na fila").toBe("f");
