@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.33.1] — 2026-12-22
+
+### Corrigido
+
+- **Base do sistema atualizada, com correções de segurança** A base em que o sistema roda (Next.js) passou da versão 16.4.6 para a 16.5.2, que traz correções de segurança publicadas pelo próprio fabricante. Nada muda nas telas nem no jeito de usar, e você não precisa fazer nada.
+
 ## [2.33.0] — 2026-12-22
 
 ### Adicionado
@@ -16130,7 +16136,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.33.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.33.1...HEAD
+[2.33.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.33.0...v2.33.1
 [2.33.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.32.0...v2.33.0
 [2.32.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.31.0...v2.32.0
 [2.31.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.30.1...v2.31.0

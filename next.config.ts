@@ -86,6 +86,8 @@ const nextConfig: NextConfig = {
   typedRoutes: true,
   experimental: {
     optimizePackageImports: ["@phosphor-icons/react", "date-fns"],
+    // O `next dev` da 16.5 acrescentaria um bloco ao nosso AGENTS.md versionado.
+    agentUpgrade: false,
   },
   images: {
     // O app não usa next/image de fato (só <img> raw); desligar o otimizador
