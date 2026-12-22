@@ -44,6 +44,7 @@ import { canalQueReportaConversao } from "@/lib/channels/conversao-pelo-canal";
 import type { ChannelConversionInput, ChannelConversionResult } from "@/lib/channels/types";
 import type { EventHandler, EventRow, HandlerResult } from "@/lib/event-log/dispatcher";
 import { lerCredencial } from "@/lib/plataformas-de-anuncio/credenciais";
+import { IDADE_MAXIMA_NA_META_MS } from "@/lib/plataformas-de-anuncio/meta/idade-maxima";
 import { transporteDe, ehPlataformaConhecida } from "@/lib/plataformas-de-anuncio/registry";
 import type {
   ConversaoOffline,
@@ -61,11 +62,15 @@ import {
   rotuloDoEventoDaMeta,
 } from "./regras-meta";
 import { lerRegistro, registraEnvio } from "./registro-de-envio";
+import { ehEventoDeVenda, lerVenda, valorAEnviar } from "./venda-registrada";
 
 const CONSUMER_KEY = "conversoes.venda";
 
 /** Backoff do transitório. O drain reagenda sem contar tentativa. */
 const ESPERA_PADRAO_MS = 5 * 60 * 1000;
+
+/** A venda que encontra o Ganho no meio do envio espera ele terminar. */
+const ESPERA_DO_GANHO_MS = 2 * 60 * 1000;
 
 const ok = (status: HandlerResult["status"], detail?: string): HandlerResult => ({
   consumer_key: CONSUMER_KEY,
@@ -99,6 +104,11 @@ export async function processarConversao(
   )
     return ok("skipped", "outro_evento");
   if (!row.entity_id) return ok("skipped", "sem_entidade");
+  // A venda registrada (1311) é uma compra com linha e id próprios; o negócio pode estar aberto.
+  const pedida = row.event_type === "ad_conversion.retry_requested" ? row.payload.event_name : null;
+  const CHAVE = !qualificacao && ehEventoDeVenda(pedida) ? pedida : EVENTO;
+  const vendaId = ehEventoDeVenda(CHAVE) ? CHAVE.slice("Venda:".length) : null;
+  const eventoId = `${vendaId ?? row.entity_id}:${EVENTO}`;
 
   const admin = createAdminClient();
 
@@ -134,12 +144,16 @@ export async function processarConversao(
   // O filtro que faz `lead.stage_changed` valer a pena escutar: a grande maioria
   // das mudanças de etapa não é fechamento, e sai por aqui sem tocar no banco de
   // novo nem sujar o livro-razão.
-  const registro = await lerRegistro(admin, row.organization_id, lead.id, EVENTO);
-  if (!qualificacao && lead.status !== "won" && !registro?.remote_request_id)
+  const registro = await lerRegistro(admin, row.organization_id, lead.id, CHAVE);
+  if (!qualificacao && !vendaId && lead.status !== "won" && !registro?.remote_request_id)
     return ok("skipped", "nao_e_ganho");
   if (registro?.status === "sent") {
     return ok("skipped", "ja_enviada");
   }
+
+  // Excluída antes de sair: o gatilho já marcou a linha, se havia uma.
+  const venda = vendaId ? await lerVenda(admin, row.organization_id, lead.id, vendaId) : null;
+  if (vendaId && !venda) return ok("skipped", "venda_excluida");
 
   const leitura =
     registro?.remote_request_id && ehPlataformaConhecida(registro.platform)
@@ -166,6 +180,8 @@ export async function processarConversao(
     return ok("skipped", "qualificacao_sem_origem_google");
   if (qualificacao?.eventoMeta && plataforma !== "meta_ads")
     return ok("skipped", "etapa_sem_origem_meta");
+  // Só a Meta recebe venda por venda. O Google segue com o valor inteiro no Ganho, uma vez.
+  if (venda && plataforma !== "meta_ads") return ok("skipped", "venda_so_para_a_meta");
 
   /** O valor que a compra leva — `null` quando sai sem valor (0436). */
   let valorDaVenda: number | null =
@@ -173,6 +189,9 @@ export async function processarConversao(
   let moedaDaVenda: string | null = lead.currency;
   /** De onde veio o valor (ou por que faltou), quando ele foi lido da conversa. */
   let detalheDoValor: string | null = null;
+
+  /** Quando a compra aconteceu, pelo que o banco guarda. */
+  const ocorridoEm = venda?.ocorridaEm ?? new Date(lead.closed_at ?? row.created_at ?? Date.now());
 
   const registra = (
     status: "sent" | "skipped" | "error",
@@ -185,10 +204,10 @@ export async function processarConversao(
       organizationId: row.organization_id,
       leadId: lead.id,
       plataforma,
-      evento: EVENTO,
+      evento: CHAVE,
       status,
       motivo,
-      eventoId: `${lead.id}:${EVENTO}`,
+      eventoId,
       valorCentavos: qualificacao
         ? null
         : registro?.remote_request_id
@@ -200,12 +219,45 @@ export async function processarConversao(
             googleActionId: registro?.google_action_id ?? qualificacao.googleActionId,
             metaEventName: registro?.meta_event_name ?? qualificacao.eventoMeta,
           }
-        : {}),
+        : venda
+          ? { ocorridoEm: venda.ocorridaEm.toISOString() }
+          : {}),
       moeda: registro?.remote_request_id ? registro.currency : moedaDaVenda,
       detalhe: detalhe ?? detalheDoValor,
       protocolo,
       solicitadoEm,
     });
+
+  if (!qualificacao && plataforma === "meta_ads" && !registro?.remote_request_id) {
+    if (venda && Date.now() - venda.ocorridaEm.getTime() > IDADE_MAXIMA_NA_META_MS) {
+      valorDaVenda = venda.valorCentavos;
+      await registra("skipped", "venda_antiga");
+      return ok("skipped", "venda_antiga");
+    }
+    // O que a Meta ainda não recebeu: o Ganho desconta as vendas, e a venda desconta o Ganho já enviado.
+    const parte = await valorAEnviar(admin, row.organization_id, lead.id, vendaId);
+    if (parte.aguardar)
+      return {
+        consumer_key: CONSUMER_KEY,
+        status: "retry",
+        retry_at: new Date(Date.now() + ESPERA_DO_GANHO_MS).toISOString(),
+        detail: "O Ganho deste negócio está sendo enviado. A venda espera para não repetir o valor.",
+      };
+    if (venda && parte.valorCentavos === null) return ok("skipped", "venda_excluida");
+    if (venda && parte.valorCentavos === 0) {
+      valorDaVenda = venda.valorCentavos;
+      await registra("skipped", "ja_contada_no_ganho");
+      return ok("skipped", "ja_contada_no_ganho");
+    }
+    if (!venda && parte.cobertoPorVendas) {
+      // Sem linha nova: nada deixou de ser enviado. A que já existia deixa de aguardar.
+      if (registro) await registra("skipped", "ja_enviado_nas_vendas");
+      return ok("skipped", "ja_enviado_nas_vendas");
+    }
+    valorDaVenda = parte.valorCentavos !== null && parte.valorCentavos > 0 ? parte.valorCentavos : null;
+    if (venda && valorDaVenda !== venda.valorCentavos)
+      detalheDoValor = "Parte desta venda já tinha sido enviada no Ganho do negócio.";
+  }
 
   const transporte = transporteDe(plataforma);
   if (!transporte) {
@@ -326,11 +378,11 @@ export async function processarConversao(
       if (canal && (qualificacao !== undefined || valorDaVenda !== null)) {
         const pelo = await canal.reportar({
           event: eventoNoCanal,
-          eventId: `${lead.id}:${EVENTO}`,
+          eventId: eventoId,
           occurredAt: new Date(
             qualificacao
               ? (registro?.event_occurred_at ?? qualificacao.ocorridoEm)
-              : (lead.closed_at ?? row.created_at ?? Date.now()),
+              : ocorridoEm,
           ),
           phone: telefone,
           valueCents: qualificacao ? null : valorDaVenda,
@@ -398,7 +450,7 @@ export async function processarConversao(
   if (qualificacao && !registro?.event_occurred_at) {
     await registra("skipped", "nova_tentativa_agendada");
     // O primeiro snapshot vence também quando dois movimentos concorrem.
-    const salvo = await lerRegistro(admin, row.organization_id, lead.id, EVENTO);
+    const salvo = await lerRegistro(admin, row.organization_id, lead.id, CHAVE);
     if (qualificacao.eventoMeta) {
       if (!salvo?.event_occurred_at || !salvo.meta_event_name)
         throw new Error("Snapshot do evento de etapa ausente.");
@@ -419,7 +471,7 @@ export async function processarConversao(
     organizationId: row.organization_id,
     leadId: lead.id,
     evento: EVENTO,
-    eventoId: `${lead.id}:${EVENTO}`,
+    eventoId,
     // `closed_at` é escrito pelo trigger junto com o `status`, então em won ele
     // existe. O fallback é para a linha antiga de um banco que fechou por outro
     // caminho — e cair em `created_at` do evento é melhor que em `now()`, que
@@ -427,7 +479,7 @@ export async function processarConversao(
     ocorridoEm: new Date(
       qualificacao
         ? (registro?.event_occurred_at ?? qualificacao.ocorridoEm)
-        : (lead.closed_at ?? row.created_at ?? Date.now()),
+        : ocorridoEm,
     ),
     cliqueDeOrigem,
     identidadeDoNavegador,
@@ -491,7 +543,10 @@ export async function processarConversao(
         );
         return ok("skipped", "evento_de_teste");
       }
-      await registra("sent", null, resultado.detalhe);
+      // Excluída com o envio no ar: saiu, e o histórico diz isso.
+      const excluida =
+        vendaId && !(await lerVenda(admin, row.organization_id, lead.id, vendaId).catch(() => venda));
+      await registra("sent", excluida ? "venda_excluida_apos_envio" : null, resultado.detalhe);
       return ok("ok", `conversão reportada (${plataforma})`);
     }
 

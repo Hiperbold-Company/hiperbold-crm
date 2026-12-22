@@ -20160,6 +20160,10 @@ export type Database = {
       fn_solicitar_reenvio_conversao:
         | { Args: { p_lead: string; p_org: string }; Returns: boolean }
         | { Args: { p_event: string; p_lead: string; p_org: string }; Returns: boolean };
+      fn_valor_a_enviar_da_compra: {
+        Args: { p_lead: string; p_org: string; p_venda?: string };
+        Returns: Json;
+      };
       fn_solicitar_reenvio_meta_ctwa_click: {
         Args: { p_click: string; p_org: string };
         Returns: boolean;

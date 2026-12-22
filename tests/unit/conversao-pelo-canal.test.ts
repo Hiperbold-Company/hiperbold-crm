@@ -222,7 +222,11 @@ function fakeAdmin(t: {
       };
       return q;
     },
-    rpc: async () => ({ data: "token", error: null }),
+    rpc: async (nome: string) =>
+      // A conta do que falta enviar (1311): sem venda registrada, é o valor do negócio.
+      nome === "fn_valor_a_enviar_da_compra"
+        ? { data: { valor_cents: (estado.crm_leads as { value_cents: number | null } | undefined ?? { value_cents: 150_000 }).value_cents, aguardar: false }, error: null }
+        : { data: "token", error: null },
   };
 }
 

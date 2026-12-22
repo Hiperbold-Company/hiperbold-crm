@@ -71,6 +71,13 @@ export async function lerEstadoDaConexao(
   };
 }
 
+/** Desfechos em que nada falta enviar: ficam no histórico, não na lista de pendências (1311). */
+export const SEM_NADA_A_ENVIAR = [
+  "venda_excluida",
+  "ja_contada_no_ganho",
+  "ja_enviado_nas_vendas",
+] as const;
+
 /**
  * As vendas de anúncio que NÃO foram reportadas, mais recentes primeiro.
  *
@@ -91,6 +98,7 @@ export async function lerPendencias(
     )
     .eq("organization_id", organizationId)
     .neq("status", "sent")
+    .or(`reason.is.null,reason.not.in.(${SEM_NADA_A_ENVIAR.join(",")})`)
     .order("attempted_at", { ascending: false })
     .limit(limite);
 
@@ -168,5 +176,12 @@ export const MOTIVO_LEGIVEL: Record<string, string> = {
     "Esta instalação está sem a chave mestra de criptografia — quem instalou o sistema precisa configurá-la. Reconectar pela tela não resolve.",
   plataforma_sem_transporte:
     "O lead veio de uma plataforma para a qual ainda não sabemos reportar conversão.",
+  venda_antiga:
+    "A Meta só aceita compras dos últimos 7 dias. Esta venda tem data mais antiga e não foi enviada. Se o negócio ainda for ganho, o valor dela vai junto.",
+  venda_excluida: "A venda foi excluída antes do envio. Nada foi enviado.",
+  venda_excluida_apos_envio:
+    "A venda foi excluída depois do envio. A Meta não desfaz a compra: ela continua contada lá.",
+  ja_contada_no_ganho: "O valor desta venda já tinha sido enviado quando o negócio foi ganho.",
+  ja_enviado_nas_vendas: "O valor deste negócio já é enviado pelas vendas registradas nele.",
   recusado_pela_plataforma: "A plataforma recusou o envio. O detalhe ao lado é a resposta dela.",
 };

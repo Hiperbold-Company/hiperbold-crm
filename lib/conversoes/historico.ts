@@ -125,7 +125,10 @@ export async function lerHistorico(
 
   const inicio = inicioDoPeriodo(filtros.periodo, agora);
   if (inicio) q = q.gte("attempted_at", inicio);
-  if (filtros.evento) q = q.eq("event_name", filtros.evento);
+  // "Compra" é o Ganho e cada venda registrada (1311).
+  if (filtros.evento === "Purchase")
+    q = q.or('event_name.eq.Purchase,event_name.like."Venda:*"');
+  else if (filtros.evento) q = q.eq("event_name", filtros.evento);
   if (filtros.plataforma) q = q.eq("platform", filtros.plataforma);
   if (filtros.busca) q = q.ilike("crm_leads.title", `%${filtros.busca}%`);
   switch (filtros.situacao) {
@@ -197,6 +200,7 @@ export function rotuloDoEvento(
   regras: Pick<RegraDeConversaoGoogle, "eventName" | "label">[],
 ): string {
   if (evento === "Purchase") return "Compra";
+  if (evento.startsWith("Venda:")) return "Venda registrada";
   if (evento === "LeadSubmitted") return "Nascimento por anúncio";
   const regra = regras.find((r) => r.eventName === evento);
   if (regra) return regra.label;
