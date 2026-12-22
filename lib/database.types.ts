@@ -18766,6 +18766,15 @@ export type Database = {
         Args: { p_contact: string; p_org: string };
         Returns: number;
       };
+      fn_conversa_devolver_se_parada: {
+        Args: {
+          p_conversation_id: string;
+          p_expected_assignee: string;
+          p_organization_id: string;
+          p_sem_sinal_humano_desde: string;
+        };
+        Returns: boolean;
+      };
       fn_conversa_devolvida_ao_agente: {
         Args: {
           p_conversation_id: string;
@@ -18775,6 +18784,20 @@ export type Database = {
           p_status: string;
         };
         Returns: string;
+      };
+      fn_conversa_gravar_chave_do_metadata: {
+        Args: {
+          p_atual?: Json;
+          p_chave: string;
+          p_conversation_id: string;
+          p_organization_id: string;
+          p_valor?: Json;
+        };
+        Returns: boolean;
+      };
+      fn_conversa_marcar_retomada: {
+        Args: { p_conversation_id: string; p_organization_id: string; p_por: string };
+        Returns: Json;
       };
       fn_conversa_que_continua: {
         Args: { p_conversation_id: string; p_organization_id: string; p_user_id: string };

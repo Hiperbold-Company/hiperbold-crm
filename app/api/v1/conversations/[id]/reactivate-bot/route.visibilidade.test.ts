@@ -164,6 +164,23 @@ function cliente(quem: Quem) {
         conv.status = "open";
         return { data: [{ ...conv }], error: null };
       }
+      if (nome === "fn_conversa_marcar_retomada" || nome === "fn_conversa_gravar_chave_do_metadata") {
+        // Migration 1274: a marca antes da trava, e a volta dela quando não devolveu.
+        const conv = conversa(params);
+        if (!conv || (quem === "sessao" && !sessaoVe(conv))) return { data: null, error: null };
+        const meta = { ...((conv.metadata as Linha | undefined) ?? {}) };
+        const anterior = meta.ia_retomada ?? null;
+        if (nome === "fn_conversa_marcar_retomada") {
+          const marca = { em: "marca", por: params.p_por };
+          conv.metadata = { ...meta, ia_retomada: marca };
+          return { data: { marca, anterior }, error: null };
+        }
+        if (JSON.stringify(anterior) !== JSON.stringify(params.p_atual ?? null)) return { data: false, error: null };
+        if (params.p_valor === undefined) delete meta.ia_retomada;
+        else meta.ia_retomada = params.p_valor;
+        conv.metadata = meta;
+        return { data: true, error: null };
+      }
       if (nome === "fn_conversa_devolvida_ao_agente") {
         // Migration 1267: a escrita que devolve o comando. Com sessão, a régua de
         // visibilidade; fora dela, nenhuma linha (null) — como o UPDATE sob a RLS.

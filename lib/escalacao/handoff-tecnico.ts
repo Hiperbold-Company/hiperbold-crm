@@ -452,7 +452,8 @@ export async function reagirAConclusaoDeDerivacao(
       try {
         const r = await devolverAtendimentoAoAgente(
           { supabase: admin, organizationId, actor: ATOR, requestId },
-          { conversationId },
+          // A conversa foi lida SEM dono. Quem assumiu depois disso fica com ela.
+          { conversationId, expectedAssignee: null },
         );
         devolvido = r.ok;
       } catch (erro) {
@@ -581,29 +582,37 @@ async function resolverRespostaSemTexto(
   marca: MarcaDeRespostaSemTexto,
   quando: Date,
 ): Promise<boolean> {
-  const metadata = {
-    ...((conversa.metadata && typeof conversa.metadata === "object"
-      ? conversa.metadata
-      : {}) as Record<string, unknown>),
-    [CHAVE_DA_RESPOSTA_SEM_TEXTO]: { ...marca, resolvido_em: quando.toISOString() },
-  };
-  // Compare-and-set no banco: a escrita só casa a linha enquanto a marca NÃO
-  // tem `resolvido_em`. Dois concorrentes que leram a mesma marca aberta
-  // disputam o UPDATE: o segundo espera o lock, reavalia o filtro sobre a linha
-  // já fechada e casa ZERO linhas — não reenfileira. O `false` cobre os dois
-  // desfechos (escrita falhou / já fechada por outro).
-  const { data, error } = await admin
-    .from("conversations")
-    .update({ metadata })
-    .eq("id", conversa.id)
-    .eq("organization_id", conversa.organization_id ?? "")
-    .is(`metadata->${CHAVE_DA_RESPOSTA_SEM_TEXTO}->>resolvido_em`, null)
-    .select("id");
-  if (error) {
-    logger.warn("handoff-tecnico: marca de resposta sem texto nao fechada", { error: error.message });
-    return false;
-  }
-  return Array.isArray(data) ? data.length > 0 : data != null;
+  // Compare-and-set no banco: dois concorrentes que leram a mesma marca aberta
+  // disputam o UPDATE, e o segundo casa ZERO linhas — não reenfileira. O `false`
+  // cobre os dois desfechos (escrita falhou / já fechada por outro).
+  const { gravou, error } = await trocarMarca(admin, conversa, CHAVE_DA_RESPOSTA_SEM_TEXTO, {
+    ...marca,
+    resolvido_em: quando.toISOString(),
+  });
+  if (error) logger.warn("handoff-tecnico: marca de resposta sem texto nao fechada", { error });
+  return gravou;
+}
+
+/**
+ * Troca UMA chave do metadata, e só enquanto ela vale o que foi lido (migration 1274).
+ * Regravar o objeto inteiro desfazia o que outro módulo gravou depois da leitura: a
+ * marca da devolução que acabou de acontecer, os avisos da passagem.
+ */
+async function trocarMarca(
+  admin: SupabaseClient,
+  conversa: ConversaLida,
+  chave: typeof CHAVE_DO_HANDOFF_TECNICO | typeof CHAVE_DA_RESPOSTA_SEM_TEXTO,
+  valor: Record<string, unknown>,
+): Promise<{ gravou: boolean; error?: string }> {
+  const lida = (conversa.metadata as Record<string, unknown> | null)?.[chave];
+  const { data, error } = await admin.rpc("fn_conversa_gravar_chave_do_metadata", {
+    p_organization_id: conversa.organization_id ?? "",
+    p_conversation_id: conversa.id,
+    p_chave: chave,
+    p_valor: valor,
+    p_atual: lida ?? null,
+  });
+  return error ? { gravou: false, error: error.message } : { gravou: data === true };
 }
 
 async function corrigirMotivo(
@@ -629,22 +638,13 @@ async function gravarResolucao(
   devolvido: boolean,
 ): Promise<void> {
   if (!marca) return;
-  const metadata = {
-    ...((conversa.metadata && typeof conversa.metadata === "object"
-      ? conversa.metadata
-      : {}) as Record<string, unknown>),
-    [CHAVE_DO_HANDOFF_TECNICO]: {
-      ...marca,
-      resolvido_em: quando.toISOString(),
-      ...(devolvido ? { devolvido: true } : {}),
-    },
-  };
-  const { error } = await admin
-    .from("conversations")
-    .update({ metadata })
-    .eq("id", conversa.id)
-    .eq("organization_id", conversa.organization_id ?? "");
-  if (error) logger.warn("handoff-tecnico: marca nao resolvida", { error: error.message });
+  // Zero linhas = um handoff novo já trocou a marca: ela é dele, e não se fecha daqui.
+  const { error } = await trocarMarca(admin, conversa, CHAVE_DO_HANDOFF_TECNICO, {
+    ...marca,
+    resolvido_em: quando.toISOString(),
+    ...(devolvido ? { devolvido: true } : {}),
+  });
+  if (error) logger.warn("handoff-tecnico: marca nao resolvida", { error });
 }
 
 /**

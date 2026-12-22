@@ -403,12 +403,17 @@ async function processEvent(
   // `not null default now()` hoje, mas o padrão do repo, ver migration 0027, não
   // confia nisso) com desempate por `created_at` (ordem de INGESTÃO, uma
   // mensagem por webhook) dá recência determinística.
+  //
+  // REAÇÃO e aviso do canal não contam: não abrem turno próprio, então o "👍" que
+  // chegava logo depois do texto cancelava a resposta dele sem pôr outra no lugar.
+  // A mensagem DESTE evento conta sempre, seja de que tipo for.
   const { rows: ultimaInbound } = await pool.query<{ id: string }>(
     `select id from messages
      where organization_id = $1 and conversation_id = $2 and direction = 'inbound'
+       and (type not in ('reaction', 'system') or id::text = $3)
      order by coalesce(sent_at, created_at) desc, created_at desc, id desc
      limit 1`,
-    [event.organization_id, p.conversation_id],
+    [event.organization_id, p.conversation_id, p.inbound_message_id],
   );
   if (ultimaInbound[0] !== undefined && ultimaInbound[0].id !== p.inbound_message_id) {
     log.info('drain: evento superado por inbound mais recente — turno pulado (sem gasto)', {

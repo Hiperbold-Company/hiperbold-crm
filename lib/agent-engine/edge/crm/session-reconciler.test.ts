@@ -302,3 +302,129 @@ describe("resgate da fila — modo de teste do canal só barra IA e chave da org
     expect(query.mock.calls.some(([sql]) => /error_code = 'pre_go_live'/.test(String(sql)))).toBe(true);
   });
 });
+
+describe("redrive × modo de teste: a lista vale para o destino efetivo", () => {
+  const principal = "+5527999998888";
+  it.each([
+    ["extra fora da lista", "5531988887777@c.us", null, 0],
+    ["@lid que não é o da ficha", "100000000000001@lid", "200000000000002", 0],
+    ["@lid da ficha", "100000000000001@lid", "100000000000001", 1],
+    ["o próprio principal, listado", "5527999998888@c.us", null, 1],
+  ])("%s => %i envio(s)", async (_caso, chatRecebido, waLid, envios) => {
+    const send = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify({ id: { id: "3EB0NEW" } }), { status: 200 }));
+    send.mockClear();
+    const query = vi.fn(async (sql: string) => {
+      if (/select\s+m\.id/i.test(sql)) {
+        return { rows: [{
+          id: "m-1", organization_id: "org-1", conversation_id: "conv-1", contact_id: "ficha-1",
+          body: "Olá", waha_session_name: "default", wa_identity: null, wa_lid: waLid,
+          sent_via: "ai", phone_number: principal, is_group: false, group_chat_id: null,
+        }] };
+      }
+      if (/from contact_phones/i.test(sql)) return { rows: [{ phone_number: "+5531988887777" }] };
+      if (/direction = 'inbound'/i.test(sql)) {
+        return { rows: [{ external_id: `false_${chatRecebido}_3EB0XYZ` }] };
+      }
+      if (/count\(\*\)/i.test(sql)) return { rows: [{ n: "0" }] };
+      if (/select\s+s\.metadata/i.test(sql)) {
+        return { rows: [{
+          metadata: { ai_gate: "allowlist", ai_gate_mode: "pre_go_live", ai_test_phone_numbers: [principal] },
+          phone_number: principal, operante: true,
+        }] };
+      }
+      return { rows: [] };
+    });
+
+    await redriveQueued({ query } as unknown as pg.Pool, {
+      wahaBaseUrl: "http://127.0.0.1:9999", wahaApiKey: "test-key",
+      intervalMs: 1, redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0,
+    }, createLogger());
+
+    expect(send).toHaveBeenCalledTimes(envios);
+    expect(
+      query.mock.calls.some(([sql]) => String(sql).includes("error_code = 'pre_go_live'")),
+    ).toBe(envios === 0);
+  });
+});
+
+/**
+ * A TRAVA. O banco falso guarda a linha e aplica o que os UPDATEs dizem: tirar o
+ * motivo só se ele está lá, repor, marcar. Sem estado, dois vigias "enviariam" os
+ * dois e o teste não veria.
+ */
+describe("redrive × envio em dobro", () => {
+  const cfg = {
+    wahaBaseUrl: "http://127.0.0.1:9999", wahaApiKey: "test-key",
+    intervalMs: 1, redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0,
+  };
+  function banco(metadata: Record<string, unknown>) {
+    const linha = { status: "queued", metadata: { ...metadata } };
+    const query = vi.fn(async (sql: string, params: unknown[] = []) => {
+      if (/count\(\*\)/i.test(sql)) return { rows: [{ n: "0" }] };
+      const espera = linha.status === "queued" && linha.metadata.queued_reason != null;
+      if (/^\s*select\s+m\.id/i.test(sql)) {
+        // Honra o filtro da consulta: sem ele, a linha em voo entra no lote.
+        const exigeMotivo = /metadata->>'queued_reason' is not null/i.test(sql);
+        if (linha.status !== "queued" || (exigeMotivo && !espera)) return { rows: [] };
+        return { rows: [{
+          id: "m-1", organization_id: "org-1", conversation_id: "conv-1", contact_id: null, body: "Olá",
+          sent_via: "ai", waha_session_name: "default", wa_identity: null, wa_lid: null,
+          phone_number: "+5527999998888", is_group: false, group_chat_id: null,
+          queued_reason: linha.metadata.queued_reason ?? null,
+        }] };
+      }
+      if (/select\s+s\.metadata/i.test(sql)) {
+        if (/set metadata = m\.metadata - 'queued_reason'/i.test(sql)) {
+          if (!espera) return { rows: [] };
+          delete linha.metadata.queued_reason;
+        }
+        return { rows: [{ metadata: {}, phone_number: "+5527999998888", operante: true }] };
+      }
+      if (/jsonb_build_object\('queued_reason'/i.test(sql) && linha.status === "queued") linha.metadata.queued_reason = params[2];
+      if (/set status = 'sent'/i.test(sql)) linha.status = "sent";
+      return { rows: [] };
+    });
+    return { linha, pool: { query } as unknown as pg.Pool };
+  }
+  const aceito = () => new Response(JSON.stringify({ id: { id: "3EB0NEW" } }), { status: 200 });
+
+  it("linha sem motivo (em voo, ou saiu e não foi marcada) não é reenviada", async () => {
+    const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => aceito());
+    const { pool } = banco({});
+    expect(await redriveQueued(pool, cfg, createLogger())).toBe(0);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("dois vigias ao mesmo tempo: só um manda", async () => {
+    const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => aceito());
+    const { pool, linha } = banco({ queued_reason: "channel_session_not_working" });
+    const [a, b] = await Promise.all([redriveQueued(pool, cfg, createLogger()), redriveQueued(pool, cfg, createLogger())]);
+    expect(a + b).toBe(1);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(linha.status).toBe("sent");
+  });
+
+  it.each([
+    ["tempo esgotado", async () => { throw new DOMException("timeout", "TimeoutError"); }],
+    ["502 do gateway", async () => new Response("", { status: 502 })],
+  ])("%s: pode ter saído, então não volta à fila", async (_caso, resposta) => {
+    const send = vi.spyOn(globalThis, "fetch").mockImplementation(resposta as unknown as typeof fetch);
+    const { pool, linha } = banco({ queued_reason: "channel_session_not_working" });
+    await redriveQueued(pool, cfg, createLogger());
+    await redriveQueued(pool, cfg, createLogger());
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(linha).toEqual({ status: "queued", metadata: {} });
+  });
+
+  it.each([
+    ["recusa do WAHA (422)", async () => new Response("", { status: 422 })],
+    ["conexão recusada", async () => { throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }); }],
+  ])("%s: não saiu, e o motivo volta para o próximo tique", async (_caso, resposta) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(resposta as unknown as typeof fetch);
+    const { pool, linha } = banco({ queued_reason: "channel_session_not_working" });
+    await redriveQueued(pool, cfg, createLogger());
+    expect(linha.metadata).toEqual({ queued_reason: "channel_session_not_working" });
+  });
+});

@@ -39,6 +39,12 @@ it("falha transitória mantém retry com precisão do lease", async () => {
   expect(mocks.fail).toHaveBeenCalledWith(pool, "job", "worker", error, job.claim_acquired_at);
   expect(mocks.discard).not.toHaveBeenCalled();
 });
+it.each([true, false])("sem o carimbo do claim nada é gravado: o reaper decide (terminal: %s)", async (terminal) => {
+  await disporJobAposFalha(pool, { ...job, claim_acquired_at: undefined }, "worker", new Error("x"), terminal, log);
+  expect(mocks.cancel).not.toHaveBeenCalled();
+  expect(mocks.fail).not.toHaveBeenCalled();
+  expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("reaper"), { job_id: "job", kind: "followup_turn" });
+});
 it("falha de armazenamento propaga ao catch de falha dupla", async () => {
   mocks.discard.mockRejectedValueOnce(new Error("descarte indisponível"));
   await expect(disporJobAposFalha(pool, job, "worker", new StaleServiceBoundaryError(), true, log)).rejects.toThrow("descarte indisponível");

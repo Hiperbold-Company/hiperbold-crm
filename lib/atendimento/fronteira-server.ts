@@ -63,6 +63,10 @@ export function setExecutionAgentOperation(context: AgentOperationContext): void
 /** O lease original não volta a autorizar o turno depois de Assumir → Devolver.
  * A atribuição invalida apenas trabalhos autônomos; aprovação humana, entrega
  * de compromisso e operador têm outra autoridade e não passam por esta regra.
+ *
+ * E o turno que começou ANTES da devolução (`metadata.ia_retomada.em` depois do
+ * claim) também não vale: ele leu a conversa de antes da pessoa, e a passagem que
+ * ele fizesse agora calaria de novo a IA que acabou de voltar.
  */
 export async function requireCurrentAutonomousTurn(
   db: Queryable,
@@ -75,10 +79,18 @@ export async function requireCurrentAutonomousTurn(
   const claim = claimOfJob(job);
   if (!claim) throw new StaleServiceBoundaryError();
   const { rows } = await db.query<{ current: boolean }>(
-    `select exists(select 1 from job_queue where organization_id=$1 and id=$2
-      and contact_id=$3 and kind=$4 and status='running'
-      and locked_by=$5 and locked_at=$6::timestamptz
-      and not public.fn_autonomous_turn_revoked($1,job_queue.id)) as current`,
+    `select exists(select 1 from job_queue j where j.organization_id=$1 and j.id=$2
+      and j.contact_id=$3 and j.kind=$4 and j.status='running'
+      and j.locked_by=$5 and j.locked_at=$6::timestamptz
+      and not public.fn_autonomous_turn_revoked($1,j.id)
+      and not exists (select 1 from conversations c
+        where c.organization_id=j.organization_id
+          and c.id::text = coalesce(j.payload #>> '{service_boundary,conversation_id}', j.payload->>'conversation_id')
+          -- CASE e não AND: a ordem do AND não é garantida, e um texto fora do formato
+          -- derrubaria a consulta no cast em vez de ser ignorado.
+          and case when (c.metadata #>> '{ia_retomada,em}') ~ '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}'
+                   then (c.metadata #>> '{ia_retomada,em}')::timestamptz > j.locked_at
+                   else false end)) as current`,
     [job.organization_id, job.id, job.contact_id, job.kind, claim.worker_id, claim.acquired_at],
   );
   if (!rows[0]?.current) throw new StaleServiceBoundaryError();
