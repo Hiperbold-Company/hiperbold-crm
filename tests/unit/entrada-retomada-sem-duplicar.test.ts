@@ -92,7 +92,13 @@ function consulta(t: string, op: "select" | "insert" | "update", valores?: Linha
   f("gte", (a, v) => (a as string) >= (v as string));
   f("like", (a, v) => typeof a === "string" && a.startsWith(String(v).replace("%", "")));
   q.order = (c: string) => (ordem.push(c), q);
-  for (const n of ["select", "or", "not", "contains", "overlaps", "ilike"]) q[n] = () => q;
+  q.or = (expr: string) => {
+    // Só a forma que a retomada usa: `col.is.null,col.gt.valor`. As outras seguem sem efeito.
+    const m = /^(\w+)\.is\.null,\1\.gt\.(.+)$/.exec(expr);
+    if (m) filtros.push((l) => l[m[1]!] == null || Date.parse(String(l[m[1]!])) > Date.parse(m[2]!));
+    return q;
+  };
+  for (const n of ["select", "not", "contains", "overlaps", "ilike"]) q[n] = () => q;
   q.limit = (n: number) => ((limite = n), q);
   q.maybeSingle = async () => {
     const r = rodar();
@@ -262,6 +268,25 @@ describe("a entrega que caiu no meio", () => {
     await refazerEfeitosPendentes(admin, AGORA, "r");
     expect(pedidos()).toBe(0);
     expect(avisos()).toBe(0);
+  });
+
+  it("resposta escrita ANTES da pergunta e retomada depois dela não conta: a IA responde", async () => {
+    mensagem({ sent_at: minAtras(4) });
+    cair();
+    mensagem({ id: "saida", external_id: "WA2", direction: "outbound", created_at: minAtras(1), sent_at: minAtras(8) });
+    await refazerEfeitosPendentes(admin, AGORA, "r");
+    expect(pedidos()).toBe(1);
+  });
+
+  it("controle: a escrita depois da pergunta conta, e a que ainda está na fila (sem hora de envio) também", async () => {
+    for (const sent_at of [minAtras(2), null]) {
+      mensagem({ sent_at: minAtras(4) });
+      cair();
+      mensagem({ id: "saida", external_id: "WA2", direction: "outbound", created_at: minAtras(1), sent_at });
+      await refazerEfeitosPendentes(admin, AGORA, "r");
+      expect(pedidos()).toBe(0);
+      for (const t of ["messages", "efeitos_da_entrada"]) tabela(t).length = 0;
+    }
   });
 
   it("a nossa resposta que falhou não conta: a IA ainda deve responder", async () => {

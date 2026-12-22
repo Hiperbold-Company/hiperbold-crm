@@ -37,6 +37,7 @@ interface Op {
   op: "insert" | "update" | "select";
   valores?: Record<string, unknown>;
   filtros: Array<[string, unknown]>;
+  ordem: string[];
 }
 const ops: Op[] = [];
 /** O que o SELECT de `webhook_events_log` do cron devolve. */
@@ -49,7 +50,7 @@ let updateFalha = false;
 let insertAvisoErro: { code: string; message: string } | null = null;
 
 function consulta(tabela: string, op: Op["op"], valores?: Record<string, unknown>) {
-  const registro: Op = { tabela, op, filtros: [], ...(valores ? { valores } : {}) };
+  const registro: Op = { tabela, op, filtros: [], ordem: [], ...(valores ? { valores } : {}) };
   ops.push(registro);
   const resultado = () => {
     if (op === "update") return { data: null, error: updateFalha ? { message: "down" } : null };
@@ -67,7 +68,10 @@ function consulta(tabela: string, op: Op["op"], valores?: Record<string, unknown
       return q;
     };
   }
-  q.order = () => q;
+  q.order = (col: string) => {
+    registro.ordem.push(col);
+    return q;
+  };
   q.limit = () => q;
   q.select = () => q;
   q.maybeSingle = async () => resultado();
@@ -217,6 +221,17 @@ describe("cron webhook-replay", () => {
         ["lt:received_at", expect.any(String)],
       ]),
     );
+    // Quem já falhou mais vai para o fim: linha ruim não segura a das outras empresas.
+    expect(leitura?.ordem).toEqual(["attempts", "received_at"]);
+  });
+
+  it("linhas de conexão excluída morrem e não param a fila das outras empresas", async () => {
+    const orfa = (id: string) => ({ ...linha(id, 0), channel_session_id: null });
+    arquivoPendente = [orfa("o1"), orfa("o2"), orfa("o3"), linha("boa", 0)];
+    const r = await replay();
+    expect(r).toEqual({ lidas: 4, processadas: 1, ainda_falhando: 0, desistidas: 3 });
+    expect(despachos).toBe(1);
+    expect(avisosAbertos()).toEqual([]);
   });
 
   it("banco de volta → reprocessa e marca `processed`", async () => {

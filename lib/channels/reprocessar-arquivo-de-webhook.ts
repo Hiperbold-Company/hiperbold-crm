@@ -126,6 +126,8 @@ export async function reprocessarArquivoDeWebhooks(
     .eq("status", "error")
     .like("error_message", `${PREFIXO_TRANSITORIA}%`)
     .lt("received_at", corte)
+    // Quem já falhou mais vai para o fim: linha ruim não segura a das outras empresas.
+    .order("attempts", { ascending: true })
     .order("received_at", { ascending: true })
     .limit(LOTE);
   if (error) throw new Error(`query_failed: ${error.message}`);
@@ -149,13 +151,21 @@ export async function reprocessarArquivoDeWebhooks(
       continue;
     }
 
+    const sessaoId = linha.channel_session_id;
+    if (!sessaoId) {
+      // A conexão foi excluída (a FK zera a coluna): não há onde entrar. Sem aviso — foi decisão de alguém.
+      await marcarMorta(admin, linha, "replay: canal inexistente ou arquivado", linha.attempts);
+      r.desistidas += 1;
+      continue;
+    }
+
     const base = () =>
       admin
         .from("channel_sessions")
         .select(
           "id, organization_id, waha_session_name, webhook_secret_encrypted, status, is_warmup_complete, warmup_started_at",
         )
-        .eq("id", linha.channel_session_id ?? "")
+        .eq("id", sessaoId)
         .eq("organization_id", linha.organization_id);
     const { data: session, error: sessErr } = await queryTolerantToMissingArchived(
       () => base().is(ARCHIVED_AT, null).maybeSingle(),

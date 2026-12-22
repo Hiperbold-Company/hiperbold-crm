@@ -97,17 +97,23 @@ async function jaPediuResposta(db: SupabaseClient, organizationId: string, messa
   return (data ?? []).length > 0;
 }
 
-/** `true` se alguém (gente ou IA) já escreveu nesta conversa depois da mensagem. Envio que falhou não chegou. */
+/**
+ * `true` se alguém (gente ou IA) já escreveu nesta conversa depois da mensagem. Envio que falhou não chegou.
+ *
+ * Depois nos DOIS relógios: gravada depois (quem escreveu antes de a mensagem aparecer não a leu) e
+ * escrita depois (a resposta antiga retomada após a pergunta também é gravada depois dela).
+ */
 async function jaRespondida(db: SupabaseClient, organizationId: string, m: Mensagem): Promise<boolean> {
-  const { data, error } = await db
+  let consulta = db
     .from("messages")
     .select("id")
     .eq("organization_id", organizationId)
     .eq("conversation_id", m.conversation_id)
     .eq("direction", "outbound")
     .neq("status", "failed")
-    .gt("created_at", m.created_at)
-    .limit(1);
+    .gt("created_at", m.created_at);
+  if (m.sent_at) consulta = consulta.or(`sent_at.is.null,sent_at.gt.${new Date(m.sent_at).toISOString()}`);
+  const { data, error } = await consulta.limit(1);
   if (error) throw new FalhaTransitoriaDeIngestao("messages", error);
   return (data ?? []).length > 0;
 }
