@@ -230,7 +230,7 @@ function CorpoDoPainel({
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <Label htmlFor="iniciar-conversa-mensagem">{t("Primeira mensagem")}</Label>
+            <Label htmlFor="iniciar-conversa-mensagem" className="shrink-0">{t("Primeira mensagem")}</Label>
             {listaDeModelos.length > 0 && (
               <Select
                 value={modelo}
@@ -241,7 +241,7 @@ function CorpoDoPainel({
                 }}
               >
                 <SelectTrigger
-                  className="h-7 w-auto gap-1 text-xs"
+                  className="h-7 w-auto min-w-0 gap-1 text-xs"
                   aria-label={t("Usar modelo de mensagem")}
                 >
                   <SelectValue placeholder={t("Usar modelo de mensagem")} />
