@@ -8,6 +8,58 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.33.0] — 2026-12-22
+
+### Adicionado
+
+- **Aviso quando o número aparece conectado mas não entrega** Na conexão por QR da própria instalação, se as mensagens saem e nenhuma é confirmada pelo WhatsApp, a Central abre um aviso para a equipe conferir. O sistema só avisa: não reinicia nem desconecta nada. O aviso fecha sozinho quando as entregas voltam.
+
+### Alterado
+
+- **Conexão que não sobe tem saída, e pausar um canal pede confirmação** Se o QR não aparece em 30 segundos, a janela avisa e oferece gerar outro, com confirmação. Quem não é administrador vê o aviso, sem o botão.
+
+  Pausar um canal agora mostra o que vai parar e pede confirmação. Retomar continua direto.
+
+- **Grupo ligado aparece na hora, e a lista vazia explica o motivo** Ao ligar um grupo em Conexões, a conversa dele já aparece na caixa de entrada, sem esperar a primeira mensagem.
+
+  Se a lista de grupos vier vazia porque a leitura está bloqueada, a tela explica e oferece o botão "Liberar a leitura de grupos".
+
+- **Conexão que cai e volta várias vezes vira um aviso só** Quando a conexão cai, volta e cai de novo em até 10 minutos, a Central reabre o mesmo aviso e mostra a contagem ("3 quedas desde 13:19") em vez de criar outro. O aviso por e-mail continua como estava.
+
+### Corrigido
+
+- **Responder um caso pelo WhatsApp usa um código curto** O aviso de caso pedia para digitar o identificador inteiro, com 36 caracteres. Agora o aviso mostra um código curto, como #0B1F, e o comando é "RESPONDER #0B1F" ou "PERGUNTAR #0B1F" seguido da sua mensagem. Avisos antigos, com o identificador inteiro, continuam funcionando.
+
+- **A tela de aviso no WhatsApp diz quais conexões mandam o aviso de transferência** Em conexão oficial, que só envia modelos aprovados, o aviso de teste e os avisos de casos chegavam, mas o aviso de transferência para atendimento humano não, e a tela dizia o contrário. Agora a tela explica que esse aviso exige uma conexão que aceite texto livre. O envio não mudou.
+
+- **Botões do funil não saem mais da tela em tablet** No visual atual, em telas na faixa de um tablet em pé com o menu aberto, os botões do topo do funil podiam passar da borda. Agora eles descem para a linha de baixo.
+
+- **O cartão da passagem não lista como já dito o que a IA não chegou a enviar** Quando a revisão barrava a resposta da IA antes do envio, o cartão "Por que a IA passou para você" ainda listava aquele conteúdo em "A IA já tentou", e quem assumia achava que o cliente já tinha lido. Agora o que foi barrado fica fora dessa lista.
+
+- **Botão Enviar não sai mais da tela em tablet** No visual atual, em um tablet em pé com o menu aberto, o botão Enviar da conversa podia passar da borda da tela. Agora o campo de mensagem e o botão descem juntos para a linha de baixo quando não cabem ao lado dos ícones.
+
+- **Janelas e painéis não rolam mais para os lados no celular** No celular, a janela "Nova conversa" e a ficha do contato podiam ser arrastadas para os lados. Agora o conteúdo fica na largura da tela e só rola na vertical.
+
+- **Mensagem que falhou ao entrar é refeita sozinha, em todas as conexões de WhatsApp** Quando uma mensagem chega e o sistema falha no meio do caminho, ela agora é refeita sozinha em todas as conexões de WhatsApp. Antes isso só existia no WhatsApp por QR da própria instalação.
+
+  A IA só responde a mensagem refeita que tem até 10 minutos. A mais antiga entra na conversa e abre um aviso na Central, para a equipe responder.
+
+  Se a mensagem entrou mas a resposta da IA, ou o pedido "PARE", não foi registrado, o sistema refaz só o que faltou, sem duplicar.
+
+  A resposta que a equipe deu pelo celular durante a falha também entra na conversa e pausa a IA, contando da hora em que foi escrita.
+
+- **Número refeito em outra conexão continua na mesma conversa** Quando uma conexão é excluída e o mesmo número é conectado de novo, o cliente que escreve volta para a conversa que já existia, com o histórico, o responsável e o estado da IA como estavam. Antes nascia outra conversa. Duas conexões ativas nunca se misturam.
+
+- **Trocar o número de uma conexão recomeça o aquecimento** Ao reconectar com outro número, o período de aquecimento recomeça, porque o número é novo para o WhatsApp, e a Central avisa. Reconectar com o mesmo número não muda nada.
+
+- **Código Pix sem assinatura, reações e edição em grupos** O código Pix copia e cola agora sai limpo, sem o nome do atendente junto, para o cliente conseguir colar no banco.
+
+  No WhatsApp por QR da própria instalação: a reação aparece na mensagem certa, a legenda de foto enviada pelo celular entra na conversa, e dá para editar e apagar mensagens em grupos. A mensagem editada mantém a assinatura de quem enviou.
+
+- **Responder a um caso pelo WhatsApp funciona também nas conexões por QR da UAZAPI** O número configurado para receber os avisos de caso agora consegue responder pelo WhatsApp em qualquer tipo de conexão. Antes, nas conexões da UAZAPI, a resposta virava uma conversa comum e o caso continuava aberto.
+
+  As mensagens desse número deixam de abrir conversa nessas conexões, como já acontecia nas outras.
+
 ## [2.32.0] — 2026-12-22
 
 ### Adicionado
@@ -16074,7 +16126,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.32.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.33.0...HEAD
+[2.33.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.32.0...v2.33.0
 [2.32.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.31.0...v2.32.0
 [2.31.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.30.1...v2.31.0
 [2.30.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.30.0...v2.30.1
