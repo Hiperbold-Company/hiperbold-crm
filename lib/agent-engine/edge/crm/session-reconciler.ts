@@ -273,7 +273,9 @@ const SQL_AVISO_DA_PASSAGEM = `(m.metadata->>'ai_actor_id' is not distinct from 
  * O instante: `force_human` e o silêncio não guardam quando foram ligados. Os dois
  * caminhos de passagem carimbam `last_handoff_at` na mesma escrita do silêncio, e a
  * devolução limpa os dois juntos. Pessoa que respondeu depois (no CRM ou no celular) cala
- * esta mensagem mesmo com o silêncio já vencido: a resposta é velha. Saudação automática do
+ * esta mensagem mesmo com o silêncio já vencido: a resposta é velha. A linha do celular só
+ * prova isso junto da pausa que ela grava (`pausarIaPorAtendimentoManual` carimba
+ * `last_handoff_at`): sozinha, pode ser o eco desta mesma mensagem. Saudação automática do
  * aplicativo não é pessoa. `ai_opt_out` dispensa instante:
  * só gente o liga, e vale para sempre.
  */
@@ -289,7 +291,8 @@ const SQL_IA_CALADA = `(m.sent_via = 'ai' and not ${SQL_DE_PESSOA}
           where h.organization_id = v.organization_id and h.conversation_id = v.id
             and h.direction = 'outbound' and h.created_at > m.created_at
             and (h.sent_by_user_id is not null or h.sent_on_behalf_of_user_id is not null
-              or (h.sent_via = 'external_device' and ${sqlNaoEhRespostaAutomatica('h')})))))))`;
+              or (h.sent_via = 'external_device' and ${sqlNaoEhRespostaAutomatica('h')}
+                and (v.bot_silenced_until > now() or v.last_handoff_at > m.created_at))))))))`;
 
 /**
  * O vigia só manda texto, e para um destino que ele saiba montar (`chatIdOf`). A linha sem

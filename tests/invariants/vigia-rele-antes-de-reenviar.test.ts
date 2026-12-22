@@ -184,9 +184,9 @@ describe("a IA foi calada enquanto a mensagem esperava", () => {
     );
   }
 
-  /** Saída feita fora do CRM, com o silêncio dela já vencido. */
+  /** Saída feita fora do CRM: a pausa que ela gravou (com o carimbo) já venceu. */
   async function falaDoCelular(m: Presa, metadata: Record<string, string>): Promise<void> {
-    await pool.query("update conversations set bot_silenced_until = now() - interval '1 minute' where id = $1", [m.conversa]);
+    await pool.query("update conversations set bot_silenced_until = now() - interval '1 minute', last_handoff_at = now() where id = $1", [m.conversa]);
     await pool.query(
       `insert into messages (organization_id, conversation_id, channel_session_id, contact_id, type, direction, status, body, sent_via, metadata, sent_at)
        values ($1, $2, $3, $4, 'text', 'outbound', 'sent', 'oi, sou eu', 'external_device', $5, now())`,
@@ -230,6 +230,14 @@ describe("a IA foi calada enquanto a mensagem esperava", () => {
     await rodada();
     expect(pedidos).toEqual([]);
     expect((await linha(m)).status).toBe("failed");
+  });
+
+  it("CONTROLE: o eco da própria mensagem não grava pausa, e a mensagem sai", async () => {
+    const m = await presa("resposta da IA");
+    await falaDoCelular(m, {});
+    await pool.query("update conversations set last_handoff_at = null where id = $1", [m.conversa]);
+    await rodada();
+    expect(pedidos).toHaveLength(1);
   });
 
   it("CONTROLE: saudação automática do aplicativo não é pessoa, e a resposta sai", async () => {
