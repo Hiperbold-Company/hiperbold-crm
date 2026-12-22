@@ -1093,6 +1093,9 @@ export const AUDIT_ACTIONS = [
   "lead.product_added",
   "lead.product_updated",
   "lead.product_removed",
+  // As vendas registradas no negócio (migration 1305). O metadata leva o id, o valor e o dia, nunca a observação.
+  "lead.sale_registered",
+  "lead.sale_removed",
   // Uma pessoa mudou a etapa de um negócio sem responsável e passou a ser a responsável
   // (regra opt-in da organização, `assign_owner_on_move`). Uma linha por negócio assumido.
   "lead.owner_assumed_on_move",

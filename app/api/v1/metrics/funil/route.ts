@@ -43,7 +43,7 @@ import {
   type LeadDaJanela,
   montarRelatorioDeFunil,
 } from "@/lib/metrics/funil";
-import { separarValoresDoPeriodo } from "@/lib/metrics/valores-do-periodo";
+import { type NegocioComValor, separarValoresDoPeriodo } from "@/lib/metrics/valores-do-periodo";
 import { lerPaginado } from "@/lib/supabase/pagina";
 import { createClient } from "@/lib/supabase/server";
 
@@ -149,16 +149,17 @@ export async function GET(req: NextRequest): Promise<Response> {
   const supabase = await createClient();
   const orgId = activeOrg.orgId;
 
-  // Seis leituras na mesma janela. A de leads vem em DOIS filtros (criados e
+  // Sete leituras na mesma janela. A de leads vem em DOIS filtros (criados e
   // encerrados) e o resultado é unido por id: é a base declarada do relatório,
   // "criados OU encerrados na janela", sem depender de `.or()` com dois
-  // predicados compostos. As TRÊS de linha são paginadas (`lerPaginado`), cada
+  // predicados compostos. As QUATRO de linha são paginadas (`lerPaginado`), cada
   // uma ordenada pela coluna da própria janela e depois por `id`: sem isso o
   // PostgREST corta em `max_rows` (1000) e devolve um pedaço arbitrário.
   const [
     leituraDeAtividades,
     leituraDeCriados,
     leituraDeEncerrados,
+    leituraDeGanhos,
     etapasRes,
     funisRes,
     atritoRes,
@@ -203,6 +204,21 @@ export async function GET(req: NextRequest): Promise<Response> {
         .order("id", { ascending: false })
         .range(inicio, fim),
     ),
+    // O DINHEIRO do período: ganhos sem venda registrada + cada venda registrada (migration 1306).
+    lerPaginado<NegocioComValor>((inicio, fim, contar) =>
+      supabase
+        .from("crm_ganhos")
+        .select(
+          "status, closed_at, currency, value_cents, recurring_value_cents, recurring_period, conta_venda",
+          contar ? { count: "exact" } : undefined,
+        )
+        .eq("organization_id", orgId)
+        .gte("closed_at", de)
+        .lt("closed_at", ate)
+        .order("closed_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(inicio, fim),
+    ),
     supabase
       .from("crm_stages")
       .select("id, name, pipeline_id, position")
@@ -215,6 +231,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     ["crm_lead_activities", leituraDeAtividades.erro],
     ["crm_leads: criados", leituraDeCriados.erro],
     ["crm_leads: encerrados", leituraDeEncerrados.erro],
+    ["crm_ganhos", leituraDeGanhos.erro],
   ]) {
     if (erro) return fail("internal_error", `${nome}: ${erro}`, 500, { requestId });
   }
@@ -299,23 +316,22 @@ export async function GET(req: NextRequest): Promise<Response> {
   );
 
   const truncado =
-    leituraDeAtividades.truncado || leituraDeCriados.truncado || leituraDeEncerrados.truncado;
+    leituraDeAtividades.truncado || leituraDeCriados.truncado || leituraDeEncerrados.truncado || leituraDeGanhos.truncado;
 
   // ─── As DUAS parcelas do período (fatia 2, item 1, da #3602) ──────────────
   //
   // O funil somava `value_cents` (na matriz por origem) e não conhecia
   // `recurring_value_cents`: para quem vende setup + mensalidade, o painel
   // mostrava só o setup e a recorrência nova do mês não aparecia em número
-  // nenhum. O bloco abaixo lê os ganhos da janela — os MESMOS que a leitura de
-  // encerrados já trouxe, sem consulta nova — e devolve "vendido único" e
+  // nenhum. O bloco abaixo usa a leitura de `crm_ganhos` e devolve "vendido único" e
   // "recorrência nova (mensal)" lado a lado. Nunca somados: cada um no seu
   // campo, e `unico.centavos`/`recorrente_mensal.centavos` ficam `null` quando
   // a janela mistura moedas (aí vale `por_moeda`).
   const valoresDoPeriodo = separarValoresDoPeriodo({
-    negocios: leituraDeEncerrados.linhas,
+    negocios: leituraDeGanhos.linhas,
     janela: { from: de, to: ate },
     moedaDaOrganizacao: activeOrg.currency ?? null,
-    truncado: leituraDeEncerrados.truncado,
+    truncado: leituraDeGanhos.truncado,
   });
 
   return ok(

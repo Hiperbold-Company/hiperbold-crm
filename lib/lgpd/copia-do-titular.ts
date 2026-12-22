@@ -93,6 +93,7 @@ export const O_QUE_FICA = {
   messages_count_total: "quantas mensagens ele trocou",
   messages_recent: "as 100 mensagens mais recentes dele",
   leads: "as oportunidades abertas para ele: título, estado e valor",
+  lead_sales: "as compras registradas nos negócios dele: valor, moeda e dia",
   honorarios_contratos: "o contrato de honorários dele (sem a divisão interna do escritório)",
   honorarios_parcelas: "as parcelas que ele paga",
   cadencias_inscricoes: "as sequências de e-mail nas quais foi inscrito, autorização de abertura e descadastro",
@@ -210,6 +211,7 @@ export const CAMPOS_DA_EQUIPE: Readonly<Record<string, Readonly<Record<string, s
  * `agent` não é nota de pessoa: sai em todo país (`ATORES_DO_CASO_QUE_ESCREVEM_PARA_A_EQUIPE`).
  */
 export const NOTAS_SOBRE_O_TITULAR: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  lead_sales: { observacao: "anotação da equipe ao registrar a venda no negócio dele" },
   sales: { notes: "anotação que o atendente escreveu na comanda" },
   "b2b.pessoa": { notes: "anotação da equipe sobre a pessoa na base de empresas" },
   "b2b.vinculos": { notes: "anotação da equipe sobre o vínculo com a empresa" },

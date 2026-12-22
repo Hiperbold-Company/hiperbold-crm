@@ -207,6 +207,12 @@ export type ActivityType =
    */
   | "lead_product_added"
   | "lead_product_removed"
+  /**
+   * UMA VENDA FOI REGISTRADA OU EXCLUÍDA (`crm_lead_vendas`, migration 1305). Muda o valor do negócio por
+   * gatilho, como os produtos. O `reason` traz o dia da venda, nunca o valor nem a observação.
+   */
+  | "lead_sale_registered"
+  | "lead_sale_removed"
   | "proposal_drafted"
   | "proposal_sent"
   | "proposal_accepted"
@@ -368,6 +374,8 @@ export const ACTIVITY_LABELS: Record<ActivityType, string> = {
   lead_owner_assumed: "Assumiu o negócio",
   lead_product_added: "Produto adicionado",
   lead_product_removed: "Produto removido",
+  lead_sale_registered: "Venda registrada",
+  lead_sale_removed: "Venda excluída",
   proposal_drafted: "Rascunho de proposta criado",
   proposal_sent: "Proposta enviada",
   proposal_accepted: "Proposta aceita",

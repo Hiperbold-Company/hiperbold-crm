@@ -22,6 +22,8 @@ import { EditorDeEtiquetasDoNegocio } from "@/components/kanban/EditorDeEtiqueta
 import { lerRecorrenciaDoFormulario } from "@/lib/leads/valor-recorrente";
 import { CaretDown, CaretRight } from "@/lib/ui/icons";
 import { EcoDoValor } from "./EcoDoValor";
+import { useVendasDoNegocio } from "@/hooks/leads/useVendasDoNegocio";
+import { somaDasVendas } from "@/lib/schemas/lead-vendas";
 import { ItensDoNegocio } from "./ItensDoNegocio";
 import type { CampoConfirmadoDoDocumento } from "./RevisaoDoDocumento";
 
@@ -98,6 +100,12 @@ export function LeadFieldsForm({ lead, pipelineId, fieldDefs = [], onSaved, onCa
   const podeEditarItens = usePermission("lead.items.edit");
   const [somaDosProdutos, setSomaDosProdutos] = useState<number | null>(null);
   const ultimaSoma = useRef<number | null>(null);
+  // Com VENDAS registradas o valor é a soma delas (migration 1305) e não se digita nem se envia. Só volta
+  // a ser digitado quando o negócio relido diz que não há mais venda: aí o campo recebe o valor de volta.
+  const vendas = useVendasDoNegocio(lead.id);
+  const valorPelasVendas = lead.valor_pelas_vendas === true || (vendas.data?.length ?? 0) > 0;
+  const somaDasVendasDoNegocio =
+    vendas.data && vendas.data.length > 0 ? somaDasVendas(vendas.data) : lead.value_cents;
 
   const form = useForm<FormShape>({
     defaultValues: {
@@ -123,6 +131,13 @@ export function LeadFieldsForm({ lead, pipelineId, fieldDefs = [], onSaved, onCa
     setCamposCarregados(lead.custom_fields ?? {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lead.id]);
+
+  const tinhaVendas = useRef(valorPelasVendas);
+  useEffect(() => {
+    if (tinhaVendas.current && !valorPelasVendas) form.setValue("valueReais", centsToReais(lead.value_cents));
+    tinhaVendas.current = valorPelasVendas;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [valorPelasVendas]);
 
   useImperativeHandle(controle, () => ({
     confirmarCampo(confirmacao) {
@@ -151,7 +166,7 @@ export function LeadFieldsForm({ lead, pipelineId, fieldDefs = [], onSaved, onCa
   async function onSubmit(values: FormShape) {
     const reais = values.valueReais.trim();
     let valueCents: number | null = null;
-    if (somaDosProdutos === null && reais.length > 0) {
+    if (!valorPelasVendas && somaDosProdutos === null && reais.length > 0) {
       // A MESMA moeda que o rótulo do campo mostra ao lado («Valor ($)»): é ela
       // que decide se a vírgula é decimal ou separador de milhar (#3331).
       valueCents = parseReaisToCents(reais, moedaDoValor);
@@ -190,7 +205,7 @@ export function LeadFieldsForm({ lead, pipelineId, fieldDefs = [], onSaved, onCa
       title: values.title.trim(),
       description: values.description.trim() ? values.description.trim() : null,
       // Com produtos o valor é a soma deles, que o banco mantém: não se envia.
-      ...(somaDosProdutos === null ? { value_cents: valueCents } : {}),
+      ...(!valorPelasVendas && somaDosProdutos === null ? { value_cents: valueCents } : {}),
       ...leitura.trio,
       expected_close_date: values.expected_close_date || null,
       // Só o que a pessoa alterou (issue #2132) — o merge continua do servidor.
@@ -250,15 +265,28 @@ export function LeadFieldsForm({ lead, pipelineId, fieldDefs = [], onSaved, onCa
             {/* O rótulo segue a moeda do NEGÓCIO (a organização é a reserva):
                   `R$` em duro mentia para quem opera em euro. */}
             <Label htmlFor="valueReais">{t("Valor")} ({simboloDaMoeda(moedaDoValor)})</Label>
-            <Input
-              id="valueReais"
-              inputMode="decimal"
-              placeholder="0,00"
-              readOnly={somaDosProdutos !== null}
-              className={somaDosProdutos !== null ? "bg-muted/40" : undefined}
-              {...form.register("valueReais")}
-            />
-            {somaDosProdutos !== null ? (
+            {valorPelasVendas ? (
+              <Input
+                id="valueReais"
+                readOnly
+                className="bg-muted/40"
+                value={centsToReais(somaDasVendasDoNegocio)}
+              />
+            ) : (
+              <Input
+                id="valueReais"
+                inputMode="decimal"
+                placeholder="0,00"
+                readOnly={somaDosProdutos !== null}
+                className={somaDosProdutos !== null ? "bg-muted/40" : undefined}
+                {...form.register("valueReais")}
+              />
+            )}
+            {valorPelasVendas ? (
+              <p className="text-xs text-muted-foreground" data-testid="valor-pelas-vendas">
+                {t("Soma das vendas registradas neste negócio.")}
+              </p>
+            ) : somaDosProdutos !== null ? (
               <p className="text-xs text-muted-foreground" data-testid="valor-pela-soma">
                 {t("Soma dos produtos deste negócio.")}
               </p>

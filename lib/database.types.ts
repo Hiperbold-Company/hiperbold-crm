@@ -9144,6 +9144,58 @@ export type Database = {
           },
         ];
       };
+      crm_lead_vendas: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          data: string;
+          id: string;
+          lead_id: string;
+          observacao: string | null;
+          organization_id: string;
+          valor_cents: number;
+          vendida_em: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          data: string;
+          id?: string;
+          lead_id: string;
+          observacao?: string | null;
+          organization_id: string;
+          valor_cents: number;
+          vendida_em?: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          data?: string;
+          id?: string;
+          lead_id?: string;
+          observacao?: string | null;
+          organization_id?: string;
+          valor_cents?: number;
+          vendida_em?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "crm_lead_vendas_lead_id_fkey";
+            columns: ["lead_id"];
+            isOneToOne: false;
+            referencedRelation: "crm_leads";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "crm_lead_vendas_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       crm_leads: {
         Row: {
           assigned_at: string | null;
@@ -9178,6 +9230,8 @@ export type Database = {
           tags: string[];
           title: string;
           updated_at: string;
+          valor_digitado_cents: number | null;
+          valor_pelas_vendas: boolean;
           value_cents: number | null;
           webhook_source_id: string | null;
           won_reason: string | null;
@@ -9218,6 +9272,8 @@ export type Database = {
           tags?: string[];
           title: string;
           updated_at?: string;
+          valor_digitado_cents?: number | null;
+          valor_pelas_vendas?: boolean;
           value_cents?: number | null;
           webhook_source_id?: string | null;
           won_reason?: string | null;
@@ -9255,6 +9311,8 @@ export type Database = {
           tags?: string[];
           title?: string;
           updated_at?: string;
+          valor_digitado_cents?: number | null;
+          valor_pelas_vendas?: boolean;
           value_cents?: number | null;
           webhook_source_id?: string | null;
           won_reason?: string | null;
@@ -17523,6 +17581,32 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      crm_ganhos: {
+        Row: {
+          closed_at: string | null;
+          contact_id: string | null;
+          conta_venda: boolean | null;
+          currency: string | null;
+          id: string | null;
+          lead_id: string | null;
+          organization_id: string | null;
+          owner_user_id: string | null;
+          pipeline_id: string | null;
+          recurring_months: number | null;
+          recurring_period: string | null;
+          recurring_value_cents: number | null;
+          stage_id: string | null;
+          status: string | null;
+          status_do_negocio: string | null;
+          tags_efetivas: string[] | null;
+          title: string | null;
+          updated_at: string | null;
+          value_cents: number | null;
+          venda_id: string | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
       };
       external_db_connections_safe: {
         Row: {

@@ -44,9 +44,12 @@ const listaSchema = z.object({
 
 interface LinhaDoBanco {
   id: string;
+  /** Preenchido quando a linha é uma venda registrada (tipo `ganhos`). */
+  venda_id?: string | null;
   title: string;
   status: string;
   value_cents: number | null;
+  valor_pelas_vendas?: boolean;
   currency: string | null;
   tags: string[] | null;
   created_at: string;
@@ -57,6 +60,14 @@ interface LinhaDoBanco {
   stage_id: string;
   contato: { display_name: string | null; name: string | null } | null;
   etapa: { name: string } | null;
+}
+
+interface GanhoDaLista {
+  id: string;
+  lead_id: string;
+  venda_id: string | null;
+  value_cents: number | null;
+  closed_at: string | null;
 }
 
 export async function GET(req: NextRequest): Promise<Response> {
@@ -93,10 +104,42 @@ export async function GET(req: NextRequest): Promise<Response> {
     }
   }
 
+  const inicio = (pagina - 1) * POR_PAGINA;
+
+  // Os GANHOS saem de `crm_ganhos` (migration 1306), a mesma população do cartão: negócio Ganho sem
+  // venda registrada + cada venda registrada. A view não carrega embed, então a página vem dela e o
+  // resto de cada negócio vem de `crm_leads`, na mesma RLS.
+  let ganhosDaPagina: GanhoDaLista[] | null = null;
+  let totalDeGanhos = 0;
+  if (tipo === "ganhos") {
+    let g = supabase
+      .from("crm_ganhos")
+      .select("id, lead_id, venda_id, value_cents, closed_at", { count: "exact" })
+      .eq("organization_id", pedido.orgId)
+      .eq("conta_venda", true)
+      .gte("closed_at", from)
+      .lt("closed_at", to);
+    if (pedido.pipelineId) g = g.eq("pipeline_id", pedido.pipelineId);
+    if (pedido.ownerUserId) g = g.eq("owner_user_id", pedido.ownerUserId);
+    if (grafias && pedido.tag) {
+      g = g.filter("tags_efetivas", "cs", literalDeArrayDoPostgres([normalizarTag(pedido.tag)]));
+    }
+    const { data: lidos, error: erroDosGanhos, count } = await g
+      .order("closed_at", { ascending: false })
+      .order("id")
+      .range(inicio, inicio + POR_PAGINA - 1);
+    if (erroDosGanhos) return falhaInterna("internal_error", erroDosGanhos, { requestId });
+    ganhosDaPagina = (lidos ?? []) as unknown as GanhoDaLista[];
+    totalDeGanhos = count ?? 0;
+    if (ganhosDaPagina.length === 0) {
+      return ok({ tipo, pagina, por_pagina: POR_PAGINA, total: totalDeGanhos, negocios: [] }, { requestId });
+    }
+  }
+
   let q = supabase
     .from("crm_leads")
     .select(
-      "id, title, status, value_cents, currency, tags:tags_efetivas, created_at, closed_at, stage_changed_at, owner_user_id, pipeline_id, stage_id, contato:contacts!crm_leads_contact_id_fkey(display_name, name), etapa:crm_stages!crm_leads_stage_id_fkey(name)",
+      "id, title, status, value_cents, valor_pelas_vendas, currency, tags:tags_efetivas, created_at, closed_at, stage_changed_at, owner_user_id, pipeline_id, stage_id, contato:contacts!crm_leads_contact_id_fkey(display_name, name), etapa:crm_stages!crm_leads_stage_id_fkey(name)",
       { count: "exact" },
     )
     .eq("organization_id", pedido.orgId);
@@ -117,7 +160,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       q = q.eq("status", "open").gte("created_at", from).lt("created_at", to).order("created_at", { ascending: false });
       break;
     case "ganhos":
-      q = q.eq("status", "won").gte("closed_at", from).lt("closed_at", to).order("closed_at", { ascending: false });
+      q = q.in("id", [...new Set((ganhosDaPagina ?? []).map((g) => g.lead_id))]);
       break;
     case "perdidos":
       q = q
@@ -132,10 +175,18 @@ export async function GET(req: NextRequest): Promise<Response> {
       break;
   }
 
-  const inicio = (pagina - 1) * POR_PAGINA;
-  const { data, error, count } = await q.order("id").range(inicio, inicio + POR_PAGINA - 1);
+  const daPagina = ganhosDaPagina ? 0 : inicio;
+  const { data, error, count } = await q.order("id").range(daPagina, daPagina + POR_PAGINA - 1);
   if (error) return falhaInterna("internal_error", error, { requestId });
-  const linhas = (data ?? []) as unknown as LinhaDoBanco[];
+  let linhas = (data ?? []) as unknown as LinhaDoBanco[];
+  if (ganhosDaPagina) {
+    const porId = new Map(linhas.map((l) => [l.id, l]));
+    linhas = ganhosDaPagina.flatMap((g) => {
+      const l = porId.get(g.lead_id);
+      if (!l) return [];
+      return [{ ...l, venda_id: g.venda_id, value_cents: g.value_cents, closed_at: g.closed_at, valor_pelas_vendas: false }];
+    });
+  }
 
   // A barra de progresso precisa da ordem das etapas de cada funil da página.
   const funis = [...new Set(linhas.map((l) => l.pipeline_id))];
@@ -164,17 +215,19 @@ export async function GET(req: NextRequest): Promise<Response> {
       tipo,
       pagina,
       por_pagina: POR_PAGINA,
-      total: count ?? 0,
+      total: ganhosDaPagina ? totalDeGanhos : (count ?? 0),
       negocios: linhas.map((l) => {
         const criado = new Date(l.created_at);
         const fim = l.closed_at ? new Date(l.closed_at) : agora;
         return {
           id: l.id,
+          venda_id: l.venda_id ?? null,
           titulo: l.title,
           contato: nomeDoContato(l.contato),
           tags: l.tags ?? [],
           status: l.status,
-          value_cents: l.value_cents,
+          // Aberto ou perdido com vendas: o valor já entrou como venda, como no cartão. "Criados" mostra a soma.
+          value_cents: l.valor_pelas_vendas && tipo !== "criados" ? null : l.value_cents,
           currency: l.currency,
           owner_user_id: l.owner_user_id,
           owner_name: l.owner_user_id ? (nomes.get(l.owner_user_id) ?? null) : null,

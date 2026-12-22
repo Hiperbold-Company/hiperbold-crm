@@ -1,0 +1,183 @@
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { audit } from "@/lib/audit";
+import { requireRole } from "@/lib/auth/require-role";
+import { requireSupportWrite } from "@/lib/impersonate/support";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+import {
+  clienteDeItens,
+  criarBancoDeItens,
+  type BancoDeItens,
+} from "@/tests/unit/helpers/banco-de-itens-em-memoria";
+
+vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
+vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
+vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
+vi.mock("@/lib/impersonate/support", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/impersonate/support")>()),
+  requireSupportWrite: vi.fn(async () => null),
+}));
+
+const EU = "11111111-1111-4111-8111-111111111111";
+const COLEGA = "11111111-1111-4111-8111-111111111112";
+const ORG = "22222222-2222-4222-8222-222222222222";
+const OUTRA = "33333333-3333-4333-8333-333333333333";
+const NEGOCIO = "44444444-4444-4444-8444-444444444444";
+const NEGOCIO_DE_FORA = "55555555-5555-4555-8555-555555555555";
+const MINHA = "77777777-7777-4777-8777-777777777771";
+const DO_COLEGA = "77777777-7777-4777-8777-777777777772";
+const DE_FORA = "77777777-7777-4777-8777-777777777773";
+
+let banco: BancoDeItens;
+
+function entrarComo(role: string) {
+  vi.mocked(requireRole).mockResolvedValue({
+    ok: true,
+    user: { id: EU, idioma: "pt-BR" },
+    org: { orgId: ORG, role, timezone: "America/Sao_Paulo" },
+  } as never);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T02:00:00Z") }); // 21/12 em São Paulo
+  const venda = (id: string, organization_id: string, lead_id: string, created_by: string) => ({
+    id, organization_id, lead_id, created_by, valor_cents: 500, data: "2026-12-01", observacao: null,
+  });
+  banco = criarBancoDeItens({
+    crm_leads: [
+      { id: NEGOCIO, organization_id: ORG, contact_id: null, value_cents: 500 },
+      { id: NEGOCIO_DE_FORA, organization_id: OUTRA, contact_id: null, value_cents: 500 },
+    ],
+    crm_lead_vendas: [
+      venda(MINHA, ORG, NEGOCIO, EU),
+      venda(DO_COLEGA, ORG, NEGOCIO, COLEGA),
+      venda(DE_FORA, OUTRA, NEGOCIO_DE_FORA, EU),
+    ],
+    crm_lead_activities: [],
+  });
+  vi.mocked(createClient).mockResolvedValue(clienteDeItens(banco));
+  vi.mocked(createAdminClient).mockReturnValue(clienteDeItens(banco));
+  entrarComo("agent");
+  return () => vi.useRealTimers();
+});
+
+const VALIDA = { valor_cents: 18000, data: "2026-12-21", observacao: "  plano anual " };
+
+async function registrar(corpo: unknown, negocio = NEGOCIO, cabecalhos: Record<string, string> = {}) {
+  const { POST } = await import("./route");
+  return POST(
+    new NextRequest("http://localhost/api/v1/leads/x/vendas", {
+      method: "POST",
+      body: JSON.stringify(corpo),
+      headers: { "content-type": "application/json", ...cabecalhos },
+    }),
+    { params: Promise.resolve({ id: negocio }) },
+  );
+}
+
+async function excluir(vendaId: string, negocio = NEGOCIO) {
+  const { DELETE } = await import("./[vendaId]/route");
+  return DELETE(new NextRequest("http://localhost/x", { method: "DELETE" }), {
+    params: Promise.resolve({ id: negocio, vendaId }),
+  });
+}
+
+describe("POST /api/v1/leads/:id/vendas", () => {
+  it("grava na organização da sessão, em quem registrou, e audita sem a observação", async () => {
+    const res = await registrar({ ...VALIDA, organization_id: OUTRA, created_by: COLEGA });
+    expect(res.status).toBe(201);
+    expect(banco.inseridos.crm_lead_vendas).toEqual([
+      expect.objectContaining({
+        organization_id: ORG, lead_id: NEGOCIO, valor_cents: 18000, data: "2026-12-21",
+        observacao: "plano anual", created_by: EU,
+      }),
+    ]);
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "lead.sale_registered", organizationId: ORG }));
+    expect(JSON.stringify(vi.mocked(audit).mock.calls)).not.toContain("plano anual");
+    const atividade = banco.inseridos.crm_lead_activities?.[0];
+    expect(atividade).toMatchObject({ type: "lead_sale_registered", lead_id: NEGOCIO });
+    expect(JSON.stringify(atividade)).not.toMatch(/plano anual|18000/);
+    expect(JSON.stringify(await res.json())).not.toContain("plano anual");
+  });
+
+  it.each([
+    ["valor zero", { ...VALIDA, valor_cents: 0 }],
+    ["valor quebrado", { ...VALIDA, valor_cents: 10.5 }],
+    ["valor acima do teto", { ...VALIDA, valor_cents: 10_000_000_001 }],
+    ["amanhã no fuso da empresa", { ...VALIDA, data: "2026-12-22" }],
+    ["data que não existe", { ...VALIDA, data: "2026-02-30" }],
+    ["observação longa", { ...VALIDA, observacao: "x".repeat(501) }],
+    ["sem corpo", null],
+  ])("recusa %s com 422 e não grava", async (_nome, corpo) => {
+    expect((await registrar(corpo)).status).toBe(422);
+    expect(banco.inseridos.crm_lead_vendas).toBeUndefined();
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("negócio de outra empresa, ou que a pessoa não enxerga, é 404 e nada é gravado", async () => {
+    expect((await registrar(VALIDA, NEGOCIO_DE_FORA)).status).toBe(404);
+    expect((await registrar(VALIDA, "nao-e-uuid")).status).toBe(404);
+    expect(banco.inseridos.crm_lead_vendas).toBeUndefined();
+  });
+
+  it("suporte só leitura é barrado antes de tudo", async () => {
+    vi.mocked(requireSupportWrite).mockResolvedValueOnce(new Response(null, { status: 403 }) as never);
+    expect((await registrar(VALIDA)).status).toBe(403);
+    expect(createAdminClient).not.toHaveBeenCalled();
+  });
+
+  it("Idempotency-Key que não é UUID é recusada", async () => {
+    expect((await registrar(VALIDA, NEGOCIO, { "idempotency-key": "abc" })).status).toBe(422);
+  });
+
+  it("o teto de vendas do banco vira 422, não 500", async () => {
+    vi.mocked(createAdminClient).mockReturnValue({
+      from: () => ({
+        insert: () => ({ select: () => ({ single: async () => ({ data: null, error: { code: "PT422", message: "teto" } }) }) }),
+      }),
+    } as never);
+    const res = await registrar(VALIDA);
+    expect(res.status).toBe(422);
+    expect(audit).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/v1/leads/:id/vendas", () => {
+  it("devolve só as do negócio, na organização da sessão", async () => {
+    const { GET } = await import("./route");
+    const ler = async (id: string) =>
+      (await (await GET(new NextRequest("http://localhost/x"), { params: Promise.resolve({ id }) })).json()).data;
+    expect((await ler(NEGOCIO)).map((v: { id: string }) => v.id)).toEqual([MINHA, DO_COLEGA]);
+    expect(await ler(NEGOCIO_DE_FORA)).toEqual([]);
+  });
+});
+
+describe("DELETE /api/v1/leads/:id/vendas/:vendaId", () => {
+  const restantes = () => banco.tabelas.crm_lead_vendas!.map((v) => v.id);
+
+  it("quem registrou exclui a própria, com auditoria e linha do tempo", async () => {
+    expect((await excluir(MINHA)).status).toBe(200);
+    expect(restantes()).toEqual([DO_COLEGA, DE_FORA]);
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "lead.sale_removed" }));
+    expect(banco.inseridos.crm_lead_activities?.[0]).toMatchObject({ type: "lead_sale_removed" });
+  });
+
+  it("atendente não exclui a do colega; gerente exclui", async () => {
+    expect((await excluir(DO_COLEGA)).status).toBe(403);
+    expect(restantes()).toContain(DO_COLEGA);
+    entrarComo("manager");
+    expect((await excluir(DO_COLEGA)).status).toBe(200);
+    expect(restantes()).not.toContain(DO_COLEGA);
+  });
+
+  it("venda de outra empresa é 404, até para o admin que a registrou", async () => {
+    entrarComo("admin");
+    expect((await excluir(DE_FORA, NEGOCIO_DE_FORA)).status).toBe(404);
+    expect((await excluir(DE_FORA)).status).toBe(404);
+    expect(restantes()).toContain(DE_FORA);
+  });
+});

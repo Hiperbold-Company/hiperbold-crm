@@ -52,6 +52,17 @@ function usuario(): AuthUser {
 }
 
 type Linha = Record<string, unknown>;
+
+/**
+ * `crm_ganhos` (migration 1306) para quem não registra venda: os negócios Ganhos, um a um. Um teste com
+ * vendas declara `dados.crm_ganhos`.
+ */
+function linhasDe(dados: Record<string, Linha[]>, tabela: string): Linha[] {
+  if (tabela !== "crm_ganhos" || dados.crm_ganhos) return dados[tabela] ?? [];
+  return (dados.crm_leads ?? [])
+    .filter((l) => l.status === "won")
+    .map((l) => ({ ...l, lead_id: l.id, venda_id: null, conta_venda: true }));
+}
 type Resposta = { data: unknown; error: { message: string } | null };
 
 /**
@@ -87,7 +98,7 @@ function fakeSupabase(dados: Record<string, Linha[]>, rpc: Resposta, erroEm?: st
 
       const executar = (faixa: [number, number] | null): Resposta & { count: number | null } => {
         if (erroEm === tabela) return { data: null, count: null, error: { message: "falhou" } };
-        const base = (dados[tabela] ?? []).filter((l) => filtros.every((f) => f(l)));
+        const base = linhasDe(dados, tabela).filter((l) => filtros.every((f) => f(l)));
         const fatia = faixa ? base.slice(faixa[0], faixa[1] + 1) : base;
         return {
           data: fatia.slice(0, MAX_ROWS),
@@ -321,7 +332,16 @@ describe("GET /api/v1/metrics/funil", () => {
       "closed_at >=",
       "closed_at <",
     ]);
-    expect(consultas).toHaveLength(5);
+    // O dinheiro do período: `crm_ganhos` (migration 1306), na mesma janela e organização.
+    const ganhos = consultas.filter((c) => c.tabela === "crm_ganhos");
+    expect(ganhos.map((c) => c.filtros)).toEqual([
+      [
+        ["organization_id", ORG_ID],
+        ["closed_at >=", "2026-09-01T00:00:00.000Z"],
+        ["closed_at <", "2026-10-01T00:00:00.000Z"],
+      ],
+    ]);
+    expect(consultas).toHaveLength(6);
   });
 
   it("lê 1.200 linhas inteiras apesar do teto de 1.000 do PostgREST (issue #2548)", async () => {

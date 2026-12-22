@@ -46,6 +46,7 @@ import {
   FUNIL_DE_DESTINO_NAO_ENCONTRADO,
   RECUSA_DE_TROCA_DE_FUNIL,
   RECUSA_SO_NEGOCIO_ABERTO,
+  valorParaNegocioNovo,
 } from "@/lib/leads/clonar-para-funil";
 import {
   RECUSA_DESTINO_ARQUIVADO,
@@ -1394,7 +1395,14 @@ export async function updateLeadHandler(
   if (input.title !== undefined) patch.title = input.title;
   if (input.description !== undefined) patch.description = input.description;
   if (input.contact_id !== undefined) patch.contact_id = input.contact_id;
-  if (input.value_cents !== undefined) patch.value_cents = input.value_cents;
+  // Com vendas registradas o valor é a soma delas (gatilho, migration 1305): o número digitado é ignorado
+  // aqui para a linha do tempo e a auditoria não dizerem que o valor mudou.
+  if (
+    input.value_cents !== undefined &&
+    !(existing as { valor_pelas_vendas?: boolean }).valor_pelas_vendas
+  ) {
+    patch.value_cents = input.value_cents;
+  }
   // O RECORRENTE SÓ É TOCADO quando a requisição o menciona (fatia 1 da #3602):
   // um PATCH de título que carimbasse `null` nas três apagaria a mensalidade do
   // negócio em silêncio. E, tocado, vai o TRIO coerente — mandar só
@@ -2681,6 +2689,8 @@ export async function retomarLeadHandler(
     description?: string | null;
     contact_id?: string | null;
     value_cents?: number | null;
+    valor_pelas_vendas?: boolean | null;
+    valor_digitado_cents?: number | null;
     recurring_value_cents?: number | null;
     recurring_period?: "monthly" | null;
     recurring_months?: number | null;
@@ -2823,7 +2833,7 @@ export async function retomarLeadHandler(
       },
     },
     ...(copia("description") ? { description: origemTipada.description ?? null } : {}),
-    ...(copia("value_cents") ? { value_cents: origemTipada.value_cents ?? null } : {}),
+    ...(copia("value_cents") ? { value_cents: valorParaNegocioNovo(origemTipada) } : {}),
     // O RECORRENTE acompanha o valor único quando a retomada copia valores
     // (fatia 1 da #3602): reabrir o negócio só com o setup entregaria um
     // contrato pela metade, e a mensalidade sumiria sem erro nenhum.

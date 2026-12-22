@@ -26,6 +26,8 @@ export interface PerdaLinha {
   lost_reason: string | null;
   lost_from_stage_id: string | null;
   value_cents: number | null;
+  /** Com vendas registradas (migration 1305) o valor é o que JÁ foi vendido: a perda conta, o valor não. */
+  valor_pelas_vendas?: boolean | null;
   currency: string | null;
   /**
    * Do qual funil o lead veio (issue #1537) — a categoria do MESMO rótulo pode
@@ -125,7 +127,7 @@ export function agruparPerdas(
     const moeda = linha.currency?.trim() || SEM_MOEDA;
     const balde = moedas.get(moeda) ?? { moeda, quantidade: 0, valor_cents: 0 };
     balde.quantidade += 1;
-    balde.valor_cents += linha.value_cents ?? 0;
+    balde.valor_cents += linha.valor_pelas_vendas ? 0 : (linha.value_cents ?? 0);
     moedas.set(moeda, balde);
   }
 

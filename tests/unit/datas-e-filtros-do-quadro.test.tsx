@@ -297,6 +297,7 @@ vi.mock("@/hooks/leads/useLeadTimeline", () => ({
 vi.mock("@/components/kanban/ContatoDoNegocio", () => ({ ContatoDoNegocio: () => null }));
 vi.mock("@/components/kanban/ConversaNoDossie", () => ({ ConversaNoDossie: () => null }));
 vi.mock("@/components/kanban/LeadFieldsForm", () => ({ LeadFieldsForm: () => null }));
+vi.mock("@/components/kanban/VendasDoNegocio", () => ({ VendasDoNegocio: () => null }));
 vi.mock("@/components/kanban/RegistrarEvento", () => ({ RegistrarEvento: () => null }));
 vi.mock("@/components/kanban/LeadTimeline", () => ({ LeadTimeline: () => null }));
 vi.mock("@/components/kanban/OwnerBadge", () => ({ OwnerBadge: () => null }));

@@ -29,6 +29,17 @@ const MAX_ROWS = 1000;
 
 type Linha = Record<string, unknown>;
 
+/**
+ * `crm_ganhos` (migration 1306) para quem não registra venda: os negócios Ganhos, um a um. Um teste com
+ * vendas declara `dados.crm_ganhos`.
+ */
+function linhasDe(dados: Record<string, Linha[]>, tabela: string): Linha[] {
+  if (tabela !== "crm_ganhos" || dados.crm_ganhos) return dados[tabela] ?? [];
+  return (dados.crm_leads ?? [])
+    .filter((l) => l.status === "won")
+    .map((l) => ({ ...l, lead_id: l.id, venda_id: null, conta_venda: true }));
+}
+
 function fakeSupabase(dados: Record<string, Linha[]>) {
   const consultas: Array<{ tabela: string; filtros: Array<[string, unknown]> }> = [];
   const client = {
@@ -37,7 +48,7 @@ function fakeSupabase(dados: Record<string, Linha[]>) {
       consultas.push(registro);
       const filtros: Array<(l: Linha) => boolean> = [];
       let pediuCount = false;
-      const base = () => (dados[tabela] ?? []).filter((l) => filtros.every((f) => f(l)));
+      const base = () => linhasDe(dados, tabela).filter((l) => filtros.every((f) => f(l)));
 
       const builder: Record<string, unknown> = {};
       builder.select = (_c: string, opcoes?: { count?: string }) => {
@@ -130,7 +141,7 @@ describe("GET /api/v1/metrics/serie", () => {
     const corpo = ((await res.json()) as { data: Corpo }).data;
     expect(corpo.total).toBe(1);
 
-    const leituras = consultas.filter((c) => c.tabela === "crm_leads");
+    const leituras = consultas.filter((c) => c.tabela === "crm_ganhos");
     expect(leituras.length).toBeGreaterThan(0);
     for (const c of leituras) expect(c.filtros).toContainEqual(["organization_id", ORG_ID]);
     expect(consultas.find((c) => c.tabela === "organizations")?.filtros).toEqual([["id", ORG_ID]]);

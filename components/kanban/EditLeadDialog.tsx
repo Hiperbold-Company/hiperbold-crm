@@ -70,7 +70,9 @@ export function EditLeadDialog({ open, onOpenChange, lead, pipelineId }: Props) 
   // Com produtos no negócio o valor é a soma deles (migration 0972): o campo vira
   // leitura e o valor não é enviado. Os produtos se mexem na ficha (dossiê).
   const itens = useItensDoNegocio(open ? lead.id : null);
-  const valorPelosProdutos = (itens.data?.length ?? 0) > 0;
+  // Com vendas registradas, a soma é a delas (migration 1305), e vence a dos produtos.
+  const valorPelasVendas = lead.valor_pelas_vendas === true;
+  const valorPelosProdutos = valorPelasVendas || (itens.data?.length ?? 0) > 0;
 
   const form = useForm<FormShape>({
     defaultValues: {
@@ -200,7 +202,9 @@ export function EditLeadDialog({ open, onOpenChange, lead, pipelineId }: Props) 
               />
               {valorPelosProdutos ? (
                 <p className="text-xs text-muted-foreground">
-                  {t("Soma dos produtos deste negócio. Para mudar, abra a ficha.")}
+                  {valorPelasVendas
+                    ? t("Soma das vendas registradas neste negócio. Para mudar, abra a ficha.")
+                    : t("Soma dos produtos deste negócio. Para mudar, abra a ficha.")}
                 </p>
               ) : (
                 <EcoDoValor control={form.control} moeda={moedaDoValor} />

@@ -187,12 +187,12 @@ describe("a soma do dia", () => {
   });
 
   it("ganhos: os negócios ganhos desde a meia-noite, da organização", async () => {
-    const db = banco({}, { crm_leads: [{ value_cents: 100_000, currency: "BRL" }, { value_cents: 100_000, currency: "BRL" }] });
+    const db = banco({}, { crm_ganhos: [{ value_cents: 100_000, currency: "BRL" }, { value_cents: 100_000, currency: "BRL" }] });
     const desde = new Date("2026-09-25T03:00:00Z");
     expect(await ganhosDeHoje(db as never, ORG, "BRL", desde, null)).toEqual({ quantidade: 2, totalCents: 200_000 });
-    expect(db.filtros).toContainEqual(["crm_leads", "eq", "organization_id", ORG]);
-    expect(db.filtros).toContainEqual(["crm_leads", "eq", "status", "won"]);
-    expect(db.filtros).toContainEqual(["crm_leads", "gte", "closed_at", desde.toISOString()]);
+    expect(db.filtros).toContainEqual(["crm_ganhos", "eq", "organization_id", ORG]);
+    expect(db.filtros).toContainEqual(["crm_ganhos", "eq", "conta_venda", true]);
+    expect(db.filtros).toContainEqual(["crm_ganhos", "gte", "closed_at", desde.toISOString()]);
   });
 
   it("leitura que falha devolve null — o push sai sem o resumo, nunca deixa de sair", async () => {
@@ -306,7 +306,7 @@ describe("o push que chega ao celular", () => {
           crm_leads: { title: "Pedido da Ana", owner_user_id: "u-dono", pipeline_id: "p1", value_cents: 125_000, currency: "BRL" },
         },
         {
-          crm_leads: [
+          crm_ganhos: [
             { value_cents: 125_000, currency: "BRL", owner_user_id: "u-dono" },
             { value_cents: 75_000, currency: "BRL", owner_user_id: "u-outro" },
           ],
@@ -337,7 +337,7 @@ describe("o push que chega ao celular", () => {
           crm_leads: { title: "Pedido da Ana", owner_user_id: "u-dono", pipeline_id: "p1", value_cents: 125_000, currency: "BRL" },
         },
         {
-          crm_leads: [
+          crm_ganhos: [
             { value_cents: 125_000, currency: "BRL", owner_user_id: "u-dono" },
             { value_cents: 75_000, currency: "BRL", owner_user_id: "u-outro" },
             { value_cents: 10_000, currency: "BRL", owner_user_id: null },

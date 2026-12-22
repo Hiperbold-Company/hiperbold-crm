@@ -53,6 +53,17 @@ function usuario(): AuthUser {
 }
 
 type Linha = Record<string, unknown>;
+
+/**
+ * `crm_ganhos` (migration 1306) para quem não registra venda: os negócios Ganhos, um a um. Um teste com
+ * vendas declara `dados.crm_ganhos`.
+ */
+function linhasDe(dados: Record<string, Linha[]>, tabela: string): Linha[] {
+  if (tabela !== "crm_ganhos" || dados.crm_ganhos) return dados[tabela] ?? [];
+  return (dados.crm_leads ?? [])
+    .filter((l) => l.status === "won")
+    .map((l) => ({ ...l, lead_id: l.id, venda_id: null, conta_venda: true }));
+}
 type Resposta = { data: unknown; count: number | null; error: { message: string } | null };
 
 /**
@@ -87,7 +98,7 @@ function fakeSupabase(dados: Record<string, Linha[]>, erroEm?: string) {
 
       const executar = (): Resposta => {
         if (erroEm === tabela) return { data: null, count: null, error: { message: "falhou" } };
-        const base = (dados[tabela] ?? []).filter((l) => filtros.every((f) => f(l)));
+        const base = linhasDe(dados, tabela).filter((l) => filtros.every((f) => f(l)));
         return {
           data: pediuHead ? null : base,
           count: pediuCount ? base.length : null,
@@ -247,6 +258,28 @@ beforeEach(() => {
 });
 
 describe("GET /api/v1/metrics/metas", () => {
+  it("vendas registradas contam na meta uma a uma, e a linha da mensalidade não é outra venda", async () => {
+    permitido();
+    const dados = setembro();
+    const venda = (id: string, extra: Linha = {}) => ({
+      ...lead(id, { value_cents: 1_000 }), lead_id: "aberto", venda_id: id, conta_venda: true, ...extra,
+    });
+    dados.crm_ganhos = [
+      venda("v1"),
+      venda("v2"),
+      venda("m", { value_cents: null, recurring_value_cents: 500, conta_venda: false }),
+      venda("v0", { closed_at: "2026-08-31T23:00:00.000Z" }),
+    ];
+    vi.mocked(createClient).mockResolvedValue(fakeSupabase(dados).client as never);
+
+    const { data } = await chamar();
+    expect((data.metas as MetaNaResposta[])[0]!.realizado).toBe(2);
+    expect(data.valores_do_periodo).toMatchObject({
+      unico: { centavos: 2_000, negocios: 2 },
+      recorrente_mensal: { centavos: 500 },
+    });
+  });
+
   it("com meta: devolve alvo, realizado da janela, percentual e quanto falta", async () => {
     permitido();
     const { consultas, client } = fakeSupabase(setembro());
@@ -270,9 +303,9 @@ describe("GET /api/v1/metrics/metas", () => {
     expect(m.atingida).toBe(false);
 
     // A contagem foi pedida como `head` + `count exact` — não é um `.limit()`.
-    const contagem = consultas.find((c) => c.tabela === "crm_leads")!;
+    const contagem = consultas.find((c) => c.tabela === "crm_ganhos")!;
     expect(contagem.contou).toBe(true);
-    expect(contagem.filtros).toContainEqual(["status", "won"]);
+    expect(contagem.filtros).toContainEqual(["conta_venda", true]);
     expect(contagem.filtros).toContainEqual(["closed_at >=", DE]);
     expect(contagem.filtros).toContainEqual(["closed_at <", ATE]);
   });

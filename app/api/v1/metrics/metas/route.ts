@@ -16,6 +16,12 @@
  * 2, declarada fora). A leitura é com o client de sessão, então a RLS escopa a
  * organização por si.
  *
+ * ─── A venda REGISTRADA também é venda (migrations 1305 e 1306) ─────────────
+ * As duas leituras são de `crm_ganhos`, não de `crm_leads`: o negócio GANHO sem
+ * venda registrada, como acima, mais cada venda registrada, no dia dela, em
+ * qualquer etapa. Negócio com venda registrada nunca entra também pelo
+ * fechamento. Empresa que não registra venda recebe os números de antes.
+ *
  * ─── Contagem por `count` exato, não por linhas ─────────────────────────────
  * `.select("id", { count: "exact", head: true })`: o PostgREST conta no banco e
  * devolve só o número. Trazer as linhas para contar daria 1000 no teto do
@@ -263,17 +269,17 @@ export async function GET(req: NextRequest): Promise<Response> {
     }
 
     let consulta = supabase
-      .from("crm_leads")
+      .from("crm_ganhos")
       .select("id", { count: "exact", head: true })
       .eq("organization_id", orgId)
-      .eq("status", "won")
+      .eq("conta_venda", true)
       .gte("closed_at", de)
       .lt("closed_at", ate);
     if (meta.pipeline_id) consulta = consulta.eq("pipeline_id", meta.pipeline_id);
     if (meta.vendedor_id) consulta = consulta.eq("owner_user_id", meta.vendedor_id);
 
     const { count, error } = await consulta;
-    if (error) return fail("internal_error", `crm_leads: ${error.message}`, 500, { requestId });
+    if (error) return fail("internal_error", `crm_ganhos: ${error.message}`, 500, { requestId });
     const realizado = count ?? 0;
 
     const vendedorId = meta.vendedor_id ?? null;
@@ -297,7 +303,7 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   // ─── Os ganhos da janela, em LINHAS, para as duas parcelas (#3602) ────────
   //
-  // Depois do laço de propósito: a PRIMEIRA leitura de `crm_leads` desta rota
+  // Depois do laço de propósito: a PRIMEIRA leitura de `crm_ganhos` desta rota
   // continua sendo a contagem `head: true` do realizado, que não traz linha
   // nenhuma e por isso não serve para somar valor. Esta leitura é própria, e é
   // PAGINADA: sem `.range()` o PostgREST corta a resposta em `max_rows` (1000)
@@ -305,9 +311,9 @@ export async function GET(req: NextRequest): Promise<Response> {
   // `truncado` viaja na resposta para ninguém ler um piso como se fosse o total.
   const leituraDeValores = await lerPaginado<NegocioDaLeitura>((inicio, fim, contar) =>
     supabase
-      .from("crm_leads")
+      .from("crm_ganhos")
       .select(
-        "status, closed_at, owner_user_id, currency, value_cents, recurring_value_cents, recurring_period",
+        "status, closed_at, owner_user_id, currency, value_cents, recurring_value_cents, recurring_period, conta_venda",
         contar ? { count: "exact" } : undefined,
       )
       .eq("organization_id", orgId)
@@ -319,7 +325,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       .range(inicio, fim),
   );
   if (leituraDeValores.erro) {
-    return fail("internal_error", `crm_leads: valores do período: ${leituraDeValores.erro}`, 500, {
+    return fail("internal_error", `crm_ganhos: valores do período: ${leituraDeValores.erro}`, 500, {
       requestId,
     });
   }

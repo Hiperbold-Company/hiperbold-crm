@@ -27,6 +27,7 @@ import { PropostasDoNegocio } from "./PropostasDoNegocio";
 import { TarefasDoNegocio } from "./TarefasDoNegocio";
 import { OwnerBadge } from "./OwnerBadge";
 import { EtapaNoDossie } from "./EtapaNoDossie";
+import { VendasDoNegocio } from "./VendasDoNegocio";
 import { SecaoDoDossie, useSecoesRecolhidas } from "./SecaoDoDossie";
 import { resolveLeadOwner } from "@/lib/kanban/owner";
 import { formataDataNoFuso, rotuloDeIdade, ultimaMovimentacao } from "@/lib/kanban/datas-do-lead";
@@ -156,6 +157,8 @@ export function LeadDossier({
   const podeRegistrarEvento = usePermission("lead.activity.log");
   // Permissões por perfil (Hiperbold): criar tarefa é `task.create`.
   const podeCriarTarefa = usePermission("task.create");
+  // A mesma capacidade da rota (`negocios.registrar`).
+  const podeRegistrarVenda = usePermission("lead.items.edit");
   const owner = resolveLeadOwner(lead, ownerNames);
   const score = lead.score ?? null;
   // N1 — o atalho "Nova proposta" é manager+ (mesmo gate do envio, mesma
@@ -418,6 +421,22 @@ export function LeadDossier({
           aoAlternar={alternar}
         >
           <OrigemDoNegocio leadId={open ? lead.id : null} />
+        </SecaoDoDossie>
+
+        {/* As VENDAS registradas, antes dos campos: enquanto houver venda, o Valor do negócio é a soma delas. */}
+        <SecaoDoDossie
+          id="vendas"
+          titulo={t("Vendas")}
+          recolhida={fechadas.has("vendas")}
+          aoAlternar={alternar}
+        >
+          <VendasDoNegocio
+            leadId={lead.id}
+            titulo={lead.title}
+            moeda={lead.currency}
+            podeRegistrar={podeRegistrarVenda}
+            aberto={open}
+          />
         </SecaoDoDossie>
 
         {/* ③ Dados do negócio — o que se PREENCHE. */}

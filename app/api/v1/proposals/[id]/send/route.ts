@@ -14,6 +14,7 @@ import { salvarPdfDaProposta } from "@/lib/propostas/storage";
 import { montarPdfDaProposta } from "@/lib/propostas/pdf-da-proposta";
 import { montarDocumentoDaProposta } from "@/lib/propostas/documento/documento-da-proposta";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
+import { gravarValorDaPropostaNoNegocio } from "@/lib/propostas/valor-do-negocio";
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { agendaRetornoNoCrm } from "@/lib/followup/retorno-crm";
 import { buscarPadroesDaOrganizacao } from "@/lib/propostas/padroes-da-organizacao";
@@ -364,19 +365,25 @@ export async function POST(_req: NextRequest, ctx: Ctx): Promise<Response> {
   const totalDoLead = propostaAlvo.total_cents;
   const valorAntes = lead?.value_cents ?? null;
   if (proposta.lead_id) {
-    await admin.from("crm_leads").update({ value_cents: totalDoLead }).eq("organization_id", authz.org.orgId).eq("id", proposta.lead_id);
+    const valorMudou = await gravarValorDaPropostaNoNegocio(admin, {
+      organizationId: authz.org.orgId,
+      leadId: proposta.lead_id,
+      totalCents: totalDoLead,
+    });
     await emitLeadActivity(admin, {
       organizationId: authz.org.orgId, leadId: proposta.lead_id, contactId: proposta.contact_id,
       type: "proposal_sent", sourceModule: "proposals", sourceId: propostaAlvo.id,
       actor: { type: "user", id: authz.user.id },
       reason: `Proposta ${numeroEAno.numero}/${numeroEAno.ano} enviada ao cliente`,
     });
-    await emitLeadActivity(admin, {
-      organizationId: authz.org.orgId, leadId: proposta.lead_id, contactId: proposta.contact_id,
-      type: "proposal_value_changed", sourceModule: "proposals", sourceId: propostaAlvo.id,
-      actor: { type: "user", id: authz.user.id },
-      reason: `Valor do negócio atualizado de ${valorAntes ?? "—"} para ${totalDoLead} centavos (proposta enviada)`,
-    });
+    if (valorMudou) {
+      await emitLeadActivity(admin, {
+        organizationId: authz.org.orgId, leadId: proposta.lead_id, contactId: proposta.contact_id,
+        type: "proposal_value_changed", sourceModule: "proposals", sourceId: propostaAlvo.id,
+        actor: { type: "user", id: authz.user.id },
+        reason: `Valor do negócio atualizado de ${valorAntes ?? "—"} para ${totalDoLead} centavos (proposta enviada)`,
+      });
+    }
 
     // N2 — ao enviar, agenda o retorno automático (nunca bloqueia o envio:
     // qualquer recusa/erro do agendamento é fire-and-forget).

@@ -20,6 +20,9 @@
  * negócio com responsável (`fn_attendant_metrics`) e segue o filtro de
  * atendente da tela; esta série conta todo ganho visível, com ou sem dono.
  *
+ * O ganho sai de `crm_ganhos` (migration 1306): negócio Ganho sem venda registrada,
+ * pelo fechamento, mais cada venda registrada, no dia dela.
+ *
  * Os baldes viram no fuso da organização (`organizations.timezone`, via
  * `fusoUtilizavel`): em UTC, o ganho das 23h30 de São Paulo cairia no dia seguinte.
  */
@@ -115,10 +118,10 @@ export async function GET(req: NextRequest): Promise<Response> {
   for (let pagina = 0; pagina < PAGINAS_MAXIMAS && !acabou; pagina++) {
     const inicio = ganhos.length;
     const { data, error, count } = await supabase
-      .from("crm_leads")
+      .from("crm_ganhos")
       .select("closed_at", pagina === 0 ? { count: "exact" } : undefined)
       .eq("organization_id", activeOrg.orgId)
-      .eq("status", "won")
+      .eq("conta_venda", true)
       .gte("closed_at", de)
       .lt("closed_at", ate)
       .order("closed_at", { ascending: false })

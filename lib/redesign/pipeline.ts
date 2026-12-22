@@ -35,6 +35,11 @@ export type PecaDoPipeline =
   | "ficha-resumo"
   | "dossie-anotacoes"
   | "secao"
+  | "vendas"
+  | "venda-linha"
+  | "vendas-total"
+  | "venda-registrar"
+  | "venda-formulario"
   | "conversa"
   | "funis";
 

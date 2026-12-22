@@ -152,7 +152,13 @@ export function StageColumn({
       ? null
       : somaPorMoeda(
           leads,
-          (l) => (l.value_cents == null ? null : Math.round((l.value_cents * probDaColuna) / 100)),
+          (l) =>
+            l.value_cents == null
+              ? null
+              : // Aberto com venda registrada: o valor já é receita, não previsão (`previsao.ts`).
+                l.valor_pelas_vendas && l.status === "open"
+                ? 0
+                : Math.round((l.value_cents * probDaColuna) / 100),
           moedaDoLead,
         );
 

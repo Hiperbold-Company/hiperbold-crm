@@ -679,6 +679,17 @@ export interface Art15NoDocumento {
   decisoes_automatizadas: string;
 }
 
+/** Venda registrada num negócio do titular (`crm_lead_vendas`, migration 1305). */
+interface LeadSaleRow {
+  id: string;
+  lead_id: string;
+  valor_cents: number;
+  currency: string | null;
+  data: string;
+  observacao: string | null;
+  created_at: string;
+}
+
 export interface ExportPayload {
   request_id: string;
   organization_id: string;
@@ -765,6 +776,8 @@ export interface ExportPayload {
   messages_count_total: number;
   messages_recent: MessageRow[];
   leads: LeadRow[];
+  /** Vendas registradas nos negócios dele (migration 1305). Só vem quando há alguma. */
+  lead_sales?: LeadSaleRow[];
   /**
    * Módulo opcional de honorários (advocacia, ADR-0002). Vazio nas instalações
    * que não o instalaram, ou quando o titular não tem contrato — nunca ausente:
@@ -1594,6 +1607,27 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
       conferirTeto("lead_attachments", data, 500);
       lead_attachments = data;
     }
+  }
+
+  // Vendas registradas nos negócios dele (1305). Erro LANÇA: um relatório sem elas diria ao titular que
+  // não guardamos o que guardamos. A moeda é a do negócio. `observacao` é nota da equipe sobre ele: a
+  // cópia do titular decide por país se ela sai (`NOTAS_SOBRE_O_TITULAR`).
+  let lead_sales: LeadSaleRow[] = [];
+  if (leads.length > 0) {
+    const moedas = new Map(leads.map((l) => [l.id, l.currency]));
+    const { data, error } = await admin
+      .from("crm_lead_vendas")
+      .select("id, lead_id, valor_cents, data, observacao, created_at")
+      .eq("organization_id", organizationId)
+      .in(
+        "lead_id",
+        leads.map((l) => l.id),
+      )
+      .order("data", { ascending: false })
+      .limit(1000);
+    if (error) throw new Error(`lead_sales_load_failed: ${error.message}`);
+    conferirTeto("lead_sales", data ?? [], 1000);
+    lead_sales = (data ?? []).map((v) => ({ ...v, currency: moedas.get(v.lead_id) ?? null }));
   }
 
   // Honorários — módulo opcional (ADR-0002/D8). Deriva dos ids de `leads` já
@@ -2877,6 +2911,8 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     messages_count_total,
     messages_recent,
     leads,
+    // Só aparece quando há venda: o arquivo de quem não tem nenhuma é o de antes.
+    ...(lead_sales.length > 0 ? { lead_sales } : {}),
     lead_field_proposals,
     honorarios_contratos,
     honorarios_parcelas,
