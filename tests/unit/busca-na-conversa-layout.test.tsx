@@ -39,7 +39,7 @@ const get = vi.fn(async (bruta?: string): Promise<unknown> => {
 
 vi.mock("@/lib/api/client", () => ({ apiClient: { get: (url: string) => get(url) } }));
 const LISTA = { data: { pages: [{ data: [linha(CONV_A), linha(CONV_B)] }] }, realtimeStatus: "ok" };
-vi.mock("@/hooks/inbox/useConversationsRealtime", () => ({ useConversationsRealtime: () => LISTA }));
+vi.mock("@/hooks/inbox/useConversationsRealtime", () => ({ useConversationsRealtime: () => LISTA, useContatosDaBusca: () => ({}) }));
 vi.mock("@/components/feedback/ApiErrorToast", () => ({ showApiError: vi.fn() }));
 vi.mock("@/lib/supabase/browser", () => ({
   prepareRealtimeAuthentication: vi.fn().mockResolvedValue(undefined),
@@ -182,5 +182,32 @@ describe("busca dentro da conversa: o campo", () => {
     await waitFor(() => expect(screen.getByTestId("fio")).toHaveAttribute("data-conversa", CONV_A));
     expect(screen.queryByRole("searchbox")).toBeNull();
     expect(screen.getByTestId("fio")).toHaveAttribute("data-termo", "");
+  });
+
+  it("Ctrl+F e ⌘F abrem a busca; de novo, selecionam o termo já digitado", async () => {
+    montar();
+    await screen.findByRole("button", { name: "Buscar nesta conversa" });
+    expect(fireEvent.keyDown(window, { key: "f", ctrlKey: true }), "o localizar do navegador abriria junto").toBe(false);
+    const campo = screen.getByRole<HTMLInputElement>("searchbox", { name: CAMPO });
+    expect(campo).toHaveFocus();
+    fireEvent.change(campo, { target: { value: "boleto" } });
+    campo.blur();
+    fireEvent.keyDown(window, { key: "f", metaKey: true });
+    expect(campo).toHaveFocus();
+    expect([campo.selectionStart, campo.selectionEnd]).toEqual([0, 6]);
+  });
+
+  it("escrevendo em outro campo ou com um diálogo aberto, o Ctrl+F continua do navegador", async () => {
+    montar();
+    await screen.findByRole("button", { name: "Buscar nesta conversa" });
+    const extra = document.body.appendChild(document.createElement("textarea"));
+    extra.focus();
+    expect(fireEvent.keyDown(extra, { key: "f", ctrlKey: true })).toBe(true);
+    extra.remove();
+    const dialogo = document.body.appendChild(document.createElement("div"));
+    dialogo.setAttribute("role", "dialog");
+    expect(fireEvent.keyDown(window, { key: "f", ctrlKey: true })).toBe(true);
+    dialogo.remove();
+    expect(screen.queryByRole("searchbox")).toBeNull();
   });
 });

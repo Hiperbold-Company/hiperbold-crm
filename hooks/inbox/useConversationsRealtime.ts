@@ -117,6 +117,12 @@ export interface ConversationsFilters {
   comando?: readonly ComandoDoBanco[];
   search?: string;
   /**
+   * ONDE a busca casa — só vale com `search`. A Inbox pede as duas respostas à
+   * parte: `contato` (nome ou telefone) em cima e `mensagem` (texto) embaixo.
+   * Ausente = as duas misturadas.
+   */
+  busca_em?: "contato" | "mensagem";
+  /**
    * Só as que têm mensagem não lida para o dono. Vai ao BANCO — migration nenhuma,
    * a coluna `unread_count_for_assignee` já existe.
    */
@@ -145,7 +151,56 @@ export interface ConversationsFilters {
 
 interface ListResponse {
   data: ConversationWithContact[];
-  meta?: { cursor?: string | null; has_more?: boolean };
+  /** `total` só vem nos blocos da busca (`busca_em`), e só na primeira página. */
+  meta?: { cursor?: string | null; has_more?: boolean; total?: number };
+}
+
+/**
+ * Uma página da lista de conversas. A lista e o bloco de CONTATOS da busca montam
+ * a URL aqui: um filtro novo não pode chegar a um e faltar no outro.
+ */
+async function lerPaginaDaLista(
+  filters: ConversationsFilters,
+  pageParam: string | undefined,
+): Promise<ListResponse> {
+  const qs = new URLSearchParams();
+  // Lista vira `open,pending`; valor único continua saindo como antes.
+  if (filters.status) {
+    const lista: readonly StatusDeConversa[] =
+      typeof filters.status === "string" ? [filters.status] : filters.status;
+    qs.set("status", lista.join(","));
+  }
+  // O `qs.set` é metade do trabalho, e é a metade que o typecheck NÃO pega:
+  // com o campo no tipo e sem esta linha, a aba Fila pediria filtro nenhum e
+  // mostraria a lista inteira — parecendo funcionar.
+  if (filters.comando && filters.comando.length > 0) {
+    qs.set("comando", filters.comando.join(","));
+  }
+  if (filters.exclude_finished) qs.set("exclude_finished", "true");
+  if (filters.assigned_to) qs.set("assigned_to", filters.assigned_to);
+  if (filters.search) qs.set("search", filters.search);
+  if (filters.search && filters.busca_em) qs.set("busca_em", filters.busca_em);
+  if (filters.unread) qs.set("unread", "true");
+  if (filters.awaiting_reply) qs.set("awaiting_reply", "true");
+  if (filters.channel_session_id) qs.set("channel_session_id", filters.channel_session_id);
+  // `append`, e não `set` (#1274): o filtro aceita várias etiquetas e cada
+  // uma viaja como um `tag` repetido — que é o que a rota lê com `getAll`.
+  for (const marcador of marcadoresEscolhidos(
+    typeof filters.tag === "string" ? [filters.tag] : (filters.tag ?? []),
+  ))
+    qs.append("tag", marcador);
+  // O `modo` só sai quando é `ou`: `e` é o padrão e não precisa viajar, e um
+  // `&modo=e` colado num link de hoje mudaria a URL sem mudar o sentido.
+  if (filters.tagMode === "ou") qs.set("modo", "ou");
+  if (filters.is_group !== undefined) qs.set("is_group", filters.is_group ? "true" : "false");
+  if (pageParam) qs.set("cursor", pageParam);
+  qs.set("limit", "50");
+  try {
+    return await apiClient.get<ListResponse>(`/api/v1/conversations?${qs.toString()}`);
+  } catch (err) {
+    showApiError(err);
+    throw err;
+  }
 }
 
 /**
@@ -189,45 +244,7 @@ export function useConversationsRealtime(
     queryKey,
     enabled: habilitada,
     initialPageParam: undefined as string | undefined,
-    queryFn: async ({ pageParam }) => {
-      const qs = new URLSearchParams();
-      // Lista vira `open,pending`; valor único continua saindo como antes.
-      if (filters.status) {
-        const lista: readonly StatusDeConversa[] =
-          typeof filters.status === "string" ? [filters.status] : filters.status;
-        qs.set("status", lista.join(","));
-      }
-      // O `qs.set` é metade do trabalho, e é a metade que o typecheck NÃO pega:
-      // com o campo no tipo e sem esta linha, a aba Fila pediria filtro nenhum e
-      // mostraria a lista inteira — parecendo funcionar.
-      if (filters.comando && filters.comando.length > 0) {
-        qs.set("comando", filters.comando.join(","));
-      }
-      if (filters.exclude_finished) qs.set("exclude_finished", "true");
-      if (filters.assigned_to) qs.set("assigned_to", filters.assigned_to);
-      if (filters.search) qs.set("search", filters.search);
-      if (filters.unread) qs.set("unread", "true");
-      if (filters.awaiting_reply) qs.set("awaiting_reply", "true");
-      if (filters.channel_session_id) qs.set("channel_session_id", filters.channel_session_id);
-      // `append`, e não `set` (#1274): o filtro aceita várias etiquetas e cada
-      // uma viaja como um `tag` repetido — que é o que a rota lê com `getAll`.
-      for (const marcador of marcadoresEscolhidos(
-        typeof filters.tag === "string" ? [filters.tag] : (filters.tag ?? []),
-      ))
-        qs.append("tag", marcador);
-      // O `modo` só sai quando é `ou`: `e` é o padrão e não precisa viajar, e um
-      // `&modo=e` colado num link de hoje mudaria a URL sem mudar o sentido.
-      if (filters.tagMode === "ou") qs.set("modo", "ou");
-      if (filters.is_group !== undefined) qs.set("is_group", filters.is_group ? "true" : "false");
-      if (pageParam) qs.set("cursor", pageParam);
-      qs.set("limit", "50");
-      try {
-        return await apiClient.get<ListResponse>(`/api/v1/conversations?${qs.toString()}`);
-      } catch (err) {
-        showApiError(err);
-        throw err;
-      }
-    },
+    queryFn: ({ pageParam }) => lerPaginaDaLista(filters, pageParam),
     getNextPageParam: (last) =>
       last.meta?.has_more && last.meta.cursor ? last.meta.cursor : undefined,
     // Mesma razão do hilo de mensagens: o inbox é a tela em que a informação
@@ -328,4 +345,29 @@ export function useConversationsRealtime(
   });
 
   return { ...query, realtimeStatus, seguranca };
+}
+
+/**
+ * O bloco CONTATOS da busca da Inbox: as conversas cujo contato casou pelo nome
+ * ou telefone, pedidas à parte para virem PRIMEIRO. A lista de baixo pede
+ * `busca_em=mensagem` e já exclui estas.
+ *
+ * Sem canal de tempo real próprio, de propósito: a chave começa com
+ * `"conversations"`, então a recarga que o canal da lista agenda
+ * (`agendarRecargaDasConversas`) já alcança este bloco.
+ */
+export function useContatosDaBusca(filters: ConversationsFilters, habilitada: boolean) {
+  const filtrosDoBloco = useMemo<ConversationsFilters>(
+    () => ({ ...filters, busca_em: "contato" }),
+    [filters],
+  );
+  return useInfiniteQuery({
+    queryKey: ["conversations", filtrosDoBloco] as const,
+    enabled: habilitada && Boolean(filters.search),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => lerPaginaDaLista(filtrosDoBloco, pageParam),
+    getNextPageParam: (last) =>
+      last.meta?.has_more && last.meta.cursor ? last.meta.cursor : undefined,
+    refetchOnWindowFocus: true,
+  });
 }

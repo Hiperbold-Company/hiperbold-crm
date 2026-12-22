@@ -36,7 +36,10 @@ export type PecaDoPipeline =
   | "dossie-anotacoes"
   | "secao"
   | "conversa"
-  | "funis";
+  | "funis"
+  | "chat-janela"
+  | "chat-cabecalho"
+  | "chat-pilula";
 
 /**
  * Marca de uma peça da tela Pipeline: o valor de `data-rd-pipeline`, só com a

@@ -197,6 +197,12 @@ export interface ListConversationsResult {
   conversations: Conversation[];
   cursor: string | null;
   has_more: boolean;
+  /**
+   * Quantas conversas o bloco da busca tem ao todo. Só com `busca_em`, e só na
+   * primeira página; `null` quando algum teto da busca cortou ids e a contagem
+   * diria menos do que existe.
+   */
+  total?: number | null;
 }
 
 export async function listConversationsHandler(
@@ -217,9 +223,15 @@ export async function listConversationsHandler(
   const sortCol = "last_message_at";
   const ordem = { ascending: false, nullsFirst: false } as const;
 
+  // Os dois blocos da busca mostram o total no cabeçalho. Com cursor a contagem
+  // seria só do que falta, então ela sai uma vez, na primeira página.
+  const contarBloco = Boolean(q.search && q.busca_em && !q.cursor);
+  /** Algum teto cortou a busca: o total do bloco sairia menor que o real. */
+  let buscaCortada = false;
+
   let query = supabase
     .from("conversations")
-    .select(SELECT_COLS)
+    .select(SELECT_COLS, contarBloco ? { count: "exact" } : undefined)
     .eq("organization_id", ctx.organization_id)
     .order(sortCol, ordem)
     .order("id", { ascending: false })
@@ -526,9 +538,10 @@ export async function listConversationsHandler(
 
     // Teto de BYTES: a lista de ids viaja na URL do PostgREST e uma busca por
     // "a" sem limite estoura a requisição (ver `idsQueCabemNaURL`).
-    const ids = idsQueCabemNaURL([
+    const idsCasados = [
       ...new Set([...(contatos ?? []).map((c) => (c as { id: string }).id), ...idsDoExtra]),
-    ]);
+    ];
+    const ids = idsQueCabemNaURL(idsCasados);
 
     // ─── A BUSCA ALCANÇA O TEXTO DAS MENSAGENS (#1355) ────────────────────
     //
@@ -542,12 +555,17 @@ export async function listConversationsHandler(
     // pessoal, canal desativado, status, fila, dono, etiqueta — segue valendo
     // inteiro para eles. É o que faz a busca herdar a MESMA régua de
     // visibilidade em vez de reimplementá-la (ver `lib/inbox/busca-em-mensagens`).
-    trechos = await buscarConversasPorTextoDeMensagem(
-      supabase,
-      ctx.organization_id,
-      s,
-      TETO_DE_CONVERSAS_NA_BUSCA_DE_MENSAGENS,
-    );
+    //
+    // `busca_em=contato` não lê o texto das mensagens: a resposta é só o ramo do
+    // contato, e a busca no corpo é a parte cara da consulta.
+    if (q.busca_em !== "contato") {
+      trechos = await buscarConversasPorTextoDeMensagem(
+        supabase,
+        ctx.organization_id,
+        s,
+        TETO_DE_CONVERSAS_NA_BUSCA_DE_MENSAGENS,
+      );
+    }
     // O ramo de MENSAGEM reserva o próprio teto (40 × 37 B ≈ 1,5 kB) e o
     // contato paga o que sobrar. Sem casamento em mensagem (o caso de hoje, em
     // toda busca por nome), os contatos ficam com o orçamento inteiro — nenhum
@@ -564,18 +582,48 @@ export async function listConversationsHandler(
       ORCAMENTO_DE_IDS_NA_URL - bytesDaListaDeIds(idsDeMensagem),
     );
 
-    const ramos = [`last_message_preview.ilike.*${s}*`];
-    if (idsDeContatoNaURL.length > 0) ramos.push(`contact_id.in.(${idsDeContatoNaURL.join(",")})`);
-    // Ramo de CONTEÚDO: `id.in.(…)`, e não `contact_id` — o casamento é da
-    // conversa, que pode ter qualquer contato (ou nenhum).
-    if (idsDeMensagem.length > 0) ramos.push(`id.in.(${idsDeMensagem.join(",")})`);
+    buscaCortada =
+      idsDeContatoNaURL.length < idsCasados.length ||
+      (contatos ?? []).length >= TETO_DE_CONTATOS_NA_BUSCA ||
+      idsDoExtra.length >= TETO_DE_CONTATOS_NA_BUSCA ||
+      trechos.size >= TETO_DE_CONVERSAS_NA_BUSCA_DE_MENSAGENS;
 
-    if (ramos.length > 1) {
-      query = query.or(ramos.join(","));
+    // ─── CONTATO E MENSAGEM SEPARADOS (item 137) ──────────────────────────
+    //
+    // Numa lista só, a conversa em que alguém CITOU "Mariana" vinha acima da
+    // conversa da própria Mariana, porque a ordem é a da última mensagem. A Inbox
+    // pede as duas respostas à parte. Os dois ramos usam os MESMOS ids calculados
+    // acima e o MESMO `WHERE` da lista: a régua de visibilidade não muda.
+    if (q.busca_em === "contato") {
+      // `contact_id.in.()` vazio é SQL inválido no PostgREST.
+      if (idsDeContatoNaURL.length === 0) {
+        return { conversations: [], cursor: null, has_more: false, total: 0 };
+      }
+      query = query.in("contact_id", idsDeContatoNaURL);
+    } else if (q.busca_em === "mensagem") {
+      const ramosDeTexto = [`last_message_preview.ilike.*${s}*`];
+      if (idsDeMensagem.length > 0) ramosDeTexto.push(`id.in.(${idsDeMensagem.join(",")})`);
+      // O contato que casou já está no outro bloco. `contact_id.is.null` mantém a
+      // conversa sem contato, que o `not.in` sozinho descartaria.
+      query = query.or(
+        idsDeContatoNaURL.length > 0
+          ? `and(or(${ramosDeTexto.join(",")}),or(contact_id.is.null,contact_id.not.in.(${idsDeContatoNaURL.join(",")})))`
+          : ramosDeTexto.join(","),
+      );
     } else {
-      // Sem ids casados, um `contact_id.in.()` vazio é SQL inválido no
-      // PostgREST — a busca por conteúdo segue sozinha, como antes.
-      query = query.ilike("last_message_preview", `%${s}%`);
+      const ramos = [`last_message_preview.ilike.*${s}*`];
+      if (idsDeContatoNaURL.length > 0) ramos.push(`contact_id.in.(${idsDeContatoNaURL.join(",")})`);
+      // Ramo de CONTEÚDO: `id.in.(…)`, e não `contact_id` — o casamento é da
+      // conversa, que pode ter qualquer contato (ou nenhum).
+      if (idsDeMensagem.length > 0) ramos.push(`id.in.(${idsDeMensagem.join(",")})`);
+
+      if (ramos.length > 1) {
+        query = query.or(ramos.join(","));
+      } else {
+        // Sem ids casados, um `contact_id.in.()` vazio é SQL inválido no
+        // PostgREST — a busca por conteúdo segue sozinha, como antes.
+        query = query.ilike("last_message_preview", `%${s}%`);
+      }
     }
   }
 
@@ -602,7 +650,7 @@ export async function listConversationsHandler(
     }
   }
 
-  const { data, error } = await query;
+  const { data, error, count } = await query;
   if (error) {
     throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
   }
@@ -625,7 +673,12 @@ export async function listConversationsHandler(
       ? encodeCursor({ sort: (last[sortCol] as string | null) ?? null, id: last.id })
       : null;
 
-  return { conversations: page, cursor, has_more: hasMore };
+  return {
+    conversations: page,
+    cursor,
+    has_more: hasMore,
+    ...(contarBloco ? { total: buscaCortada ? null : (count ?? null) } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------

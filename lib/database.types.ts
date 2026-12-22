@@ -13117,6 +13117,7 @@ export type Database = {
       };
       messages: {
         Row: {
+          abre_conversa: boolean;
           ack: number | null;
           activity_id: string | null;
           body: string | null;
@@ -13157,6 +13158,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          abre_conversa?: boolean;
           ack?: number | null;
           activity_id?: string | null;
           body?: string | null;
@@ -13196,6 +13198,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          abre_conversa?: boolean;
           ack?: number | null;
           activity_id?: string | null;
           body?: string | null;

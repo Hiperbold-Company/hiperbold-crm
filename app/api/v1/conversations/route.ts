@@ -69,6 +69,8 @@ export async function GET(req: NextRequest): Promise<Response> {
     // cobra a chave.
     is_group: url.searchParams.get("is_group") ?? undefined,
     search: url.searchParams.get("search") ?? undefined,
+    // Onde a busca casa: contato ou texto das mensagens (os dois blocos da Inbox).
+    busca_em: url.searchParams.get("busca_em") ?? undefined,
     // A cerca `rota-le-todo-filtro-do-schema` cobra a chave: schema aceita,
     // rota lê, handler filtra. Esquecer aqui é invisível para todo gate de tipo.
     contact_id: url.searchParams.get("contact_id") ?? undefined,
@@ -83,7 +85,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   }
 
   try {
-    const { conversations, cursor, has_more } = await listConversationsHandler(
+    const { conversations, cursor, has_more, total } = await listConversationsHandler(
       supabase,
       {
         organization_id: activeOrg.orgId,
@@ -106,7 +108,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       : conversations;
     return ok(await comNomeDoAtendente(comPosicao), {
       requestId,
-      meta: { cursor, has_more },
+      meta: { cursor, has_more, ...(typeof total === "number" ? { total } : {}) },
     });
   } catch (err) {
     if (err instanceof ApiError) {

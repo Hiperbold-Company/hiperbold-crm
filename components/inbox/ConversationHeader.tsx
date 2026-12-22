@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { JanelaSelo } from "@/components/inbox/JanelaSelo";
 import { ChannelLogo } from "@/components/inbox/ChannelLogo";
 import { Phone, ArrowRight, MagnifyingGlass } from "@/lib/ui/icons";
+import { useEhMac } from "@/hooks/system/useEhMac";
 import { useAuth, usePermission } from "@/hooks/auth/AuthProvider";
 import { EnsinarAgenteButton } from "@/components/inbox/EnsinarAgenteButton";
 import { useClaimConversation } from "@/hooks/inbox/useClaimConversation";
@@ -113,6 +114,7 @@ export function ConversationHeader({
   const t = useT();
   const rd = useMarcaDoChat();
   const ligado = useRedesign();
+  const ehMac = useEhMac();
   const { user, activeOrg } = useAuth();
   const claim = useClaimConversation();
   const release = useReleaseConversation();
@@ -418,7 +420,8 @@ export function ConversationHeader({
                 className="w-11 px-0 lg:w-8"
                 onClick={onBuscar}
                 aria-label={t("Buscar nesta conversa")}
-                title={t("Buscar nesta conversa")}
+                title={`${t("Buscar nesta conversa")} (${ehMac ? "⌘F" : "Ctrl+F"})`}
+                aria-keyshortcuts="Control+F Meta+F"
                 aria-expanded={buscaAberta}
               >
                 <MagnifyingGlass size={16} aria-hidden />
@@ -726,7 +729,8 @@ export function ConversationHeader({
                 className="w-11 px-0 lg:w-8"
                 onClick={onBuscar}
                 aria-label={t("Buscar nesta conversa")}
-                title={t("Buscar nesta conversa")}
+                title={`${t("Buscar nesta conversa")} (${ehMac ? "⌘F" : "Ctrl+F"})`}
+                aria-keyshortcuts="Control+F Meta+F"
                 aria-expanded={buscaAberta}
               >
                 <MagnifyingGlass size={16} aria-hidden />

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
-import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
+import { useLocaleDeData, useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 
 import type { Locale } from "date-fns";
 import { format, formatDistanceStrict } from "date-fns";
@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { ConversationWithContact } from "@/hooks/inbox/useConversationsRealtime";
 import { rotuloParaAEquipe } from "@/lib/contacts/rotulo-do-contato";
+import { partesDoNome } from "@/lib/inbox/destaque-do-nome";
 import { partesDoTrecho } from "@/lib/inbox/busca-em-mensagens";
 import { phoneForDisplay } from "@/lib/channels/phone-variants";
 import { iniciaisDoNome } from "@/lib/ui/iniciais";
@@ -122,6 +123,8 @@ interface Props {
    * = o trecho (se houver) aparece sem destaque — adivinhar palavra seria pior.
    */
   termoDaBusca?: string;
+  /** Bloco "Contatos" da busca: o pedaço do nome que casou sai em negrito. */
+  destacarNome?: boolean;
   /**
    * TOQUE LONGO (#5589): ~450 ms com o dedo parado no cartão entra no modo
    * seleção e marca ESTA conversa, sem abrir. Ausente = o gesto não existe
@@ -190,6 +193,16 @@ function waitingLabel(
   return `${t("Aguardando")} ${formatDistanceStrict(new Date(since), agora, { addSuffix: true, locale: locale })}`;
 }
 
+/** O dia da mensagem encontrada: "12/11", com o ano só quando não é o corrente. */
+function diaCurto(iso: string, agora: Date, tagDeIdioma: string): string {
+  const dia = new Date(iso);
+  return dia.toLocaleDateString(tagDeIdioma, {
+    day: "2-digit",
+    month: "2-digit",
+    ...(dia.getFullYear() === agora.getFullYear() ? {} : { year: "numeric" }),
+  });
+}
+
 export function ConversationListItem({
   conversation,
   isSelected,
@@ -205,12 +218,14 @@ export function ConversationListItem({
   onAlternarExemplo,
   onMarcarLeitura,
   termoDaBusca = "",
+  destacarNome = false,
   onToqueLongo,
   emModoSelecao = false,
   agora: agoraDaTela,
 }: Props) {
   const agora = agoraDaTela ?? new Date();
   const localeDaData = useLocaleDeData();
+  const tagDeIdioma = useTagDeIdioma();
   const t = useT();
   const rd = useMarcaDoChat();
   const c = conversation.contacts ?? null;
@@ -546,7 +561,17 @@ export function ConversationListItem({
                 c?.is_anonymized && "font-normal italic text-text-muted",
               )}
             >
-              {displayName}
+              {destacarNome && termoDaBusca
+                ? partesDoNome(displayName, termoDaBusca).map((parte, indice) =>
+                    parte.casa ? (
+                      <strong key={indice} data-rd-chat={rd("busca-destaque")} className="font-semibold">
+                        {parte.texto}
+                      </strong>
+                    ) : (
+                      <span key={indice}>{parte.texto}</span>
+                    ),
+                  )
+                : displayName}
             </span>
             {/*
               A ETIQUETA "GRUPO", ao lado do nome.
@@ -607,9 +632,12 @@ export function ConversationListItem({
           <div data-rd-chat={rd("trecho-busca")}>
             <span
               data-rd-chat={rd("trecho-busca-rotulo")}
-              className="mt-0.5 block truncate text-2xs font-medium text-accent"
+              className="mt-0.5 block truncate text-xs font-medium text-accent"
             >
-              {t("Encontrado numa mensagem anterior")}:
+              {t("Encontrado em {data}").replace(
+                "{data}",
+                diaCurto(conversation.busca_em_mensagem.sent_at, agora, tagDeIdioma),
+              )}
             </span>
             <p
               data-testid={`trecho-da-busca-${conversation.id}`}
@@ -667,7 +695,7 @@ export function ConversationListItem({
               </Badge>
             )}
             {visibleTags.map((t) => (
-              <ChipDeEtiqueta key={t} tag={t} className="h-4 px-1.5 text-2xs" />
+              <ChipDeEtiqueta key={t} tag={t} className="h-4 px-1.5 text-2xs" data-rd-chat={rd("etiqueta")} />
             ))}
             {overflow > 0 && (
               <span className="text-2xs text-text-muted" title={hiddenTags.join(", ")}>+{overflow}</span>

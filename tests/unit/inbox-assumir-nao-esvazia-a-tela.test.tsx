@@ -24,6 +24,7 @@ const { ORG, CONVERSA } = h;
 const linha = { id: CONVERSA, organization_id: ORG, status: "open", tags: [], contacts: null };
 
 vi.mock("@/hooks/inbox/useConversationsRealtime", () => ({
+  useContatosDaBusca: () => ({}),
   useConversationsRealtime: () => ({ data: { pages: [{ data: h.lista }] }, isLoading: false }),
 }));
 vi.mock("@/lib/api/client", () => ({

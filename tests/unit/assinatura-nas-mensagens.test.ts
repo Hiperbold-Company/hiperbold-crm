@@ -63,6 +63,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => {}) }));
+import { audit } from "@/lib/audit";
 
 const mockedNomes = vi.mocked(nomesDosAtendentes);
 const mockedNomeDoAgente = vi.mocked(nomeDoAgenteDeIA);
@@ -155,6 +156,106 @@ describe("a assinatura sai pela cadeia de envio, sem poluir messages.body", () =
     expect(capturas.inserts.messages!.at(-1)?.["body"]).toBe("oi");
   });
 
+  // a opção por mensagem vence a configuração ligada — o texto sai
+  // exatamente como foi escrito (chave Pix, cupom, código de rastreio).
+  it("humano com config ligada e sem_assinatura: true sai sem prefixo", async () => {
+    mockedNomes.mockResolvedValue(new Map([[USER, "carlos gaban"]]));
+    vi.stubEnv("ZERNIO_ACCOUNT_ID", CONTA);
+    vi.stubEnv("ZERNIO_API_KEY", "sk_env");
+    const fetchMock = respostaOk();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const cupom = "CUPOM-ABC-123";
+    const { supabase, capturas } = dubleDe(
+      conversaCompleta({ providerConversationId: THREAD }),
+      { assinatura_mensagens: { humanos: true, ia: false, nome_ia: "Assistente Virtual" } },
+    );
+    await sendMessageHandler(supabase, ctx, texto({ body: cupom, sem_assinatura: true }));
+
+    expect(mensagemEnviadoNaRede(fetchMock)).toEqual(
+      expect.objectContaining({ message: cupom }),
+    );
+    expect(capturas.inserts.messages!.at(-1)?.["body"]).toBe(cupom);
+    // A escolha fica GRAVADA na linha: o reenvio a lê para
+    // não voltar a assinar (o porquê em `lib/messaging/assinatura.ts`)…
+    expect(capturas.inserts.messages!.at(-1)?.["metadata"]).toEqual(
+      expect.objectContaining({ sem_assinatura: true }),
+    );
+    // …e aparece no registro do envio, para o gestor ver quem pulou a assinatura.
+    expect(vi.mocked(audit)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "message.sent",
+        metadata: expect.objectContaining({ sem_assinatura: true }),
+      }),
+    );
+  });
+
+  it("a marca de sem assinatura é do servidor: forjada no metadata, não é gravada", async () => {
+    mockedNomes.mockResolvedValue(new Map([[USER, "carlos gaban"]]));
+    vi.stubEnv("ZERNIO_ACCOUNT_ID", CONTA);
+    vi.stubEnv("ZERNIO_API_KEY", "sk_env");
+    const fetchMock = respostaOk();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { supabase, capturas } = dubleDe(
+      conversaCompleta({ providerConversationId: THREAD }),
+      { assinatura_mensagens: { humanos: true, ia: false, nome_ia: "Assistente Virtual" } },
+    );
+    await sendMessageHandler(supabase, ctx, texto({ metadata: { sem_assinatura: true } }));
+
+    expect(mensagemEnviadoNaRede(fetchMock)).toEqual(expect.objectContaining({ message: "*Carlos Gaban*\noi" }));
+    expect(capturas.inserts.messages!.at(-1)?.["metadata"]).not.toHaveProperty("sem_assinatura");
+  });
+
+  // Sem o campo (o caminho de quem não usa a opção), a assinatura continua.
+  it("humano com config ligada sem o campo continua assinado", async () => {
+    mockedNomes.mockResolvedValue(new Map([[USER, "carlos gaban"]]));
+    vi.stubEnv("ZERNIO_ACCOUNT_ID", CONTA);
+    vi.stubEnv("ZERNIO_API_KEY", "sk_env");
+    const fetchMock = respostaOk();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { supabase } = dubleDe(
+      conversaCompleta({ providerConversationId: THREAD }),
+      { assinatura_mensagens: { humanos: true, ia: false, nome_ia: "Assistente Virtual" } },
+    );
+    await sendMessageHandler(supabase, ctx, texto({ body: "CUPOM-ABC-123" }));
+
+    expect(mensagemEnviadoNaRede(fetchMock)).toEqual(
+      expect.objectContaining({ message: "*Carlos Gaban*\nCUPOM-ABC-123" }),
+    );
+  });
+
+  it("sem_assinatura no envio da IA é ignorado: a IA continua assinada", async () => {
+    vi.stubEnv("WAHA_API_BASE_URL", "http://waha.teste");
+    vi.stubEnv("WAHA_API_KEY", "chave-de-teste");
+    const fetchMock = vi.fn(async (url: string | URL, _init?: { body?: string }) => ({
+      ok: true,
+      status: 200,
+      json: async () => String(url).includes("/api/contacts/check-exists")
+        ? { numberExists: true, chatId: "595991733685@c.us" }
+        : { id: "true_595991733685@c.us_3EB0AAAA" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const iaCtx: HandlerCtx = {
+      organization_id: ORG,
+      actor: { type: "ai_agent", id: AGENTE, role: "manager" },
+      requestId: "req-3b",
+    };
+    const { supabase, capturas } = dubleDe(conversaCompleta({ provider: "waha" }), {
+      assinatura_mensagens: { humanos: true, ia: true, nome_ia: "Assistente Virtual" },
+    });
+    await sendMessageHandler(supabase, iaCtx, texto({ sem_assinatura: true }));
+
+    const sendText = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/api/sendText"));
+    const corpo = JSON.parse(
+      (sendText?.[1] as { body?: string } | undefined)?.body ?? "{}",
+    ) as { text?: string };
+    expect(corpo.text).toBe(["*Assistente Virtual*", "oi"].join("\n"));
+    expect(capturas.inserts.messages!.at(-1)?.["body"]).toBe("oi");
+  });
+
   it("config desligada: o canal recebe o texto como veio (opt-in de verdade)", async () => {
     mockedNomes.mockResolvedValue(new Map([[USER, "carlos gaban"]]));
     vi.stubEnv("ZERNIO_ACCOUNT_ID", CONTA);
@@ -227,5 +328,23 @@ describe("a assinatura sai pela cadeia de envio, sem poluir messages.body", () =
     expect(
       (capturas.inserts.messages!.at(-1)?.["metadata"] as Record<string, unknown>)["ai_actor_name"],
     ).toBe("Bia da Locação");
+  });
+
+  // Aviso de ritmo: só a PRIMEIRA mensagem de uma conversa que o cliente não abriu.
+  it("marca abre_conversa na primeira saída, e não na resposta nem na segunda", async () => {
+    vi.stubEnv("ZERNIO_ACCOUNT_ID", CONTA);
+    vi.stubEnv("ZERNIO_API_KEY", "sk_env");
+    vi.stubGlobal("fetch", respostaOk());
+    const fria = dubleDe(conversaCompleta({ providerConversationId: THREAD }), {});
+    await sendMessageHandler(fria.supabase, ctx, texto());
+    await sendMessageHandler(fria.supabase, ctx, texto());
+    expect(fria.capturas.inserts.messages!.map((m) => m["abre_conversa"])).toEqual([true, undefined]);
+
+    const resposta = dubleDe(
+      { ...conversaCompleta({ providerConversationId: THREAD }), last_inbound_at: new Date().toISOString() },
+      {},
+    );
+    await sendMessageHandler(resposta.supabase, ctx, texto());
+    expect(resposta.capturas.inserts.messages!.at(-1)).not.toHaveProperty("abre_conversa");
   });
 });

@@ -102,7 +102,13 @@ import {
 } from "@/lib/messaging/linha-em-espera";
 import { previaDaMensagem } from "@/lib/messaging/previa-da-mensagem";
 import { telefoneDoDestino } from "@/lib/messaging/telefone-do-destino";
-import { aplicarAssinatura, configAssinatura, linhaDeAssinatura } from "@/lib/messaging/assinatura";
+import {
+  CHAVE_SEM_ASSINATURA,
+  aplicarAssinatura,
+  configAssinatura,
+  linhaDeAssinatura,
+} from "@/lib/messaging/assinatura";
+import { conversaSemMensagem } from "@/lib/messaging/ritmo-de-conversas-novas";
 import { nomeDoAgenteDeIA } from "@/lib/messaging/nome-do-agente-de-ia";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { nomesDosAtendentes } from "@/lib/users/nome-do-atendente";
@@ -1049,8 +1055,11 @@ export async function sendMessageHandler(
     origemDoEmissor === "ai" && idDoAgente !== null
       ? await nomeDoAgenteDeIA(supabase, ctx.organization_id, idDoAgente)
       : null;
+  // O atendente pediu ESTA mensagem sem assinatura. Só vale para origem humana: a
+  // da IA segue a regra da organização e ignora o campo.
+  const semAssinaturaDoAtendente = input.sem_assinatura === true && origemDoEmissor === "user";
   let assinatura: string | null = null;
-  if (origemDoEmissor === "user" || origemDoEmissor === "ai") {
+  if (!semAssinaturaDoAtendente && (origemDoEmissor === "user" || origemDoEmissor === "ai")) {
     const { data: orgAssinatura } = await supabase
       .from("organizations")
       .select("settings")
@@ -1250,6 +1259,8 @@ export async function sendMessageHandler(
   const {
     [CHAVE_DOS_BOTOES_DO_MODELO]: _botoesDoCliente,
     [CHAVE_RESPOSTA_AUTOMATICA]: _marcaDoCliente,
+    // Do servidor também: nasce de `input.sem_assinatura` com ator humano.
+    [CHAVE_SEM_ASSINATURA]: _semAssinaturaDoCliente,
     ...metadataDeEntrada
   } = input.metadata ?? {};
   // O nome que a PESSOA deu ao arquivo. O caminho no bucket nasce
@@ -1274,6 +1285,14 @@ export async function sendMessageHandler(
         })
       : [];
 
+  // A conversa nasce com esta mensagem? É a régua do aviso de ritmo do número
+  // (`lib/messaging/ritmo-de-conversas-novas.ts`), que só avisa na tela: nada no
+  // envio lê a marca. Quem já recebeu mensagem do cliente nem pergunta.
+  const abreConversa =
+    !c.is_group &&
+    !c.last_inbound_at &&
+    (await conversaSemMensagem(escrita, { organizationId: c.organization_id, conversationId: c.id }));
+
   const insertRow = {
     ...(ctx.internalMessageId ? { id: ctx.internalMessageId } : {}),
     organization_id: c.organization_id,
@@ -1286,6 +1305,8 @@ export async function sendMessageHandler(
     type: input.type,
     direction: "outbound" as const,
     status: "queued",
+    // Só quando é verdade: o default do banco é `false`.
+    ...(abreConversa ? { abre_conversa: true } : {}),
     body: corpoDeSaida,
     media_mime: input.media_mime ?? null,
     media_storage_path: input.media_storage_path ?? null,
@@ -1319,6 +1340,7 @@ export async function sendMessageHandler(
       ...(nomeOriginalDoAnexo ? { [CHAVE_DO_NOME_NA_METADATA]: nomeOriginalDoAnexo } : {}),
       ...(ctx.actor.type === "ai_agent" ? { ai_actor_id: ctx.actor.id } : {}),
       ...(origemDoEmissor === "ai" ? { ai_actor_name: nomeDoAgente } : {}),
+      ...(semAssinaturaDoAtendente ? { [CHAVE_SEM_ASSINATURA]: true } : {}),
       ...(botoesDoModeloEnviado.length > 0 ? { [CHAVE_DOS_BOTOES_DO_MODELO]: botoesDoModeloEnviado } : {}),
       // Os dois nomes viajam GRAVADOS porque o balão não faz join: "Fulano ·
       // via {token}" é desenhado da própria linha. Vêm DEPOIS de
@@ -2126,6 +2148,7 @@ export async function sendMessageHandler(
   // identidade provada: pô-la na coluna de autor faria o log dizer que ela
   // agiu, quando ninguém a autenticou nesta chamada.
   const emNomeDe = ctx.onBehalfOf ? { on_behalf_of_user_id: ctx.onBehalfOf.userId } : {};
+  const semAssinaturaAudit = semAssinaturaDoAtendente ? { [CHAVE_SEM_ASSINATURA]: true } : {};
   // Fire-and-forget pela doutrina de audit: `audit()` nunca lança e reporta a
   // própria falha ao Sentry.
   void audit({
@@ -2136,7 +2159,13 @@ export async function sendMessageHandler(
     resourceType: "message",
     resourceId: message.id,
     requestId: ctx.requestId,
-    metadata: { ...a.metadataActor, ...emNomeDe, status: message.status, type: message.type },
+    metadata: {
+      ...a.metadataActor,
+      ...emNomeDe,
+      ...semAssinaturaAudit,
+      status: message.status,
+      type: message.type,
+    },
   });
 
   // Sem `await`: quem consome `message.sent` é o dispatcher do event_log, que lê
@@ -2147,7 +2176,7 @@ export async function sendMessageHandler(
       p_entity_kind: "message",
       p_entity_id: message.id,
       p_payload: { status: message.status, conversation_id: c.id },
-      p_metadata: { request_id: ctx.requestId, ...a.metadataActor, ...emNomeDe },
+      p_metadata: { request_id: ctx.requestId, ...a.metadataActor, ...emNomeDe, ...semAssinaturaAudit },
       p_organization_id: c.organization_id,
     })
     .then(({ error }) => {
