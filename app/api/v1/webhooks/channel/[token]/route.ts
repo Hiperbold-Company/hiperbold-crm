@@ -137,7 +137,19 @@ export async function POST(
   const rawBody = corpoLido.texto;
 
   const cifrado = sessao.webhook_secret_encrypted;
-  const secret = cifrado ? await decryptWebhookSecret(admin, cifrado as string) : null;
+  let secret: string | null = null;
+  try {
+    if (cifrado) secret = await decryptWebhookSecret(admin, cifrado as string, { lancarSePassageira: true });
+  } catch (err) {
+    // O banco oscilou: não dá para dizer que a assinatura está errada (401 perderia a mensagem).
+    logger.error("[webhook-canal] segredo não lido", {
+      organization_id: sessao.organization_id,
+      channel_session_id: sessao.id,
+      request_id: requestId,
+      detalhe: err instanceof Error ? err.message : String(err),
+    });
+    return fail("upstream_unavailable", TEXTO_DA_REENTREGA, 503, { requestId });
+  }
 
   // D-043: `verifyInboundWebhookSignature` lê "exigir assinatura no webhook" da
   // MEMÓRIA do processo, de forma síncrona. Sem carregar a linha da instalação

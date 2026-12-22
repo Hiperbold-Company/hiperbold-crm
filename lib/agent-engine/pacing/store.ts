@@ -12,7 +12,7 @@ import type { Queryable } from '../queue/queue';
 import { PACING_DEFAULTS, type PacingKnobs, type WarmupStep } from './defaults';
 import { dayStartInTz, type PacingState } from './engine';
 
-interface ChannelKnobsRow {
+export interface ChannelKnobsRow {
   throttle_ms: number | null;
   jitter_max_ms: number | null;
   window_start_hour: number | null;
@@ -105,6 +105,13 @@ export interface ChannelPacingConfig {
   numberActivatedAt: Date | null;
 }
 
+/** As colunas que `knobsDaLinha` lê: `k` é `channel_knobs` (left join) e `o` é `organizations`. */
+export const COLUNAS_DOS_KNOBS = `k.throttle_ms, k.jitter_max_ms, k.window_start_hour, k.window_end_hour,
+            k.resposta_start_hour, k.resposta_end_hour,
+            k.atraso_notar_ms, k.ms_por_caractere, k.atraso_minimo_ms, k.atraso_maximo_ms,
+            k.allow_sunday, k.prospeccao_dias, k.timezone, k.warmup_daily_caps, k.number_activated_at,
+            o.timezone as org_timezone`;
+
 /**
  * Knobs efetivos do número: linha de channel_knobs (se houver) sobre os defaults.
  * `logger` (o estruturado de obs/) registra knob inválido descartado — a cadeia
@@ -119,11 +126,7 @@ export async function loadChannelKnobs(
   // Parte da ORGANIZAÇÃO, e não do número: sem linha em channel_knobs a janela
   // ainda precisa do fuso da empresa (`fusoDaJanela`). Uma ida ao banco só.
   const { rows } = await db.query<ChannelKnobsRow>(
-    `select k.throttle_ms, k.jitter_max_ms, k.window_start_hour, k.window_end_hour,
-            k.resposta_start_hour, k.resposta_end_hour,
-            k.atraso_notar_ms, k.ms_por_caractere, k.atraso_minimo_ms, k.atraso_maximo_ms,
-            k.allow_sunday, k.prospeccao_dias, k.timezone, k.warmup_daily_caps, k.number_activated_at,
-            o.timezone as org_timezone
+    `select ${COLUNAS_DOS_KNOBS}
      from organizations o
      left join channel_knobs k
        on k.organization_id = o.id and k.channel_session_id = $2
@@ -134,6 +137,16 @@ export async function loadChannelKnobs(
   if (!row) {
     return { knobs: { ...PACING_DEFAULTS }, numberActivatedAt: null };
   }
+  return knobsDaLinha(row, tenantId, channelSessionId, logger);
+}
+
+/** A linha lida com `COLUNAS_DOS_KNOBS` virando os knobs efetivos. Quem já leu não consulta de novo. */
+export function knobsDaLinha(
+  row: ChannelKnobsRow,
+  tenantId: string,
+  channelSessionId: string,
+  logger?: Logger,
+): ChannelPacingConfig {
   let warmupDailyCaps = PACING_DEFAULTS.warmupDailyCaps;
   if (row.warmup_daily_caps !== null) {
     const parsed = parseWarmupCaps(row.warmup_daily_caps);

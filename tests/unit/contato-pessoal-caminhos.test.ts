@@ -59,7 +59,8 @@ describe("caminho 1 — alerta no navegador não entrega aviso", () => {
 describe("caminho 2 — realtime do inbox é consequência da lista (etapa 7)", () => {
   it("a lista filtrada não mostra nada quando a invalidação chega", () => {
     const src = semComentarios(fonte("app", "api", "v1", "conversations", "_handler.ts"));
-    expect(src).toMatch(/\.not\("contact_id",\s*"in"/);
+    // Quem esconde é o banco (campo calculado, migration 1290), sem lista de ids cortada.
+    expect(src).toMatch(/query = query\.eq\("contato_pessoal",\s*false\)/);
   });
 });
 

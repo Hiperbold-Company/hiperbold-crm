@@ -170,15 +170,17 @@ describe("resposta obsoleta e reação", () => {
       120_000,
     );
 
-  it("texto novo descarta; reação por último, não", async () => {
+  it("reação sozinha não descarta; texto novo descarta, mesmo com reação depois dele", async () => {
     const em1 = ha(30);
     const m1 = await mensagem("inbound", "quanto custa?", em1);
     const j1 = await job(m1, em1);
     expect(await obsoleta(j1)).toBe(false);
+    await mensagem("inbound", "❤️", ha(25), { type: "reaction" });
+    expect(await obsoleta(j1)).toBe(false);
     await mensagem("inbound", "e tem fidelidade?", ha(20));
     expect(await obsoleta(j1)).toBe(true);
     await mensagem("inbound", "👍", ha(10), { type: "reaction" });
-    expect(await obsoleta(j1)).toBe(false);
+    expect(await obsoleta(j1)).toBe(true);
   });
 });
 

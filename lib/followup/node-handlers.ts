@@ -176,9 +176,9 @@ export type NodeResult =
   // o `ai_classify` que sai por "sem resposta" porque a carência venceu. Vai para
   // o payload do evento e é o que `ultimoDesfechoDe` lê — o desfecho não pode
   // depender de QUEM tirou o lead do classificar.
-  | { kind: "advance"; next_node_id: string; next_eval_at: Date; reason?: "plan_timeout"; repeat?: { index: number; total: number }; class?: string; branch?: string }
+  | { kind: "advance"; next_node_id: string; next_eval_at: Date; reason?: "plan_timeout"; repeat?: { index: number; total: number }; class?: string; branch?: string; resposta_desde?: string }
   // stays on the node. `wake_status` parks `match_reply` in waiting_reply without a job.
-  | { kind: "wait"; next_eval_at: Date; wake_status?: "active" | "waiting_reply" | "dormente" }
+  | { kind: "wait"; next_eval_at: Date; wake_status?: "active" | "waiting_reply" | "dormente"; resposta_desde?: string }
   | {
       kind: "enqueue_turn";
       purpose: "send_message" | "classify" | "plan_timing";
@@ -520,6 +520,7 @@ export function pisoDoInboundDaEspera(
     const e = events[i]!;
     if (e.node_id !== node.id) continue;
     if (e.event_type !== "wait_started") continue;
+    if (typeof e.payload?.resposta_desde === "string") return e.payload.resposta_desde;
     const next = e.payload?.next_eval_at;
     if (typeof next !== "string") break;
     const start = Date.parse(next) - node.config.grace_timeout_ms;
@@ -527,6 +528,61 @@ export function pisoDoInboundDaEspera(
     break;
   }
   return fallback;
+}
+
+/** Blocos que só passam adiante: não falam com o contato nem leem a resposta dele. */
+const BLOCOS_DE_PASSAGEM: ReadonlySet<string> = new Set([
+  "condition",
+  "internal_task",
+  "move_lead",
+  "edit_lead_tag",
+  "collect",
+  "skill",
+]);
+
+/**
+ * Quando saiu a mensagem que este `match_reply` espera ver respondida, na CHEGADA
+ * ao bloco (antes de a espera estacionar).
+ *
+ * Entre o envio e a chegada passam o fim do turno, blocos de passagem e o tique
+ * do relógio. A resposta que cai nesse meio é anterior a `updated_at`: sem este
+ * piso ela não conta, não acorda a espera, e o fluxo sai por "sem resposta".
+ *
+ * Anda para trás só por passagem. Qualquer bloco que espera ou lê resposta, uma
+ * pausa, ou esta espera já estacionada devolve `null`: a mensagem pode já ter
+ * sido usada, e vale a regra de sempre.
+ */
+export function envioDaPergunta(
+  nodes: readonly FlowNode[],
+  events: EnrollmentEventRef[],
+  nodeId: string,
+): string | null {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i]!;
+    const tipo = nodes.find((n) => n.id === e.node_id)?.type;
+    if (tipo === "action") {
+      if (e.event_type === "action_sent") {
+        return typeof e.payload?.enviado_em === "string" ? e.payload.enviado_em : null;
+      }
+      if (e.event_type === "inbound_woke" || e.event_type === "action_recheck" || e.event_type === "node_advanced") continue;
+      return null;
+    }
+    if (e.event_type === "inbound_woke" && e.node_id === nodeId) continue;
+    if (tipo && BLOCOS_DE_PASSAGEM.has(tipo) && PASSOS_DE_PASSAGEM.has(e.event_type ?? "")) continue;
+    return null;
+  }
+  return null;
+}
+
+const PASSOS_DE_PASSAGEM: ReadonlySet<string> = new Set(["node_advanced", "condition_revalidated", "inbound_woke"]);
+
+/** O campo já preenchido manda pular ou confirmar: a resposta à pergunta nem foi pedida. */
+export function dispensaResposta(node: Extract<FlowNode, { type: "match_reply" }>, lead: LeadFacts): boolean {
+  return (
+    node.config.save_to !== undefined &&
+    modoSeJaExiste(node) !== "overwrite" &&
+    destinoJaPreenchido(lead, node.config.save_to)
+  );
 }
 
 /**
@@ -541,8 +597,10 @@ export function pisoDoInboundDaEspera(
 export function pisoDaQuantidade(nodes: readonly FlowNode[], events: EnrollmentEventRef[], fallback: string): string {
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i]!;
-    if (e.event_type !== "wait_started") continue;
     const node = nodes.find((n) => n.id === e.node_id);
+    // Resposta que já estava lá: o `match_reply` avançou sem estacionar, e o piso está no avanço.
+    if (node?.type === "match_reply" && typeof e.payload?.resposta_desde === "string") return e.payload.resposta_desde;
+    if (e.event_type !== "wait_started") continue;
     if (node?.type === "match_reply") return pisoDoInboundDaEspera(node, events, fallback);
   }
   return fallback;

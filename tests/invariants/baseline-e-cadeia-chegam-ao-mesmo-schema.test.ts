@@ -105,6 +105,11 @@ const MIGRATIONS_QUE_NAO_RODAM: Record<string, string> = {
     "cannot drop column needs_google_push of table calendar_appointments because other objects depend on it",
   "20260914170000_0243_chamada_de_api_tem_prazo_de_trava.sql":
     'role "authenticator" does not exist',
+  // A 1291 ampliou o retorno de `fn_agenda_ocupacao_google_do_dono` (cinco para oito colunas), e
+  // `create or replace` não volta ao tipo antigo. O outro efeito da 0260
+  // (`fn_agenda_conexoes_google_do_dono`) está no baseline com o mesmo corpo e os mesmos grants.
+  "20260915160000_0260_ocupacao_do_google_do_dono.sql":
+    "cannot change return type of existing function",
 };
 
 /**
@@ -511,7 +516,7 @@ function formata(lista: { linha: string; lado: "cadeia" | "espelho" }[]): string
 }
 
 describe("baseline e cadeia de migrations chegam ao mesmo schema", () => {
-  it("a cadeia inteira aplica sobre o estado de instalação, menos as 8 declaradas", () => {
+  it("a cadeia inteira aplica sobre o estado de instalação, menos as declaradas", () => {
     const medidas = resultado.falhas.map((f) => f.arquivo).sort();
     const declaradas = Object.keys(MIGRATIONS_QUE_NAO_RODAM).sort();
 

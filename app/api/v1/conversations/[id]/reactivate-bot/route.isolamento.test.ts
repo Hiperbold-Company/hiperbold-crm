@@ -114,6 +114,12 @@ function clienteFalso(estado: Estado) {
         filtros.push((l) => vs.includes(l[c]));
         return q;
       },
+      or: (expr: string) => {
+        // A única `or` deste caminho: `<coluna>.is.null,<coluna>.lte."<iso>"`.
+        const [, col, ate] = /^(\w+)\.is\.null,\1\.lte\."(.+)"$/.exec(expr)!;
+        filtros.push((l) => l[col!] == null || Date.parse(String(l[col!])) <= Date.parse(ate!));
+        return q;
+      },
       order: () => q,
       limit: () => q,
       range: () => q,

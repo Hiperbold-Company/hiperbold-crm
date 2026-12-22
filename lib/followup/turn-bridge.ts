@@ -21,6 +21,9 @@ import { requireCurrentServiceBoundary } from "@/lib/atendimento/fronteira-serve
  */
 import type pg from "pg";
 
+import { logger } from "@/lib/logger";
+import { instanteDoBanco } from "@/lib/tempo/agora";
+
 import type { AdminClient, EnrollmentPatch } from "./engine";
 import { flowGraphSchema } from "./graph-schema";
 import { EVENTO_ACAO_ADIADA, EVENTO_CLASSIFICACAO_ESPERANDO, classEdgeMatch, selectEdge, type EnrollmentRow } from "./node-handlers";
@@ -38,6 +41,38 @@ import { contextoDoContato } from "@/lib/automation/texto-do-followup";
 export interface TurnBridgeAdminClient extends AdminClient {
   assertFollowupJob?(orgId:string,jobId:string,enrollmentId:string,nodeId:string,claim?:JobClaim):Promise<void>;
   loadEnrollmentById(orgId: string, id: string): Promise<EnrollmentRow | null>;
+  /** Quando a primeira mensagem deste job saiu (`messages.sent_at`). Ausente ou `null` = não se sabe. */
+  instanteDoEnvio?(orgId: string, jobId: string): Promise<string | null>;
+}
+
+/**
+ * O instante que o `action_sent` registra: a partir dele o que o contato escreve
+ * já é resposta, mesmo que o turno ainda não tenha terminado. Mensagem criada
+ * numa tentativa anterior e retida (canal fora do ar) saiu só na tentativa atual,
+ * por isso nunca antes do claim. Leitura que falha não derruba o passo: a
+ * mensagem já saiu.
+ */
+async function enviadoEm(
+  db: TurnBridgeAdminClient,
+  orgId: string,
+  jobId: string | undefined,
+  jobClaim: JobClaim | undefined,
+): Promise<{ enviado_em: string } | Record<string, never>> {
+  if (!jobId || !db.instanteDoEnvio) return {};
+  try {
+    const criada = instanteDoBanco(await db.instanteDoEnvio(orgId, jobId));
+    if (criada === null) return {};
+    const claim = instanteDoBanco(jobClaim?.acquired_at);
+    // As duas saem em ISO de 24 posições: a ordem do texto é a do tempo.
+    return { enviado_em: claim !== null && claim > criada ? claim : criada };
+  } catch (err) {
+    logger.warn("followup: instante do envio não foi lido; a espera conta da chegada ao bloco", {
+      organization_id: orgId,
+      job_id: jobId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return {};
+  }
 }
 
 /** Resultado de um turno `followup_turn` dirigido por fluxo, por `purpose`. */
@@ -250,7 +285,7 @@ export async function completeTurnForEnrollment(
     if (!edge) throw new Error(`action node "${node.id}" sem aresta 'always' de saída`);
     await applyStep(
       "action_sent",
-      {},
+      await enviadoEm(db, orgId, jobId, jobClaim),
       { current_node_id: edge.target, status: "active", next_eval_at: now.toISOString() },
     );
     return;
@@ -377,6 +412,15 @@ export function createPgAdminClient(pool: pg.Pool): TurnBridgeAdminClient {
       );
       if(rows[0]) revisions.set(id,Number(rows[0].revision));
       return rows[0] ? mapEnrollmentRow(rows[0] as Record<string, unknown>) : null;
+    },
+    async instanteDoEnvio(orgId, jobId) {
+      const { rows } = await pool.query<{ em: Date | null }>(
+        `select min(m.sent_at) as em from send_ledger l
+           join messages m on m.organization_id = l.organization_id and m.id = coalesce(l.crm_message_id, l.id)
+          where l.organization_id = $1 and l.job_id = $2`,
+        [orgId, jobId],
+      );
+      return toIso(rows[0]?.em);
     },
     async loadFlowGraph(orgId, versionId) {
       const { rows } = await pool.query<{ graph: unknown }>(

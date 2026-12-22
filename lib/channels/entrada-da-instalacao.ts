@@ -57,7 +57,9 @@ export async function resolverEntradaDaInstalacao(
   rawBody: string,
   headers: Headers,
 ): Promise<EntradaDaInstalacao> {
-  const secret = await segredoDoWebhookDaInstalacao();
+  // Banco que não respondeu LANÇA (a rota pede a reentrega): como "sem webhook" sairia 404 e a
+  // mensagem se perderia.
+  const secret = await segredoDoWebhookDaInstalacao({ lancarSeNaoLeu: true });
   // Sem webhook registrado, esta entrada não existe: 404, como token desconhecido.
   if (!secret) return { tipo: "recusa", status: 404, motivo: "sem_webhook_da_instalacao" };
   if (!verifyInboundWebhookSignature(CHANNEL_PROVIDER_ZERNIO, rawBody, headers, secret)) {
