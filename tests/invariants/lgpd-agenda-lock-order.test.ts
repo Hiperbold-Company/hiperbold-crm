@@ -182,7 +182,7 @@ it("porta legada preserva timestamp/retomada e cerca papel, tenant, suporte e MF
     expect(first).toMatchObject({ already_anonymized: false });
     expect(first.anonymized_at).toBeTruthy();
     const repeated = await call(f.user, f.org, f.contact, "aal2");
-    expect(repeated).toEqual({ already_anonymized: true, anonymized_at: first.anonymized_at });
+    expect(repeated).toEqual({ already_anonymized: true, anonymized_at: first.anonymized_at, fichas_unidas: 0 });
   } finally { await pool.query("delete from auth.mfa_factors where id=$1", [factor]); }
   // Plataforma fora do suporte mantém a porta; dentro do alvo readonly não passa nem com membership admin.
   await pool.query("insert into platform_admins(user_id,granted_by,scope,mfa_required,reason) values($1,$1,'full',false,'ACL LGPD')", [f.user]);

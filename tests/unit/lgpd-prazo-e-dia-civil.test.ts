@@ -457,7 +457,7 @@ describe("o rótulo da lista da organização mede até o FIM do dia do prazo", 
     // No instante exato do fim: `diasDeAtraso` já é 1 (o dia civil virou), e o
     // rótulo tem de acompanhar — é o mesmo milissegundo que a contagem da
     // plataforma documenta.
-    expect(distanciaDoPrazo(prazo, "received", t, fim).label).toBe("atrasado hoje");
+    expect(distanciaDoPrazo(prazo, "received", t, fim).label).toBe("1d atrasado");
     expect(diasDeAtraso(prazo, fim)).toBe(1);
     expect(computeRiskLevel(prazo, recebido, fim)).toBe("expired");
     expect(computeSlaBucket(prazo, recebido, fim)).toBe("overdue");
@@ -465,18 +465,35 @@ describe("o rótulo da lista da organização mede até o FIM do dia do prazo", 
     expect(distanciaDoPrazo(prazo, "received", t, new Date(fim.getTime() - 60_000)).label).toBe("em 0h");
   });
 
-  it("os rótulos continuam os quatro de antes, e o 'em Nd' conta até o fim", () => {
+  it("nenhum rótulo novo, 'atrasado hoje' sai, e o 'em Nd' conta até o fim", () => {
     const formas = new Set<string>();
     for (let h = -240; h <= 240; h += 1) {
       const agora = new Date(new Date(prazo).getTime() + h * 3_600_000);
       formas.add(distanciaDoPrazo(prazo, "received", t, agora).label.replace(/\d+/, "N"));
     }
-    expect([...formas].sort()).toEqual(["Nd atrasado", "atrasado hoje", "em Nd", "em Nh"].sort());
+    expect([...formas].sort()).toEqual(["Nd atrasado", "em Nd", "em Nh"].sort());
 
     // "em 2d" às 09h de 03/10 (o antigo dizia "em 1d")
     const doisDiasAntes = new Date("2026-10-03T12:00:00.000Z");
     expect(rotuloAntigo(doisDiasAntes)).toBe("em 1d"); // o defeito
     expect(distanciaDoPrazo(prazo, "received", t, doisDiasAntes).label).toBe("em 2d");
+  });
+
+  it("a lista e o detalhe dizem o mesmo número de dias para a mesma linha", () => {
+    // O caso medido: a lista dizia "1d atrasado" e o detalhe "2d em atraso".
+    const medido = "2026-12-20T00:00:00.000Z";
+    const tarde = new Date("2026-12-22T18:00:00.000Z");
+    expect(diasAtePrazo(medido, tarde)).toBe(-2);
+    expect(distanciaDoPrazo(medido, "received", t, tarde).label).toBe("2d atrasado");
+
+    // Hora a hora, incluindo as viradas exatas do dia.
+    for (let h = -240; h <= 240; h += 1) {
+      const agora = new Date(new Date(prazo).getTime() + h * 3_600_000);
+      const detalhe = diasAtePrazo(prazo, agora);
+      const lista = distanciaDoPrazo(prazo, "received", t, agora).label;
+      if (detalhe === 0) expect(lista, agora.toISOString()).toMatch(/^em \d+h$/); // "vence hoje"
+      else expect(lista, agora.toISOString()).toBe(detalhe < 0 ? `${-detalhe}d atrasado` : `em ${detalhe}d`);
+    }
   });
 
   it("o urgente passou a ser 48h até o fim, e não 48h até o início", () => {
@@ -697,7 +714,7 @@ describe("o alerta 'vencida' do painel vira junto com o selo", () => {
     expect(diasDeAtraso(prazoIso, fim)).toBe(1);
     expect(computeRiskLevel(prazoIso, recebido, fim)).toBe("expired");
     expect(computeSlaBucket(prazoIso, recebido, fim)).toBe("overdue");
-    expect(distanciaDoPrazo(prazoIso, "received", t, fim).label).toBe("atrasado hoje");
+    expect(distanciaDoPrazo(prazoIso, "received", t, fim).label).toBe("1d atrasado");
   });
 
   it("a rota filtra `due_at` só pelo corte da janela, e não lê o instante dele", () => {

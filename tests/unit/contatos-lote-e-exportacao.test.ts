@@ -98,7 +98,8 @@ function popular(): BancoEmMemoria {
     contato(4),
     contato(5, { source: "site", last_activity_at: "2026-10-18T12:00:00Z" }),
     contato(6, { is_anonymized: true }),
-    contato(7, { is_merged_into: uid(1) }),
+    // Unida ao 6, que nunca sai: a ficha que reúne outras não é excluída (migration 1310).
+    contato(7, { is_merged_into: uid(6) }),
     contato(100, { organization_id: ORG_B, display_name: "Contato B1", tags: ["vip"] }),
   ];
   return ligarLeads(

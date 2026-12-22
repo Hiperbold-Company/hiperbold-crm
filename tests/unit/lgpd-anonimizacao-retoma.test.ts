@@ -79,7 +79,7 @@ function db(
   contato: Record<string, unknown>,
   leads: Array<{ id: string; title: string | null }>,
   atividades: Array<{ id: string; payload: unknown }> = [{ id: "atv-1", payload: { texto: "PII" } }],
-  step?: { already_anonymized: boolean; anonymized_at: string | null; error?: { code: string; message: string } },
+  step?: { already_anonymized: boolean; anonymized_at: string | null; fichas_unidas?: number; error?: { code: string; message: string } },
 ) {
   const cliente = {
     from: (tabela: string) => ({
@@ -270,6 +270,21 @@ describe("cascata de anonimização — retomada", () => {
       escrito.leads,
       'reescreveu uma lead já redigida — o retry produziria "... (an (anonimizado)"',
     ).toEqual([]);
+  });
+
+  it("ficha unida anonimizada agora: a tela não diz que nada faltava, e a auditoria do autor a conta", async () => {
+    db(contato({ is_anonymized: true }), [], [], { already_anonymized: true, anonymized_at: "2026-08-01T10:00:00.000Z", fichas_unidas: 2 });
+
+    const r = await anonimizar();
+
+    expect(r.corpo.data).toMatchObject({ action: "resumed", fichas_unidas: 2 });
+    expect(vi.mocked(audit).mock.calls.map((c) => c[0])).toContainEqual(
+      expect.objectContaining({
+        action: "lgpd.anonymize_catchup",
+        actorUserId: USER,
+        metadata: expect.objectContaining({ merged_contacts_anonymized: 2, redacted_tables: ["contacts"] }),
+      }),
+    );
   });
 
   it("a retomada deixa rastro próprio, não se disfarça de primeira execução", async () => {

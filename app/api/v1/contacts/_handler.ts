@@ -44,6 +44,7 @@ import {
 } from "@/lib/contacts/utm-dos-negocios";
 import {
   ERRCODE_CONTATO_COM_NEGOCIO_ABERTO,
+  MENSAGEM_CONTATO_COM_FICHAS_UNIDAS,
   VINCULOS_RESTRICT_NAO_APAGADOS,
 } from "@/lib/contacts/vinculos-restrict";
 import {
@@ -1304,13 +1305,14 @@ function throwOnDbError(
   idioma: Idioma = "pt-BR",
 ): void {
   if (!err) return;
-  // conversations/messages apontam para contacts com ON DELETE RESTRICT; o gatilho da 1019 recusa
-  // a ficha com negócio em aberto (corrida entre a pré-checagem e a função).
+  // conversations/messages apontam para contacts com ON DELETE RESTRICT; os gatilhos da 1019 e da
+  // 1310 recusam a ficha com negócio em aberto e a que reúne outras (corrida entre a pré-checagem e
+  // a função).
   if (err.code === "23503" || err.code === ERRCODE_CONTATO_COM_NEGOCIO_ABERTO) {
     throw new ApiError(
       409,
       "state_conflict",
-      undefined,
+      err.message === MENSAGEM_CONTATO_COM_FICHAS_UNIDAS ? { vinculos: [], por_tabela: { contacts: 1 } } : undefined,
       requestId,
       traduzir("Não foi possível excluir: o contato ainda tem registros vinculados.", idioma),
     );
@@ -1401,7 +1403,7 @@ async function contarVinculosRestrict(
     let consulta = db
       .from(vinculo.tabela)
       .select("id", { count: "exact", head: true })
-      .eq("contact_id", contactId)
+      .eq(vinculo.coluna ?? "contact_id", contactId)
       .eq("organization_id", ctx.organization_id);
     if (vinculo.filtro) consulta = consulta.eq(vinculo.filtro.coluna, vinculo.filtro.valor);
     const { count, error } = await consulta;

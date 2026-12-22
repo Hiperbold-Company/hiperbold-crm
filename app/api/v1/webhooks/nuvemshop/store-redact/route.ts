@@ -307,7 +307,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     if (emitErr) {
       console.error(`[lgpd-store-redact] emit_event failed: ${emitErr.message}`);
-      // Non-blocking — worker can be re-triggered via cron recovery
+      // Não bloqueia: o cron `lgpd-sla-watcher` reemite o pedido que ficou em `received`.
     }
   }
 
