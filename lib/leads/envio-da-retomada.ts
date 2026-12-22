@@ -281,11 +281,15 @@ export async function agendarRetomada(
     }
 
     // DEPOIS da fila: um turno que terminou entre as duas leituras já deixou o recibo.
-    // `accepted` é a que saiu de fato; vetada ou com falha não impede.
+    // Conta também a retida (conexão fora do ar): ela ainda sai quando a conexão
+    // volta. Vetada ou com falha não impede, nem no recibo nem na mensagem.
+    // `coalesce`: a mensagem nasce com o id do recibo; o vínculo só vem depois.
     const { rows: recentes } = await tx.query(
       `select 1 from send_ledger l
          join job_queue j on j.id = l.job_id and j.organization_id = l.organization_id
-        where l.organization_id = $1 and l.contact_id = $2 and l.status = 'accepted'
+         left join messages m on m.organization_id = l.organization_id and m.id = coalesce(l.crm_message_id, l.id)
+        where l.organization_id = $1 and l.contact_id = $2
+          and l.status in ('accepted', 'queued', 'requested') and m.status is distinct from 'failed'
           and l.updated_at > now() - interval '24 hours'
           and j.kind = 'followup_turn' and j.payload->>'source' = 'reactivation'
         limit 1`,

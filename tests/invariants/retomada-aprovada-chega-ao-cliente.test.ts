@@ -193,6 +193,19 @@ const avisos = async (contato: string) =>
     )
   ).rows;
 
+const NAO_ENVIADA = {
+  type: "reactivation_not_sent",
+  actor_kind: "system",
+  reason: "Retomada não enviada: o negócio fechou ou mudou de contato.",
+};
+const naoEnviadas = async (c: Caso) =>
+  (
+    await pool.query(
+      `select type, actor_kind, reason from crm_lead_activities where organization_id = $1 and lead_id = $2 and type = 'reactivation_not_sent'`,
+      [ORG, c.negocio],
+    )
+  ).rows;
+
 /** O ciclo do worker: claim, trava, turno e, no erro, a disposição real. */
 async function rodarFila(contato: string): Promise<string> {
   const [job] = await m.queue.claimJobs(pool, { workerId: "retomada", maxConcurrency: 1 });
@@ -454,6 +467,27 @@ describe("a retomada aprovada sai, com a fronteira do atendimento capturada na a
 
     // Passadas as 24 h, ela vai.
     await pool.query(`update send_ledger set updated_at = now() - interval '25 hours' where job_id = $1`, [job]);
+    expect((await decidir(outro)).envio_agendado).toBe(true);
+  });
+
+  it.each(["queued", "requested"])("conexão caída, mensagem retida (%s): a do segundo negócio espera", async (retida) => {
+    const c = await novoCaso();
+    const outro = await outroNegocio(c);
+    await decidir(c);
+    await disparar();
+    const job = await rodarFila(c.contato);
+    const { rows } = await pool.query<{ id: string }>(`update send_ledger set status = $2 where job_id = $1 returning id`, [job, retida]);
+    const mensagem = rows[0]!.id;
+    // A mensagem nasce com o id do recibo (`internalMessageId`).
+    await pool.query(
+      `insert into messages (id, organization_id, conversation_id, contact_id, channel_session_id, direction, type, body, status, sent_at)
+       values ($1,$2,$3,$4,$5,'outbound','text','Oi','queued', now())`,
+      [mensagem, ORG, c.conversa, c.contato, CANAL],
+    );
+    expect(await decidir(outro)).toMatchObject({ status: "pending", envio_agendado: false, motivo: "retomada_recente" });
+
+    // A que falhou de vez não vai mais sair: a outra pode ir.
+    await pool.query(`update messages set status = 'failed' where id = $1`, [mensagem]);
     expect((await decidir(outro)).envio_agendado).toBe(true);
   });
 
@@ -732,7 +766,7 @@ describe("a falha depois da aprovação aparece na Central", () => {
       "mudou de contato",
       async (c) => pool.query(`update crm_leads set contact_id = $2 where id = $1`, [c.negocio, (await novoCaso()).contato]),
     ],
-  ])("o negócio %s entre a aprovação e o turno: nada sai, e não é falha", async (_nome, mudar) => {
+  ])("o negócio %s entre a aprovação e o turno: nada sai, e não é falha", async (nome, mudar) => {
     const c = await novoCaso();
     expect((await decidir(c)).envio_agendado).toBe(true);
     await mudar(c);
@@ -741,6 +775,8 @@ describe("a falha depois da aprovação aparece na Central", () => {
     expect(enviados).toEqual([]);
     expect(await statusDo(job)).toBe("done");
     expect(await avisos(c.contato)).toEqual([]);
+    // O negócio conta o que houve; o excluído não tem onde.
+    expect(await naoEnviadas(c)).toEqual(nome === "foi excluído" ? [] : [NAO_ENVIADA]);
   });
 
   it("o negócio fechou e uma pessoa mudou o atendimento: a recusa da trava também não alarma", async () => {
@@ -752,6 +788,7 @@ describe("a falha depois da aprovação aparece na Central", () => {
     await rodarFila(c.contato);
     expect(enviados).toEqual([]);
     expect(await avisos(c.contato)).toEqual([]);
+    expect(await naoEnviadas(c)).toEqual([NAO_ENVIADA]);
   });
 
   it("trabalho antigo, sem fronteira: a trava continua recusando, e ele não é reaberto", async () => {

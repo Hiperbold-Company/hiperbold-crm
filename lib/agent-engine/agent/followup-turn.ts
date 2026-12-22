@@ -5,7 +5,7 @@ import {resultadoDoEnvioDoFollowup} from "../edge/crm/send-ledger";
 import { parseServiceBoundary } from "@/lib/atendimento/fronteira";
 import { requireCurrentServiceBoundary } from "@/lib/atendimento/fronteira-server";
 import { avisarRetomadaSemEnvio } from "@/lib/atendimento/aviso-retomada-sem-envio";
-import { retomadaPerdeuONegocio } from "@/lib/atendimento/negocio-da-retomada";
+import { encerrarRetomadaSemNegocio } from "@/lib/atendimento/negocio-da-retomada";
 import { OrgNaoOperanteError } from "@/lib/organizacao/operante";
 /**
  * Handler do job `followup_turn` (F3-03; blueprint 1.3) — a peça BUILD da
@@ -424,7 +424,7 @@ async function idDaResposta(
 export function createFollowupTurnHandler(deps: FollowupTurnDeps) {
   const executar = criarExecutorDoFollowup(deps);
   return async (job: JobRow, pool: pg.Pool, ctx: { workerId: string }): Promise<void> => {
-    if (await retomadaPerdeuONegocio(pool, job)) {
+    if (await encerrarRetomadaSemNegocio(pool, job, deps.log)) {
       deps.log.info('retomada encerrada sem envio: o negócio da proposta não está mais aberto com este contato', {
         job_id: job.id,
         tenant_id: job.organization_id,

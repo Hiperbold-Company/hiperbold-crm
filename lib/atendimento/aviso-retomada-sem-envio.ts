@@ -2,7 +2,7 @@ import type { Pool } from "pg";
 import type { Logger } from "@/lib/agent-engine/obs/logger";
 import { insertInboxItem } from "@/lib/agent-engine/db/repository";
 import type { JobRow } from "@/lib/agent-engine/queue/queue";
-import { retomadaPerdeuONegocio } from "@/lib/atendimento/negocio-da-retomada";
+import { encerrarRetomadaSemNegocio } from "@/lib/atendimento/negocio-da-retomada";
 
 /**
  * A pessoa APROVOU esta retomada (`payload.source = 'reactivation'`): se a
@@ -56,7 +56,7 @@ export async function avisarRetomadaSemEnvio(
     );
     if (rows[0]?.nao_saiu !== true) return;
     // Vale também para o turno recusado antes de começar (fronteira trocada).
-    if (await retomadaPerdeuONegocio(pool, job)) return;
+    if (await encerrarRetomadaSemNegocio(pool, job, log)) return;
     await insertInboxItem(
       pool,
       job.organization_id,

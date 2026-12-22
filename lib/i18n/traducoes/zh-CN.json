@@ -8409,6 +8409,8 @@
   "O agente de IA deste número está pausado. Escreva você ao cliente ou aprove de novo depois.": "此号码的 AI 智能体已暂停。请由您联系客户，或稍后重新批准。",
   "A IA não pode escrever: o cliente não responde há mais de 24 horas e este número não tem modelo de mensagem aprovado.": "AI 无法发消息：客户已超过 24 小时未回复，且此号码没有已批准的消息模板。",
   "Este cliente já tem um retorno agendado, então nenhuma outra mensagem foi criada.": "该客户已有预定的跟进，因此未创建其他消息。",
+  "Retomada não enviada": "重新联系消息未发送",
+  "Retomada não enviada: o negócio fechou ou mudou de contato.": "重新联系消息未发送：商机已关闭或更换了联系人。",
   "Este contato já recebeu uma mensagem de retomada nas últimas 24 horas.": "该联系人在过去 24 小时内已收到过一条重新联系的消息。",
   "A retomada aprovada não foi enviada": "已批准的重新联系未发送",
   "A equipe aprovou retomar o contato com este cliente, mas a IA não enviou a mensagem. Abra a conversa e escreva você ao cliente.": "团队已批准重新联系该客户，但 AI 未发送消息。请打开会话并由您联系客户。",
