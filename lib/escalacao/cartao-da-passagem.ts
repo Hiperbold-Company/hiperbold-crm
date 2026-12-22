@@ -53,7 +53,6 @@ import {
   type TentativaDaPassagem,
 } from "./passagem";
 import {
-  lerEnviosDoTurno,
   tentativaFoiVetada,
   turnoTeveVetoSemEnvio,
   type EnviosDoTurno,
@@ -71,10 +70,11 @@ export interface PassagemDaConversa {
   content: string | null;
   tentativas: unknown;
   /**
-   * As `ferramentas` do rastro do turno que produziu esta passagem. Ausente =
-   * nenhum rastro ligado, e o cartão não filtra nada.
+   * O que o rastro do turno prova sobre os envios, já RESUMIDO pelo servidor (o
+   * rastro cru traz erro livre de ferramenta e não sai da rota). Ausente = nenhum
+   * rastro ligado, ou passagem anonimizada: o cartão não filtra nada.
    */
-  envios_do_turno?: unknown;
+  envios_do_turno?: EnviosDoTurno;
   cliente_avisado: boolean | null;
   aviso_motivo_codigo: MotivoDoAviso | null;
   caso_id: string | null;
@@ -184,7 +184,7 @@ function estadoDe(p: PassagemDaConversa): CartaoDaPassagem["estado"] {
  * única que ela garante ter reescrito. Um clone antigo pode ter sobra nas
  * outras — e sobra não pode ressuscitar na tela de quem atende.
  */
-function foiAnonimizada(p: PassagemDaConversa): boolean {
+export function foiAnonimizada(p: Pick<PassagemDaConversa, "body">): boolean {
   return p.body.trimStart().startsWith(ROTULO_DE_ANONIMIZADO);
 }
 
@@ -230,7 +230,7 @@ export function montarCartoesDaPassagem(
     const estado = estadoDe(p);
     const corpo = texto(p.body);
     const semContexto = anonimizada || corpo === null || corpo === PISO_DO_BRIEFING.trim();
-    const enviosDoTurno = anonimizada ? null : lerEnviosDoTurno(p.envios_do_turno);
+    const enviosDoTurno = anonimizada ? null : (p.envios_do_turno ?? null);
     const tentativas = anonimizada ? [] : tentativasLegiveis(p.tentativas);
     // Turno com veto e nenhuma mensagem entregue: nada do declarado saiu, nem a
     // paráfrase da frase barrada. Com entrega, sai só o que repete a frase.

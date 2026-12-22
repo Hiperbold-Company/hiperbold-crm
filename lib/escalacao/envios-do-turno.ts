@@ -170,10 +170,12 @@ export function turnoTeveVetoSemEnvio(envios: EnviosDoTurno | null): boolean {
 }
 
 /**
- * Qual rastro pertence à passagem: o mais próximo no tempo, dentro da janela.
+ * Qual rastro pertence à passagem: o PRIMEIRO que fechou depois dela, na janela.
  *
- * Troca de plano é O(n·m) com n passagens (≤ 20 na rota) e m traços (≤ 20), e
- * evita uma coluna nova em `passagens_de_atendimento` só para guardar `job_id`.
+ * A passagem nasce dentro do turno e o rastro é gravado no fim dele, então o do
+ * turno dela nunca é anterior. O mais próximo em distância absoluta pegava o do
+ * turno ANTERIOR numa conversa rápida, ou enquanto o turno ainda não fechou.
+ * Sem rastro posterior a resposta é `null`: na dúvida, não afirma.
  */
 export function ferramentasDoTurnoDaPassagem(
   criadoEm: string,
@@ -181,15 +183,13 @@ export function ferramentasDoTurnoDaPassagem(
 ): unknown | null {
   const alvo = Date.parse(criadoEm);
   if (!Number.isFinite(alvo)) return null;
-  let melhor: { distancia: number; ferramentas: unknown } | null = null;
+  let primeiro: { quando: number; ferramentas: unknown } | null = null;
   for (const traco of tracos) {
     const quando = Date.parse(traco.created_at);
-    if (!Number.isFinite(quando)) continue;
-    const distancia = Math.abs(quando - alvo);
-    if (distancia > JANELA_DO_TURNO_MS) continue;
-    if (melhor === null || distancia < melhor.distancia) {
-      melhor = { distancia, ferramentas: traco.ferramentas };
+    if (!Number.isFinite(quando) || quando < alvo || quando - alvo > JANELA_DO_TURNO_MS) continue;
+    if (primeiro === null || quando < primeiro.quando) {
+      primeiro = { quando, ferramentas: traco.ferramentas };
     }
   }
-  return melhor?.ferramentas ?? null;
+  return primeiro?.ferramentas ?? null;
 }

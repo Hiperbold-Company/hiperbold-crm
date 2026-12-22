@@ -135,6 +135,7 @@ describe("lerNumeroInternoDeAviso — a leitura quente", () => {
       jid: null,
       respostaWhatsappHabilitada: false,
       sessaoId: null,
+      avisoLigado: false,
       destinoModo: null,
       whatsappsDaEquipe: null,
     });

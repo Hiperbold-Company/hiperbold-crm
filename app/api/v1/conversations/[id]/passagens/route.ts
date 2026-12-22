@@ -41,7 +41,12 @@ import { type NextRequest } from "next/server";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
-import { ferramentasDoTurnoDaPassagem } from "@/lib/escalacao/envios-do-turno";
+import { foiAnonimizada } from "@/lib/escalacao/cartao-da-passagem";
+import {
+  ferramentasDoTurnoDaPassagem,
+  JANELA_DO_TURNO_MS,
+  lerEnviosDoTurno,
+} from "@/lib/escalacao/envios-do-turno";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { logger } from "@/lib/logger";
 import { createClient } from "@/lib/supabase/server";
@@ -117,17 +122,30 @@ export async function GET(_req: NextRequest, { params }: RouteParams): Promise<R
 
   const linhas = data ?? [];
   const nomes = await nomesDosAtendentes(linhas.map((l) => l.reconhecido_por));
-  const tracos = await lerTracosDaConversa(supabase, id, org.orgId);
+  const tracos = await lerTracosDaConversa(
+    supabase,
+    id,
+    org.orgId,
+    linhas.filter((l) => !foiAnonimizada(l)).map((l) => l.criado_em),
+  );
+  // Teto cheio: antes do rastro mais antigo lido pode haver outros, e a passagem
+  // anterior a ele seria ligada ao turno errado. Ela fica sem afirmação.
+  const medidoDesde =
+    tracos.length < TETO_DE_TRACOS ? -Infinity : Date.parse(tracos.at(-1)!.created_at);
 
   return ok(
     // `reconhecido_por` continua na linha mesmo sem nome: o dono é a VERDADE, o
     // nome é a cortesia. Cair para `null` aqui faria o cartão ler uma passagem
     // assumida como "devolvida ao automático".
     linhas.map((l) => {
-      const ferramentas = ferramentasDoTurnoDaPassagem(l.criado_em, tracos);
+      // Só o RESUMO sai daqui: o rastro cru traz erro livre de ferramenta, e a
+      // leitura oficial dele (`/api/v1/ai/turn-traces`) exige `manager`.
+      const envios = foiAnonimizada(l) || Date.parse(l.criado_em) < medidoDesde
+        ? null
+        : lerEnviosDoTurno(ferramentasDoTurnoDaPassagem(l.criado_em, tracos));
       return {
         ...l,
-        ...(ferramentas === null ? {} : { envios_do_turno: ferramentas }),
+        ...(envios === null ? {} : { envios_do_turno: envios }),
         reconhecido_por_nome: nomes.get(l.reconhecido_por ?? "") ?? null,
       };
     }),
@@ -139,12 +157,19 @@ export async function GET(_req: NextRequest, { params }: RouteParams): Promise<R
  * Os rastros dos turnos reais (prévia não envia nada) desta conversa, pelo client
  * da sessão. Melhor esforço: se a leitura falhar, o cartão sai sem o filtro em
  * vez de não carregar.
+ *
+ * Só o período que pode ser de alguma das passagens (`criadasEm`, em ordem
+ * cronológica); sem passagem, não há leitura.
  */
 async function lerTracosDaConversa(
   supabase: Awaited<ReturnType<typeof createClient>>,
   conversationId: string,
   organizationId: string,
+  criadasEm: string[],
 ): Promise<Array<{ created_at: string; ferramentas: unknown }>> {
+  const primeira = criadasEm[0];
+  const ultima = criadasEm.at(-1);
+  if (!primeira || !ultima) return [];
   try {
     const { data, error } = await supabase
       .from("agent_turn_traces")
@@ -152,6 +177,8 @@ async function lerTracosDaConversa(
       .eq("conversation_id", conversationId)
       .eq("organization_id", organizationId)
       .eq("is_dry_run", false)
+      .gte("created_at", primeira)
+      .lte("created_at", new Date(Date.parse(ultima) + JANELA_DO_TURNO_MS).toISOString())
       .order("created_at", { ascending: false })
       .limit(TETO_DE_TRACOS);
     if (error) {

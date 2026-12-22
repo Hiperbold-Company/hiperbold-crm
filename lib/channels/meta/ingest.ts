@@ -49,7 +49,11 @@ import type { ChannelTenantScope } from "../types";
 import { ehAvisoAoAtendente } from "@/lib/automacoes/aviso-na-ingestao";
 import { nomeDeArquivoLimpo } from "@/lib/messaging/media/nome-de-arquivo";
 import { previaDaMensagem } from "@/lib/messaging/previa-da-mensagem";
-import { ehFalhaTransitoria, type ErroDoBanco } from "@/lib/waha/falha-transitoria";
+import {
+  ehFalhaTransitoria,
+  FalhaPermanenteDeIngestao,
+  type ErroDoBanco,
+} from "@/lib/waha/falha-transitoria";
 import type {
   AppContactSyncEvent,
   InboundMessageEvent,
@@ -285,8 +289,9 @@ export async function ingestMetaInbound(
   // que dispara o pedido de rodízio pelo banco. O identificador aqui chega só em
   // dígitos (`wa_id`), e o `+` é o que a comparação por variantes do nono dígito
   // espera — quem casa é a mesma regra dos outros dois ingestores.
-  if (
-    await consumirRespostaDoSuporteNoWhatsApp(admin, {
+  let consumida: boolean;
+  try {
+    consumida = await consumirRespostaDoSuporteNoWhatsApp(admin, {
       organizationId: orgId,
       channelSessionId: sessao.id,
       identidade: {
@@ -297,10 +302,17 @@ export async function ingestMetaInbound(
       direction: "inbound",
       texto: e.text,
       externalId: e.externalId,
-    })
-  ) {
-    return { status: "ignored", reason: "numero_interno_de_aviso" };
+    });
+  } catch (err) {
+    // A rota trata toda exceção como passageira; aqui a falha sai com a natureza
+    // dela, senão um erro de dado faria a Meta reentregar por dias.
+    return {
+      status: "failed",
+      reason: err instanceof Error ? err.message : "resposta_do_caso",
+      transitoria: !(err instanceof FalhaPermanenteDeIngestao),
+    };
   }
+  if (consumida) return { status: "ignored", reason: "numero_interno_de_aviso" };
 
   const existente = await findContactByVariants(admin, orgId, e.from);
   // Celular BR grava COM o nono. A busca acima já reencontra a grafia sem o 9;

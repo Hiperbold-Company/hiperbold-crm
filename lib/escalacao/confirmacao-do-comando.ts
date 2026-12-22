@@ -44,7 +44,7 @@ import type { Idioma } from "@/lib/i18n/idiomas";
 import { sanitizarTextoDoLead } from "./sanitizar-texto-do-lead";
 import { primeiroNome } from "./texto-do-aviso";
 
-export type TipoDeConfirmacao = "accepted" | "unavailable" | "malformed";
+export type TipoDeConfirmacao = "accepted" | "unavailable" | "malformed" | "rate_limited";
 
 /** O mínimo para a pessoa reconhecer o caso sem abrir a tela. */
 export type ContextoDaConfirmacao = {
@@ -82,6 +82,10 @@ export function fraseDaConfirmacao(entrada: {
   }
   if (tipo === "malformed") {
     return traduzir("Formato: RESPONDER #0B1F e a orientação, ou PERGUNTAR #0B1F e a pergunta, com o código que o aviso mostra.", idioma);
+  }
+
+  if (tipo === "rate_limited") {
+    return traduzir("Muitas tentativas com um código que não corresponde a nenhum caso. Espere 10 minutos e envie de novo com o código que o aviso mostra.", idioma);
   }
 
   const cliente = rotulo(entrada.contexto?.cliente);

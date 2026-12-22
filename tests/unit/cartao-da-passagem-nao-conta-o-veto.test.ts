@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { montarCartoesDaPassagem, type PassagemDaConversa } from "@/lib/escalacao/cartao-da-passagem";
+import { ferramentasDoTurnoDaPassagem, lerEnviosDoTurno } from "@/lib/escalacao/envios-do-turno";
 
 /**
  * O cartão "Por que a IA passou para você" não pode contar como já dito o que a
@@ -37,10 +38,14 @@ const vetado = {
 };
 const enviado = { nome: "send_message", estado: "ok", erro: null };
 
-const ditas = (envios?: unknown) =>
-  montarCartoesDaPassagem([passagem({ envios_do_turno: envios })], QUEM)[0]!.tentativas.map(
-    (t) => t.o_que,
-  );
+/** As ferramentas do rastro viram o resumo no servidor; o cartão só recebe o resumo. */
+const ditas = (ferramentas?: unknown) => {
+  const envios = lerEnviosDoTurno(ferramentas);
+  return montarCartoesDaPassagem(
+    [passagem(envios === null ? {} : { envios_do_turno: envios })],
+    QUEM,
+  )[0]!.tentativas.map((t) => t.o_que);
+};
 
 describe("cartão da passagem x envio barrado", () => {
   it("turno em que nada chegou ao cliente: nenhuma tentativa conta como dita", () => {
@@ -58,5 +63,25 @@ describe("cartão da passagem x envio barrado", () => {
   it("sem rastro, ou sem veto, o cartão fica como era", () => {
     expect(ditas(undefined)).toEqual([PRECO, OUTRA]);
     expect(ditas([enviado])).toEqual([PRECO, OUTRA]);
+  });
+});
+
+describe("qual rastro é o do turno da passagem", () => {
+  const CRIADA = "2026-12-21T12:00:00.000Z";
+  const traco = (created_at: string, ferramentas: unknown) => ({ created_at, ferramentas });
+
+  it("o primeiro que fechou depois dela, e não o do turno anterior que ficou mais perto", () => {
+    const tracos = [
+      traco("2026-12-21T12:05:00.000Z", ["turno seguinte"]),
+      traco("2026-12-21T12:00:40.000Z", ["turno da passagem"]),
+      traco("2026-12-21T11:59:55.000Z", ["turno anterior"]),
+    ];
+    expect(ferramentasDoTurnoDaPassagem(CRIADA, tracos)).toEqual(["turno da passagem"]);
+  });
+
+  it("só o turno anterior tem rastro (o da passagem ainda não fechou): não afirma nada", () => {
+    expect(
+      ferramentasDoTurnoDaPassagem(CRIADA, [traco("2026-12-21T11:59:55.000Z", [vetado])]),
+    ).toBeNull();
   });
 });

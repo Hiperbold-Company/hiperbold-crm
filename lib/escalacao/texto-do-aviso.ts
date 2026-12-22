@@ -195,7 +195,7 @@ export function montarAvisoDeTeste(entrada: {
     "",
     entrada.respostaWhatsappHabilitada
       ? t(
-          "Para orientar a IA, envie RESPONDER ou PERGUNTAR, o código do caso que o aviso mostra e a sua mensagem. Responder a esta mensagem de teste não chega a ninguém.",
+          "Para orientar a IA, envie RESPONDER ou PERGUNTAR, o código do caso com o # (como #0B1F, que o aviso mostra) e a sua mensagem. Responder a esta mensagem de teste não chega a ninguém.",
         )
       : t("Responder aqui não chega ao cliente — abra o link para responder."),
   ].join("\n");

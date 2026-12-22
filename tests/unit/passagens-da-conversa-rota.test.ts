@@ -71,6 +71,12 @@ function bancoFalso(
         return chain;
       },
       eq: (col: string, val: unknown) => ((rows = rows.filter((l) => l[col] === val)), chain),
+      gte: (col: string, val: string) => (
+        (rows = rows.filter((l) => Date.parse(String(l[col])) >= Date.parse(val))), chain
+      ),
+      lte: (col: string, val: string) => (
+        (rows = rows.filter((l) => Date.parse(String(l[col])) <= Date.parse(val))), chain
+      ),
       order: (col: string, o: { ascending: boolean }) => {
         rows = [...rows].sort(
           (x, y) => String(x[col]).localeCompare(String(y[col])) * (o.ascending ? 1 : -1),
@@ -235,31 +241,100 @@ describe("GET /api/v1/conversations/[id]/passagens", () => {
     expect(Math.max(...espiao.limites)).toBeLessThanOrEqual(50);
   });
 
-  it("cada passagem leva o rastro dos envios do turno dela, só o da própria conversa", async () => {
-    const ferramentas = [{ nome: "send_message", estado: "falhou", erro: "barrado" }];
-    const traco = (over: Linha) => ({
-      organization_id: ORG,
-      conversation_id: CONVERSA,
-      is_dry_run: false,
-      created_at: "2026-09-18T10:00:20.000Z",
-      ferramentas,
-      ...over,
-    });
+  const traco = (over: Linha = {}): Linha => ({
+    organization_id: ORG,
+    conversation_id: CONVERSA,
+    is_dry_run: false,
+    created_at: "2026-09-18T10:00:20.000Z",
+    ferramentas: [
+      {
+        nome: "send_message",
+        estado: "falhou",
+        erro: 'texto interno da ferramenta — frase suspeita: "sai por R$ 990 no plano anual"',
+      },
+      { nome: "buscar_cliente", estado: "falhou", erro: "erro livre com dado do cliente" },
+    ],
+    ...over,
+  });
+
+  async function comTracos(passagens: Linha[], tracos: Linha[], espiao?: Espiao) {
     vi.mocked(createClient).mockResolvedValue(
-      bancoFalso({
-        conversations: [{ id: CONVERSA, organization_id: ORG }],
-        passagens_de_atendimento: [passagem()],
-        agent_turn_traces: [
-          traco({}),
-          traco({ organization_id: "org-2", created_at: "2026-09-18T10:00:00.000Z", ferramentas: [] }),
-          traco({ is_dry_run: true, created_at: "2026-09-18T10:00:00.000Z", ferramentas: [] }),
-        ],
-      }),
+      bancoFalso(
+        {
+          conversations: [{ id: CONVERSA, organization_id: ORG }],
+          passagens_de_atendimento: passagens,
+          agent_turn_traces: tracos,
+        },
+        { espiao },
+      ),
+    );
+    return chamaRota();
+  }
+
+  it("cada passagem leva o RESUMO dos envios do turno dela, só o da própria conversa", async () => {
+    const { body } = await comTracos(
+      [passagem()],
+      [
+        traco(),
+        traco({ organization_id: "org-2", created_at: "2026-09-18T10:00:00.000Z", ferramentas: [] }),
+        traco({ is_dry_run: true, created_at: "2026-09-18T10:00:00.000Z", ferramentas: [] }),
+      ],
     );
 
-    const { body } = await chamaRota();
+    expect(body.data?.[0]?.envios_do_turno).toEqual({
+      chegaram: 0,
+      vetos: [{ codigo: null, frase: "sai por R$ 990 no plano anual" }],
+    });
+  });
 
-    expect(body.data?.[0]?.envios_do_turno).toEqual(ferramentas);
+  it("o erro livre das ferramentas não sai do servidor", async () => {
+    const { body } = await comTracos([passagem()], [traco()]);
+
+    const resposta = JSON.stringify(body);
+    expect(resposta).not.toContain("texto interno da ferramenta");
+    expect(resposta).not.toContain("erro livre com dado do cliente");
+    expect(resposta).not.toContain("buscar_cliente");
+  });
+
+  it("passagem anonimizada não leva envio nenhum, e o rastro nem é lido", async () => {
+    const espiao: Espiao = { tabelas: [], limites: [], colunas: [] };
+    const { body } = await comTracos(
+      [passagem({ body: "Cliente Anonimizado #0b1f7a2e", title: null, notes: null })],
+      [traco()],
+      espiao,
+    );
+
+    expect(body.data).toHaveLength(1);
+    expect(body.data?.[0]).not.toHaveProperty("envios_do_turno");
+    expect(espiao.tabelas).not.toContain("agent_turn_traces");
+  });
+
+  it("conversa sem passagem não lê rastro nenhum", async () => {
+    const espiao: Espiao = { tabelas: [], limites: [], colunas: [] };
+    const { status, body } = await comTracos([], [traco()], espiao);
+
+    expect(status).toBe(200);
+    expect(body.data).toEqual([]);
+    expect(espiao.tabelas).not.toContain("agent_turn_traces");
+  });
+
+  it("a leitura é limitada por data: turnos posteriores não tiram o da passagem do teto", async () => {
+    const depois = Array.from({ length: 30 }, (_, i) =>
+      traco({ created_at: `2026-09-19T10:00:${String(i).padStart(2, "0")}.000Z`, ferramentas: [] }),
+    );
+    const { body } = await comTracos([passagem()], [traco(), ...depois]);
+
+    expect(body.data?.[0]?.envios_do_turno).toMatchObject({ chegaram: 0 });
+  });
+
+  it("teto cheio: a passagem mais antiga que o rastro mais antigo lido fica sem afirmação", async () => {
+    // 25 turnos em 5 minutos: os 20 lidos são os últimos, e o da passagem ficou de fora.
+    const rajada = Array.from({ length: 25 }, (_, i) =>
+      traco({ created_at: new Date(Date.parse("2026-09-18T10:00:10.000Z") + i * 12_000).toISOString() }),
+    );
+    const { body } = await comTracos([passagem()], rajada);
+
+    expect(body.data?.[0]).not.toHaveProperty("envios_do_turno");
   });
 
   it("o nome de quem assumiu é resolvido, e vem junto da linha", async () => {
