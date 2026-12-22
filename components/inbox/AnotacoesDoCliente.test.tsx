@@ -15,12 +15,13 @@ const estado = vi.hoisted(() => ({
   campos: {} as Record<string, unknown>,
   relido: {} as Record<string, unknown>,
   atualizar: vi.fn(),
+  falhou: false,
   refetch: vi.fn(),
 }));
 
 vi.mock("@/hooks/contacts/useContact", () => ({
   useContact: () => ({
-    data: { data: { custom_fields: estado.campos } },
+    data: estado.falhou ? undefined : { data: { custom_fields: estado.campos } },
     isLoading: false,
     refetch: estado.refetch,
   }),
@@ -38,6 +39,7 @@ import { AnotacoesDoCliente } from "./AnotacoesDoCliente";
 const CONTATO = "44444444-4444-4444-8444-444444444444";
 
 beforeEach(() => {
+  estado.falhou = false;
   estado.campos = {};
   estado.relido = {};
   estado.atualizar.mockReset().mockResolvedValue({});
@@ -47,6 +49,16 @@ beforeEach(() => {
 });
 
 describe("Anotações do cliente", () => {
+  it.each([true, false])("ficha que não carregou não vira anotação vazia (pode editar: %s)", (podeEditar) => {
+    estado.falhou = true;
+    render(<AnotacoesDoCliente contactId={CONTATO} podeEditar={podeEditar} />);
+
+    expect(screen.queryByTestId("adicionar-anotacao")).toBeNull();
+    expect(screen.queryByText("Nenhuma anotação sobre este cliente.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(estado.refetch).toHaveBeenCalledOnce();
+  });
+
   it("sem anotação: quem edita vê o botão; quem só lê vê o aviso", () => {
     const { unmount } = render(<AnotacoesDoCliente contactId={CONTATO} podeEditar />);
     expect(screen.getByTestId("adicionar-anotacao")).toBeTruthy();

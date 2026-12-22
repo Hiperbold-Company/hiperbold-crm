@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { MessageBubble } from "./MessageBubble";
 import { MensagensAgendadas } from "./MensagensAgendadas";
 import { separarReacoes } from "@/lib/inbox/reacoes-no-fio";
+import { semBaloesVazios } from "@/lib/inbox/baloes-vazios";
 import { NoteCard } from "./NoteCard";
 import { PassagemCard } from "./PassagemCard";
 import { useThreadAutoScroll } from "@/hooks/inbox/useThreadAutoScroll";
@@ -36,6 +37,8 @@ interface Props {
   conversationId: string | null;
   searchTerm?: string;
   provider?: string | null;
+  /** O instante da tela, do layout; ausente = relógio local. */
+  agora?: Date;
   /** Escolher uma mensagem para responder. Sobe até o composer. */
   onResponder?: (m: Message) => void;
   /** Escolher uma mensagem para encaminhar a outra conversa (#2835). */
@@ -106,6 +109,7 @@ export function ChatThread({
   contatoId,
   searchTerm = "",
   soNaCaixa = false,
+  agora,
 }: Props) {
   const localeDaData = useLocaleDeData();
   const t = useT();
@@ -172,7 +176,12 @@ export function ChatThread({
     [passagens, currentUser.id, dono?.userId, dono?.nome],
   );
 
-  const { falas, reacoesPorAlvo } = useMemo(() => separarReacoes(messages), [messages]);
+  // A linha de texto sem corpo não vira balão — mas a citada e a reagida
+  // ficam: é pelo `data-message-id` delas que se chega até elas.
+  const { falas, reacoesPorAlvo } = useMemo(
+    () => separarReacoes(semBaloesVazios(messages)),
+    [messages],
+  );
 
   const items: ThreadItem[] = useMemo(
     () => mergeThreadItems(falas, notes, cartoes),
@@ -374,6 +383,7 @@ export function ChatThread({
                   <MessageBubble
                     key={`msg-${item.data.id}`}
                     message={item.data}
+                    agora={agora}
                     searchMatch={resultados.has(item.data.id)}
                     debugCitations={debugCitations}
                     onResponder={onResponder}
