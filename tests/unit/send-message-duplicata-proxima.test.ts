@@ -120,15 +120,15 @@ describe("reserva em voo fecha a corrida de tool calls paralelas", () => {
     // checagem de obsolescência): se a reserva fosse depois, as paralelas
     // passariam pela checagem durante o await.
     expect(ri).toBeLessThan(corpoDoSend.indexOf("runBeforeSend(", gi));
-    expect(ri).toBeLessThan(corpoDoSend.indexOf("respostaFicouObsoleta", gi));
+    expect(ri).toBeLessThan(corpoDoSend.indexOf("await clienteEscreveuAntesDaPrimeiraBolha()", gi));
   });
 
   it("toda tentativa não-aceita libera a reserva (returns explícitos + finally)", () => {
     // resposta_obsoleta e falha de preparo de foto: liberação explícita antes
     // do return (estão FORA do try/catch da cadeia).
-    const obs = corpoDoSend.indexOf("turnoDescartado = true;");
+    const obs = corpoDoSend.indexOf("if (await clienteEscreveuAntesDaPrimeiraBolha()) {");
     expect(obs).toBeGreaterThan(-1);
-    expect(corpoDoSend.slice(obs, obs + 220)).toContain("dupTrava.liberar(body)");
+    expect(corpoDoSend.slice(obs, obs + 320)).toContain("dupTrava.liberar(body)");
     const prep = corpoDoSend.indexOf("if (!preparadas.ok) {");
     expect(prep).toBeGreaterThan(-1);
     expect(corpoDoSend.slice(prep, prep + 240)).toContain("dupTrava.liberar(body);");
@@ -170,7 +170,7 @@ describe("janela pré-cadeia sob try/catch: libera a reserva e re-lança o erro 
     // preparo de fotos → catch. Uma exceção em QUALQUER das duas consultas passa
     // pelo catch, que é quem tem que soltar a reserva.
     const iReserva = fonte.indexOf("dupTrava.reservar(body);");
-    const iObs = fonte.indexOf("await respostaFicouObsoleta(");
+    const iObs = fonte.indexOf("await clienteEscreveuAntesDaPrimeiraBolha()");
     const iFotos = fonte.indexOf("await prepararFotosDoProduto(");
     const iCatch = fonte.indexOf("} catch (err) {");
     expect(iReserva).toBeGreaterThan(-1);

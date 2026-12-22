@@ -105,6 +105,7 @@ export async function anotarUltimaInboundVista(
 /**
  * `true` quando OUTRO turno de resposta deste contato, nesta conversa, viu a
  * inbound mais nova do cliente e enviou resposta. Sem inbound na conversa, `false`.
+ * Reação não conta: não pede resposta, e contá-la faria a IA responder de novo.
  */
 export async function ultimaInboundJaRespondida(
   db: Queryable,
@@ -127,6 +128,7 @@ export async function ultimaInboundJaRespondida(
     `with ultima as (
        select max(created_at) as em from messages
         where organization_id = $1 and conversation_id = $2 and direction = 'inbound'
+          and type <> 'reaction'
      ),
      autorizada as (
        select metadata->'resposta_sem_texto'->>'message_id' as message_id,
@@ -191,8 +193,14 @@ export async function ultimaInboundJaRespondida(
  * (`coalesce(sent_at, created_at)`, o relógio do aparelho): é o drain quem
  * decide qual mensagem ganha turno. Uma mensagem reentregue com atraso (webhook
  * que voltou 503, replay) chega DEPOIS da anotação com relógio ANTERIOR ao da
- * última lida; o drain pula o evento dela como superado, e descartar a resposta
- * por causa dela deixaria o cliente sem ninguém respondendo.
+ * última lida. Esta resposta, que é às mensagens mais novas que ela, sai: até
+ * `ATRASO_MAXIMO_DA_REENTREGUE_MS` a atrasada ganha turno próprio no drain, e acima
+ * disso o drain a pula, então descartar aqui deixaria o cliente sem ninguém.
+ *
+ * A REAÇÃO (👍) é inbound, mas não tem turno próprio: descartar a resposta por
+ * causa dela deixaria o cliente sem ninguém. Por isso ela não conta aqui, nem como
+ * começo do teto, nem como mensagem mais nova — a mesma regra do drain. Texto novo
+ * seguido de reação descarta: o turno desse texto responde.
  *
  * ## O teto
  *
@@ -222,11 +230,13 @@ export async function respostaFicouObsoleta(
      pendente as (
        select min(m.created_at) as em from messages m cross join ultima_out o
         where m.organization_id = $1 and m.conversation_id = $2 and m.direction = 'inbound'
+          and m.type <> 'reaction'
           and (o.em is null or m.created_at > o.em)
      ),
      mais_nova as (
        select created_at as em from messages
         where organization_id = $1 and conversation_id = $2 and direction = 'inbound'
+          and type <> 'reaction'
         order by coalesce(sent_at, created_at) desc, created_at desc, id desc
         limit 1
      )

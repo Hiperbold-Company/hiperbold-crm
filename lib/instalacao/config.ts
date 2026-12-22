@@ -37,7 +37,7 @@
  * (Até 2026-11-09 este módulo não tinha memo, por medo de o `worker` usar a
  * chave antiga sem aviso. O TTL resolve: a janela é de 30 s, não infinita.)
  *
- * ── Nada aqui lança ──────────────────────────────────────────────────────────
+ * ── Nada aqui lança (salvo quem pede: `lancarSeNaoLeu`) ──────────────────────
  *
  * Mesmo contrato do resolvedor da marca: "o banco não falou" degrada para o
  * `.env`, com aviso no log. Uma exceção neste caminho seria 500 na tela onde
@@ -206,9 +206,14 @@ async function lerLinha(
  * O valor em vigor para uma chave — o que o código deve chamar em vez de
  * `env.X` quando a chave é configurável pela tela.
  */
-export async function valorDaInstalacao(chave: string): Promise<ValorDaInstalacao> {
+export async function valorDaInstalacao(
+  chave: string,
+  /** Para quem não pode confundir "o banco não respondeu" com "não está configurado". */
+  opcoes: { lancarSeNaoLeu?: boolean } = {},
+): Promise<ValorDaInstalacao> {
   const linha = await lerLinha(chave);
   if (linha === "erro") {
+    if (opcoes.lancarSeNaoLeu) throw new Error(`configuração "${chave}" não lida`);
     const doEnv = doAmbiente(chave);
     return resolver(null, doEnv);
   }

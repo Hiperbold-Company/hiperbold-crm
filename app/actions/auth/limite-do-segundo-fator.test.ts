@@ -30,6 +30,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/lib/audit", () => ({ audit: async () => {} }));
+// A troca de senha confere a senha contra a marca antes do código; aqui não há banco para lê-la.
+vi.mock("@/lib/branding/saida", () => ({ marcaDaSaida: async () => ({ nome: "Marca de Teste" }) }));
 vi.mock("@/lib/auth/dispositivo-confiavel", () => ({
   confiarNesteDispositivo: async () => {},
   DIAS_DE_CONFIANCA: 30,

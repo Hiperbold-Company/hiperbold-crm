@@ -1188,8 +1188,8 @@ test.describe("followup flow builder — espera só termina em horário comercia
       await expect(sabado).toHaveAttribute("aria-pressed", "true");
       await expect(panel.getByRole("button", { name: "Dom", exact: true })).toHaveAttribute("aria-pressed", "false");
 
-      // O card diz o que o motor vai fazer — sem isto, "1440 min" prometia o toque à mesma hora.
-      await expect(card).toContainText("1440 min");
+      // O card diz o que o motor vai fazer — sem isto, "1 dia" prometia o toque à mesma hora.
+      await expect(card).toContainText("1 dia");
       await expect(card).toContainText("só em horário comercial");
       await page.screenshot({ path: path.join(evidencia, "01-horario-ligado.png"), fullPage: true });
 

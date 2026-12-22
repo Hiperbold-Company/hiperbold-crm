@@ -42,7 +42,7 @@ import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptWebhookSecret } from "@/lib/webhooks/secrets";
 
-import { processarEntradaDoCanal } from "../../_entrada-do-canal";
+import { processarEntradaDoCanal, TEXTO_DA_REENTREGA } from "../../_entrada-do-canal";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -69,7 +69,7 @@ export async function POST(
   // mesma lista que o resto do repositório usa para rotear envio, ver
   // `lib/channels/session-ref.ts`): a rota pede o conjunto genérico, nunca
   // nomeia qual coluna é de qual canal.
-  const { data } = await queryTolerantToMissingArchived(
+  const { data, error } = await queryTolerantToMissingArchived(
     () =>
       admin
         .from("channel_sessions")
@@ -87,6 +87,12 @@ export async function POST(
         .eq("webhook_path_token", token)
         .maybeSingle(),
   );
+
+  // Não conseguir LER não é "não existe": com 404 o provedor risca a entrega, e a mensagem some.
+  if (error) {
+    logger.error("[webhook-canal] conexão não lida", { request_id: requestId, detalhe: error.message });
+    return fail("upstream_unavailable", TEXTO_DA_REENTREGA, 503, { requestId });
+  }
 
   const linha = data as {
     id: string;
@@ -131,7 +137,19 @@ export async function POST(
   const rawBody = corpoLido.texto;
 
   const cifrado = sessao.webhook_secret_encrypted;
-  const secret = cifrado ? await decryptWebhookSecret(admin, cifrado as string) : null;
+  let secret: string | null = null;
+  try {
+    if (cifrado) secret = await decryptWebhookSecret(admin, cifrado as string, { lancarSePassageira: true });
+  } catch (err) {
+    // O banco oscilou: não dá para dizer que a assinatura está errada (401 perderia a mensagem).
+    logger.error("[webhook-canal] segredo não lido", {
+      organization_id: sessao.organization_id,
+      channel_session_id: sessao.id,
+      request_id: requestId,
+      detalhe: err instanceof Error ? err.message : String(err),
+    });
+    return fail("upstream_unavailable", TEXTO_DA_REENTREGA, 503, { requestId });
+  }
 
   // D-043: `verifyInboundWebhookSignature` lê "exigir assinatura no webhook" da
   // MEMÓRIA do processo, de forma síncrona. Sem carregar a linha da instalação

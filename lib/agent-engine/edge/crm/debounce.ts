@@ -1,5 +1,5 @@
 /**
- * Coalescência de rajada inbound — a janela que junta as mensagens de UM contato
+ * Coalescência de rajada inbound — a janela que junta as mensagens de UMA conversa
  * em UM turno.
  *
  * Morava inline no `drain.ts`; saiu para cá com teste próprio (issue #1390)
@@ -7,9 +7,11 @@
  * e a exclusão do job em HOLD — e as duas precisam de régua própria.
  *
  * Contrato:
- *   - mensagem que chega enquanto há job PENDING **do mesmo contato** dentro da
+ *   - mensagem que chega enquanto há job PENDING **da mesma CONVERSA** dentro da
  *     janela viaja de carona nele: o turno lê o histórico completo e responde a
- *     todas as mensagens do lote;
+ *     todas as mensagens do lote. O contato que escreve para dois números da
+ *     empresa tem duas conversas, e o turno responde em uma só: cada uma ganha o
+ *     próprio (oficial #5926);
  *   - mensagem que chega fora da janela abre janela nova;
  *   - `debounceMs = 0` desliga a coalescência: job imediato, zero consulta.
  *
@@ -38,8 +40,15 @@ import type pg from 'pg';
 
 import { adiadoPelaJanelaDeResposta } from '../../pacing/adiados-da-janela';
 
+/** A quem a janela pertence: a conversa da mensagem que chegou. */
+export interface AlvoDaRajada {
+  organizationId: string;
+  contactId: string;
+  conversationId: string;
+}
+
 /**
- * Job pendente do contato que pode receber a mensagem de carona.
+ * Job pendente da conversa que pode receber a mensagem de carona.
  *
  * Duas portas, e as DUAS precisam existir:
  *
@@ -64,12 +73,17 @@ import { adiadoPelaJanelaDeResposta } from '../../pacing/adiados-da-janela';
  * em produção (2026-09-14): 6 mensagens ao longo de 7h, zero resposta, zero job
  * novo — só o coalescing silencioso repetido no mesmo job.
  *
- * `order by created_at asc`: com dois jobs pendentes do mesmo contato (um
+ * A conversa mora só no `payload` (a `job_queue` não tem coluna para ela) e é
+ * comparada por TEXTO: payload sem a chave não recebe carona, em vez de derrubar
+ * o dreno num cast de uuid.
+ *
+ * `order by created_at asc`: com dois jobs pendentes da mesma conversa (um
  * adiado pela janela + um da rajada), a âncora é o MAIS ANTIGO — é dele que o
  * teto conta e é ele que o contato está esperando.
  */
 const SQL_JOB_PARA_COALESCER = `select id, payload, created_at, run_after from job_queue
  where organization_id = $1 and contact_id = $2
+   and payload->>'conversation_id' = $4::text
    and kind = 'inbound_turn' and status = 'pending'
    and (run_after > now() or created_at + ($3::int * interval '1 millisecond') > now())
    and not (payload ? 'held_run_after')
@@ -117,7 +131,7 @@ export type DecisaoDeRajada =
       caronaRecusadaEm?: string;
     };
 
-/** Job pendente do contato que pode receber a mensagem de carona. */
+/** Job pendente da conversa que pode receber a mensagem de carona. */
 export interface CandidatoDeCarona {
   id: string;
   /** `true` quando o job espera a ABERTURA da janela de resposta (rastro do #3383). */
@@ -150,7 +164,7 @@ export function emMs(valor: Date | string | null | undefined): number | null {
 
 export async function buscarJobParaCoalescer(
   pool: pg.Pool,
-  alvo: { organizationId: string; contactId: string },
+  alvo: AlvoDaRajada,
   tetoMs: number,
 ): Promise<CandidatoDeCarona | undefined> {
   const { rows } = await pool.query<{
@@ -158,7 +172,7 @@ export async function buscarJobParaCoalescer(
     payload: unknown;
     created_at?: Date | string | null;
     run_after?: Date | string | null;
-  }>(SQL_JOB_PARA_COALESCER, [alvo.organizationId, alvo.contactId, tetoMs]);
+  }>(SQL_JOB_PARA_COALESCER, [alvo.organizationId, alvo.contactId, tetoMs, alvo.conversationId]);
   const row = rows[0];
   if (row === undefined) return undefined;
   return {
@@ -247,7 +261,7 @@ export function debounceEfetivo(
  */
 async function estenderJanelaDaRajada(
   pool: pg.Pool,
-  alvo: { organizationId: string; contactId: string },
+  alvo: AlvoDaRajada,
   candidato: CandidatoDeCarona,
   p: { agora: number; debounceMs: number; tetoMs: number },
 ): Promise<{ ate: Date | null; erro?: string }> {
@@ -289,7 +303,7 @@ async function estenderJanelaDaRajada(
  */
 export async function decidirRajada(
   pool: pg.Pool,
-  alvo: { organizationId: string; contactId: string },
+  alvo: AlvoDaRajada,
   debounceMs: number,
   agora: number = Date.now(),
   janelaDeRespostaAberta?: () => Promise<boolean>,

@@ -1,7 +1,7 @@
 "use client";
 import { useT } from "@/hooks/i18n/useT";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { CaretDown, CaretLeft, CaretRight, DotsThree, MagnifyingGlass } from "@/lib/ui/icons";
+import { CaretDown, CaretLeft, CaretRight, DotsThree, MagnifyingGlass, X } from "@/lib/ui/icons";
 import { Input } from "@/components/ui/input";
 import { FiltrosNoCelular } from "@/components/shell/FiltrosNoCelular";
 import { useAbaixoDeMd } from "@/hooks/useAbaixoDeMd";
@@ -346,7 +346,11 @@ export function InboxFilters({ value, onChange }: Props) {
     channels != null &&
     !channels.some((c) => c.id === value.channel_session_id);
   // Alternador só aparece com 2+ números — com um só não há o que alternar.
-  const showChannelSwitch = (channels?.length ?? 0) >= 2 || filtroForaDaLista;
+  // `depoisDeMontar`: a lista de números vem por react-query e o HTML do servidor
+  // nunca a tem. Chegando antes da hidratação, o seletor nascia num render
+  // comparado com um HTML sem ele (React #418).
+  const showChannelSwitch =
+    depoisDeMontar && ((channels?.length ?? 0) >= 2 || filtroForaDaLista);
   /**
    * O SELETOR NÃO PODE SUMIR DEBAIXO DO MENU ABERTO.
    *
@@ -474,6 +478,21 @@ export function InboxFilters({ value, onChange }: Props) {
     }, 250);
     return () => clearTimeout(t);
   }, [searchInput]);
+
+  /**
+   * LIMPAR A BUSCA — o X do campo e o Esc.
+   *
+   * Propaga na hora, sem o debounce: limpar é um gesto só. A marca em
+   * `propagado` é a mesma do timer, para o efeito de sincronização não
+   * reinjetar o termo que a pessoa acabou de apagar.
+   */
+  const campoDeBusca = useRef<HTMLInputElement>(null);
+  const limparBusca = useCallback(() => {
+    const atual = valorRef.current;
+    propagado.current = "";
+    setSearchInput("");
+    if (atual.search !== "") onChangeRef.current({ ...atual, search: "" });
+  }, []);
 
   // Filtros auxiliares definidos uma vez: no computador ficam inline (busca +
   // botões numa linha, seletores na de baixo); no celular vão todos para a gaveta.
@@ -759,15 +778,42 @@ export function InboxFilters({ value, onChange }: Props) {
               aria-hidden
             />
             <Input
+              ref={campoDeBusca}
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
+              onKeyDown={(e) => {
+                // Com o campo vazio a tecla não é consumida.
+                if (e.key === "Escape" && searchInput !== "") {
+                  e.stopPropagation();
+                  limparBusca();
+                }
+              }}
               placeholder={
                 celular ? t("Buscar conversas") : t("Buscar no nome, telefone ou texto das mensagens")
               }
-              className="h-9 rounded-full border-transparent bg-surface-elevated pl-9 shadow-none focus-visible:border-border focus-visible:bg-background"
+              className={cn(
+                "h-9 rounded-full border-transparent bg-surface-elevated pl-9 shadow-none focus-visible:border-border focus-visible:bg-background",
+                // Espaço para o X: sem ele o texto passa por baixo do botão.
+                searchInput !== "" && "pr-9 pointer-coarse:pr-11",
+              )}
               aria-label={t("Buscar conversas")}
               data-rd-chat={rd("busca")}
             />
+            {searchInput !== "" && (
+              <button
+                type="button"
+                onClick={() => {
+                  limparBusca();
+                  // O X some ao limpar; sem isto o foco cai no <body>.
+                  campoDeBusca.current?.focus();
+                }}
+                aria-label={t("Limpar busca")}
+                title={t("Limpar busca")}
+                className="absolute top-1/2 right-1 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-text-subtle transition-colors hover:bg-surface-elevated hover:text-text-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden pointer-coarse:right-0 pointer-coarse:size-11"
+              >
+                <X size={14} aria-hidden />
+              </button>
+            )}
           </div>
           {celular ? (
             <FiltrosNoCelular

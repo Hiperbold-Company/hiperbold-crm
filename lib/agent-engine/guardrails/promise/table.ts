@@ -30,6 +30,8 @@ export interface LoadedPromiseTable {
   table: PromiseTable;
   /** Versão ativa no momento da carga (auditoria/telemetria). */
   versionId: string;
+  /** `organizations.currency`: a moeda em que a trava lê o preço. Ausente = não conhecida. */
+  moeda?: string;
 }
 
 /** Valida o shape do jsonb antes de publicar: só números finitos ≥ 0 nos campos conhecidos. */
@@ -94,8 +96,9 @@ export async function setPromiseTablePointer(
  * Sem ponteiro → null (org não fiscaliza promessa; o gate vira no-op).
  */
 export async function loadPromiseTable(db: Queryable, tenantId: string): Promise<LoadedPromiseTable | null> {
-  const { rows } = await db.query<{ version_id: string; values: unknown }>(
-    `select v.id as version_id, v.values
+  const { rows } = await db.query<{ version_id: string; values: unknown; currency?: string | null }>(
+    `select v.id as version_id, v.values,
+            (select o.currency from organizations o where o.id = p.organization_id) as currency
      from promise_table_pointers p
      join promise_table_versions v on v.id = p.version_id
      where p.organization_id = $1`,
@@ -103,5 +106,9 @@ export async function loadPromiseTable(db: Queryable, tenantId: string): Promise
   );
   const row = rows[0];
   if (row === undefined) return null;
-  return { table: validatePromiseTable(row.values), versionId: row.version_id };
+  return {
+    table: validatePromiseTable(row.values),
+    versionId: row.version_id,
+    ...(row.currency ? { moeda: row.currency } : {}),
+  };
 }

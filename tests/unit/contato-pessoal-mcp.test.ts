@@ -405,12 +405,13 @@ describe("crm_get_lead recusa pessoal; escrita de lead recusa no handler", () =>
 describe("listLeadsHandler exclui pessoal no banco (leitura exclui)", () => {
   function bancoLista() {
     const excluidos = new Set<string>();
+    let semNulo = false;
     const cadeia = (dados: Array<Record<string, unknown>>) => {
       const q: {
         eq: () => unknown;
         in: () => unknown;
         not: (_c: string, _op: string, v: string) => unknown;
-        or: () => unknown;
+        or: (expr?: string) => unknown;
         order: () => unknown;
         limit: () => unknown;
         then: (ok: (v: unknown) => unknown) => unknown;
@@ -418,6 +419,8 @@ describe("listLeadsHandler exclui pessoal no banco (leitura exclui)", () => {
         eq: () => q,
         in: () => q,
         not: (_c, _op, v) => {
+          // Como no SQL: `NOT IN` também descarta a linha com a coluna nula.
+          semNulo = true;
           String(v)
             .replace(/[()]/g, "")
             .split(",")
@@ -425,12 +428,21 @@ describe("listLeadsHandler exclui pessoal no banco (leitura exclui)", () => {
             .forEach((id) => excluidos.add(id));
           return q;
         },
-        or: () => q,
+        // `contact_id.is.null,contact_id.not.in.(…)`: sem contato passa, pessoal não.
+        or: (expr?: string) => {
+          const lista = /contact_id\.not\.in\.\(([^)]*)\)/.exec(expr ?? "")?.[1];
+          lista?.split(",").forEach((id) => excluidos.add(id));
+          return q;
+        },
         order: () => q,
         limit: () => q,
         then: (ok) =>
           Promise.resolve({
-            data: dados.filter((r) => !excluidos.has(String(r.contact_id ?? r.id))),
+            data: dados.filter(
+              (r) =>
+                !(semNulo && r.contact_id === null) &&
+                !excluidos.has(String(r.contact_id ?? r.id)),
+            ),
             error: null,
           }).then(ok),
       };
@@ -450,6 +462,12 @@ describe("listLeadsHandler exclui pessoal no banco (leitura exclui)", () => {
                     created_at: "2026-10-01T00:00:00.000Z",
                   },
                   {
+                    id: "lead-sem-contato",
+                    organization_id: ORG,
+                    contact_id: null,
+                    created_at: "2026-10-03T00:00:00.000Z",
+                  },
+                  {
                     id: "lead-ok",
                     organization_id: ORG,
                     contact_id: CONTATO_LIVRE,
@@ -466,6 +484,8 @@ describe("listLeadsHandler exclui pessoal no banco (leitura exclui)", () => {
     const ids = r.leads.map((l) => String(l.id));
     expect(ids).not.toContain("lead-p");
     expect(ids).toContain("lead-ok");
+    // `NOT IN` descarta nulo no SQL: sem o `is.null`, o negócio sem contato sumia.
+    expect(ids).toContain("lead-sem-contato");
   });
 });
 

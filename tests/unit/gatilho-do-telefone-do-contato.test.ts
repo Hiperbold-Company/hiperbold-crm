@@ -76,6 +76,8 @@ function clienteFalso(): unknown {
         const chain = {
           eq: () => chain,
           maybeSingle: async () => ({ data: estadoAtual, error: null }),
+          // Apagar o telefone pergunta antes pelos extras (`contact_phones`): nenhum aqui.
+          limit: async () => ({ data: [], error: null }),
         };
         return chain;
       },

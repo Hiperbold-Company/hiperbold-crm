@@ -86,9 +86,10 @@ import type { NextRequest } from "next/server";
 import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
-import { ensureConversation, sessaoProntaParaEnvio } from "@/lib/automation/start-conversation";
+import { ensureConversation, escolherSessaoParaEnvio } from "@/lib/automation/start-conversation";
 import { espacarEnvio } from "@/lib/automation/throttle";
 import { contatosDonosDosExtras } from "@/lib/channels/contato-por-telefone";
+import { canalAceitaTextoLivreAgora } from "@/lib/channels/janela";
 import { phoneLookupVariants } from "@/lib/channels/phone-variants";
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import { recursoOcioso } from "@/lib/cron/piso-ocioso";
@@ -97,6 +98,7 @@ import { truncar } from "@/lib/notifications/push_payload";
 import { enviarPushAoUsuario } from "@/lib/notifications/web_push";
 import { idsDeOrgsParadas, OrgNaoOperanteError } from "@/lib/organizacao/operante";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 import {
   ANTCEDENCIAS_DE_TAREFA_MIN,
   TIPOS_DE_AVISO_DE_TAREFA,
@@ -120,8 +122,8 @@ export const dynamic = "force-dynamic";
  */
 const MAIOR_JANELA_MIN = Math.max(...ANTCEDENCIAS_DE_TAREFA_MIN);
 
-/** Teto de tarefas examinadas por rodada. */
-const LIMITE_DA_VARREDURA = 200;
+/** Teto de tarefas examinadas por janela (vencidas e a vencer) em cada rodada. */
+const LIMITE_POR_JANELA = 200;
 
 /**
  * Até quando uma vencida ainda é candidata a `task_overdue`.
@@ -133,12 +135,6 @@ const LIMITE_DA_VARREDURA = 200;
  * MOMENTO em que o prazo passa; com o cron a cada 5 minutos, um dia de folga
  * cobre agendador parado sem trazer de volta o que venceu há semanas.
  */
-// ponytail: piso fixo de 1 dia. Limite que resta: as 200 vagas ainda são
-// divididas por TODA tarefa aberta na janela de ±24 h (as já avisadas, as de org
-// suspensa, as de membro revogado e as vencidas de quem deixou task_overdue
-// desligado). Com 200 delas vencidas nas últimas 24 h, a de daqui a 30 min volta a
-// não ser examinada. Próximo passo: separar a consulta da janela futura da
-// consulta da vencida, cada uma com o seu teto.
 const FOLGA_DA_VENCIDA_MIN = 1440;
 
 /** O recorte de prazo da consulta — puro, para o teste prender o sentido. */
@@ -321,6 +317,29 @@ export function avisoDaCentral({ tarefa, categoria }: LembreteDecidido) {
   };
 }
 
+/**
+ * O canal aceita texto livre agora, para ESTE contato? A janela de 24h conta da
+ * última mensagem dele naquele canal; sem conversa, está fechada. Leitura que
+ * falha deixa o envio responder, para não perder o lembrete por uma consulta.
+ */
+async function aceitaTextoLivreDoContato(
+  admin: ReturnType<typeof createAdminClient>,
+  input: { organizationId: string; contactId: string; channelSessionId: string; provider: string | null; agora: Date },
+): Promise<boolean> {
+  // Canal sem janela já responde "sim" sem nenhuma mensagem do contato: não consulta.
+  if (canalAceitaTextoLivreAgora(input.provider, null, input.agora)) return true;
+  const { data, error } = await admin
+    .from("conversations")
+    .select("last_inbound_at")
+    .eq("organization_id", input.organizationId)
+    .eq("contact_id", input.contactId)
+    .eq("channel_session_id", input.channelSessionId)
+    .maybeSingle();
+  if (error) return true;
+  const ultima = (data as { last_inbound_at: string | null } | null)?.last_inbound_at ?? null;
+  return canalAceitaTextoLivreAgora(input.provider, ultima, input.agora);
+}
+
 interface Rodada {
   examinadas: number;
   avisadas: number;
@@ -337,26 +356,32 @@ async function rodar(admin: ReturnType<typeof createAdminClient>, requestId: str
   // `tests/unit/cron-respeita-org-operante.test.ts`).
   const paradas = new Set(await idsDeOrgsParadas(admin));
 
-  const { data: tarefas, error: erroTarefas } = await admin
-    .from("crm_tasks")
-    .select("id, organization_id, assigned_to, due_date, status, title")
-    .in("status", ["pending", "in_progress"])
-    .not("assigned_to", "is", null)
-    .not("due_date", "is", null)
-    .gte("due_date", piso)
-    .lte("due_date", corte)
-    .order("due_date", { ascending: true })
-    .limit(LIMITE_DA_VARREDURA);
+  // Vencidas e a vencer têm cada uma o seu teto: 200 vencidas no último dia
+  // ocupavam o lote inteiro e o lembrete das próximas não saía. O prazo de agora
+  // é da vencida, como em `decidirLembreteDeTarefa`.
+  const limite = agora.toISOString();
+  const candidatas = () =>
+    admin
+      .from("crm_tasks")
+      .select("id, organization_id, assigned_to, due_date, status, title")
+      .in("status", ["pending", "in_progress"])
+      .not("assigned_to", "is", null)
+      .not("due_date", "is", null)
+      .order("due_date", { ascending: true })
+      .order("id")
+      .limit(LIMITE_POR_JANELA);
+  const [vencidas, proximas] = await Promise.all([
+    candidatas().gte("due_date", piso).lte("due_date", limite),
+    candidatas().gt("due_date", limite).lte("due_date", corte),
+  ]);
+  const erroTarefas = vencidas.error ?? proximas.error;
   if (erroTarefas) throw new Error(`query_tarefas_failed: ${erroTarefas.message}`);
 
   // O corte das suspensas é feito AQUI, e não no SQL: encadear `.not(...)` no
   // construtor do PostgREST explode a inferência de tipo (TS2589) deste repo.
-  // O efeito é o mesmo — a suspensa não recebe item da Central, nem push, nem
-  // WhatsApp — e o preço é modesto e pago só por rodada: as tarefas dela podem
-  // ocupar parte do teto de 200, que é a contagem EXAMINADAS, não a AVISADAS.
-  const linhas = ((tarefas ?? []) as TarefaLida[]).filter(
-    (tarefa) => !paradas.has(tarefa.organization_id),
-  );
+  // As tarefas delas ocupam parte do teto da janela.
+  const tarefas = [...(vencidas.data ?? []), ...(proximas.data ?? [])] as TarefaLida[];
+  const linhas = tarefas.filter((tarefa) => !paradas.has(tarefa.organization_id));
   const pulados: Record<string, number> = {};
   const pular = (motivo: string) => {
     pulados[motivo] = (pulados[motivo] ?? 0) + 1;
@@ -390,11 +415,14 @@ async function rodar(admin: ReturnType<typeof createAdminClient>, requestId: str
   //
   // Consulta que não voltou não é "ninguém saiu": a rodada falha inteira e não
   // avisa ninguém, em vez de avisar quem pode já não ser da empresa.
-  const { data: vinculos, error: erroVinculos } = await admin
-    .from("user_organizations")
-    .select("organization_id, user_id")
-    .in("user_id", responsaveis)
-    .is("revoked_at", null);
+  // Em lotes: com as duas janelas são até 400 ids, demais para uma URL.
+  const { data: vinculos, error: erroVinculos } = await buscaEmLotes(responsaveis, (lote) =>
+    admin
+      .from("user_organizations")
+      .select("organization_id, user_id")
+      .in("user_id", lote)
+      .is("revoked_at", null),
+  );
   if (erroVinculos) throw new Error(`query_vinculos_failed: ${erroVinculos.message}`);
   const membrosAtivos = new Set(
     (vinculos ?? []).map((v) => `${v.organization_id as string}:${v.user_id as string}`),
@@ -406,11 +434,15 @@ async function rodar(admin: ReturnType<typeof createAdminClient>, requestId: str
   // originou o aviso (`task_reminder_due_at`, 9038) e o responsável que o
   // recebeu (`para_user_id`, 0689) vêm junto, senão o aviso antigo de um prazo
   // ou de uma pessoa cobre o prazo/pessoa novo.
-  const { data: avisos, error: erroAvisos } = await admin
-    .from("agent_inbox_items")
-    .select("kind, ref_id, para_user_id, task_reminder_due_at")
-    .in("ref_id", linhas.map((t) => t.id))
-    .in("kind", [...TIPOS_DE_AVISO_DE_TAREFA]);
+  const { data: avisos, error: erroAvisos } = await buscaEmLotes(
+    linhas.map((t) => t.id),
+    (lote) =>
+      admin
+        .from("agent_inbox_items")
+        .select("kind, ref_id, para_user_id, task_reminder_due_at")
+        .in("ref_id", lote)
+        .in("kind", [...TIPOS_DE_AVISO_DE_TAREFA]),
+  );
   if (erroAvisos) throw new Error(`query_avisos_failed: ${erroAvisos.message}`);
   const jaAvisados = chavesJaAvisadas((avisos ?? []) as AvisoGravado[]);
 
@@ -476,7 +508,7 @@ async function rodar(admin: ReturnType<typeof createAdminClient>, requestId: str
     //
     // Sem opt-in a consulta nem sai do canto: não se busca canal da
     // organização, não se busca contato, não se abre conversa. Com opt-in, o
-    // canal vem de `sessaoProntaParaEnvio` (a mesma porta que a automação de
+    // canal vem de `escolherSessaoParaEnvio` (a mesma porta que a automação de
     // mensagens usa) — sem sessão de canal da organização a rodada NEM TENTA.
     const pref = preferencias.get(responsavel) ?? lerPreferenciaDeLembrete(undefined);
     if (pref.whatsapp) {
@@ -488,7 +520,13 @@ async function rodar(admin: ReturnType<typeof createAdminClient>, requestId: str
       // conversa de Instagram e recusado pela janela de 24h fechada. O `create`
       // de contato e a conversa compartilhada ainda chamam sem a opção
       // (continuação do #3358).
-      const canalId = await sessaoProntaParaEnvio(admin, tarefa.organization_id, { preferirTelefone: true });
+      //
+      // O aviso é texto livre: entre dois números, vem o que fala a qualquer hora.
+      const escolha = await escolherSessaoParaEnvio(admin, tarefa.organization_id, {
+        preferirTelefone: true,
+        preferirTextoLivre: true,
+      });
+      const canalId = escolha.id;
       const telefone = pref.whatsapp_numero ?? null;
       let contatoId: string | null = null;
       // A tela grava só dígitos (`5511999990000`) e `contacts.phone_number`
@@ -522,9 +560,22 @@ async function rodar(admin: ReturnType<typeof createAdminClient>, requestId: str
         }
       }
 
+      const canalAceitaTextoLivre =
+        canalId && contatoId
+          ? await aceitaTextoLivreDoContato(admin, {
+              organizationId: tarefa.organization_id,
+              contactId: contatoId,
+              channelSessionId: canalId,
+              provider: escolha.provider,
+              agora,
+            })
+          : false;
+
       const decisao = decidirWhatsappDoLembrete({
         pref,
         temCanal: Boolean(canalId),
+        canalAlcancaTelefone: escolha.atendeuOPedido,
+        canalAceitaTextoLivre,
         temTelefone: Boolean(telefone),
         temContato: Boolean(contatoId),
       });

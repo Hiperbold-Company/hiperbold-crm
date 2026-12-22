@@ -122,6 +122,8 @@ export async function buscarNoEnderecoValidado(
     cabecalhos[nome] = valor;
   });
   const corpo = req.body ? Buffer.from(await req.arrayBuffer()) : undefined;
+  // Sem o tamanho, o Node manda o corpo em partes (`chunked`), e há servidor que recusa.
+  if (corpo) cabecalhos["content-length"] = String(corpo.byteLength);
 
   return await new Promise<Response>((resolver, rejeitar) => {
     const chamada = requisitar(

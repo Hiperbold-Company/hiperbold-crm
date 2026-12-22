@@ -38,6 +38,7 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 
 import { fusoDasExcecoes, instantesDaExcecao } from "@/lib/agenda/fechamentos-na-grade";
+import { diaDeHojeNoFuso } from "@/lib/agenda/semana-semente";
 import { ok, fail, falhaInterna } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
@@ -82,9 +83,18 @@ export async function GET(req: NextRequest): Promise<Response> {
     .order("exception_date", { ascending: true })
     .limit(500);
   // Sem janela, devolve do dia de hoje em diante: a lista serve para conferir o
-  // que vem, e feriado do ano passado só faz a tela crescer.
+  // que vem, e feriado do ano passado só faz a tela crescer. "Hoje" é o dia da
+  // ORGANIZAÇÃO: o dia em UTC já é amanhã a partir das 21h em Brasília.
   if (de) q = q.gte("exception_date", de);
-  else q = q.gte("exception_date", new Date().toISOString().slice(0, 10));
+  else {
+    const { data: org } = await supabase
+      .from("organizations")
+      .select("timezone")
+      .eq("id", authz.org.orgId)
+      .maybeSingle();
+    const fuso = fusoUtilizavel((org as { timezone?: string | null } | null)?.timezone);
+    q = q.gte("exception_date", diaDeHojeNoFuso(new Date(), fuso));
+  }
   if (ate) q = q.lte("exception_date", ate);
 
   const { data, error } = await q;

@@ -16,6 +16,7 @@ import { ARCHIVED_AT, queryTolerantToMissingArchived } from "@/lib/channels/arch
 import {
   PROVIDERS_DE_MENSAGEM,
   PROVIDERS_DE_TELEFONE,
+  capabilitiesOf,
   type ProviderDeMensagem,
 } from "@/lib/channels/capabilities";
 
@@ -28,6 +29,34 @@ export interface PreferenciaDeSessao {
    * Instagram e WhatsApp ao mesmo tempo.
    */
   preferirTelefone?: boolean;
+  /**
+   * O que sai é TEXTO LIVRE: entre canais do mesmo degrau, vem primeiro o que o
+   * aceita a qualquer hora. Só reordena; a data de conexão decide entre iguais.
+   */
+  preferirTextoLivre?: boolean;
+}
+
+/**
+ * Os que alcançam um aparelho, para quem usa `escolherSessaoParaEnvio`. A
+ * UAZAPI é WhatsApp por QR e falta em `PROVIDERS_DE_TELEFONE`; sem ela, empresa
+ * que só tem UAZAPI seria lida como "só canal social".
+ */
+const ALCANCAM_TELEFONE: readonly ProviderDeMensagem[] = [...PROVIDERS_DE_TELEFONE, "uazapi"];
+
+export interface EscolhaDeSessao {
+  id: string | null;
+  provider: string | null;
+  /** `false` quando pediram telefone e só há canal que não disca número. */
+  atendeuOPedido: boolean;
+}
+
+/** Provider fora da matriz desta imagem fica por último, nunca é removido. */
+function aceitaTextoLivre(provider: string | null | undefined): boolean {
+  try {
+    return capabilitiesOf(provider as ProviderDeMensagem).freeformOutsideWindow;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -65,6 +94,24 @@ export async function sessaoProntaParaEnvio(
   organizationId: string,
   preferencia: PreferenciaDeSessao = {},
 ): Promise<string | null> {
+  return (await escolher(supabase, organizationId, preferencia, PROVIDERS_DE_TELEFONE)).id;
+}
+
+/** A mesma escolha, dizendo também por qual provider sai e se alcança o destino pedido. */
+export function escolherSessaoParaEnvio(
+  supabase: SupabaseClient,
+  organizationId: string,
+  preferencia: PreferenciaDeSessao = {},
+): Promise<EscolhaDeSessao> {
+  return escolher(supabase, organizationId, preferencia, ALCANCAM_TELEFONE);
+}
+
+async function escolher(
+  supabase: SupabaseClient,
+  organizationId: string,
+  preferencia: PreferenciaDeSessao,
+  porTelefone: readonly ProviderDeMensagem[],
+): Promise<EscolhaDeSessao> {
   const listar = (
     providers: readonly ProviderDeMensagem[],
     soWorking: boolean,
@@ -72,14 +119,16 @@ export async function sessaoProntaParaEnvio(
   ) => {
     let q = supabase
       .from("channel_sessions")
-      .select("id")
+      .select("id, provider")
       .eq("organization_id", organizationId);
     // Voz não manda texto: escolher a linha de chamada aqui faria a automação
     // "enviar" por um canal sem transporte de mensagem (spec 18).
     q = q.in("provider", [...providers]);
     if (soWorking) q = q.eq("status", "WORKING");
     if (ignorarArquivadas) q = q.is(ARCHIVED_AT, null);
-    return q.order("created_at", { ascending: true }).limit(1);
+    const ordenada = q.order("created_at", { ascending: true });
+    // Para preferir texto livre é preciso ver todas as do degrau.
+    return preferencia.preferirTextoLivre ? ordenada : ordenada.limit(1);
   };
   const tentar = async (
     providers: readonly ProviderDeMensagem[],
@@ -89,22 +138,33 @@ export async function sessaoProntaParaEnvio(
       () => listar(providers, soWorking, true),
       () => listar(providers, soWorking, false),
     );
-    return (data as Array<{ id: string }> | null)?.[0]?.id ?? null;
+    const linhas = (data as Array<{ id: string; provider?: string | null }> | null) ?? [];
+    // `sort` é estável: dentro de cada grupo, a mais antiga continua primeiro.
+    const ordenadas = preferencia.preferirTextoLivre
+      ? [...linhas].sort((a, b) => Number(aceitaTextoLivre(b.provider)) - Number(aceitaTextoLivre(a.provider)))
+      : linhas;
+    return ordenadas[0] ?? null;
   };
 
   // Sem a preferência a lista tem UMA entrada e os degraus são os mesmos de
   // antes desta issue: WORKING, senão qualquer uma não arquivada.
   const filtros: ReadonlyArray<readonly ProviderDeMensagem[]> = preferencia.preferirTelefone
-    ? [PROVIDERS_DE_TELEFONE, PROVIDERS_DE_MENSAGEM]
+    ? [porTelefone, PROVIDERS_DE_MENSAGEM]
     : [PROVIDERS_DE_MENSAGEM];
 
   for (const providers of filtros) {
     for (const soWorking of [true, false]) {
-      const id = await tentar(providers, soWorking);
-      if (id) return id;
+      const escolhida = await tentar(providers, soWorking);
+      if (!escolhida) continue;
+      const alcancaTelefone = (porTelefone as readonly string[]).includes(escolhida.provider ?? "");
+      return {
+        id: escolhida.id,
+        provider: escolhida.provider ?? null,
+        atendeuOPedido: !preferencia.preferirTelefone || alcancaTelefone,
+      };
     }
   }
-  return null;
+  return { id: null, provider: null, atendeuOPedido: !preferencia.preferirTelefone };
 }
 
 export async function ensureConversation(

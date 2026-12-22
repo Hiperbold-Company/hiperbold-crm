@@ -9,7 +9,7 @@ describe("fotos do catálogo", () => {
   it("o send_message só manda as fotos que cabem no teto de mensagens do turno", () => {
     const turno = ler("lib/agent-engine/agent/inbound-turn.ts");
     const chamada = turno.slice(0, turno.indexOf("return enviarComFotos("));
-    const recorte = chamada.slice(chamada.lastIndexOf("send: (finalBody"));
+    const recorte = chamada.slice(chamada.lastIndexOf("send: async (finalBody"));
     // O teto é medido antes de CADA foto (`restantes`), depois do texto — que,
     // acima do teto de legenda, sai à parte e também gasta o teto. O
     // comportamento é provado em lib/agent-engine/agent/fotos-do-produto.test.ts.

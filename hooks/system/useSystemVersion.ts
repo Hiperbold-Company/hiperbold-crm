@@ -1,5 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
+import { useConsultaDepoisDeMontar } from "@/hooks/ui/useDepoisDeMontar";
 
 import { apiClient } from "@/lib/api/client";
 import type { RuntimeIdentity, RuntimeConfirmation } from "@/lib/system/runtime-identity";
@@ -101,7 +102,8 @@ export interface SystemVersion {
  * a cada 5 min — bater mais rápido não traria informação nova.
  */
 export function useSystemVersion(opts?: { refetchInterval?: number }) {
-  return useQuery({
+  // O rodapé busca antes de a página hidratar (ver `useConsultaDepoisDeMontar`).
+  return useConsultaDepoisDeMontar(useQuery({
     queryKey: ["system-version"],
     queryFn: async () => {
       const res = await apiClient.get<{ data: SystemVersion }>("/api/v1/system/version");
@@ -109,5 +111,5 @@ export function useSystemVersion(opts?: { refetchInterval?: number }) {
     },
     staleTime: 60_000,
     refetchInterval: opts?.refetchInterval ?? 5 * 60_000,
-  });
+  }), true);
 }

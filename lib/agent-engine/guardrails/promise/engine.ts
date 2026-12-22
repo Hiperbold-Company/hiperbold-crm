@@ -14,9 +14,16 @@
  * Euro (`49 €`, `€ 49`, `1 497,00 €`, `49 euros`) entra pelo mesmo critério:
  * sem ele, a trava ficava cega para toda organização que cobra em euro — o
  * agente podia prometer `1 €` e nada vetava.
+ *
+ * Dólar (`$`, `US$`, `USD`, "dólares") SÓ na organização cuja moeda é o dólar
+ * (`moedaDaOrg`, de `organizations.currency`): o `$` aparece em muito texto que
+ * não é preço (template `${x}`, senha, URL, o `R$` do real).
+ *
+ * `k`, `mil` e milhão multiplicam no real e no dólar: "R$ 2k" é R$ 2.000, não
+ * R$ 2 — lido mil vezes menor, o preço legítimo virava veto.
  */
 
-import { formatCents } from '@/lib/money';
+import { formatCents, parseReaisToCents } from '@/lib/money';
 
 export type PromiseKind = 'price' | 'discount' | 'installments';
 
@@ -25,7 +32,7 @@ export interface DetectedPromise {
   /** preço em centavos; desconto em %; parcelamento em nº de parcelas. */
   value: number;
   /** Moeda que o PRÓPRIO texto escreveu, para o veto responder nela. Ausente = real. */
-  moeda?: 'EUR';
+  moeda?: 'EUR' | 'USD';
 }
 
 export interface PromiseDecision {
@@ -38,10 +45,22 @@ export interface PromiseDecision {
 }
 
 // Número monetário BR: "1", "500", "1,00", "1.497,00" (milhar '.', decimal ','). O
-// grupo aceita com ou sem centavos e com ou sem separador de milhar.
-const MONEY = '(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{2})?|\\d+(?:,\\d{2})?)';
-const RE_PRICE_RS = new RegExp(`R\\$\\s*${MONEY}`, 'gi');
-const RE_PRICE_REAIS = new RegExp(`${MONEY}\\s*(?:reais|real)\\b`, 'gi');
+// grupo aceita com ou sem centavos e com ou sem separador de milhar. Uma casa decimal
+// também ("R$ 1,2 milhão", "R$ 1,5"); três não ("1,234" segue lido como 1).
+const MONEY = '(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2}(?!\\d))?|\\d+(?:,\\d{1,2}(?!\\d))?)';
+// O multiplicador colado ou a UM espaço do número, na MESMA linha: "2k", "5 mil", "1,2 milhão",
+// "2 millones". Seguido de letra não é multiplicador ("R$ 2 kits", "5 milímetros"). Quebra de
+// linha não junta: em "R$ 1\nmil clientes" o "mil" é de outra frase, e multiplicá-lo tirava
+// do veto um preço de R$ 1. Os três espaços são os que o `Intl` escreve (comum, nbsp, fino).
+const MULT =
+  '([\\u0020\\u00a0\\u202f]?(?:[Mm]ilh(?:ões|oes|ão|ao)|[Mm]ill(?:ones|ón|on)|[Mm]il|[Kk])(?![\\p{L}\\p{N}]))?';
+const fator = (mult: string | undefined): number =>
+  !mult ? 1 : /mil[hl]/i.test(mult) ? 1_000_000 : 1000;
+const RE_PRICE_RS = new RegExp(
+  `R\\$(?:\\s|\\p{Extended_Pictographic}|\\uFE0F|\\u200D)*${MONEY}${MULT}`,
+  'giu',
+);
+const RE_PRICE_REAIS = new RegExp(`${MONEY}${MULT}\\s*(?:reais|real)\\b`, 'giu');
 // Número monetário europeu: o milhar também vem por ESPAÇO (`1 497,00 €`, com o
 // espaço fino que o `Intl` de pt-PT/fr-FR escreve). Sem isso, o sufixo casaria
 // só `497,00` — o preço lido mil vezes menor viraria veto de um valor legítimo.
@@ -53,6 +72,34 @@ const MONEY_EU =
   '(?<![\\d.,])(\\d{1,3}(?:[.\\u0020\\u00a0\\u202f]\\d{3})+(?:,\\d{2})?|\\d+(?:,\\d{2})?)(?![.,\\u0020\\u00a0\\u202f]?\\d)';
 const RE_PRICE_EUR_PREFIX = new RegExp(`€\\s*${MONEY_EU}`, 'gi');
 const RE_PRICE_EUR_SUFFIX = new RegExp(`${MONEY_EU}\\s*(?:€|euros?\\b|EUR\\b)`, 'gi');
+// Dólar: só na org em dólar (ver o cabeçalho). Bordas:
+//   - Antes do sinal: nem letra, nem dígito, nem `/`, `=`, `?`, `&` ou outro `$`. URL
+//     (`loja.com/$5`, `?p=$5`), senha (`Abc$1`, `Pa$$123`) e o `$` de `R$`/`MX$` não viram preço.
+//   - O `$` sozinho não é lido logo depois do código do peso ("MX $5") nem de "use"/"usa"/
+//     "usar" ("Use $1 na substituição" é a referência de grupo da regex, não um valor).
+//   - Entre o sinal e o número, espaço ou emoji ("$ 💵 1.50"); o decimal sem zero à
+//     esquerda ("$.50") também é número.
+//   - Depois do número, letra colada barra ("$123abc" é senha), exceto o multiplicador. O
+//     código ISO colado ("$1.00USD") é lido pela regex do sufixo.
+//   - Código ISO em maiúscula ou minúscula ("usd 1.50"): ao lado de um número, na org em
+//     dólar, não há outra leitura.
+const NUMERO_USD = '\\d[\\d.,]*\\d|\\d|\\.\\d{1,2}(?!\\d)';
+const CIFRA_SOZINHA =
+  '(?<!(?<![\\p{L}\\p{N}])(?:[Mm][Xx][Nn]|[Mm][Xx]|[Mm][Nn])\\s?|(?<![\\p{L}\\p{N}])[Uu]s(?:e|a|ar)\\s+)\\$';
+const RE_PRICE_USD_PREFIX = new RegExp(
+  `(?<![\\p{L}\\p{N}/=?&$])(?:[Uu][Ss][Dd]\\s?\\$|[Uu][Ss]\\$|[Uu]\\$|${CIFRA_SOZINHA}|[Uu][Ss][Dd])` +
+    `(?:\\s|\\p{Extended_Pictographic}|\\uFE0F|\\u200D)*(${NUMERO_USD})` +
+    `(?:${MULT.slice(0, -1)}|(?![.,]?\\p{N}|\\p{L}))`,
+  'gu',
+);
+const RE_PRICE_USD_SUFFIX = new RegExp(
+  `(?<![\\p{L}\\p{N}.,]|\\p{N}[\\u0020\\u00a0\\u202f])(${NUMERO_USD})${MULT}\\s*` +
+    `(?:[Uu][Ss][Dd]|[Dd][óo]lar(?:es)?|[Dd]ollars?)(?![\\p{L}\\p{N}])`,
+  'gu',
+);
+// Centavos de dólar ("99¢", "99 cents", "50 centavos"): o número já é o valor em centavos.
+const RE_CENTAVOS_USD =
+  /(?<![\p{L}\p{N}.,])(\d+)[\u0020\u00a0\u202f]?(?:¢|[Cc]ents?|[Cc]entavos?)(?![\p{L}\p{N}])/gu;
 // Desconto: exige a palavra "desconto"/"off" adjacente ao percentual (conservador —
 // "100% satisfação" não é desconto).
 const RE_DISCOUNT_PREFIX = /desconto\s+(?:de\s+)?(\d{1,3})\s*(?:%|por\s*cento)/gi;
@@ -82,15 +129,24 @@ function collect(re: RegExp, text: string, map: (m: RegExpExecArray) => number):
 }
 
 /** Todos os valores estruturados detectados na mensagem candidata (determinístico). */
-export function extractPromises(body: string): DetectedPromise[] {
+export function extractPromises(body: string, moedaDaOrg?: string): DetectedPromise[] {
   const out: DetectedPromise[] = [];
-  for (const cents of collect(RE_PRICE_RS, body, (m) => moneyToCents(m[1] ?? '0')))
-    out.push({ kind: 'price', value: cents });
-  for (const cents of collect(RE_PRICE_REAIS, body, (m) => moneyToCents(m[1] ?? '0')))
-    out.push({ kind: 'price', value: cents });
+  for (const re of [RE_PRICE_RS, RE_PRICE_REAIS])
+    for (const cents of collect(re, body, (m) => moneyToCents(m[1] ?? '0') * fator(m[2])))
+      out.push({ kind: 'price', value: cents });
   for (const re of [RE_PRICE_EUR_PREFIX, RE_PRICE_EUR_SUFFIX])
     for (const cents of collect(re, body, (m) => moneyToCents(m[1] ?? '0')))
       out.push({ kind: 'price', value: cents, moeda: 'EUR' });
+  if (moedaDaOrg === 'USD') {
+    for (const re of [RE_PRICE_USD_PREFIX, RE_PRICE_USD_SUFFIX])
+      for (const cents of collect(re, body, (m) => {
+        const c = parseReaisToCents(m[1] ?? '', 'USD');
+        return c === null ? -1 : c * fator(m[2]);
+      }))
+        if (cents >= 0) out.push({ kind: 'price', value: cents, moeda: 'USD' });
+    for (const cents of collect(RE_CENTAVOS_USD, body, (m) => Number(m[1])))
+      out.push({ kind: 'price', value: cents, moeda: 'USD' });
+  }
   for (const pct of collect(RE_DISCOUNT_PREFIX, body, (m) => Number(m[1])))
     out.push({ kind: 'discount', value: pct });
   for (const pct of collect(RE_DISCOUNT_SUFFIX, body, (m) => Number(m[1])))
@@ -108,16 +164,21 @@ const brl = (cents: number): string =>
   `R$ ${(cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** O veto responde na moeda que a mensagem escreveu: "mínimo R$ 39,00" a quem cobra em euro confunde o modelo. */
 const naMoeda = (cents: number, moeda: DetectedPromise['moeda']): string =>
-  moeda === 'EUR' ? formatCents(cents, 'EUR') : brl(cents);
+  moeda ? formatCents(cents, moeda) : brl(cents);
 
 /**
  * Vete quando um valor detectado CONTRADIZ claramente a tabela versionada da org
  * (preço abaixo do piso, desconto/parcelas acima do teto). Primeira contradição vence.
  * Sem tabela ou sem campo fiscalizado → passa (conservador: nada solto vira veto).
  */
-export function decidePromise(args: { candidate: string; table: import('./table').PromiseTable }): PromiseDecision {
+export function decidePromise(args: {
+  candidate: string;
+  table: import('./table').PromiseTable;
+  /** `organizations.currency`: liga a leitura do dólar. Ausente = só real e euro. */
+  moedaDaOrg?: string;
+}): PromiseDecision {
   const { table } = args;
-  for (const p of extractPromises(args.candidate)) {
+  for (const p of extractPromises(args.candidate, args.moedaDaOrg)) {
     if (p.kind === 'price' && table.minPriceCents !== undefined && p.value < table.minPriceCents) {
       return {
         allow: false,

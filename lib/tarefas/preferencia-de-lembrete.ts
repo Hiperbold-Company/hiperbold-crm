@@ -199,7 +199,11 @@ export type MotivoDePularWhatsapp =
   | "whatsapp_desligado"
   | "sem_canal"
   | "sem_telefone"
-  | "sem_contato";
+  | "sem_contato"
+  /** O destino é um telefone e a empresa só tem canal social, que não disca número. */
+  | "canal_social"
+  /** Canal com janela de 24h e o contato não escreveu nela: texto livre é recusado na entrega. */
+  | "fora_da_janela";
 
 export interface DecisaoDeWhatsatsapp {
   enviar: boolean;
@@ -222,6 +226,10 @@ export function decidirWhatsappDoLembrete(input: {
   pref: PreferenciaDeLembrete;
   /** A organização tem sessão de canal capaz de mandar mensagem? */
   temCanal: boolean;
+  /** O canal escolhido alcança um telefone? */
+  canalAlcancaTelefone: boolean;
+  /** O canal escolhido aceita texto livre agora, para este contato? */
+  canalAceitaTextoLivre: boolean;
   /** A pessoa deixou número para receber no WhatsApp. */
   temTelefone: boolean;
   /** Esse número existe como contato da própria organização. */
@@ -231,6 +239,8 @@ export function decidirWhatsappDoLembrete(input: {
   if (!input.temCanal) return { enviar: false, motivo: "sem_canal" };
   if (!input.temTelefone) return { enviar: false, motivo: "sem_telefone" };
   if (!input.temContato) return { enviar: false, motivo: "sem_contato" };
+  if (!input.canalAlcancaTelefone) return { enviar: false, motivo: "canal_social" };
+  if (!input.canalAceitaTextoLivre) return { enviar: false, motivo: "fora_da_janela" };
   return { enviar: true, motivo: null };
 }
 

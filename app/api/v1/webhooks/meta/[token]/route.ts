@@ -40,9 +40,11 @@ import {
   ingestMetaEcho,
   ingestMetaInbound,
   ingestMetaReaction,
+  type IngestOutcome,
 } from "@/lib/channels/meta/ingest";
 import { capturarLoteDoHistorico } from "@/lib/channels/meta/historico-captura";
-import { metaSessionByWebhookToken } from "@/lib/channels/meta/session";
+import { arquivarEntregaDaMeta } from "@/lib/channels/meta/recusa-do-webhook";
+import { metaSessionByWebhookToken, type MetaWebhookSession } from "@/lib/channels/meta/session";
 import { logger } from "@/lib/logger";
 import {
   emitirFalhaDeEntrega,
@@ -66,9 +68,28 @@ interface RouteCtx {
   params: Promise<{ token: string }>;
 }
 
+/** Pede a reentrega. Texto fixo: o motivo fica no log, nunca no corpo da resposta. */
+function pedirReentregaAMeta(requestId: string): NextResponse {
+  return fail("upstream_unavailable", "banco indisponível — reentregue o evento", 503, { requestId });
+}
+
+/** `undefined` = não deu para perguntar ao banco; `null` = a conexão não existe. */
+async function sessaoDoToken(token: string, requestId: string): Promise<MetaWebhookSession | null | undefined> {
+  try {
+    return await metaSessionByWebhookToken(token);
+  } catch (err) {
+    logger.error("[meta.webhook] leitura da conexão falhou", {
+      request_id: requestId,
+      detail: err instanceof Error ? err.message : String(err),
+    });
+    return undefined;
+  }
+}
+
 export async function GET(req: NextRequest, ctx: RouteCtx): Promise<NextResponse> {
   const { token } = await ctx.params;
-  const session = await metaSessionByWebhookToken(token);
+  const session = await sessaoDoToken(token, randomUUID());
+  if (session === undefined) return new NextResponse("unavailable", { status: 503 });
   if (!session) return new NextResponse("not found", { status: 404 });
 
   // Do BANCO (platform_meta_app, migration 0257), com o `.env` como piso: é a
@@ -90,8 +111,11 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   const requestId = randomUUID();
   const { token } = await ctx.params;
 
-  const session = await metaSessionByWebhookToken(token);
-  if (!session) return fail("not_found", "unknown webhook token", 404, { requestId });
+  const session = await sessaoDoToken(token, requestId);
+  if (session === undefined) return pedirReentregaAMeta(requestId);
+  const desconhecido = () => fail("not_found", "unknown webhook token", 404, { requestId });
+  // Sem conexão e sem assinatura não é a Meta: nem lê o corpo.
+  if (!session && !req.headers.get("x-hub-signature-256")) return desconhecido();
 
   // Teto de tamanho ANTES da assinatura: `req.text()` lê tudo o que o remetente mandar,
   // e esta rota é alcançável por quem conhece o token (ele está na URL do painel da Meta).
@@ -105,8 +129,15 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   // 401 — que é o desfecho de hoje, e não um 500.
   const { appSecret } = await appDaMeta();
   if (!verifyMetaSignature(rawBody, req.headers.get("x-hub-signature-256"), appSecret ?? "")) {
-    return fail("unauthorized", "invalid_signature", 401, { requestId });
+    return session ? fail("unauthorized", "invalid_signature", 401, { requestId }) : desconhecido();
   }
+  // Conexão que não existe (excluída no CRM, ainda cadastrada na Meta), numa entrega
+  // assinada: 200. Um 404 faria a Meta repetir por dias o que nunca vamos aceitar.
+  if (!session) {
+    logger.warn("[meta.webhook] entrega assinada para conexão que não existe", { request_id: requestId });
+    return NextResponse.json({ received: 0, outcomes: ["no_session"] }, { status: 200 });
+  }
+  const admin = createAdminClient();
 
   // ─── O contrato do fio, ANTES do parser ───────────────────────────────────
   //
@@ -116,28 +147,25 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   // try/catch em volta: a exceção subia sem ninguém tratá-la (o framework
   // responde 5xx) e a Meta reentregava em backoff um corpo que nunca melhora.
   //
-  // 400 e não 200: o 200 generoso desta rota existe para EVENTO QUE NÃO NOS
-  // INTERESSA (a Meta reentrega o que não recebe 2xx), e um payload fora do
-  // contrato não é isso — é o fio ter mudado, que ninguém pode descobrir tarde.
-  // O schema é loose e todo campo é opcional, então chegar aqui exige um campo
-  // que a gente LÊ vir com o tipo errado. Ver lib/channels/meta/envelope.ts.
+  // 200 e não 400: a Meta reentrega o que não recebe 2xx, e este corpo nunca vai
+  // melhorar. O fio ter mudado continua visível: `error` no log e o corpo cru no
+  // arquivo de webhooks, com o motivo. O schema é loose e todo campo é opcional,
+  // então chegar aqui exige um campo que a gente LÊ vir com o tipo errado. Ver
+  // lib/channels/meta/envelope.ts.
   const leitura = lerEnvelopeMeta(rawBody);
   if (!leitura.ok) {
-    if (leitura.motivo === "json_invalido") {
-      return fail("invalid_request", "invalid_json", 400, { requestId });
-    }
+    const motivo =
+      leitura.motivo === "json_invalido" ? "json_invalido" : `contrato_violado: ${leitura.campos.join(", ")}`;
     logger.error("[meta.webhook] payload fora do contrato do canal", {
       request_id: requestId,
-      campos: leitura.campos,
+      organization_id: session.organizationId,
+      motivo,
     });
-    return fail("validation_failed", "payload fora do contrato do canal", 400, {
-      requestId,
-      details: { campos: leitura.campos },
-    });
+    await arquivarEntregaDaMeta(admin, { sessao: session, token, rawBody, headers: req.headers }, motivo);
+    return NextResponse.json({ received: 0, outcomes: ["recusado:payload_invalido"] }, { status: 200 });
   }
 
   const eventos = parseMetaWebhook(leitura.envelope);
-  const admin = createAdminClient();
   const now = new Date().toISOString();
   /**
    * Desfecho de cada ingestão. Existe porque a versão anterior fazia
@@ -146,6 +174,29 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
    * indistinguível de "não chegou". Custou uma hora de diagnóstico no lugar errado.
    */
   const desfechos: string[] = [];
+  /**
+   * O que fazer com a entrega quando uma mensagem dela não entrou. O 200 diz à Meta
+   * "guardei", e ela não manda de novo: responder 200 com o banco fora por um instante
+   * apagava a mensagem do cliente. Decide no FIM do lote, para a que falhou não segurar
+   * as outras; repetir o lote é seguro, porque `unique (organization_id, external_id)`
+   * devolve `duplicate`, antes dos efeitos, para o que já entrou.
+   */
+  let pedirReentrega = false;
+  const falhasDefinitivas: string[] = [];
+  const ingerir = async (tipo: string, gravar: () => Promise<IngestOutcome>): Promise<IngestOutcome> => {
+    let r: IngestOutcome;
+    try {
+      r = await gravar();
+    } catch (err) {
+      // Exceção solta já virava 5xx; aqui ela só deixa de interromper o lote.
+      r = { status: "failed", reason: err instanceof Error ? err.message : String(err), transitoria: true };
+    }
+    if (r.status === "failed") {
+      if (r.transitoria) pedirReentrega = true;
+      else falhasDefinitivas.push(`${tipo}: ${r.reason}`);
+    }
+    return r;
+  };
 
   for (const e of eventos) {
     // O evento chega carimbado com a WABA; se não for a desta sessão, ignoramos.
@@ -193,11 +244,14 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
       // resolvia a sessão só pelo `phone_number_id` do payload — e duas
       // organizações com o mesmo número faziam a mensagem ser descartada para
       // as duas, com 200 na resposta (issue #236).
-      const r = await ingestMetaInbound(admin, e, { organizationId: session.organizationId });
+      const r = await ingerir("mensagem", () =>
+        ingestMetaInbound(admin, e, { organizationId: session.organizationId }),
+      );
       desfechos.push(r.status);
       if (r.status === "failed" || r.status === "no_session") {
-        // 2xx continua (a Meta re-entregaria em loop), mas a falha NÃO fica muda:
-        // vai ao log estruturado e ao corpo da resposta.
+        // A falha NÃO fica muda: vai ao log aqui, e `ingerir` decide entre pedir a
+        // reentrega e arquivar. `no_session` segue 2xx: é número que não
+        // administramos, e reentregar não muda isso.
         console.error("[meta.ingest] inbound não ingerido", {
           status: r.status,
           reason: r.status === "failed" ? r.reason : undefined,
@@ -214,7 +268,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
       // geraria prévia/contador por um gesto que não é mensagem. Quem grava é
       // `ingestMetaReaction`, que também trata a remoção (emoji vazio) e o
       // descarte de reação sem alvo.
-      const r = await ingestMetaReaction(admin, e, { organizationId: session.organizationId });
+      const r = await ingerir("reacao", () =>
+        ingestMetaReaction(admin, e, { organizationId: session.organizationId }),
+      );
       desfechos.push(`reacao:${r.status}`);
       if (r.status === "failed" || r.status === "no_session") {
         logger.error("[meta.ingest] reação não ingerida", {
@@ -229,9 +285,11 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
 
     if (e.kind === "outbound_echo") {
       // Coexistência: resposta dada pelo app WhatsApp Business. Entra na conversa
-      // como saída de humano e pausa a IA — ver `ingestMetaEcho`. Mesma política
-      // de falha da recebida: 2xx sempre, falha no log e no corpo.
-      const r = await ingestMetaEcho(admin, e, { organizationId: session.organizationId });
+      // como saída de humano e pausa a IA — ver `ingestMetaEcho`. A falha segue
+      // a régua da mensagem (`ingerir`): a reentrega bate no unique, antes da pausa.
+      const r = await ingerir("eco", () =>
+        ingestMetaEcho(admin, e, { organizationId: session.organizationId }),
+      );
       desfechos.push(`eco:${r.status}`);
       if (r.status === "failed" || r.status === "no_session") {
         logger.error("[meta.ingest] eco do app não ingerido", {
@@ -248,11 +306,11 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     if (e.kind === "app_contact_sync") {
       // Coexistência: contato criado/editado no ENDEREÇO do app. Entra no CRM com
       // o nome do celular — sem conversa, sem mensagem e sem tocar na IA, porque
-      // nada foi trocado (ver `ingestMetaAppContactSync`). Mesma política de
-      // falha das outras duas: 2xx sempre, falha no log e no corpo.
-      const r = await ingestMetaAppContactSync(admin, e, {
-        organizationId: session.organizationId,
-      });
+      // nada foi trocado (ver `ingestMetaAppContactSync`). Mesma régua de
+      // falha da mensagem: reaplicar o mesmo contato não muda nada.
+      const r = await ingerir("contato", () =>
+        ingestMetaAppContactSync(admin, e, { organizationId: session.organizationId }),
+      );
       desfechos.push(`contato:${r.status}`);
       if (r.status === "failed" || r.status === "no_session") {
         logger.error("[meta.ingest] contato do app não sincronizado", {
@@ -367,7 +425,19 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     }
   }
 
-  // 200 SEMPRE que a assinatura confere, inclusive para evento que não nos
+  // Tentar de novo conserta: a Meta reentrega o que não recebe 2xx.
+  if (pedirReentrega) return pedirReentregaAMeta(requestId);
+
+  // Tentar de novo NÃO conserta: 200, e o corpo cru fica no arquivo com o motivo.
+  if (falhasDefinitivas.length > 0) {
+    await arquivarEntregaDaMeta(
+      admin,
+      { sessao: session, token, rawBody, headers: req.headers },
+      `ingestao: ${falhasDefinitivas.join("; ")}`,
+    );
+  }
+
+  // 200 para o que foi processado, inclusive para evento que não nos
   // interessa: a Meta re-entrega tudo que não recebe 2xx, e recusar o que
   // ignoramos vira re-tentativa em backoff por horas.
   // `outcomes` no corpo: quem depura vê o que aconteceu com cada evento em vez de

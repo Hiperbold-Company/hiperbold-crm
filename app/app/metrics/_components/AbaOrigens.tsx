@@ -130,7 +130,7 @@ export function AbaOrigens({ query, janela }: { query: string; janela: { from: s
                       <TableCell className="text-right tabular-nums">{l.total}</TableCell>
                       <TableCell className="text-right tabular-nums">{l.ganhos}</TableCell>
                       <TableCell className="text-right tabular-nums">{l.perdidos}</TableCell>
-                      <TableCell className="text-right tabular-nums">{l.total > 0 ? `${Math.round(l.taxa_de_ganho * 1000) / 10}%` : "—"}</TableCell>
+                      <TableCell className="text-right tabular-nums">{l.total > 0 ? formatarPercentual(l.taxa_de_ganho * 100, tag) : "—"}</TableCell>
                       <TableCell className="text-right tabular-nums">{valor(l.valor_ganho_cents)}</TableCell>
                     </TableRow>
                   ))}

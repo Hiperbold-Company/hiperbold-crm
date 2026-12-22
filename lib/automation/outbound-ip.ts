@@ -118,8 +118,8 @@ function gruposIPv6(ip: string): number[] | null {
  * Esta função SOZINHA não fecha o rebinding: entre ela e a resolução do
  * `fetch` existe um intervalo em que o DNS pode mudar de resposta. Quem fecha é
  * quem conecta nos endereços que `resolverDestinoSeguro` devolve, com o nome só
- * no SNI/Host (`lib/ai/mcp-externo/fetch-seguro.ts`, D-168) — o caminho do MCP
- * externo e o do `call_webhook` de automação. Quem ainda usa só esta função
+ * no SNI/Host (`lib/ai/mcp-externo/fetch-seguro.ts`, D-168): o MCP externo, os
+ * servidores MCP do agente e o `call_webhook` de automação. Quem ainda usa só esta função
  * (adaptadores de canal, conexões de banco) mantém a janela residual.
  */
 export async function assertDestinoResolvidoSeguro(hostname: string): Promise<void> {

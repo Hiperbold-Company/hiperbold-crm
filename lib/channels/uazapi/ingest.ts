@@ -12,6 +12,9 @@
  * exatamente como os outros canais: sem isso, uma retentativa duplica a
  * mensagem no inbox.
  *
+ * Por isso a falha do banco LANÇA (`lancarFalhaDeIngestao`), e nunca volta como
+ * `ignored`: a entrada pede a reentrega da passageira e registra a definitiva.
+ *
  * ─── O eco do nosso envio ───────────────────────────────────────────────────
  *
  * O webhook NÃO filtra o que saiu pela API (ver `registrarWebhookUazapi`), então
@@ -43,6 +46,8 @@ import { ancoraCtwaDaMensagem } from "@/lib/leads/prova-meta-lead-submitted";
 import { UAZAPI_REFERENCIA_DE_MIDIA } from "../adapters/uazapi";
 import { aplicarEfeitosPosEntrada } from "../pos-entrada";
 
+import { ehFalhaTransitoria, lancarFalhaDeIngestao } from "@/lib/waha/falha-transitoria";
+
 import type { UazapiMensagemLida, UazapiTipoDeMensagem } from "./webhook";
 
 export interface UazapiIngestResult {
@@ -54,6 +59,9 @@ export interface UazapiIngestResult {
 }
 
 const CANAL = "uazapi";
+
+/** O banco não reclamou e não devolveu a linha: sem código, a régua trata como passageira. */
+const SEM_ID = { message: "sem id" };
 
 /** O que a lista de conversas mostra quando a mensagem não tem texto. */
 const ROTULO: Record<Exclude<UazapiTipoDeMensagem, "text">, string> = {
@@ -93,7 +101,6 @@ export async function ingestUazapiMensagem(
 
   const contactId = await upsertContact(admin, input.organizationId, msg);
   if (contactId === "sem_identidade") return { status: "ignored", reason: "sem_identidade_utilizavel" };
-  if (!contactId) return { status: "ignored", reason: "contato_nao_resolvido" };
 
   // Antes da mensagem e dos efeitos de entrada: o nascimento do negócio copia o
   // `source_metadata` do contato. Best-effort (a função loga e não lança).
@@ -104,7 +111,7 @@ export async function ingestUazapiMensagem(
     p_contact: contactId,
     p_session: input.channelSessionId,
   });
-  if (erroConversa || !conversa) return { status: "ignored", reason: "conversa_nao_resolvida" };
+  if (erroConversa || !conversa) lancarFalhaDeIngestao("conversa_nao_resolvida", erroConversa ?? SEM_ID);
   const conversationId = conversa as string;
 
   // A saudação que o app WhatsApp Business manda sozinho. Saída pela API
@@ -235,7 +242,7 @@ async function upsertContact(
   admin: SupabaseClient,
   organizationId: string,
   msg: UazapiMensagemLida,
-): Promise<string | "sem_identidade" | null> {
+): Promise<string | "sem_identidade"> {
   const kind = msg.phone ? "phone" : msg.lid ? "lid" : null;
   if (!kind) return "sem_identidade";
 
@@ -254,7 +261,7 @@ async function upsertContact(
     p_chat_id: msg.chatId,
     p_notify: msg.displayName,
   });
-  if (error || !data) return null;
+  if (error || !data) lancarFalhaDeIngestao("contato_nao_resolvido", error ?? SEM_ID);
   const contactId = data as string;
 
   // O telefone entra mesmo quando a âncora foi o `@lid`. `is null` no filtro:
@@ -336,19 +343,24 @@ async function insertMessage(
   // (a reentrega desse lado bate no unique do id marcado e segue sendo `duplicate`).
   // O id original fica na referência de mídia, que é o que o provedor entende.
   if (error?.code === "23505") {
-    const { data: existente } = await admin
+    const { data: existente, error: erroDaLeitura } = await admin
       .from("messages")
       .select("channel_session_id")
       .eq("organization_id", input.organizationId)
       .eq("external_id", msg.externalId)
       .maybeSingle();
+    // Sem esta leitura não se sabe se é reentrega ou a mensagem da outra ponta: dizer
+    // `duplicate` aqui perderia a segunda.
+    if (erroDaLeitura && ehFalhaTransitoria(erroDaLeitura)) {
+      lancarFalhaDeIngestao("uazapi_ingest_duplicate_lookup_failed", erroDaLeitura);
+    }
     const outraConexao =
       existente && (existente as { channel_session_id: string | null }).channel_session_id !== input.channelSessionId;
     if (!outraConexao) return "duplicate";
     ({ data, error } = await gravar(`${msg.externalId}~${input.channelSessionId}`));
     if (error?.code === "23505") return "duplicate";
   }
-  if (error || !data) throw new Error(`uazapi_ingest_insert_failed: ${error?.message ?? "sem id"}`);
+  if (error || !data) lancarFalhaDeIngestao("uazapi_ingest_insert_failed", error ?? SEM_ID);
   return (data as { id: string }).id;
 }
 

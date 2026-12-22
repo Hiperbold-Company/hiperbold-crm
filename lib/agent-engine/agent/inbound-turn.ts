@@ -142,7 +142,7 @@ import {
   type CheckpointContent,
   type LeadCheckpointRow,
 } from "./abertura/checkpoint";
-import { buildOpeningMessage, ritualBlocks } from "./abertura/ritual";
+import { buildOpeningMessage, ritualBlocks, type OutraMensagemDoTurno } from "./abertura/ritual";
 import { snapshotDoCaso } from "./conversa-do-caso/contexto";
 import { lerRemetenteDeGrupo, type RemetenteDeGrupo } from "@/lib/messaging/remetente-de-grupo";
 import { applySaveLeadNote, buildNotesIndexBlock, getLeadNoteBody } from './lead-notes';
@@ -758,6 +758,14 @@ export const DEFAULT_MAX_SENDS_PER_TURN = 3;
  */
 export const MOTIVO_PESSOA_ASSUMIU_NO_TURNO = MOTIVO_PESSOA_ASSUMIU_A_CONVERSA;
 
+/**
+ * O `reason` do `unavailable` devolvido quando o cliente escreveu de novo entre a
+ * conferência do começo do envio e a 1ª bolha. É também o motivo gravado no job
+ * descartado (`motivo_do_descarte`): por ele o turno seguinte sabe que a mensagem
+ * daquele job ficou sem resposta (ver `loadOutrasMensagensDoTurno`).
+ */
+export const MOTIVO_RESPOSTA_OBSOLETA = 'resposta_obsoleta';
+
 export class JobSettledError extends Error {
   override readonly name = 'job_settled';
 }
@@ -830,6 +838,93 @@ export async function loadInboundForJob(
   const row = result.rows[0];
   if (row === undefined) return null;
   return { body: corpoDaMensagem(row), sender: lerRemetenteDeGrupo(row.metadata) };
+}
+
+/**
+ * As OUTRAS mensagens do cliente que este turno tem de responder, além da do job.
+ *
+ * DEPOIS da do job: o turno da 1ª mensagem pode já ver a 2ª. A marca
+ * `ultima_inbound_vista_em` cobre as duas, e `ultimaInboundJaRespondida` cala o
+ * job da 2ª quando este turno envia; se a abertura mandar responder só à do job,
+ * a 2ª fica sem resposta ("oi" respondido, a pergunta calada). O recorte é o
+ * MESMO da guarda: até a marca lida do banco agora.
+ *
+ * ANTES da do job: as que ficaram sem resposta porque o turno delas foi
+ * DESCARTADO como obsoleto. O turno que prometeu "responder a tudo" é este, e o
+ * job dele aponta só para a mensagem nova. O começo é a mensagem do primeiro
+ * turno descartado desde a nossa última saída, e NÃO toda mensagem pendente: numa
+ * conversa que ficou dias sem IA (pré-go-live, agente pausado) isso mandaria
+ * responder dezenas de mensagens antigas. A saudação automática do app não conta
+ * como saída nossa.
+ *
+ * Reação fica fora: não tem turno próprio nem pede resposta.
+ */
+export async function loadOutrasMensagensDoTurno(
+  db: Queryable,
+  input: {
+    tenantId: string;
+    contactId: string;
+    conversationId: string;
+    inboundMessageId: string;
+    jobId: string;
+  },
+): Promise<OutraMensagemDoTurno[]> {
+  const result = await db.query<CorpoDaMensagemRow & { metadata: unknown; antes: boolean }>(
+    `with do_job as (
+       select id, created_at from messages
+        where organization_id = $1 and conversation_id = $2 and id = $3
+     ),
+     vista as (
+       select (payload->>'ultima_inbound_vista_em')::timestamptz as em
+         from job_queue where organization_id = $1 and id = $4
+     ),
+     ultima_out as (
+       select max(o.created_at) as em from messages o
+        where o.organization_id = $1 and o.conversation_id = $2 and o.direction = 'outbound'
+          and ${sqlNaoEhRespostaAutomatica('o')}
+     ),
+     descartada as (
+       select min(a.created_at) as em
+         from job_queue d
+         join messages a
+           on a.organization_id = d.organization_id
+          and a.conversation_id = $2
+          and a.id = (d.payload->>'inbound_message_id')::uuid
+        cross join ultima_out o
+        where d.organization_id = $1
+          and d.contact_id = $5
+          and d.kind = 'inbound_turn'
+          and d.payload->>'motivo_do_descarte' = $6
+          and (o.em is null or a.created_at > o.em)
+     )
+     select m.type, m.body, m.media_url, m.media_storage_path, m.media_derived_text, m.metadata,
+            m.created_at < g.created_at as antes
+       from messages m
+      cross join do_job g
+      cross join vista v
+      cross join descartada d
+      where m.organization_id = $1
+        and m.conversation_id = $2
+        and m.direction = 'inbound'
+        and m.type <> 'reaction'
+        and m.id <> g.id
+        and ((m.created_at >= g.created_at and m.created_at <= v.em)
+          or (m.created_at < g.created_at and m.created_at >= d.em))
+      order by m.created_at, m.id`,
+    [
+      input.tenantId,
+      input.conversationId,
+      input.inboundMessageId,
+      input.jobId,
+      input.contactId,
+      MOTIVO_RESPOSTA_OBSOLETA,
+    ],
+  );
+  return result.rows.map((row) => ({
+    body: corpoDaMensagem(row),
+    sender: lerRemetenteDeGrupo(row.metadata),
+    antes: row.antes,
+  }));
 }
 
 /**
@@ -1910,6 +2005,12 @@ export interface AgentTurnInput {
      * à mão (testes) não precisa dele, e a produção sempre o passa.
      */
     currentInboundSender?: RemetenteDeGrupo;
+    /**
+     * As outras mensagens do cliente que este turno responde
+     * (`loadOutrasMensagensDoTurno`). Opcional pela razão de `projeta`; ausente,
+     * a abertura é a de sempre.
+     */
+    outrasMensagens?: OutraMensagemDoTurno[];
     /**
      * Projetar o contexto (spec 16 §4)? Decidido pelo turno, ver `turnoProjeta`.
      *
@@ -3974,6 +4075,60 @@ async function executarTurnoDoAgente(
     turnoDescartado = true;
     return true;
   };
+  // O CLIENTE ESCREVEU DE NOVO, e nada deste turno saiu ainda. Perguntada duas
+  // vezes: antes da cadeia de guardrails e de novo logo antes da 1ª bolha, porque
+  // a cadeia (classificadores, pausa humana, fila do número) leva segundos. Depois
+  // da 1ª bolha (`seq > 0`) nunca: cortar a meio é pior que responder a mais. A
+  // mensagem nova tem job próprio, e a abertura dele inclui a que ficou sem
+  // resposta aqui (`loadOutrasMensagensDoTurno`). Ver `respostaFicouObsoleta`.
+  const clienteEscreveuAntesDaPrimeiraBolha = async (): Promise<boolean> => {
+    if (preview || seq !== 0) return false;
+    const obsoleta = await respostaFicouObsoleta(
+      pool,
+      { organizationId: tenantId, conversationId: input.conversationId, jobId: liveJob().id },
+      deps.knobs.respostaObsoletaTetoMs ?? 0,
+    );
+    if (!obsoleta) return false;
+    runLog.info('resposta descartada — o cliente escreveu de novo durante o turno', {
+      job_id: liveJob().id,
+      conversation_id: input.conversationId,
+    });
+    // #1943: marca o turno como descartado. NADA mais sai dele, nem a pergunta
+    // pendente do roteiro — ela segue feita para o turno da mensagem nova. Ver
+    // `perguntaDoRoteiroPodeSair` no `enviar`.
+    turnoDescartado = true;
+    return true;
+  };
+  const ENVIO_ABORTADO_POR_OBSOLETA: ChannelSendResult = {
+    kind: 'unavailable',
+    reason: MOTIVO_RESPOSTA_OBSOLETA,
+  };
+  const ERRO_RESPOSTA_OBSOLETA = {
+    ok: false as const,
+    error: {
+      code: 'resposta_obsoleta',
+      message:
+        'O cliente mandou mensagem nova enquanto você escrevia; esta resposta ficou desatualizada e NÃO foi enviada. ' +
+        'NÃO chame send_message de novo neste turno — encerre agora. O próximo turno lê a conversa inteira e responde a tudo de uma vez.',
+    },
+  };
+  // Roda FORA da transação da cadeia. Falhar aqui não derruba o turno: o seguinte
+  // ainda lê a mensagem no histórico, só não a recebe em destaque.
+  const registrarDescartePorObsoleta = async (): Promise<void> => {
+    try {
+      await pool.query(
+        `update job_queue
+            set payload = payload || jsonb_build_object('motivo_do_descarte', $3::text)
+          where organization_id = $1 and id = $2`,
+        [tenantId, liveJob().id, MOTIVO_RESPOSTA_OBSOLETA],
+      );
+    } catch (err) {
+      runLog.warn('motivo do descarte não registrado no job (segue)', {
+        job_id: liveJob().id,
+        error: (err instanceof Error ? err.message : String(err)).slice(0, 120),
+      });
+    }
+  };
   const ENVIO_ABORTADO_PELA_PESSOA: ChannelSendResult = {
     kind: 'unavailable',
     reason: MOTIVO_PESSOA_ASSUMIU_NO_TURNO,
@@ -4006,7 +4161,8 @@ async function executarTurnoDoAgente(
   // F4-04: a tabela de promessa versionada do tenant (F4-01), carregada uma vez para
   // correlacionar tentativa de promessa fora de tabela com o sinal de jailbreak — a
   // detecção NÃO depende do gate estar na cadeia default (a ordem final é da F4-08).
-  const promiseTable = (await loadPromiseTable(pool, tenantId))?.table ?? null;
+  const promessas = await loadPromiseTable(pool, tenantId);
+  const promiseTable = promessas?.table ?? null;
   // Falha fechada: sem saber o tipo da fonte, nenhum trecho de conhecimento prova
   // oferta, e a conferência de promessa age como agia antes das evidências.
   const fontesQueProvamOferta = await carregarFontesQueProvamOferta(
@@ -4864,35 +5020,12 @@ async function executarTurnoDoAgente(
           // Só antes do PRIMEIRO envio — cortar a meio uma resposta já começada é pior
           // que a duplicata. A mensagem nova tem job próprio, que lê a conversa inteira
           // e responde a tudo de uma vez. Ver `respostaFicouObsoleta`.
-          if (
-            !preview &&
-            seq === 0 &&
-            (await respostaFicouObsoleta(
-              pool,
-              { organizationId: tenantId, conversationId: input.conversationId, jobId: liveJob().id },
-              deps.knobs.respostaObsoletaTetoMs ?? 0,
-            ))
-          ) {
-            runLog.info('resposta descartada — o cliente escreveu de novo durante o turno', {
-              job_id: liveJob().id,
-              conversation_id: input.conversationId,
-            });
-            // #1943: marca o turno como descartado. NADA mais sai dele, nem a
-            // pergunta pendente do roteiro — ela segue feita para o turno da
-            // mensagem nova. Ver `perguntaDoRoteiroPodeSair` no `enviar`.
-            turnoDescartado = true;
+          if (await clienteEscreveuAntesDaPrimeiraBolha()) {
+            await registrarDescartePorObsoleta();
             // Nada saiu: a reserva em voo não pode virar memória (nem sobreviver
             // ao turno como entrada órfã). #2996, item 6.
             dupTrava.liberar(body);
-            return {
-              ok: false,
-              error: {
-                code: 'resposta_obsoleta',
-                message:
-                  'O cliente mandou mensagem nova enquanto você escrevia; esta resposta ficou desatualizada e NÃO foi enviada. ' +
-                  'NÃO chame send_message de novo neste turno — encerre agora. O próximo turno lê a conversa inteira e responde a tudo de uma vez.',
-              },
-            };
+            return ERRO_RESPOSTA_OBSOLETA;
           }
           // A foto do produto (ideia de @vgamkt, #1130): preparada ANTES da cadeia e
           // fora do lock do número — a cópia no Storage é rede. Código errado volta
@@ -4954,7 +5087,11 @@ async function executarTurnoDoAgente(
           // turno. A detecção é determinística (decidePromise); sem tabela do tenant = no-op.
           if (
             promiseTable !== null &&
-            !decidePromise({ candidate: body, table: promiseTable }).allow
+            !decidePromise({
+              candidate: body,
+              table: promiseTable,
+              ...(promessas?.moeda !== undefined ? { moedaDaOrg: promessas.moeda } : {}),
+            }).allow
           ) {
             outOfTablePromiseAttempted = true;
           }
@@ -5163,7 +5300,9 @@ async function executarTurnoDoAgente(
             },
             // `finalBody` = corpo após a cadeia (o disclosureGate F4-05 pode prependar o
             // disclosure via inject); é ELE que vai ao canal, não o `body` capturado da tool.
-            send: (finalBody: string) => {
+            send: async (finalBody: string) => {
+              // Texto, voz e fotos passam por aqui: uma conferência cobre os três.
+              if (await clienteEscreveuAntesDaPrimeiraBolha()) return ENVIO_ABORTADO_POR_OBSOLETA;
               pararDigitando(); // a mensagem sai agora; renovar depois dela mentiria
               // A primeira mensagem física deste envio (a que leva a citação).
               const seqDoEnvio = seq + 1;
@@ -5245,8 +5384,9 @@ async function executarTurnoDoAgente(
             const opcoesDaMensagem = interactive;
             const sufixo = sufixoDasOpcoes;
             const enviarSemOpcoes = beforeSendArgs.send;
-            beforeSendArgs.send = (finalBody: string) => {
+            beforeSendArgs.send = async (finalBody: string) => {
               if (!finalBody.endsWith(sufixo)) return enviarSemOpcoes(finalBody);
+              if (await clienteEscreveuAntesDaPrimeiraBolha()) return ENVIO_ABORTADO_POR_OBSOLETA;
               pararDigitando();
               const texto = finalBody.slice(0, finalBody.length - sufixo.length);
               const saida = { db: pool, organizationId: tenantId, conversationId: preview ? null : input.conversationId, via: 'inbound_turn' as const, mensagem: { jobId: preview ? '' : liveJob().id, seq: seq + 1 }, avisar: (m: string, c: Record<string, unknown>) => runLog.warn(m, c) };
@@ -5542,6 +5682,12 @@ async function executarTurnoDoAgente(
               // não é falha do canal, não há o que re-tentar — re-tentar só rodaria
               // de novo um turno que o gate do começo já vai pular.
               if (outcome.reason === MOTIVO_PESSOA_ASSUMIU_NO_TURNO) return ERRO_PESSOA_ASSUMIU;
+              // O cliente escreveu de novo: também não é falha do canal. Re-tentar
+              // mandaria a resposta que acabou de ser descartada.
+              if (outcome.reason === MOTIVO_RESPOSTA_OBSOLETA) {
+                await registrarDescartePorObsoleta();
+                return ERRO_RESPOSTA_OBSOLETA;
+              }
               // transiente (transporte/tool do canal): ensina o modelo a parar; o
               // job re-tenta com a MESMA idempotency_key (ledger ficou 'requested').
               noteRunError(
@@ -6452,6 +6598,28 @@ async function executarTurnoDoAgente(
       projeta: projetaContexto,
       mcp_tools_no_turno: mcpToolIdsDoTurno.length,
     });
+    // Lida AGORA, com a abertura já para ser montada: a espera da mídia (que roda
+    // dentro de `lerContextoDaConversa`) pode reanotar `ultima_inbound_vista_em`, e
+    // uma lista lida antes dela deixaria de fora uma mensagem que a guarda daria
+    // como respondida. Prévia e follow-up não têm mensagem de job: lista vazia.
+    const outrasMensagens =
+      preview || input.inboundMessageId === undefined || liveJob().kind !== 'inbound_turn'
+        ? []
+        : await loadOutrasMensagensDoTurno(pool, {
+            tenantId,
+            contactId: leadId,
+            conversationId: input.conversationId,
+            inboundMessageId: input.inboundMessageId,
+            jobId: liveJob().id,
+          }).catch((err: unknown) => {
+            // É só destaque na abertura: as mensagens seguem no histórico. Derrubar o
+            // turno por ela deixaria o cliente sem resposta nenhuma.
+            runLog.warn('outras mensagens do turno não lidas (segue sem o destaque)', {
+              job_id: liveJob().id,
+              error: (err instanceof Error ? err.message : String(err)).slice(0, 120),
+            });
+            return [];
+          });
     const openingBase = input.buildOpening({
       previous: effectivePrevious,
       leadState,
@@ -6465,6 +6633,7 @@ async function executarTurnoDoAgente(
       // #2729 — o autor da mensagem canônica, quando ela é de grupo. Vai junto
       // do texto: sem ele o modelo ouve a voz e não sabe de quem é.
       ...(currentInboundSender !== null ? { currentInboundSender } : {}),
+      ...(outrasMensagens.length > 0 ? { outrasMensagens } : {}),
     });
     // Sufixos por-lead (situacionais, voláteis — depois do prefixo cacheável F2-17): corpos de
     // skill casadas (F3-09) + hint do classificador (F3-11) + instrução de split (F4-xx, quando
@@ -7707,6 +7876,7 @@ export function createInboundTurnHandler(deps: InboundTurnDeps) {
         origemBlock,
         currentInboundText,
         currentInboundSender,
+        outrasMensagens,
       }) =>
         buildOpeningMessage(
           previous,
@@ -7719,6 +7889,7 @@ export function createInboundTurnHandler(deps: InboundTurnDeps) {
           currentInboundText,
           currentInboundSender,
           origemBlock,
+          outrasMensagens,
         ),
     });
   };

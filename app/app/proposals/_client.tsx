@@ -46,6 +46,7 @@ export function ProposalsClient({ podeCriar }: { podeCriar: boolean }) {
     substituida: t("Substituída"),
   };
   const [propostas, setPropostas] = useState<PropostaResumo[]>([]);
+  const [temMais, setTemMais] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState(false);
   const [tentativa, setTentativa] = useState(0);
@@ -58,7 +59,9 @@ export function ProposalsClient({ podeCriar }: { podeCriar: boolean }) {
         signal: controller.signal,
       })
       .then((res) => {
-        if (!controller.signal.aborted) setPropostas(ordenarParaRevisao(res.data));
+        if (controller.signal.aborted) return;
+        setPropostas(ordenarParaRevisao(res.data));
+        setTemMais(res.meta?.has_more === true);
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -82,6 +85,12 @@ export function ProposalsClient({ podeCriar }: { podeCriar: boolean }) {
           </Button>
         ) : null}
       </header>
+
+      {temMais ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("Há mais propostas: a lista mostra só as 500 mais recentes.")}
+        </p>
+      ) : null}
 
       {carregando ? (
         <p role="status" className="text-sm text-muted-foreground">

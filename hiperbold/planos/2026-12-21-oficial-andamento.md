@@ -5,7 +5,7 @@ Todo turno do porte começa lendo este arquivo. A lista de itens está em [`2026
 ## Regras
 
 - Conferência por fase (só leitura) antes de qualquer executor: já temos, portar ou não se aplica, com prova.
-- Executor só depois de a 2.30.1 estar na `main`. No máximo 3 por vez, cada um em worktree própria, com testes dirigidos.
+- Desde 21/12/2026, 20h45, por pedido do Filipe: várias frentes em paralelo, separadas por arquivo (tabela "Frentes"). Regras comuns e fila dos comandos pesados em `~/temp/2026-12-21/oficial/COMUM.md`; relatórios em `~/temp/2026-12-21/oficial/entrega/`.
 - `lib/waha/ingest.ts` e `supabase/baseline.sql`: um executor por vez. Número de migration quem dá é o chat principal.
 - Uma versão por fase: integração, revisor e auditor, CI inteiro, OK do Filipe, deploy e conferência no ar antes da fase seguinte.
 - Pedem OK do Filipe: migration em produção, publicação de versão minor, as 38 dúvidas e cada função nova da fase 7 (visual v2, prévia e teste dele).
@@ -21,8 +21,8 @@ Todo turno do porte começa lendo este arquivo. A lista de itens está em [`2026
 | Etapa | Situação |
 |---|---|
 | 2.30.0 (PR #145) | **no ar em 21/12/2026, 18h06**; conferida (`/` 200, `/app` 307, versão, mensagens fluindo) |
-| 2.30.1 (mover sem recarregar) | auditoria segurou; correções em andamento |
-| 15 urgentes | conferidas: 13 a portar, 2 já temos (41 e 46); porte espera a 2.30.1 na `main` |
+| 2.30.1 (funil grande, PR #146) | **no ar em 21/12/2026, 20h20**; conferida (`/` 200, `/app` 307, ASSOCIADOS com 1.612 em aberto, busca de Tenants) |
+| 15 urgentes | conferidas: 13 a portar, 2 já temos (41 e 46). Porte começou em 21/12: branch de integração `lote/oficial-urgentes` (já com o acabamento dos prints); 1ª leva: `oficial/u-fila` (457) pronta e provada em banco (244cb515fc); `oficial/u-turno` (155, 480, 21) e `oficial/u-meta` (409, ampliada para UAZAPI, Instagram e Messenger) em andamento |
 | Fase 1 (restante) | conferida: 50 a portar, 3 já temos, 5 não se aplicam, 1 incerto (364) |
 | Fase 2 (restante) | conferida: 34 a portar, 2 já temos, 7 não se aplicam, 1 a decidir (12) |
 | Fase 4 | conferida: 39 a portar, 3 já temos, 6 não se aplicam, 2 incertos (60, 168) |
@@ -31,6 +31,32 @@ Todo turno do porte começa lendo este arquivo. A lista de itens está em [`2026
 | Fase 7 | conferida: 21 valem (18 entregas), 5 já temos, 9 não valem |
 | Fase 6 | conferida: 7 a portar, 10 já temos, 13 não se aplicam hoje |
 | 38 dúvidas | 4 a portar (100, 387, 388, 401), 2 já temos, 19 não se aplicam, 13 a decidir |
+
+## Frentes abertas em 21/12/2026 (integrar em trens, nunca tudo de uma vez)
+
+| Frente | Branch | Itens | Migrations reservadas |
+|---|---|---|---|
+| fila | `oficial/u-fila` | 457: pronta, em banco | - |
+| turno 1 | `oficial/u-turno` | 155, 480, 21: pronta, `test:db` completo rodando | - |
+| meta | `oficial/u-meta` | 409, mais UAZAPI, Zernio, Instagram | 262 = 1273 (depois) |
+| turno 2 | `oficial/p-turno` | fase 2 A, 490 | - |
+| envio | `oficial/p-envio` | queued, 34, 51, 390, 485-488, 413, 355, 363, 464, 489, 492, 143 | 1274 |
+| composer | `oficial/p-composer` | 252, 300, 250, 501 | - |
+| inbox | `oficial/p-inbox` | 204, 389, 31, 68, 142, 368, 424, 32, 515, 153 | - |
+| avulsos1 | `oficial/p-avulsos1` | fase 1 G e H, 227, 385 | 1276-1279, 1282, 1283 |
+| funil | `oficial/p-funil` | fase 4 A, B, C, D, 11, 433, 26, 218 | - |
+| agenda-produtos | `oficial/p-agenda-produtos` | fase 4 F, H, I, J, 475 | - |
+| migrations4 | `oficial/p-migrations4` | 443, 169, 263, 50, 33, 499, 84, 2, 438 | 1285-1292 |
+| lgpd | `oficial/p-lgpd` | fase 5 B, C, D, 100 | 1294, 1295, 1299 |
+| admin | `oficial/p-admin` | fase 5 F, G, J, L | - |
+| conversoes | `oficial/p-conversoes` | fase 5 E, H, I, M, N | 1296-1298 |
+| next | `oficial/p-next` | 72, versão própria | - |
+| automações (chat) | `oficial/p-automacoes` | fase 3 | 1284 |
+| agentes (chat) | `oficial/p-agentes` | fase 2 B, D, E, F, 12 | 1281 |
+| design (chat) | sem código | desenho v2 da fase 7 | - |
+
+Carimbo da migration N: `202612221` + (N - 1273 + 200, em 3 dígitos) + `00`. Livres: 1275 (217), 1280 (407), 1293, 1300 em diante. Depois das frentes: 262, 217, fase 1 D (canais), 319, 248, 347, 253, 60, 364, fase 6 (tradução, por último), fase 7.
+Trava: a mudança da UAZAPI (responder erro na falha) só publica com prova de como ela reage a 5xx.
 
 ## As 15 urgentes: conferência de 21/12/2026
 

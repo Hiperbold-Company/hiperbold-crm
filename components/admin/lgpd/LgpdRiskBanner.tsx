@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { Warning } from "@/lib/ui/icons";
 import type { AdminLgpdRequest } from "@/hooks/useAdminLGPDRequests";
+import { BotaoFecharAviso, useAvisoFechavel } from "@/components/ui/aviso-fechavel";
 import { useT } from "@/hooks/i18n/useT";
 
 interface LgpdRiskBannerProps {
@@ -17,7 +18,14 @@ export function LgpdRiskBanner({ requests }: LgpdRiskBannerProps) {
     (r) => r.risk_level === "expired" || r.risk_level === "at_risk",
   );
 
-  if (critical.length === 0) return null;
+  // Pedido novo em risco, ou um que venceu, muda a versão: a faixa volta.
+  const versao = critical
+    .map((r) => `${r.id}:${r.risk_level}`)
+    .sort()
+    .join(",");
+  const { fechado, fechar } = useAvisoFechavel("lgpd-em-risco", versao);
+
+  if (critical.length === 0 || fechado) return null;
 
   const count = critical.length;
 
@@ -42,12 +50,15 @@ export function LgpdRiskBanner({ requests }: LgpdRiskBannerProps) {
           {t("ação imediata requerida.")}
         </span>
       </div>
-      <Link
-        href="/admin/lgpd?risk_level=expired"
-        className="shrink-0 text-xs font-medium underline underline-offset-2 hover:opacity-80"
-      >
-        {t("Ver detalhes")}
-      </Link>
+      <div className="flex shrink-0 items-center gap-2">
+        <Link
+          href="/admin/lgpd?risk_level=expired"
+          className="shrink-0 text-xs font-medium underline underline-offset-2 hover:opacity-80"
+        >
+          {t("Ver detalhes")}
+        </Link>
+        <BotaoFecharAviso aoFechar={fechar} />
+      </div>
     </div>
   );
 }

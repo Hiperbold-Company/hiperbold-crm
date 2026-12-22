@@ -136,6 +136,13 @@ describe("valorDaInstalacao — memo de 30 s", () => {
     expect(h.leituras).toBe(2);
   });
 
+  it("quem pede para saber (`lancarSeNaoLeu`) recebe o erro do banco; chave sem linha segue nula", async () => {
+    h.falhar = true;
+    await expect(valorDaInstalacao("A", { lancarSeNaoLeu: true })).rejects.toThrow("não lida");
+    h.falhar = false;
+    expect((await valorDaInstalacao("A", { lancarSeNaoLeu: true })).valor).toBeNull();
+  });
+
   it("a tela (estadoParaTela) lê fresco: não serve o memo", async () => {
     h.linhas.set("A", linha("A", "velho"));
     await valorDaInstalacao("A");

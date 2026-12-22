@@ -22,6 +22,7 @@ import {
   type BotaoDaRespostaPrivada,
 } from "./botoes";
 import { logger } from "@/lib/logger";
+import { lancarFalhaDeIngestao } from "@/lib/waha/falha-transitoria";
 import { decryptWebhookSecret } from "@/lib/webhooks/secrets";
 import { CHANNEL_PROVIDER_META_SOCIAL } from "../capabilities";
 import {
@@ -135,8 +136,8 @@ export interface DesfechoDoComentario {
 /**
  * Grava o comentário e emite `instagram.comentario_recebido`, numa transação só
  * (`fn_meta_social_registrar_comentario`). Repetido (a Meta reentrega) volta
- * `duplicate` sem evento novo. Falha do banco LANÇA: a rota devolve 500 e a
- * reentrega da Meta refaz.
+ * `duplicate` sem evento novo. Falha do banco LANÇA: na passageira a rota
+ * pede a reentrega da Meta, que refaz.
  */
 export async function ingerirComentario(
   admin: SupabaseClient,
@@ -154,7 +155,7 @@ export async function ingerirComentario(
     p_texto: c.texto,
     p_criado_na_meta_em: c.criadoNaMetaEm,
   });
-  if (error) throw new Error("meta_social_comment_insert_failed");
+  if (error) lancarFalhaDeIngestao("meta_social_comment_insert_failed", error);
   return { status: data ? "ingested" : "duplicate", reason: "comentario" };
 }
 

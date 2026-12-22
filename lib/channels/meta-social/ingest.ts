@@ -28,6 +28,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { logger } from "@/lib/logger";
+import { lancarFalhaDeIngestao } from "@/lib/waha/falha-transitoria";
 import { decryptWebhookSecret } from "@/lib/webhooks/secrets";
 import type { SocialMessage } from "../social/parser";
 import { ingestZernioInbound } from "../zernio/ingest";
@@ -68,6 +69,7 @@ export async function sessaoPelaConta(
     .eq("meta_social_account_id", contaId)
     .is("archived_at", null)
     .limit(2);
+  // Sem a conexão não se sabe de quem é o evento: qualquer erro aqui pede reentrega.
   if (error) throw new Error("meta_social_session_lookup_failed");
   const linhas = (data ?? []) as {
     id: string;
@@ -144,7 +146,7 @@ export async function ingerirEventoMetaSocial(
       .eq("external_id", evento.mid)
       .is("revoked_at", null)
       .select("id");
-    if (error) throw new Error("meta_social_revoke_failed");
+    if (error) lancarFalhaDeIngestao("meta_social_revoke_failed", error);
     return (data ?? []).length > 0
       ? { status: "ingested", reason: "apagada" }
       : { status: "ignored", reason: "mensagem_desconhecida" };
@@ -199,7 +201,7 @@ export async function ingerirEventoMetaSocial(
 
 /**
  * O eco é de um envio NOSSO? Lança se a consulta falhar: na dúvida, a rota
- * devolve 500 e a Meta reentrega — tratar como "do celular" pausaria a IA.
+ * pede a reentrega — tratar como "do celular" pausaria a IA.
  */
 async function ehEcoDoProprioEnvio(
   admin: SupabaseClient,
@@ -214,7 +216,7 @@ async function ehEcoDoProprioEnvio(
     .eq("organization_id", sessao.organizationId)
     .eq("mid", evento.mid)
     .limit(1);
-  if (erroDoEnvio) throw new Error("meta_social_echo_lookup_failed");
+  if (erroDoEnvio) lancarFalhaDeIngestao("meta_social_echo_lookup_failed", erroDoEnvio);
   if ((envio ?? []).length > 0) return true;
   const { data: gravada, error: erroDaMensagem } = await admin
     .from("messages")
@@ -222,7 +224,7 @@ async function ehEcoDoProprioEnvio(
     .eq("organization_id", sessao.organizationId)
     .eq("external_id", evento.mid)
     .limit(1);
-  if (erroDaMensagem) throw new Error("meta_social_echo_lookup_failed");
+  if (erroDaMensagem) lancarFalhaDeIngestao("meta_social_echo_lookup_failed", erroDaMensagem);
   return (gravada ?? []).length > 0;
 }
 
@@ -246,7 +248,7 @@ async function marcarLida(
       .eq("channel_session_id", sessao.id)
       .eq("provider_conversation_id", evento.clienteId)
       .limit(1);
-    if (error) throw new Error("meta_social_read_lookup_failed");
+    if (error) lancarFalhaDeIngestao("meta_social_read_lookup_failed", error);
     conversaId = ((data ?? []) as { id: string }[])[0]?.id ?? null;
     if (!conversaId) return { status: "ignored", reason: "conversa_desconhecida" };
   }
@@ -262,7 +264,7 @@ async function marcarLida(
       ? q.eq("external_id", evento.mid)
       : q.eq("conversation_id", conversaId!).lte("created_at", new Date(evento.ateMs!).toISOString());
     const { data, error } = await q.is(coluna, null).select("id");
-    if (error) throw new Error("meta_social_read_update_failed");
+    if (error) lancarFalhaDeIngestao("meta_social_read_update_failed", error);
     if (coluna === "read_at") alcancou = (data ?? []).length;
   }
   return alcancou > 0

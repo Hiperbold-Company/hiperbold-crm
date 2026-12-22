@@ -282,7 +282,7 @@ export function aplicarAtualizacaoNaLista(
   // da Fila. As que não dá para julgar ficam intocadas e se recarregam ao montar.
   for (const [chave, listas] of qc.getQueriesData<ListaEmCache>({ queryKey: ["conversations"] })) {
     if (hashKey(chave) === hashKey(chaveAtiva)) continue;
-    const daquela = listas?.pages.flatMap((p) => p.data).find((c) => c.id === id);
+    const daquela = listas?.pages?.flatMap((p) => p.data).find((c) => c.id === id);
     if (!daquela) continue;
     const filtrosDaquela = chave[1] as ConversationsFilters;
     if (julgarAtualizacao(daquela, atualizacao, filtrosDaquela) === "indecidivel") continue;

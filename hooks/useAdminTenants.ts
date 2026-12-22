@@ -1,5 +1,5 @@
 "use client";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 
 // ---------------------------------------------------------------------------
@@ -60,6 +60,33 @@ export function useAdminTenants(filters: AdminTenantsFilters = {}) {
     },
     getNextPageParam: (last) =>
       last.meta?.has_more && last.meta.cursor ? last.meta.cursor : undefined,
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * TODAS as empresas, para o SELETOR de filtro de Auditoria e Usuários (a tabela segue no hook acima).
+ *
+ * O seletor usava o hook infinito sem nunca pedir a página seguinte: só as 30 primeiras empresas
+ * existiam para o filtro. Aqui o cursor é seguido até acabar, com teto contra cursor que não anda.
+ */
+export function useAdminTenantsTodos() {
+  return useQuery({
+    queryKey: ["admin", "tenants", "todos"] as const,
+    queryFn: async () => {
+      const todos: AdminTenantRow[] = [];
+      let cursor: string | undefined;
+      for (let pagina = 0; pagina < 100; pagina += 1) {
+        const qs = new URLSearchParams({ limit: "100" });
+        if (cursor) qs.set("cursor", cursor);
+        const res = await apiClient.get<ListResponse>(`/api/v1/admin/tenants?${qs.toString()}`);
+        todos.push(...(res.data ?? []));
+        const proximo = res.meta?.has_more ? res.meta.cursor : null;
+        if (!proximo) break;
+        cursor = proximo;
+      }
+      return todos;
+    },
     staleTime: 30_000,
   });
 }

@@ -11,6 +11,7 @@ import {
   type ChatIdentidade,
 } from "./numero-interno-de-aviso";
 import { logger } from "@/lib/logger";
+import { FalhaTransitoriaDeIngestao, ehFalhaTransitoria, type ErroDoBanco } from "@/lib/channels/falha-da-ingestao";
 import { normalizarIdioma } from "@/lib/i18n/idiomas";
 import { audit } from "@/lib/audit";
 import { fraseDaConfirmacao, lerContextoDoCaso } from "./confirmacao-do-comando";
@@ -148,7 +149,7 @@ export async function consumirComResultado(
   }
 
   let data: unknown;
-  let error: { message: string } | null;
+  let error: ErroDoBanco | null;
   try {
     const resposta = await admin.rpc("fn_responder_caso_por_whatsapp" as never, {
       p_org: entrada.organizationId,
@@ -164,6 +165,11 @@ export async function consumirComResultado(
   } catch (err) {
     data = null;
     error = { message: err instanceof Error ? err.message : String(err) };
+  }
+  // Passageira LANÇA: a rota pede a reentrega, e o RPC não registra a mesma
+  // mensagem duas vezes (`p_message_key`). Consumir aqui perderia a resposta da equipe.
+  if (error && ehFalhaTransitoria(error)) {
+    throw new FalhaTransitoriaDeIngestao("resposta_do_caso_nao_gravada", error);
   }
   if (error) {
     logger.warn("[case-reply-whatsapp] RPC falhou; ingestão segue e a mensagem interna não vira conversa", {
