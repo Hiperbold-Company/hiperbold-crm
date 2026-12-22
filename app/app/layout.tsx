@@ -43,6 +43,7 @@ import { lerExclusaoProgramada } from "@/lib/retencao/exclusao-de-organizacao/ex
 import { FaixaDaCobranca } from "@/components/cobranca/FaixaDaCobranca";
 import { FaixasDeCima } from "@/components/shell/FaixasDeCima";
 import { faixaDaCobranca, type FaixaDaCobranca as Faixa } from "@/lib/cobranca/faixa";
+import { destinoDaEntrada } from "@/lib/inicio/destino-da-entrada";
 import { logger } from "@/lib/logger";
 import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 import { ProvedorDeConfirmacao } from "@/components/ui/confirmar";
@@ -341,6 +342,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // não o provou nesta sessão — com ou sem política.
   await exigirProvaDeMfa();
 
+  // `/app` redireciona AQUI, depois de todas as guardas: a página fica dentro do Suspense de
+  // `loading.tsx`, e o redirect dela só sai depois de o navegador receber a casca, o que carregava a
+  // tela duas vezes. A página segue cobrindo a navegação interna, em que o layout não roda de novo.
+  if ((await caminhoDaRequisicao()) === "/app") redirect(await destinoDaEntrada(user, activeOrg));
+
   // Read sidebar collapsed state SSR to avoid flash. Com o redesign ligado,
   // sem cookie o menu nasce como o trilho do protótipo (`menuRecolhido`).
   const store = await cookies();
@@ -420,7 +426,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <FaixasDeCima>
           <ImpersonateBanner impersonating={impersonating} />
           <ConexaoCaidaBanner caidas={conexoesCaidas} />
-          {faixa !== null && <FaixaDaCobranca faixa={faixa} fuso={orgFuso} />}
+          {faixa !== null && <FaixaDaCobranca faixa={faixa} fuso={orgFuso} orgId={activeOrg?.orgId} />}
           <EmailNaoConfirmadoBanner />
           <ExclusaoProgramadaBanner excluirEm={exclusaoEm} nomeDoCrm={nomeDoCrm} />
           <PagamentoAtrasadoBanner atrasada={assinaturaInativa === "atrasada"} podePagar={podePagar} />

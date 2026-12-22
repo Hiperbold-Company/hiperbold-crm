@@ -45,7 +45,7 @@ vi.mock("@/hooks/useAdminAuditLog", () => ({
     fetchNextPage: vi.fn(),
   }),
 }));
-vi.mock("@/hooks/useAdminTenants", () => ({ useAdminTenants: () => ({ data: { pages: [{ data: [] }] } }) }));
+vi.mock("@/hooks/useAdminTenants", () => ({ useAdminTenantsTodos: () => ({ data: [] }) }));
 
 const pedidos = [
   { id: "r1aaaaaaaa", organization_id: "o1", request_type: "redact", status: "received", received_at: agora, due_at: agora, completed_at: null, contact_id: null, external_customer_id: null, attempts: 0, emergency: false, scope: "x", error_message: null, tenant_name: "Clínica Bem Estar", tenant_slug: "clinica", risk_level: "ok" },

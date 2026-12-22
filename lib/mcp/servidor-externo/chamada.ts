@@ -26,12 +26,16 @@
  * entrega o caminho; otimizar o transporte é trabalho de depois que houver
  * medição de latência real.
  */
+import { request as requisicaoHttp } from "node:http";
+import { request as requisicaoHttps } from "node:https";
+
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 
 import { assertSafeOutboundUrl } from "@/lib/automation/outbound-url";
-import { assertDestinoResolvidoSeguro } from "@/lib/automation/outbound-ip";
+import { resolverDestinoSeguro } from "@/lib/automation/outbound-ip";
+import { buscarNoEnderecoValidado, type RequisicaoHttps } from "@/lib/ai/mcp-externo/fetch-seguro";
 import {
   EgressBlockedError,
   allowlistedFetch,
@@ -124,8 +128,11 @@ export const NOME_DO_CLIENTE_MCP = "deskcomm-crm";
 export interface GuardaDeSaida {
   /** Pedaço textual (`assertSafeOutboundUrl`). */
   conferirUrl?: (url: string) => void;
-  /** Pedaço de DNS (`assertDestinoResolvidoSeguro`) — reduz a janela do rebinding. */
-  conferirIp?: (host: string) => Promise<void>;
+  /**
+   * Pedaço de DNS (`resolverDestinoSeguro`). A conexão abre nos endereços devolvidos; sem lista
+   * (o loopback do teste), segue pelo `fetch`, que resolve o nome por conta própria.
+   */
+  conferirIp?: (host: string) => Promise<readonly string[] | void>;
   /** Fetch nativo por baixo (teste); default = `fetch` global. */
   fetchImpl?: typeof fetch;
 }
@@ -136,9 +143,9 @@ export interface GuardaDeSaida {
  *
  * 1. `assertSafeOutboundUrl` — esquema, literal privado, IPv6 literal, `http://`
  *    em produção. Recusa barata, sem rede.
- * 2. `assertDestinoResolvidoSeguro` — resolve o host e recusa se QUALQUER
- *    endereço cair em faixa especial (é o que reduz a janela do DNS rebinding;
- *    a janela residual está declarada em `outbound-ip.ts`).
+ * 2. `resolverDestinoSeguro` — resolve o host e recusa se QUALQUER
+ *    endereço cair em faixa especial; a conexão abre no
+ *    endereço CONFERIDO, então um DNS que mude depois não é consultado de novo.
  * 3. `redirect: "manual"` — dentro de `allowlistedFetch`, que segue um 3xx só
  *    se o `Location` também estiver na allowlist.
  *
@@ -156,7 +163,7 @@ export function fetchDeSaida(endpoint: string | readonly string[], guarda?: Guar
   // authorization server descobertos — nunca um host que a descoberta não viu.
   const allowlist = buildAllowlist(typeof endpoint === "string" ? [endpoint] : [...endpoint]);
   const conferirUrl = guarda?.conferirUrl ?? assertSafeOutboundUrl;
-  const conferirIp = guarda?.conferirIp ?? assertDestinoResolvidoSeguro;
+  const conferirIp = guarda?.conferirIp ?? resolverDestinoSeguro;
 
   return async (input, init) => {
     const url =
@@ -167,10 +174,17 @@ export function fetchDeSaida(endpoint: string | readonly string[], guarda?: Guar
     // recusa é a mesma `EgressBlockedError` (fail closed) do resto do runtime.
     if (host === null || !allowlist.has(host)) throw new EgressBlockedError(host ?? "unparseable");
     // `hostOf` traz a PORTA (é o que a allowlist usa); o DNS quer só o nome.
-    await conferirIp(new URL(url).hostname);
+    const { hostname, protocol } = new URL(url);
+    const enderecos = await conferirIp(hostname);
+    const requisitar = protocol === "https:" ? requisicaoHttps : (requisicaoHttp as unknown as RequisicaoHttps);
+    const fetchImpl =
+      guarda?.fetchImpl ??
+      (enderecos?.length
+        ? (((alvo, opcoes) => buscarNoEnderecoValidado(alvo, opcoes, enderecos, requisitar)) as typeof fetch)
+        : undefined);
     return allowlistedFetch(url, { ...init, redirect: "manual" }, {
       allowlist,
-      ...(guarda?.fetchImpl ? { fetchImpl: guarda.fetchImpl } : {}),
+      ...(fetchImpl ? { fetchImpl } : {}),
     });
   };
 }

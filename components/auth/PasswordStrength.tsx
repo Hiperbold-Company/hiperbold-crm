@@ -1,9 +1,10 @@
 "use client";
 
 import { useT } from "@/hooks/i18n/useT";
+import { MINIMO_DA_SENHA } from "@/lib/auth/schemas";
 
 const REQUIREMENTS = [
-  { label: "8 ou mais caracteres", test: (value: string) => value.length >= 8 },
+  { label: "12 ou mais caracteres", test: (value: string) => value.length >= MINIMO_DA_SENHA },
   { label: "Uma letra", test: (value: string) => /[A-Za-zÀ-ÿ]/.test(value) },
   { label: "Um número", test: (value: string) => /[0-9]/.test(value) },
   { label: "Um símbolo", test: (value: string) => /[^A-Za-zÀ-ÿ0-9\s]/.test(value) },
