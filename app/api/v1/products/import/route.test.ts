@@ -664,6 +664,9 @@ describe("POST /api/v1/products/import — coluna que a planilha não traz não 
     const produto = upserts.flat()[0];
     expect(produto).toMatchObject({ codigo: "P1", preco_cents: 1200 });
     expect(produto).not.toHaveProperty("custo_cents");
+    // O saldo também fica: gravar o padrão zeraria o estoque do produto.
+    expect(produto).not.toHaveProperty("quantidade");
+    expect(produto).not.toHaveProperty("controla_estoque");
     expect(produto).not.toHaveProperty("marca");
     expect(produto).not.toHaveProperty("categoria");
   });

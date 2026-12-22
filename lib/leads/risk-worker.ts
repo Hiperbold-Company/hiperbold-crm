@@ -62,11 +62,11 @@ export interface ResultadoDaObservacao {
  * para um evento só, e a timeline passa a parecer que o sistema fala sozinho.
  */
 function narra(
-  de: RiskBucket | null,
+  de: RiskBucket,
   para: RiskBucket,
 ): { tipo: ActivityType; reason: string } | null {
   if (de === para) return null;
-  if (para === "em_risco" && (de === "em_dia" || de === null)) {
+  if (para === "em_risco" && de === "em_dia") {
     return { tipo: "lead_cooled", reason: "Sem resposta além do prazo deste estágio" };
   }
   if (para === "critico") {
@@ -74,7 +74,7 @@ function narra(
     // muito tempo" é a mudança que decide se alguém liga hoje ou semana que vem.
     return { tipo: "lead_cooled", reason: "Parado há muito tempo — sem resposta" };
   }
-  if (para === "em_dia" && de !== null && de !== "em_dia") {
+  if (para === "em_dia") {
     return { tipo: "lead_reactivated", reason: "Voltou a ter movimento" };
   }
   return null;
@@ -128,7 +128,10 @@ export async function observaTravessias(
     if (de === e.bucket) continue; // nada mudou: NÃO escreve (ver o ⚠️ acima)
     r.travessias += 1;
 
-    const linha = narra(de, e.bucket);
+    // A PRIMEIRA observação só registra onde o negócio está. Quem já estava parado
+    // antes de o radar enxergá-lo não "esfriou agora": narrar o passivo encheria a
+    // linha do tempo e abriria uma proposta por negócio, todas na mesma passada.
+    const linha = de === null ? null : narra(de, e.bucket);
     const { error: upErr } = await admin.from("crm_lead_risk_states").upsert(
       {
         lead_id: e.leadId,

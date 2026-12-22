@@ -55,6 +55,19 @@ describe("radar com mais de 1.000 negócios abertos", () => {
     expect(r.avaliados).toBe(1700);
     expect(r.travessias).toBe(0);
   });
+
+  it("a primeira observação de negócio já parado só registra; a travessia seguinte é que avisa", async () => {
+    const parado = { last_activity_at: haHoras(3000), created_at: haHoras(3000) };
+    const primeira = bancoEmMemoria({ crm_leads: [negocio(1, parado)] });
+    const r = await observaTravessias(primeira.cliente as never, ORG, AGORA);
+    expect(r).toMatchObject({ travessias: 1, silenciosas: 1, esfriaram: 0, propostas: 0 });
+
+    const depois = bancoEmMemoria({
+      crm_leads: [negocio(1, parado)],
+      crm_lead_risk_states: [{ lead_id: id(1), organization_id: ORG, bucket: "em_dia" }],
+    });
+    expect(await observaTravessias(depois.cliente as never, ORG, AGORA)).toMatchObject({ esfriaram: 1 });
+  });
 });
 
 const proposta = (lead: string, status: string, prazo: string) => ({

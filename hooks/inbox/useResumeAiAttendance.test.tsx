@@ -195,6 +195,8 @@ describe("useResumeAiAttendance — #6525", () => {
       pages: [{ data: [travada] }],
       pageParams: [null],
     });
+    // Mesmo prefixo, outra forma: o aviso de "onde responder" guarda um objeto sem páginas.
+    qc.setQueryData(["conversations", "conv-1", "onde-responder"], { data: { conexoes: [] } });
 
     // A busca iniciada ANTES do POST: numa conexão lenta, a resposta sai do
     // servidor antes do commit e chega depois — é a leitura velha a neutralizar.
