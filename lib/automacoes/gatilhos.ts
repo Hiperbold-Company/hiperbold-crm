@@ -1,8 +1,8 @@
 /**
  * GATILHOS das automações. Lote 1: manual, lead criado (inclui "veio de fonte
  * de captação") e entrou na etapa (criado ou movido). Lote 3: mensagem
- * recebida, tag adicionada, agendamento, aniversário, caso aberto na Central
- * (eventos do `event_log`), e data de campo do negócio e sem resposta
+ * recebida, tag adicionada, agendamento, aniversário, caso aberto e caso
+ * encerrado na Central (eventos do `event_log`), e data de campo do negócio e sem resposta
  * (varreduras de relógio: `varredura-de-data.ts`, `varredura-sem-resposta.ts`).
  *
  * Os gatilhos moram no nó Início do GRAFO publicado (vários por automação), não
@@ -15,11 +15,14 @@
 import type { EventRow } from "@/lib/event-log/dispatcher";
 import { ORIGEM_DA_PLANILHA } from "@/lib/leads/planilha";
 import { normalizarTag } from "@/lib/contacts/tag-normalizada";
+import { desfechoDoCaso } from "@/lib/escalacao/desfecho";
 import {
+  DESFECHOS_DO_CASO,
   automacaoTriggerConfigSchema,
   normalizarParaPalavraChave,
   type AutomacaoTrigger,
   type AutomacaoTriggerConfig,
+  type DesfechoDoCaso,
   type EventoDeAgendamento,
 } from "./schemas";
 import { VIA_ACAO_EM_MASSA } from "./chaves";
@@ -105,6 +108,16 @@ export interface FatoDeCaso extends ComumDoFato {
   conversation_id: string | null;
   contact_id: string | null;
   lead_id: string | null;
+}
+
+/** Caso da Central encerrado (`ai.case_closed`), com o desfecho que a equipe (ou a IA) deu. */
+export interface FatoDeCasoEncerrado extends ComumDoFato {
+  tipo: "case_closed";
+  case_id: string;
+  conversation_id: string | null;
+  contact_id: string | null;
+  lead_id: string | null;
+  desfecho: DesfechoDoCaso;
 }
 
 /**
@@ -358,6 +371,23 @@ export function fatosDoEvento(row: EventRow): FatoDeGatilho[] {
       },
     ];
   }
+
+  if (row.entity_kind === "agent_case" && entidade && row.event_type === "ai.case_closed") {
+    // Status que este build não conhece não vira desfecho: nenhum gatilho o casaria.
+    const desfecho = DESFECHOS_DO_CASO.find((d) => d === row.payload.status);
+    if (!desfecho) return [];
+    return [
+      {
+        tipo: "case_closed",
+        case_id: entidade,
+        conversation_id: uuidOuNulo(row.payload.conversation_id),
+        contact_id: uuidOuNulo(row.payload.contact_id),
+        lead_id: uuidOuNulo(row.payload.lead_id),
+        desfecho,
+        causado_pela_automacao: causado,
+      },
+    ];
+  }
   return [];
 }
 
@@ -453,6 +483,8 @@ export function casaGatilho(gatilho: AutomacaoTrigger, fato: FatoDeGatilho, font
       return fato.tipo === "birthday";
     case "case_opened":
       return fato.tipo === "case_opened";
+    case "case_closed":
+      return fato.tipo === "case_closed" && gatilho.outcomes.includes(fato.desfecho);
     case "missed_call":
       return fato.tipo === "missed_call";
     case "instagram_comment": {
@@ -568,6 +600,15 @@ export function varsDoGatilho(fato: FatoDeGatilho, eventId: string): Record<stri
         tipo: "case_opened",
         case_id: fato.case_id,
         conversation_id: fato.conversation_id,
+        ...(fato.lead_id ? { lead_id: fato.lead_id } : {}),
+      });
+    case "case_closed":
+      return comLead(fato.lead_id, {
+        tipo: "case_closed",
+        case_id: fato.case_id,
+        conversation_id: fato.conversation_id,
+        // O mesmo nome que a Central mostra: serve ao texto e à condição (`{{gatilho.desfecho}}`).
+        desfecho: desfechoDoCaso(fato.desfecho),
         ...(fato.lead_id ? { lead_id: fato.lead_id } : {}),
       });
   }

@@ -423,6 +423,10 @@ export const idDePublicacaoSchema = z.string().trim().regex(/^[0-9]{1,40}$/, "Us
 export const EVENTOS_DE_AGENDAMENTO = ["created", "confirmed", "rescheduled", "cancelled", "completed", "no_show"] as const;
 export type EventoDeAgendamento = (typeof EVENTOS_DE_AGENDAMENTO)[number];
 
+/** Como um caso da Central termina: os status finais de `agent_cases` que emitem `ai.case_closed`. */
+export const DESFECHOS_DO_CASO = ["resolved", "escalated", "cancelled"] as const;
+export type DesfechoDoCaso = (typeof DESFECHOS_DO_CASO)[number];
+
 /**
  * O campo de DATA do negócio que o gatilho `date_field` lê: a previsão de
  * fechamento, ou a chave de um campo personalizado do funil
@@ -508,6 +512,11 @@ export const automacaoTriggerSchema = z.discriminatedUnion("kind", [
   }),
   /** Caso aberto na Central (`ai.case_opened`). */
   z.strictObject({ kind: z.literal("case_opened") }),
+  /** Caso encerrado na Central (`ai.case_closed`), só com um destes desfechos. */
+  z.strictObject({
+    kind: z.literal("case_closed"),
+    outcomes: z.array(z.enum(DESFECHOS_DO_CASO)).min(1).max(DESFECHOS_DO_CASO.length),
+  }),
   /**
    * Ligação recebida não atendida (`voice_call.missed`, publicado pelo worker
    * de voz). Só oferecido a quem tem a capacidade `telefonia`. Ligação de
@@ -585,6 +594,7 @@ export const GATILHO_TRAZ_CONTATO: Record<AutomacaoTriggerKind, boolean> = {
   date_field: true,
   no_reply: true,
   case_opened: true,
+  case_closed: true,
   missed_call: true,
   started_by_automation: true,
   instagram_comment: true,
@@ -606,6 +616,7 @@ export const GATILHO_EM_BRANCO: { [K in AutomacaoTriggerKind]: Extract<Automacao
   date_field: { kind: "date_field", field: { scope: "lead", key: "expected_close_date" }, offset_days: 0, time: "09:00" },
   no_reply: { kind: "no_reply", after_minutes: 1440, only_if_last_was_outbound: true },
   case_opened: { kind: "case_opened" },
+  case_closed: { kind: "case_closed", outcomes: [...DESFECHOS_DO_CASO] },
   missed_call: { kind: "missed_call", repeat_after_hours: HORAS_PADRAO_DA_LIGACAO_PERDIDA },
   started_by_automation: { kind: "started_by_automation" },
   instagram_comment: { kind: "instagram_comment", match: "any", keywords: [] },

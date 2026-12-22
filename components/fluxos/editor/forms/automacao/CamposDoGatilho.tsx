@@ -2,8 +2,8 @@
 
 /**
  * Os campos dos gatilhos do lote 3 (mensagem recebida, tag, agendamento,
- * aniversário, data do negócio, sem resposta, caso aberto, iniciada por outra
- * automação). Cada mudança sobe o gatilho inteiro; quem decide se ele está
+ * aniversário, data do negócio, sem resposta, caso aberto e encerrado, iniciada
+ * por outra automação). Cada mudança sobe o gatilho inteiro; quem decide se ele está
  * completo é o schema, no `AutomationTriggerForm`.
  */
 import { Checkbox } from "@/components/ui/checkbox";
@@ -15,7 +15,9 @@ import { useActiveOrg } from "@/hooks/auth/AuthProvider";
 import { channelLabel, useChannelSessions } from "@/hooks/channels/useChannelSessions";
 import { useEtiquetasParaEscolher } from "@/hooks/contacts/useEtiquetasParaEscolher";
 import { useT } from "@/hooks/i18n/useT";
+import { desfechoDoCaso } from "@/lib/escalacao/desfecho";
 import {
+  DESFECHOS_DO_CASO,
   EVENTOS_DE_AGENDAMENTO,
   MAX_PALAVRAS_CHAVE,
   MAX_PUBLICACOES,
@@ -204,6 +206,8 @@ export function CamposDoGatilho({
       return <CamposDoSemResposta prefixo={prefixo} g={gatilho} onChange={onChange} />;
     case "case_opened":
       return <TextoDoCaso />;
+    case "case_closed":
+      return <CamposDoCasoEncerrado prefixo={prefixo} g={gatilho} onChange={onChange} />;
     case "missed_call":
       return <CamposDaLigacaoPerdida prefixo={prefixo} g={gatilho} onChange={onChange} />;
     case "instagram_comment":
@@ -525,6 +529,46 @@ function TextoDoCaso() {
     <p className="text-xs text-text-muted">
       {t("Começa quando um caso é aberto na Central para o contato.")}
     </p>
+  );
+}
+
+function CamposDoCasoEncerrado({
+  prefixo,
+  g,
+  onChange,
+}: {
+  prefixo: string;
+  g: Gatilho<"case_closed">;
+  onChange: (g: AutomacaoTrigger) => void;
+}) {
+  const t = useT();
+  return (
+    <>
+      <p className="text-xs text-text-muted">
+        {t("Começa quando um caso da Central é encerrado para o contato.")}
+      </p>
+      <fieldset className="space-y-1.5" data-testid={`${prefixo}-desfechos`}>
+        <legend className="text-sm font-medium text-text">{t("Desfecho")}</legend>
+        {DESFECHOS_DO_CASO.map((d) => (
+          <Marcador
+            key={d}
+            id={`${prefixo}-desfecho-${d}`}
+            rotulo={t(desfechoDoCaso(d))}
+            marcado={g.outcomes.includes(d)}
+            onChange={(m) =>
+              onChange({
+                ...g,
+                // Na ordem da lista, como nos agendamentos.
+                outcomes: DESFECHOS_DO_CASO.filter((x) => (x === d ? m : g.outcomes.includes(x))),
+              })
+            }
+          />
+        ))}
+        <p className="text-xs text-text-muted">
+          {t("Use para mover o negócio para a etapa certa quando a equipe fecha o caso.")}
+        </p>
+      </fieldset>
+    </>
   );
 }
 
