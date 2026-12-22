@@ -544,7 +544,7 @@ export function ConversationListItem({
               </span>
             )}
             <span
-              className="text-2xs text-text-muted"
+              className="text-xs text-text-muted"
               title={t("Desde quando o cliente espera resposta")}
             >
               {waitingLabel(conversation, t, localeDaData, agora)}
@@ -582,12 +582,12 @@ export function ConversationListItem({
               mandou cada mensagem dentro do grupo).
             */}
             {conversation.is_group && (
-              <Badge variant="secondary" className="h-4 shrink-0 px-1.5 text-2xs">
+              <Badge variant="secondary" className="h-5 shrink-0 px-1.5 text-xs">
                 {t("Grupo")}
               </Badge>
             )}
           </span>
-          <span data-rd-chat={rd("hora")} className="shrink-0 text-2xs tabular-nums text-text-muted">
+          <span data-rd-chat={rd("hora")} className="shrink-0 text-xs tabular-nums text-text-muted">
             {time}
           </span>
         </div>
@@ -688,14 +688,14 @@ export function ConversationListItem({
               <Badge
                 variant="outline"
                 data-testid="selo-exemplo-ia"
-                className="h-4 gap-1 px-1.5 text-2xs font-normal text-accent"
+                className="h-5 gap-1 px-1.5 text-xs font-normal text-accent"
               >
                 <Sparkle size={10} weight="fill" aria-hidden />
                 {t("Exemplo para a IA")}
               </Badge>
             )}
             {visibleTags.map((t) => (
-              <ChipDeEtiqueta key={t} tag={t} className="h-4 px-1.5 text-2xs" data-rd-chat={rd("etiqueta")} />
+              <ChipDeEtiqueta key={t} tag={t} className="h-5 px-1.5 text-xs" data-rd-chat={rd("etiqueta")} />
             ))}
             {overflow > 0 && (
               <span className="text-2xs text-text-muted" title={hiddenTags.join(", ")}>+{overflow}</span>
@@ -704,12 +704,12 @@ export function ConversationListItem({
               <OwnerBadge ownerKind="user" ownerName={comando.nome ?? t("Atendente")} compacto />
             )}
             {c?.is_blocked && (
-              <Badge variant="destructive" className="h-4 px-1.5 text-2xs">
+              <Badge variant="destructive" className="h-5 px-1.5 text-xs">
                 {t("Bloqueado")}
               </Badge>
             )}
             {c?.is_anonymized && (
-              <Badge variant="outline" className="h-4 px-1.5 text-2xs">
+              <Badge variant="outline" className="h-5 px-1.5 text-xs">
                 {t("Anonimizado")}
               </Badge>
             )}

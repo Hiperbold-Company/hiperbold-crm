@@ -122,7 +122,7 @@ export function AgendarMensagemButton({
             <input type="time" value={hora} onChange={(e) => setHora(e.target.value)} className={CAMPO} />
           </label>
         </div>
-        <p className="text-2xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {t("No fuso da empresa ({fuso}). Até {dias} dias.")
             .replace("{fuso}", fuso)
             .replace("{dias}", String(PRAZO_MAXIMO_DIAS))}
@@ -165,7 +165,7 @@ export function AgendarMensagemButton({
               {t("Termina em (opcional)")}
               <input type="date" value={termino} onChange={(e) => setTermino(e.target.value)} className={CAMPO} />
             </label>
-            <p className="text-2xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {t(
                 "Cada envio passa pelas mesmas regras do envio na hora: horário do canal, opt-out e janela de 24 horas. Fora da janela, sem modelo aprovado, aquele envio é pulado e a repetição segue.",
               )}

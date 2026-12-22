@@ -323,7 +323,7 @@ export function ConversationHeader({
         <div className="flex min-w-0 items-center gap-1.5">
           <ChannelLogo channel={conversation.channel_sessions} size={20} />
           <h2 data-rd-chat={rd("nome-da-conversa")} className="min-w-0 truncate text-base font-semibold" title={displayName}>{displayName}</h2>
-          <Badge variant="outline" className="h-4 shrink-0 px-1.5 text-2xs">
+          <Badge variant="outline" className="h-5 shrink-0 px-1.5 text-xs">
             {t(STATUS_LABEL[status] ?? status)}
           </Badge>
           {/* Ao lado do estado, não escondido num painel: a pergunta "dá para
@@ -358,7 +358,7 @@ export function ConversationHeader({
           {rotuloCanal && (
             <Badge
               variant="outline"
-              className="h-4 min-w-0 max-w-[9rem] truncate px-1.5 text-2xs"
+              className="h-5 min-w-0 max-w-[9rem] truncate px-1.5 text-xs"
               title={`${t("Entrou por")} ${rotuloCanal}`}
               data-testid="canal-da-conversa"
             >
@@ -1022,7 +1022,7 @@ export function ConversationHeader({
             a mesma cara de uma conversa normal. O testid é contrato:
             `escalacao-ciclo.spec.ts` o clica. */}
         {motivo !== null && (
-          <Badge variant="outline" className="h-4 w-fit max-w-full truncate px-1.5 text-2xs"
+          <Badge variant="outline" className="h-5 w-fit max-w-full truncate px-1.5 text-xs"
             title={t(ROTULO_DO_MOTIVO[motivo])} data-testid="badge-atendimento-humano">
             {t(ROTULO_DO_MOTIVO[motivo])}
           </Badge>

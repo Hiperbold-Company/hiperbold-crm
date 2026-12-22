@@ -526,12 +526,12 @@ export function MessageBubble({
           </div>
         )}
         {remetente && (
-          <p className="mb-0.5 text-2xs font-medium text-muted-foreground">
+          <p className="mb-0.5 text-xs font-medium text-muted-foreground">
             {rotuloDoRemetente(remetente)}
           </p>
         )}
         {senderLabel && (
-          <div data-rd-chat={rd("autor")} className="mb-0.5 flex items-center gap-1 text-2xs font-semibold opacity-80">
+          <div data-rd-chat={rd("autor")} className="mb-0.5 flex items-center gap-1 text-xs font-semibold opacity-80">
             {message.sent_via === "ai" ? (
               <Robot size={10} weight="duotone" aria-hidden />
             ) : null}
@@ -581,7 +581,7 @@ export function MessageBubble({
                 (`textoDaApagadaApareceNaInbox`). */}
             {textoApagadoVisivel && verApagada && message.body && (
               <div className="border-t border-current/20 pt-1">
-                <p className="text-2xs opacity-70">{t("Visível só aqui no CRM")}</p>
+                <p className="text-xs opacity-70">{t("Visível só aqui no CRM")}</p>
                 <p className="whitespace-pre-wrap wrap-anywhere leading-snug">{message.body}</p>
               </div>
             )}
@@ -631,7 +631,7 @@ export function MessageBubble({
             {porModelo && (
               <div
                 data-testid="selo-do-modelo"
-                className="mb-1 inline-flex max-w-full items-center gap-1 rounded-sm bg-current/10 px-1.5 py-0.5 text-2xs font-medium"
+                className="mb-1 inline-flex max-w-full items-center gap-1 rounded-sm bg-current/10 px-1.5 py-0.5 text-xs font-medium"
               >
                 <FileText size={11} weight="bold" aria-hidden />
                 <span className="truncate">
@@ -667,14 +667,14 @@ export function MessageBubble({
             {opcoesNativas && (
               <div className="mt-1 space-y-1 border-t border-current/20 pt-1" data-testid="opcoes-da-mensagem">
                 {opcoesNativas.kind === "list" && (
-                  <p className="text-2xs font-medium opacity-80">{opcoesNativas.button_label}</p>
+                  <p className="text-xs font-medium opacity-80">{opcoesNativas.button_label}</p>
                 )}
                 <ul className="space-y-1">
                   {opcoesNativas.items.map((item) => (
                     <li key={item.id} className="rounded-md border border-current/25 px-2 py-1 text-center text-xs">
                       <span className="wrap-anywhere">{item.label}</span>
                       {"description" in item && item.description && (
-                        <span className="block text-2xs opacity-70 wrap-anywhere">{item.description}</span>
+                        <span className="block text-xs opacity-70 wrap-anywhere">{item.description}</span>
                       )}
                     </li>
                   ))}
@@ -687,7 +687,7 @@ export function MessageBubble({
         <div
           data-rd-chat={rd("rodape-da-bolha")}
           className={cn(
-            "mt-1 flex items-center justify-end gap-1 text-2xs",
+            "mt-1 flex items-center justify-end gap-1 text-xs",
             // O carimbo acompanha o FUNDO: numa bolha apagada (cinza) o
             // `primary-foreground` do envio sumiria — hora e check invisíveis
             // numa bolha que existe justamente para deixar registro.
@@ -762,7 +762,7 @@ export function MessageBubble({
                     {t("Abrir compromisso")}
                   </Link>
                 )}
-                <p className="text-2xs leading-snug opacity-70">
+                <p className="text-xs leading-snug opacity-70">
                   {t("Para mandar mesmo assim, mude a escolha do fluxo ou escreva pelo campo de resposta.")}
                 </p>
               </div>
