@@ -61,6 +61,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { baixarAvatar } from "@/lib/channels/avatar-download";
 import { PROVIDERS_DE_MENSAGEM } from "@/lib/channels/capabilities";
 import { autorizaCron } from "@/lib/auth/cron-auth";
+import { chatIdDoContato, type ContatoDaFoto } from "@/lib/contacts/chat-id-do-contato";
 
 export const dynamic = "force-dynamic";
 
@@ -68,34 +69,10 @@ export const dynamic = "force-dynamic";
 const SCAN_LIMIT = 25;
 /** Revisita a foto a cada 7 dias — gente troca de foto, mas não toda hora. */
 const REFRESH_AFTER_DAYS = 7;
-interface ContactRow {
+interface ContactRow extends ContatoDaFoto {
   id: string;
   organization_id: string;
-  wa_identity: string | null;
-  wa_lid: string | null;
-  phone_number: string | null;
   avatar_storage_path: string | null;
-}
-
-/**
- * Identidade do contato → o chatId que o adapter espera.
- *
- * MESMA ORDEM de `resolveWahaChatId` (lib/waha/send.ts) e de `chatIdOf`
- * (session-reconciler): `wa_lid` primeiro, `wa_identity` depois, telefone por
- * último. Esta função só lia `wa_identity` — que é GERADA com o telefone antes
- * do lid (migration 0122). Num número BR cujo wa_id não tem o nono dígito, isso
- * produzia `55AA9BBBBCCCC@c.us`, endereço inexistente: o provider devolvia
- * `profilePictureURL: null`, o job carimbava "sem foto" e o avatar nunca vinha.
- * O lid não depende do telefone, por isso vem na frente.
- */
-function chatIdDoContato(c: ContactRow): string | null {
-  if (c.wa_lid) return `${c.wa_lid}@lid`;
-  if (c.wa_identity?.startsWith("lid:")) return `${c.wa_identity.slice(4)}@lid`;
-  if (c.wa_identity?.startsWith("phone:")) {
-    return `${c.wa_identity.slice(6).replace(/\D/g, "")}@c.us`;
-  }
-  if (c.phone_number) return `${c.phone_number.replace(/\D/g, "")}@c.us`;
-  return null;
 }
 
 type SessaoComEstado = ChannelSessionRef & { status: string | null; archived_at: string | null };
@@ -125,16 +102,24 @@ async function handle(req: NextRequest): Promise<Response> {
   // seguinte e o cron BAIXARIA O ROSTO DELE DE NOVO — reintroduzindo, sozinho e
   // periodicamente, o dado pessoal que acabara de ser apagado. A anonimização é
   // declarada irreversível no produto; esta linha é o que sustenta isso.
+  // Alvo: quem tem identidade do WhatsApp OU o contato de grupo, que nasce só
+  // com `source_metadata.group_chat_id`. Cada alvo combina com o vencimento.
+  const filtroDaVarredura = ["wa_identity.not.is.null", "kind.eq.whatsapp_group"]
+    .flatMap((alvo) =>
+      ["avatar_updated_at.is.null", `avatar_updated_at.lt.${cutoff}`].map((v) => `and(${alvo},${v})`),
+    )
+    .join(",");
   const { data: contatos, error: queryError } = await admin
     .from("contacts")
-    .select("id, organization_id, wa_identity, wa_lid, phone_number, avatar_storage_path")
-    .not("wa_identity", "is", null)
+    .select(
+      "id, organization_id, wa_identity, wa_lid, phone_number, avatar_storage_path, kind, source_metadata",
+    )
+    .or(filtroDaVarredura)
     .eq("is_anonymized", false)
     // Foto colocada pela EQUIPE fora da varredura (migration 1238, oficial
     // #5751). Sem este filtro o refresh reescreveria `avatar_storage_path` e a
     // imagem que alguém escolheu de propósito sumiria sozinha, dias depois.
     .eq("avatar_source", "whatsapp")
-    .or(`avatar_updated_at.is.null,avatar_updated_at.lt.${cutoff}`)
     .order("avatar_updated_at", { ascending: true, nullsFirst: true })
     .limit(SCAN_LIMIT);
 

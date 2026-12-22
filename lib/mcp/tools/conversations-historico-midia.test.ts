@@ -6,7 +6,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const createSignedUrl = vi.fn();
-const from = vi.fn(() => ({ createSignedUrl }));
+const info = vi.fn(async () => ({ data: { contentType: "audio/ogg" }, error: null }));
+const from = vi.fn(() => ({ createSignedUrl, info }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn(() => ({ storage: { from } })) }));
 vi.mock("@/app/api/v1/messages/_handler", () => ({ listMessagesHandler: vi.fn() }));
 vi.mock("@/app/api/v1/conversations/_handler", () => ({ getConversationHandler: vi.fn(), listConversationsHandler: vi.fn() }));
@@ -43,7 +44,7 @@ describe("resolverMidiasDoHistorico", () => {
   it("mídia guardada vira ready com o link; ainda não guardada vira pending", async () => {
     createSignedUrl.mockResolvedValue({ data: { signedUrl: "https://s/x?token=1" }, error: null });
     const r = await resolverMidiasDoHistorico([
-      msg({ id: "audio", media_storage_path: "org/conv/a.ogg", media_url: "https://gateway.exemplo/a" }),
+      msg({ id: "audio", media_mime: "audio/ogg", media_storage_path: "org/conv/a.ogg", media_url: "https://gateway.exemplo/a" }),
       msg({ id: "novo", media_url: "https://gateway.exemplo/b" }),
       msg({ id: "texto", body: "oi" }),
     ]);

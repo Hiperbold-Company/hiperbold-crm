@@ -18886,6 +18886,25 @@ export type Database = {
         };
         Returns: boolean;
       };
+      fn_conversation_release_if_unanswered: {
+        Args: {
+          p_conversation_id: string;
+          p_entregue_em: string;
+          p_expected_assignee: string;
+          p_organization_id: string;
+        };
+        Returns: boolean;
+      };
+      fn_conversation_return_to_routing: {
+        Args: {
+          p_conversation_id: string;
+          p_entregue_em: string;
+          p_expected_assignee: string;
+          p_marca: Json;
+          p_organization_id: string;
+        };
+        Returns: boolean;
+      };
       fn_conversation_scope: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -18971,6 +18990,19 @@ export type Database = {
         Returns: number;
       };
       fn_definir_meta_lead_birth: { Args: { p_enabled: boolean; p_org: string }; Returns: string };
+      fn_definir_pausa_de_canal_condicional: {
+        Args: {
+          p_agenda: string;
+          p_agenda_esperada: string | null;
+          p_canal: string;
+          p_desativado: boolean;
+          p_disabled_esperado: boolean;
+          p_org: string;
+          p_origem: string;
+          p_origem_esperada: string | null;
+        };
+        Returns: number;
+      };
       fn_definir_pausa_de_canal: {
         Args: {
           p_agenda: string;

@@ -124827,6 +124827,242 @@ revoke execute on function public.fn_conversa_devolver_se_parada(uuid, uuid, uui
   from public, anon, authenticated;
 grant execute on function public.fn_conversa_devolver_se_parada(uuid, uuid, uuid, timestamptz) to service_role;
 
+-- ---- jornada até 23:59 cobre o fim do dia (migration 1278) ----
+create or replace function public.fn_calendar_service_person_available(p_org uuid,p_owner uuid,p_start timestamptz,p_end timestamptz,p_ignore uuid default null,p_type uuid default null)
+returns boolean language plpgsql stable security definer set search_path=public, pg_temp as $$
+declare schedule jsonb;zone text; local_start timestamp;local_end timestamp;day_date date;start_min integer;end_min integer;windows int4multirange;
+begin
+  if not exists(select 1 from public.user_organizations where organization_id=p_org and user_id=p_owner and revoked_at is null) then return false;end if;
+  select a.schedule into schedule from public.attendant_availability a where a.organization_id=p_org and a.user_id=p_owner and a.is_available;
+  if not found or jsonb_typeof(schedule->'windows')<>'array' then return false;end if;
+  zone:=coalesce(nullif(schedule->>'timezone',''),'America/Sao_Paulo');
+  if not exists(select 1 from pg_timezone_names where name=zone) then return false;end if;
+  local_start:=p_start at time zone zone;local_end:=p_end at time zone zone;day_date:=local_start::date;
+  if local_end::date<>day_date and local_end::time<>'00:00:00' then return false;end if;
+  start_min:=extract(hour from local_start)::int*60+extract(minute from local_start)::int;
+  end_min:=case when local_end::date<>day_date then 1440 else extract(hour from local_end)::int*60+extract(minute from local_end)::int end;
+  if end_min<=start_min then return false;end if;
+  select range_agg(r) into windows from (
+    select int4range(split_part(w->>'start',':',1)::int*60+split_part(w->>'start',':',2)::int,
+      case when w->>'end'='23:59' then 1440 else split_part(w->>'end',':',1)::int*60+split_part(w->>'end',':',2)::int end,'[)') r
+      from jsonb_array_elements(schedule->'windows') w where (w->>'dow')::int=extract(dow from local_start)::int
+    union all select int4range(start_minute,end_minute,'[)') from public.calendar_availability_exceptions
+      where organization_id=p_org and user_id=p_owner and exception_date=day_date and not is_unavailable
+  ) x;
+  if not coalesce(windows @> int4range(start_min,end_min,'[)'),false) then return false;end if;
+  if exists(select 1 from public.calendar_availability_exceptions where organization_id=p_org and user_id=p_owner and exception_date=day_date and is_unavailable
+    and start_minute<end_min and end_minute>start_min) then return false;end if;
+  if exists(select 1 from public.calendar_appointments where organization_id=p_org and owner_user_id=p_owner and id is distinct from p_ignore
+    and status in ('pending','confirmed') and starts_at<p_end and ends_at>p_start
+    and not (p_type is not null and event_type_id=p_type
+      and starts_at-make_interval(mins=>(select buffer_before_minutes from public.calendar_event_types where organization_id=p_org and id=p_type))=p_start
+      and ends_at+make_interval(mins=>(select buffer_after_minutes from public.calendar_event_types where organization_id=p_org and id=p_type))=p_end
+      and service_occurrence_id is not null and service_booking_mode in ('collective_limited','collective_unlimited'))) then return false;end if;
+  if exists(select 1 from public.calendar_service_blocks where organization_id=p_org and scope_kind='professional' and owner_user_id=p_owner and archived_at is null
+    and starts_at<p_end and ends_at>p_start) then return false;end if;
+  return true;
+exception when invalid_text_representation or data_exception then return false;
+end $$;
+revoke all on function public.fn_calendar_service_person_available(uuid,uuid,timestamptz,timestamptz,uuid,uuid) from public,anon,authenticated;
+grant execute on function public.fn_calendar_service_person_available(uuid,uuid,timestamptz,timestamptz,uuid,uuid) to service_role;
+
+-- ---- o aviso de janela fechada é um por canal (migration 1276) ----
+with repetidas as (
+  select id,
+         row_number() over (partition by organization_id, ref_id order by created_at asc, id asc) as ordem
+    from public.agent_inbox_items
+   where status = 'open'
+     and ref_kind = 'janela_de_envio_fechada'
+)
+update public.agent_inbox_items i
+   set status = 'resolved',
+       resolved_at = now()
+  from repetidas r
+ where i.id = r.id
+   and r.ordem > 1;
+
+create unique index if not exists agent_inbox_janela_fechada_aberto_unico
+  on public.agent_inbox_items (organization_id, ref_id)
+  where status = 'open' and ref_kind = 'janela_de_envio_fechada';
+
+-- ---- o aviso de cache hit é um por organização (migration 1282) ----
+with repetidas as (
+  select id,
+         row_number() over (partition by organization_id order by created_at asc, id asc) as ordem
+    from public.agent_inbox_items
+   where status = 'open'
+     and ref_kind = 'cache_hit_ratio'
+)
+update public.agent_inbox_items i
+   set status = 'resolved',
+       resolved_at = now()
+  from repetidas r
+ where i.id = r.id
+   and r.ordem > 1;
+
+create unique index if not exists agent_inbox_cache_hit_um_aberto_por_org_unico
+  on public.agent_inbox_items (organization_id)
+  where status = 'open' and ref_kind = 'cache_hit_ratio';
+
+-- ---- pausa de canal condicional ao estado lido (migration 1277) ----
+create or replace function public.fn_definir_pausa_de_canal_condicional(
+  p_org uuid,
+  p_canal uuid,
+  p_desativado boolean,
+  p_origem text,
+  p_agenda uuid,
+  p_disabled_esperado boolean,
+  p_origem_esperada text,
+  p_agenda_esperada uuid
+)
+returns integer
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_metadata jsonb;
+begin
+  if p_disabled_esperado is null then
+    raise exception 'estado esperado do canal inválido' using errcode = '22023';
+  end if;
+
+  -- Trava a linha ANTES de conferir. A leitura da rodada é uma cópia; o que
+  -- vale é a linha de AGORA, e ninguém escreve nela entre a conferência e a
+  -- delegação (as duas rodam na mesma transação).
+  select metadata
+    into v_metadata
+    from public.channel_sessions
+   where organization_id = p_org
+     and id = p_canal
+     and archived_at is null
+   for no key update;
+
+  if not found then
+    return 0;
+  end if;
+
+  -- Leitura estrita, a mesma de `canalDesativado`: ausente/nulo/outro valor =
+  -- ligado. Só o booleano `true` conta como desligado.
+  if (coalesce(v_metadata -> 'disabled', 'false'::jsonb) = 'true'::jsonb) is distinct from p_disabled_esperado then
+    return -1;
+  end if;
+
+  -- Pausado, a origem diz de QUEM é a pausa. Sem ela, a retomada de fim de
+  -- janela não distingue a pausa manual feita no meio (o defeito desta issue).
+  if p_disabled_esperado then
+    if p_origem_esperada is not null
+       and (v_metadata ->> 'disabled_by') is distinct from p_origem_esperada then
+      return -1;
+    end if;
+
+    if p_agenda_esperada is not null
+       and (v_metadata ->> 'disabled_schedule_id') is distinct from p_agenda_esperada::text then
+      return -1;
+    end if;
+  end if;
+
+  -- O corpo e a assinatura da 0626 ficam INTACTOS: o caminho manual continua
+  -- delegando nela sem condição; aqui ela só é chamada quando o estado confere.
+  return public.fn_definir_pausa_de_canal(p_org, p_canal, p_desativado, p_origem, p_agenda);
+end;
+$$;
+
+revoke execute on function public.fn_definir_pausa_de_canal_condicional(uuid, uuid, boolean, text, uuid, boolean, text, uuid)
+  from public, anon, authenticated;
+grant execute on function public.fn_definir_pausa_de_canal_condicional(uuid, uuid, boolean, text, uuid, boolean, text, uuid)
+  to service_role;
+
+notify pgrst, 'reload schema';
+
+-- ---- devolução ao rodízio só sem resposta humana (migration 1279) ----
+create or replace function public.fn_conversation_release_if_unanswered(
+  p_organization_id uuid,
+  p_conversation_id uuid,
+  p_expected_assignee uuid,
+  p_entregue_em timestamptz
+) returns boolean
+language plpgsql
+set search_path = public
+as $$
+begin
+  -- A MESMA entrega: o dono lido e nenhuma atribuição depois dela.
+  perform 1
+    from public.conversations
+   where id = p_conversation_id
+     and organization_id = p_organization_id
+     and assigned_to_user_id is not distinct from p_expected_assignee
+     and coalesce(assigned_at, '-infinity') <= p_entregue_em
+   for no key update;
+  if not found then
+    return false;
+  end if;
+
+  -- Resposta humana: fala de saída da equipe ou em nome de uma pessoa. Reação,
+  -- aviso de sistema, histórico importado e a saudação automática do app (1272)
+  -- não são alguém respondendo.
+  if exists (
+    select 1
+      from public.messages
+     where organization_id = p_organization_id
+       and conversation_id = p_conversation_id
+       and direction = 'outbound'
+       and (sent_via in ('user', 'crm', 'external_device') or sent_on_behalf_of_user_id is not null)
+       and type not in ('reaction', 'system')
+       and coalesce(metadata ->> 'historico_importado', '') <> 'true'
+       and coalesce(metadata ->> 'resposta_automatica_do_app', '') <> 'true'
+       and created_at > p_entregue_em
+  ) then
+    return false;
+  end if;
+
+  return exists (
+    select 1
+      from public.fn_conversation_assign(
+        p_organization_id, p_conversation_id, null, 'release', p_expected_assignee, true)
+  );
+end;
+$$;
+
+revoke execute on function public.fn_conversation_release_if_unanswered(uuid, uuid, uuid, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.fn_conversation_release_if_unanswered(uuid, uuid, uuid, timestamptz)
+  to service_role;
+
+-- A marca nasce na transação que solta o dono, e só a chave desta regra é
+-- gravada: o resto de `metadata` é de outros módulos.
+create or replace function public.fn_conversation_return_to_routing(
+  p_organization_id uuid,
+  p_conversation_id uuid,
+  p_expected_assignee uuid,
+  p_entregue_em timestamptz,
+  p_marca jsonb
+) returns boolean
+language plpgsql
+set search_path = public
+as $$
+begin
+  if not public.fn_conversation_release_if_unanswered(
+    p_organization_id, p_conversation_id, p_expected_assignee, p_entregue_em) then
+    return false;
+  end if;
+
+  update public.conversations
+     set metadata = case when jsonb_typeof(metadata) = 'object' then metadata else '{}'::jsonb end
+                    || jsonb_build_object('devolucao_ao_rodizio', p_marca)
+   where id = p_conversation_id
+     and organization_id = p_organization_id;
+  return true;
+end;
+$$;
+
+revoke execute on function public.fn_conversation_return_to_routing(uuid, uuid, uuid, timestamptz, jsonb)
+  from public, anon, authenticated;
+grant execute on function public.fn_conversation_return_to_routing(uuid, uuid, uuid, timestamptz, jsonb)
+  to service_role;
+
+notify pgrst, 'reload schema';
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria

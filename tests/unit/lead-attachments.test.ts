@@ -125,7 +125,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: h.consulta,
     rpc: h.rpc,
-    storage: { from: () => ({ upload: h.upload, remove: h.remove, createSignedUrl: h.assinar }) },
+    storage: { from: () => ({ upload: h.upload, remove: h.remove, createSignedUrl: h.assinar, info: async () => ({ data: { contentType: "application/pdf" }, error: null }) }) },
   }),
 }));
 
@@ -237,6 +237,14 @@ describe("GET da mídia do anexo", () => {
     expect(res.headers.get("location")).toBe("https://storage.local/assinado");
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(h.assinar).toHaveBeenCalledWith(CAMINHO, 60);
+  });
+
+  it("anexo HTML da própria organização: o link sai como download, não abre como página", async () => {
+    h.db.crm_lead_attachments![0]!.mime_type = "text/html";
+    await GET_MIDIA(new NextRequest("http://localhost/x"), {
+      params: Promise.resolve({ id: LEAD, attachmentId: ANEXO }),
+    });
+    expect(h.assinar).toHaveBeenCalledWith(CAMINHO, 60, { download: true });
   });
 });
 

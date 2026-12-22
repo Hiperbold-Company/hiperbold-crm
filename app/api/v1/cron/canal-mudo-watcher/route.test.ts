@@ -153,7 +153,7 @@ describe("canal-mudo-watcher", () => {
       ref_id: CANAL,
     });
     // O corpo diz a SAÍDA, não só o diagnóstico: quem lê precisa saber o que fazer.
-    expect(String(cap.avisos[0]!.body)).toMatch(/Conexões/);
+    expect(String(cap.avisos[0]!.body)).toMatch(/IA › Agentes/);
   });
 
   it("não abre um segundo aviso enquanto o primeiro está aberto", async () => {
@@ -266,7 +266,9 @@ describe("canal-mudo-watcher", () => {
     expect(corpo).toMatch(/está pausado/);
     expect(corpo).toMatch(/IA › Agentes/);
     // O diagnóstico de antes continua: o aviso não mente sobre o modo de teste.
-    expect(corpo).toContain("Este canal está em modo de teste");
+    expect(corpo).toContain("O canal «instagram · loja» está em modo de teste");
+    // A saída é a do bloqueio, sem mandar autorizar número antes.
+    expect(corpo).not.toContain("autorize os números de teste");
   });
 
   it("nenhum agente nem roteador: o corpo diz que falta agente, não testador", async () => {
@@ -312,7 +314,8 @@ describe("canal-mudo-watcher", () => {
 
     const corpo = String(cap.avisos[0]!.body);
     expect(corpo).not.toMatch(/Nenhum agente|pausado|roteador/i);
-    expect(corpo).toContain("Este canal está em modo de teste e não tem nenhum número autorizado");
+    expect(corpo).toContain("O canal «WhatsApp loja» está em modo de teste e não tem nenhum número autorizado");
+    expect(String(cap.avisos[0]!.title)).toContain("O canal «WhatsApp loja»");
   });
 
   it("leitura do atendimento que falha NÃO derruba a rodada: vale a régua de antes", async () => {

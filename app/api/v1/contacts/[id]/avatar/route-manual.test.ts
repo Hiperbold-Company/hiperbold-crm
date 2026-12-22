@@ -429,6 +429,8 @@ describe("DELETE — desfaz só o que é nosso", () => {
     await DELETE(reqDelete(), PARAMS);
 
     expect(REMOCOES).toHaveLength(0);
+    // Pede a foto de novo: só o carimbo muda (o caminho fica na ficha).
+    expect(UPDATES).toEqual([{ avatar_updated_at: new Date(0).toISOString() }]);
   });
 
   it("contato de outra organização é 404", async () => {
