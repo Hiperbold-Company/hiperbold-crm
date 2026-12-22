@@ -13,7 +13,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { env } from "@/lib/env";
 import { drainEventLog } from "@/lib/event-log/drain";
 import { comOrigemDeRequest } from "@/lib/event-log/origem-do-dreno";
-import { ensureHandlersRegistered } from "@/lib/event-log/register-handlers";
 import { idsDoContatoEGemeos } from "@/lib/channels/contato-por-telefone";
 import { aplicarTextoNosFollowups } from "@/lib/followup/aplicar-inbound";
 import {
@@ -214,6 +213,9 @@ export async function drenarEventosDoInbound(
   inbound?: SinalDeInbound,
 ): Promise<void> {
   try {
+    // Carregado aqui, e não no topo: o registro importa todo handler, e um deles (a derivação de
+    // mídia) chega a este módulo pela escalação. No topo, o ciclo derrubava o handler na partida.
+    const { ensureHandlersRegistered } = await import("@/lib/event-log/register-handlers");
     ensureHandlersRegistered();
     try {
       // ⚠️ MARCADO COMO "dentro de requisição". Este dreno roda no meio do

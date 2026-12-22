@@ -117,6 +117,18 @@ function importsDeQuemEnvia(arquivo: string, texto: string): string[] {
 const TABELAS_DA_CONVERSA = new Set(["messages", "conversations", "contacts"]);
 const ESCRITAS = new Set(["insert", "update", "upsert", "delete"]);
 
+/**
+ * O alcance da cola é varrido uma vez por sabotagem, e só o texto dela muda: a leitura de cada
+ * módulo depende só do texto, então se guarda. Não muda o que é varrido.
+ */
+function porTexto<T>(ler: (texto: string) => T): (texto: string) => T {
+  const lidos = new Map<string, T>();
+  return (texto) => {
+    if (!lidos.has(texto)) lidos.set(texto, ler(texto));
+    return lidos.get(texto)!;
+  };
+}
+
 function fonteDe(texto: string): ts.SourceFile {
   return ts.createSourceFile("x.ts", texto, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 }
@@ -153,15 +165,15 @@ function textosDoCodigo(texto: string): string[] {
 }
 
 /** `pool.query("update public.contacts …")` e afins, em qualquer literal do código. */
-function escritasEmSqlCru(texto: string): string[] {
+const escritasEmSqlCru = porTexto((texto: string): string[] => {
   return textosDoCodigo(texto).flatMap((t) => {
     const achado = ESCRITA_EM_SQL.exec(t);
     return achado ? [`SQL cru: ${achado[0]}`] : [];
   });
-}
+});
 
 /** Os módulos que o arquivo carrega ao rodar — `import type`/`export type` não contam. */
-function modulosImportados(texto: string): string[] {
+const modulosImportados = porTexto((texto: string): string[] => {
   const modulos: string[] = [];
   const visitar = (no: ts.Node): void => {
     const soTipo =
@@ -187,7 +199,7 @@ function modulosImportados(texto: string): string[] {
   };
   visitar(fonteDe(texto));
   return modulos;
-}
+});
 
 /**
  * As funções do banco que a cerca CONHECE e sabe que não tocam na conversa. Entra
@@ -213,7 +225,7 @@ const TABELA_DESCONHECIDA = "<tabela que não é texto fixo>";
  * admin.from(…)`), no mesmo arquivo. `.from(tabela)` com uma variável vale
  * como tabela desconhecida, e `.rpc(…)` reprova sempre.
  */
-function escritasNaConversa(texto: string): string[] {
+const escritasNaConversa = porTexto((texto: string): string[] => {
   const achadas: string[] = [];
   const fonte = fonteDe(texto);
   const iniciais = new Map<string, ts.Expression>();
@@ -267,7 +279,7 @@ function escritasNaConversa(texto: string): string[] {
   };
   visitar(fonte);
   return achadas;
-}
+});
 
 type Modulo = { arquivo: string; texto: string };
 
