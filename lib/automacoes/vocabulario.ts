@@ -8,6 +8,7 @@
  * português, e é assim que o servidor as chama (histórico em
  * `eventos-legiveis.ts`, validação de publicação).
  */
+import { DESFECHO_FINAL_DO_CASO } from "@/lib/escalacao/desfecho";
 import type { NovaConditionCheck, QuestionValidation } from "@/lib/followup/graph-schema";
 import { rotuloDoMotivoDePerda } from "@/lib/schemas/leads";
 
@@ -568,6 +569,7 @@ export const MAPAS_DA_AUTOMACAO: ReadonlyArray<Record<string, string>> = [
   MODOS_DA_PALAVRA_CHAVE_ROTULOS,
   MODOS_DO_COMENTARIO_ROTULOS,
   EVENTOS_DE_AGENDAMENTO_ROTULOS,
+  DESFECHO_FINAL_DO_CASO,
   REGRAS_NOVAS,
   VIAS_DA_ETAPA,
   POLITICAS_DE_REENTRADA,

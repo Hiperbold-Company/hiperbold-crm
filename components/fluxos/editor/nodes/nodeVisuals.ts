@@ -4,7 +4,7 @@ import { Bell, Play, Clock, GitBranch, Brain, ChatCircle, ChatsCircle, ArrowsClo
 import { fraseDaAcao, fraseDaOperacao, GATILHOS_DA_AUTOMACAO, type NomesDaAutomacao } from "@/lib/automacoes/vocabulario";
 import type { FollowupFlowSurface } from "@/lib/followup/api-schemas";
 import { configHttpEmBranco } from "@/lib/automacoes/http";
-import { desfechoDoCaso } from "@/lib/escalacao/desfecho";
+import { DESFECHO_FINAL_DO_CASO } from "@/lib/escalacao/desfecho";
 import { DESFECHOS_DO_CASO, PERCENTUAL_PADRAO_DO_SORTEIO, ramosDoSorteioConfig, type AutomacaoTrigger } from "@/lib/automacoes/schemas";
 import type { FlowNode, NodeType } from "@/lib/followup/graph-schema";
 import { RESULTADOS_DO_FIM } from "@/lib/followup/vocabulario";
@@ -344,7 +344,7 @@ function intervalo(minMs: number, maxMs: number, t: (texto: string) => string): 
 function resumoDoGatilho(g: AutomacaoTrigger, t: (texto: string) => string): string {
   if (g.kind !== "case_closed" || !Array.isArray(g.outcomes)) return t(GATILHOS_DA_AUTOMACAO[g.kind]);
   const [unico] = g.outcomes;
-  if (g.outcomes.length === 1 && unico) return `${t("Caso encerrado")} · ${t(desfechoDoCaso(unico))}`;
+  if (g.outcomes.length === 1 && unico) return `${t("Caso encerrado")} · ${t(DESFECHO_FINAL_DO_CASO[unico])}`;
   if (g.outcomes.length > 0 && g.outcomes.length < DESFECHOS_DO_CASO.length)
     return t("Caso encerrado · {n} desfechos").replace("{n}", String(g.outcomes.length));
   return t("Caso encerrado");

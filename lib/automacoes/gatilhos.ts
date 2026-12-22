@@ -15,7 +15,7 @@
 import type { EventRow } from "@/lib/event-log/dispatcher";
 import { ORIGEM_DA_PLANILHA } from "@/lib/leads/planilha";
 import { normalizarTag } from "@/lib/contacts/tag-normalizada";
-import { desfechoDoCaso } from "@/lib/escalacao/desfecho";
+import { DESFECHO_FINAL_DO_CASO } from "@/lib/escalacao/desfecho";
 import {
   DESFECHOS_DO_CASO,
   automacaoTriggerConfigSchema,
@@ -608,7 +608,7 @@ export function varsDoGatilho(fato: FatoDeGatilho, eventId: string): Record<stri
         case_id: fato.case_id,
         conversation_id: fato.conversation_id,
         // O mesmo nome que a Central mostra: serve ao texto e à condição (`{{gatilho.desfecho}}`).
-        desfecho: desfechoDoCaso(fato.desfecho),
+        desfecho: DESFECHO_FINAL_DO_CASO[fato.desfecho],
         ...(fato.lead_id ? { lead_id: fato.lead_id } : {}),
       });
   }

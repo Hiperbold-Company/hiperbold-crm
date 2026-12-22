@@ -7,12 +7,17 @@
  * genérico: vocabulário que chega do banco nunca derruba a tela.
  */
 
-const DESFECHO_POR_STATUS: Record<string, string> = {
-  awaiting_human: "Em andamento, aguardando você",
-  awaiting_lead: "Em andamento, aguardando o cliente",
+/** Os três status finais: o que o gatilho "Caso encerrado na Central" das automações oferece. */
+export const DESFECHO_FINAL_DO_CASO = {
   resolved: "Resolvido",
   escalated: "Passou para atendimento humano",
   cancelled: "Encerrado sem necessidade",
+} as const;
+
+const DESFECHO_POR_STATUS: Record<string, string> = {
+  awaiting_human: "Em andamento, aguardando você",
+  awaiting_lead: "Em andamento, aguardando o cliente",
+  ...DESFECHO_FINAL_DO_CASO,
 };
 
 export function desfechoDoCaso(status: string): string {

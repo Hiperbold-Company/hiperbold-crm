@@ -15,7 +15,7 @@ import { useActiveOrg } from "@/hooks/auth/AuthProvider";
 import { channelLabel, useChannelSessions } from "@/hooks/channels/useChannelSessions";
 import { useEtiquetasParaEscolher } from "@/hooks/contacts/useEtiquetasParaEscolher";
 import { useT } from "@/hooks/i18n/useT";
-import { desfechoDoCaso } from "@/lib/escalacao/desfecho";
+import { DESFECHO_FINAL_DO_CASO } from "@/lib/escalacao/desfecho";
 import {
   DESFECHOS_DO_CASO,
   EVENTOS_DE_AGENDAMENTO,
@@ -553,7 +553,7 @@ function CamposDoCasoEncerrado({
           <Marcador
             key={d}
             id={`${prefixo}-desfecho-${d}`}
-            rotulo={t(desfechoDoCaso(d))}
+            rotulo={t(DESFECHO_FINAL_DO_CASO[d])}
             marcado={g.outcomes.includes(d)}
             onChange={(m) =>
               onChange({
