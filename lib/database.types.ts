@@ -50,6 +50,7 @@ export type Database = {
           created_at: string;
           currency: string | null;
           detail: string | null;
+          envio_destino: string | null;
           envio_iniciado_em: string | null;
           envio_token: string | null;
           event_id: string | null;
@@ -76,6 +77,7 @@ export type Database = {
           created_at?: string;
           currency?: string | null;
           detail?: string | null;
+          envio_destino?: string | null;
           envio_iniciado_em?: string | null;
           envio_token?: string | null;
           event_id?: string | null;
@@ -101,6 +103,7 @@ export type Database = {
           created_at?: string;
           currency?: string | null;
           detail?: string | null;
+          envio_destino?: string | null;
           envio_iniciado_em?: string | null;
           envio_token?: string | null;
           event_id?: string | null;
@@ -20180,12 +20183,17 @@ export type Database = {
         };
         Returns: undefined;
       };
+      fn_encerrar_compra_meta: {
+        Args: { p_atual?: string; p_destino?: string; p_lead: string; p_org: string };
+        Returns: boolean;
+      };
       fn_enfileirar_compra_meta: {
         Args: { p_evento: string; p_lead: string; p_org: string };
         Returns: undefined;
       };
       fn_reservar_compra_meta: {
         Args: {
+          p_destino?: string;
           p_lead: string;
           p_moeda_conversa?: string;
           p_org: string;
@@ -20195,6 +20203,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      fn_varrer_compras_meta_sem_resposta: { Args: { p_limite?: number }; Returns: number };
       fn_solicitar_reenvio_meta_ctwa_click: {
         Args: { p_click: string; p_org: string };
         Returns: boolean;

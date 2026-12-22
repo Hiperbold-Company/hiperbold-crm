@@ -8415,5 +8415,6 @@
   "O contato não tem mais a origem do anúncio. Nada foi enviado.": "该联系人已没有广告来源信息，未发送任何内容。",
   "O valor desta venda já tinha sido enviado à Meta neste negócio.": "此销售的金额已在该商机中发送给 Meta。",
   "O valor deste negócio já foi enviado à Meta pelas vendas registradas nele.": "此商机的金额已通过其中登记的销售发送给 Meta。",
-  "A Meta não confirmou se recebeu este envio, e o prazo para repetir sem contar em dobro acabou. O valor fica contado como enviado. O que ainda faltar do negócio vai em outro envio.": "Meta 未确认是否收到此次发送，且可安全重发而不重复计算的期限已过。该金额按已发送计算，商机剩余金额将通过另一次发送提交。"
+  "A Meta não confirmou se recebeu este envio, e o prazo para repetir sem contar em dobro acabou. O valor fica contado como enviado. O que ainda faltar do negócio vai em outro envio.": "Meta 未确认是否收到此次发送，且可安全重发而不重复计算的期限已过。该金额按已发送计算，商机剩余金额将通过另一次发送提交。",
+  "A moeda deste negócio mudou depois de um envio à Meta. Para não contar em dobro, o valor na moeda nova não é enviado sozinho. Se a moeda estiver errada, corrija no negócio e use o botão de reprocessamento.": "此商机的币种在向 Meta 发送后已更改。为避免重复计算，新币种的金额不会自动发送。如果币种有误，请在商机中更正，然后使用重新处理按钮。"
 }

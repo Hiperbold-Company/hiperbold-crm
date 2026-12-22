@@ -260,12 +260,12 @@ export async function processarConversao(
   let compra: CompraReservada | null = null;
   /** O negócio não tem valor: se houver, ele vem da conversa, e o banco confere de novo sob a trava. */
   let semValorNoNegocio = false;
-  const conferirCompra = async (reservar: boolean): Promise<HandlerResult | null> => {
+  const conferirCompra = async (reservar: boolean, destino?: string): Promise<HandlerResult | null> => {
     const daConversa =
       semValorNoNegocio && valorDaVenda !== null
         ? { valorCentavos: valorDaVenda, moeda: moedaDaVenda ?? "BRL" }
         : undefined;
-    const c = await reservarCompra(admin, row.organization_id, lead.id, vendaId, reservar, daConversa);
+    const c = await reservarCompra(admin, row.organization_id, lead.id, vendaId, reservar, daConversa, destino);
     if (c.acao !== "enviar" && c.acao !== "sem_valor") return ok("skipped", c.acao);
     chave = c.evento;
     eventoId = c.eventoId;
@@ -401,7 +401,7 @@ export async function processarConversao(
       if (canal && valorPodeVirDaConversa) await lerOValorNaConversa();
       if (canal && (qualificacao !== undefined || valorDaVenda !== null)) {
         if (compraDaMeta) {
-          const saida = await conferirCompra(true);
+          const saida = await conferirCompra(true, canal.destino);
           if (saida) return saida;
         }
         const pelo = await canal.reportar({
@@ -496,7 +496,7 @@ export async function processarConversao(
   }
 
   if (compraDaMeta) {
-    const saida = await conferirCompra(true);
+    const saida = await conferirCompra(true, credencial.credencial.datasetId);
     if (saida) return saida;
   }
 

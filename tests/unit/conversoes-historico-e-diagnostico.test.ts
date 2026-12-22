@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { lerPendencias, MOTIVO_LEGIVEL, semReenvio } from "@/lib/conversoes/estado-da-conexao";
 import {
   inicioDoPeriodo,
   lerDiagnosticoGoogle,
@@ -35,6 +36,24 @@ function adminGravador(respostas: Record<string, unknown>) {
     },
   };
 }
+
+describe("a lista de pendências da compra da Meta", () => {
+  it("envio sem confirmação e moeda trocada continuam nela; o que não falta enviar, não", async () => {
+    let filtro = "";
+    const q: Record<string, unknown> = { or: (f: string) => ((filtro = f), q), then: (ok: (v: unknown) => unknown) => ok({ data: [] }) };
+    for (const m of ["select", "eq", "neq", "order", "limit"]) q[m] = () => q;
+    await lerPendencias({ from: () => q } as never, "org");
+    expect(filtro).toContain("ja_contada_no_ganho");
+    for (const motivo of ["envio_sem_confirmacao", "moeda_trocada"]) {
+      expect(filtro).not.toContain(motivo);
+      expect(MOTIVO_LEGIVEL[motivo]).toBeTruthy();
+    }
+  });
+  it("sem botão só para o que não pode se repetir", () => {
+    expect(["envio_sem_confirmacao", "venda_excluida", "venda_excluida_envio_incerto"].map(semReenvio)).toEqual([true, true, true]);
+    expect(["moeda_trocada", "recusado_pela_plataforma", "sem_conexao", null].map(semReenvio)).toEqual([false, false, false, false]);
+  });
+});
 
 describe("filtros do histórico vindos da URL", () => {
   it("valor desconhecido cai no padrão e a busca perde o que não é texto", () => {

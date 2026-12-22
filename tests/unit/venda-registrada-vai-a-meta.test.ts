@@ -174,6 +174,12 @@ describe("a venda registrada sai como compra", () => {
     expect(recebidos).toHaveLength(1);
   });
 
+  it("a reserva leva o conjunto de dados que vai receber, e nunca o token", async () => {
+    await conversaoDeVendaHandler.handle(daVenda());
+    expect(pedidos.map((p) => p.p_destino)).toEqual([undefined, "123"]);
+    expect(JSON.stringify(pedidos)).not.toContain("token-decifrado");
+  });
+
   it("os outros consumidores do mesmo evento não o pegam", async () => {
     for (const h of [conversaoDeEtapaMetaHandler, conversaoDeNascimentoMetaHandler, conversaoDeQualificacaoHandler])
       expect((await h.handle(daVenda())).detail).toMatch(/^(outro_evento|entidade_invalida)$/);
@@ -213,7 +219,7 @@ describe("a reserva só é solta quando a Meta com certeza não recebeu", () => 
 
 describe("quem não vai, e por quê", () => {
   it("o que o banco já decidiu (antiga, excluída, coberta) sai sem envio", async () => {
-    for (const acao of ["venda_antiga", "venda_excluida", "ja_contada_no_ganho"]) {
+    for (const acao of ["venda_antiga", "venda_excluida", "ja_contada_no_ganho", "moeda_trocada", "envio_sem_confirmacao"]) {
       reserva = { acao };
       expect((await conversaoDeVendaHandler.handle(daVenda())).detail).toBe(acao);
     }
