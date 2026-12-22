@@ -79,6 +79,12 @@ function makeCtx(
         call.nots.push([col, op, val]);
         return chain;
       },
+      // A exclusão de pessoais mantém o negócio SEM contato (`NULL not in` o descartaria).
+      or: (expr: string) => {
+        const m = /^contact_id\.is\.null,contact_id\.not\.in\.(\(.*\))$/.exec(expr);
+        call.nots.push(["contact_id", "in", m?.[1] ?? `filtro inesperado: ${expr}`]);
+        return chain;
+      },
       limit: () => chain,
       order: (col: string) => {
         call.orders.push(col);

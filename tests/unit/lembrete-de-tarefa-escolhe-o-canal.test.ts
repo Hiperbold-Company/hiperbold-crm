@@ -60,12 +60,18 @@ function banco() {
       const linhas = () => (tabelas[tabela]?.() ?? []).filter((l) => filtros.every((f) => f(l)));
       const q: Record<string, unknown> = {};
       const mesmo = () => q;
+      // Vencidas e a vencer são duas consultas: sem o prazo, a mesma tarefa sairia nas duas.
+      const prazo = (passa: (a: string, b: string) => boolean) => (coluna: string, valor: string) => {
+        if (coluna === "due_date") filtros.push((l) => passa(String(l[coluna]), valor));
+        return q;
+      };
       Object.assign(q, {
         select: mesmo,
         not: mesmo,
         is: mesmo,
-        gte: mesmo,
-        lte: mesmo,
+        gt: prazo((a, b) => a > b),
+        gte: prazo((a, b) => a >= b),
+        lte: prazo((a, b) => a <= b),
         order: mesmo,
         limit: mesmo,
         eq: (coluna: string, valor: unknown) => {
