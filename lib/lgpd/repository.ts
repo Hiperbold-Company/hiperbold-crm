@@ -127,7 +127,8 @@ async function principalUnica(
  *
  * A ficha achada pode ter sido absorvida numa fusão: devolve a principal dela.
  *
- * L-03: returning null is valid — request is still logged.
+ * L-03: returning null is valid — request is still logged. Falha de leitura não é
+ * "ninguém": ela lança, para quem chama refazer em vez de fechar o pedido sem a pessoa.
  */
 export async function findContactByExternalId(
   organizationId: string,
@@ -146,9 +147,7 @@ export async function findContactByExternalId(
     .limit(TETO_DE_FICHAS);
 
   if (err1) {
-    console.warn(
-      `[lgpd-customer-redact] findContactByExternalId (source_metadata) error: ${err1.message}`,
-    );
+    throw new Error(`findContactByExternalId (source_metadata): ${err1.message}`);
   }
 
   const peloId = await principalUnica(admin, organizationId, bySourceMeta);
@@ -165,9 +164,7 @@ export async function findContactByExternalId(
       .limit(TETO_DE_FICHAS);
 
     if (err2) {
-      console.warn(
-        `[lgpd-customer-redact] findContactByExternalId (email fallback) error: ${err2.message}`,
-      );
+      throw new Error(`findContactByExternalId (email): ${err2.message}`);
     }
 
     const peloEmail = await principalUnica(admin, organizationId, byEmail);
