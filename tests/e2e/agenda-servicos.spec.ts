@@ -241,8 +241,8 @@ test("responsáveis da agenda usam nome ou e-mail, mantêm IDs e isolam membros 
   await page.goto("/app/settings/tenant/agenda");
   await page.getByRole("button", { name: "Configurar Serviço de identidade fictício", exact: true }).click();
   await page.getByText("Opções adicionais · 0 profissionais · 0 recursos", { exact: true }).click();
-  await expect(page.getByRole("checkbox", { name: "Joana Fictícia", exact: true })).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: unnamed.email, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Incluir Joana Fictícia", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Incluir ${unnamed.email}`, exact: true })).toBeVisible();
   await page.screenshot({ path: "evidence/agenda-responsaveis-profissionais.png", fullPage: true });
   await page.goto("/app/agenda");
   await expect(page.getByRole("button", { name: `Ver só a agenda de ${unnamed.email}`, exact: true })).toBeVisible();
