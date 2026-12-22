@@ -8,6 +8,110 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.31.0] — 2026-12-22
+
+### Adicionado
+
+- **Assumir conversa que já está com um colega** O botão "Assumir" agora aparece também na conversa que já está com outro atendente, para quem é atendente ou acima e já enxerga a conversa. Quem assume passa a ser o responsável.
+
+### Alterado
+
+- **Avisos do topo podem ser fechados** Os avisos de e-mail sem configurar, de pedidos LGPD em risco, de teste grátis e de assinatura cancelada têm um botão de fechar. Eles voltam quando a situação muda ou em uma nova sessão. Pagamento em aberto e teste encerrado continuam sempre visíveis.
+
+- **Senha nova pede 12 caracteres** Criar conta (inclusive pelo convite e pelo link por país) e trocar ou recuperar a senha agora pedem pelo menos 12 caracteres. Senhas muito comuns e senhas que contêm o nome da marca ou o próprio e-mail são recusadas, e a tela diz o motivo.
+
+  Quem já tem conta continua entrando com a senha que usa hoje, mesmo que ela seja mais curta.
+
+### Corrigido
+
+- **Painel da plataforma mostra tudo e não esconde falha** O filtro de empresas em Auditoria e em Usuários traz todas as empresas, não só a primeira página. O cartão de orçamento de IA usa o gasto do mês e mostra "indisponível" quando a leitura falha, em vez de zero. O detalhe da auditoria exibe o navegador por inteiro.
+
+- **Ajustes na agenda: dias fechados e novo tipo de agendamento** Depois das 21h o bloqueio de hoje continua na lista. Cada pessoa pode fechar o mesmo dia na própria agenda, e a lista mostra de quem é cada dia. Se um dos dias de uma repetição falhar, basta tentar de novo que só os que faltam são gravados. O segundo tipo de agendamento criado em seguida já vem com responsável, e quem usa o teclado vê em que campo está.
+
+- **Agente marca a reunião mesmo sem e-mail de convidado** O agente às vezes preenchia um e-mail de exemplo de convidado, que é opcional, quando não tinha o dado, e a reunião não era marcada. Agora o e-mail de exemplo é ignorado.
+
+- **O agente considera todas as mensagens que o cliente mandou em seguida** Quando o cliente escreve "oi" e logo depois faz a pergunta, o agente agora recebe as duas mensagens em destaque e responde às duas numa resposta só. Antes ele podia responder apenas à primeira e deixar a pergunta sem resposta.
+
+- **Anexo acima de 50 MB é recusado na hora de escolher** Na conversa, um arquivo acima de 50 MB agora é recusado assim que você o escolhe, sem esperar o envio terminar para avisar.
+
+- **O texto do campo de mensagem cabe numa linha no celular** Em telas estreitas, o campo de mensagem mostra uma frase mais curta em vez de quebrar em duas linhas.
+
+- **Arquivo de catálogo cortado não desativa produtos** Quando o arquivo CSV ou XML do catálogo chega pela metade, ele é recusado inteiro e os produtos continuam ativos. Planilhas com linhas vazias antes do cabeçalho voltam a ter as colunas reconhecidas.
+
+- **A próxima resposta mantém a mensagem que você escolheu citar** Se você escolher outra mensagem para responder enquanto a anterior ainda está saindo, a nova citação continua na caixa.
+
+- **A configuração inicial diz por que não avançou** Quando a verificação em duas etapas, a permissão ou o pagamento do plano impede uma etapa da configuração inicial, a tela mostra o motivo certo. Editar os servidores MCP de um agente passa a exigir o código da verificação em duas etapas de quem a usa.
+
+  Ao voltar de um pagamento ou de uma autorização externa, a tela não mostra mais, por um instante, um texto sem formatação, e respeita o tema escuro.
+
+- **Contato: apagar telefone e campo de número** Apagar o telefone em Editar contato agora remove de verdade (quando a ficha tem telefones extras, o principal não pode ser removido, e o CRM avisa). Campo numérico preenchido pelo agente ou por integração volta a aparecer na ficha.
+
+- **Entrada mais direta e avisos mais claros** Entrar no CRM leva direto à tela certa, sem carregar a página duas vezes. Quem ainda não tem empresa ativa vê, nas páginas de IA, CRM, Análise e Configurações, um aviso com o caminho para configurar.
+
+  Quando o e-mail do convite não sai, a tela explica que é preciso copiar o link e enviar por outro canal.
+
+- **Aba esquecida do funil pausa a atualização ao vivo** O quadro do funil pausa a atualização em tempo real depois de um minuto com a aba escondida e relê tudo ao voltar.
+
+- **Busca e atalhos do funil** A busca do funil também acha pelo texto dos campos personalizados. Atalho do cartão sem o dado fica visível, desligado, dizendo o campo que falta, e endereço sem ponto no domínio não é mais aceito.
+
+- **Lembrete de tarefa com muitas vencidas** Muitas tarefas vencidas não impedem mais o lembrete das próximas.
+
+- **Contadores do menu sem redesenho ao abrir** Os contadores do menu não causam mais um redesenho da tela ao abrir.
+
+- **Negócios sem contato continuam visíveis** Em empresas com contatos marcados como pessoais, o agente e as integrações voltam a ver os negócios que não têm contato.
+
+- **Radar de negócios parados com funil grande** Com mais de 1.000 negócios abertos, o radar deixa de repetir "esfriou" nos mesmos negócios. Etapa com prazo menor que um dia também aparece no radar.
+
+  Empresas que o radar ainda não acompanhava passam a ser acompanhadas. Negócio que já estava parado antes disso entra sem gerar uma leva de avisos: o aviso sai só quando um negócio esfria daqui para a frente.
+
+- **Sugestão de retomar contato só quando faz sentido** A sugestão de retomar contato sai do cartão quando o negócio volta a andar, e a Central não avisa mais de sugestão vencida em negócio já fechado.
+
+- **Edição de tarefas e planos** Editar uma tarefa grava só o que você mudou: não reabre a que outra pessoa concluiu nem a prende ao negócio aberto. Excluir dois planos seguidos não traz o primeiro de volta.
+
+- **O aviso no celular diz de qual empresa veio e abre nela** Para quem atende mais de uma empresa: o aviso de mensagem nova mostra o nome da empresa (quando ela tem marca própria configurada) e, ao tocar, o sistema troca para a empresa certa antes de abrir a conversa.
+
+- **Ajustes na tela de conversas** A busca ganhou um X e a tecla Esc para limpar. O botão "Devolver ao automático" some assim que a devolução é confirmada. Quando as anotações do cliente não carregam, a tela avisa e oferece tentar de novo. A tela de conversas também deixa de se redesenhar sozinha ao abrir.
+
+- **Mídia que não chegou e mensagem apagada na conversa** Foto, áudio, vídeo ou documento sem arquivo agora mostra um aviso no lugar de um balão só com a hora, e mensagem de texto vazia deixa de aparecer. A mensagem apagada pelo atendente fica recolhida, com "ver" para mostrar o texto. Áudio em preparação não começa a tocar depois que você sai da conversa.
+
+- **Lembrete de tarefa sai pelo número que alcança a pessoa** O lembrete por WhatsApp prefere o número que aceita mensagem a qualquer hora. Se a empresa só tem rede social conectada, ou se a API oficial está fora da janela de 24 horas, o lembrete não é tentado e o motivo fica registrado. O aviso dentro do CRM continua chegando.
+
+- **Listas avisam quando há mais itens** Propostas, Importações, Empresas e Pessoas mostravam só parte dos registros sem avisar. Agora dizem que há mais.
+
+- **Conexão com servidor MCP usa o endereço conferido** Ao falar com o servidor MCP de um agente, o CRM conecta exatamente no endereço que passou pela conferência de segurança. Antes, o nome era consultado de novo e podia apontar para outro lugar.
+
+- **Importar e editar produtos sem apagar o que já estava salvo** Reimportar uma planilha só com preços não apaga mais o estoque, o custo, a marca nem a categoria: só muda a coluna que a planilha traz (célula vazia continua limpando). Texto digitado na quantidade agora é recusado com aviso, em vez de zerar o estoque. Salvar um produto que ficou aberto não desfaz o que uma importação atualizou nesse meio tempo.
+
+- **A IA responde em cada número da empresa e não repete resposta demorada** Quando o cliente escrevia para dois números da sua empresa quase ao mesmo tempo, a IA podia responder só no primeiro e deixar o segundo sem resposta. Agora cada conversa recebe a sua. Mensagens seguidas no mesmo número continuam virando uma resposta só.
+
+  Quando a IA levava mais de 10 minutos para terminar um atendimento, o sistema podia começar o mesmo atendimento de novo, e o cliente recebia partes de duas respostas. Agora isso não acontece enquanto o atendimento estiver em andamento.
+
+  Se um atendimento travar no meio, ele é liberado sozinho em cerca de 37 minutos. Quem ainda não tinha recebido resposta é atendido de novo; quem já tinha recebido parte dela não recebe a mensagem repetida.
+
+- **O agente não responde mais à pergunta anterior quando o cliente acabou de escrever** Se o cliente manda outra mensagem enquanto a resposta do agente está sendo conferida, essa resposta não sai: o atendimento seguinte lê tudo e responde às duas mensagens de uma vez. Vale para texto, áudio e mensagem com botões. Quando a primeira parte da resposta já foi enviada, o restante sai normalmente.
+
+  Uma reação do cliente (o "joinha" na mensagem, por exemplo) não cancela mais a resposta que estava a caminho. Ela também não faz a IA pular a pergunta que veio antes nem responder de novo.
+
+- **Tempo de espera e porcentagem mais fáceis de ler** No editor de fluxos, os cartões agora mostram o tempo em dias ou horas quando a conta é exata: "1 dia" no lugar de "1440 min", "2 h" no lugar de "120 min". Tempos quebrados continuam como estão ("90 min").
+
+  Em Métricas, na aba Origens, a coluna "Taxa de ganho" da tabela agora usa o separador decimal do idioma da tela ("71,4%" em português).
+
+  O "Ç" maiúsculo volta a mostrar a cedilha nos títulos: "AVALIAÇÃO" e "ORÇAMENTO" apareciam sem ela, porque a letra vinha incompleta no arquivo da fonte.
+
+- **O texto de um envio que falha não some mais** Quando você mandava duas mensagens seguidas e a primeira falhava, o texto dela se perdia. Agora cada envio que falha volta ao campo, na ordem em que foi enviado, acima do que você está digitando. Vale para resposta, nota interna e mensagem agendada. Se você trocou de conversa enquanto a mensagem saía, o texto espera na conversa de onde ele saiu.
+
+- **A trava de preço entende "R$ 2k", "R$ 5 mil" e valores em dólar** A trava que impede o agente de oferecer preço abaixo do mínimo lia "R$ 2k" como R$ 2 e "R$ 5 mil" como R$ 5, e barrava mensagens corretas. Agora ela lê o valor inteiro.
+
+  Nas empresas que usam dólar como moeda, a trava também passa a conferir os preços escritos em dólar, como "$39" e "US$ 39". Nas empresas em real, nada muda nos valores em dólar.
+
+- **Mensagem do cliente não se perde mais quando o sistema oscila** Quando o sistema ficava lento ou fora do ar por um instante, a mensagem do cliente podia não aparecer na conversa. Agora o CRM avisa o WhatsApp, o Instagram ou o Messenger que não conseguiu guardar a mensagem e pede que ela seja enviada de novo. Ela entra uma vez só, sem repetir a resposta da IA nem as automações.
+
+  Vale para a conexão oficial do WhatsApp (com as reações, as respostas dadas pelo celular e os contatos salvos nele), para as demais conexões de WhatsApp e para as mensagens e comentários do Instagram e do Messenger.
+
+  A mensagem que chega atrasada até 10 minutos por esse motivo também é respondida pela IA, mesmo que o cliente já tenha recebido resposta a outra mais nova. E a resposta que a sua equipe dá a um caso pelo WhatsApp (RESPONDER ou PERGUNTAR) não se perde mais nesse momento.
+
+  Quando a mensagem não pode ser gravada de jeito nenhum, o motivo fica no registro interno, para o suporte consultar. Nada a fazer.
+
 ## [2.30.1] — 2026-12-21
 
 ### Corrigido
@@ -15798,7 +15902,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.30.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.31.0...HEAD
+[2.31.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.30.1...v2.31.0
 [2.30.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.30.0...v2.30.1
 [2.30.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.29.2...v2.30.0
 [2.29.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.29.1...v2.29.2
