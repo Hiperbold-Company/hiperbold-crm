@@ -255,7 +255,9 @@ export function SourceDetail({ source, open, onOpenChange, bloqueio }: Props) {
     try {
       const res = await update.mutateAsync({ id: source.id, form_fields: parsed.data });
       const fields = res.data.form_fields ?? parsed.data;
-      setFormFields(fields);
+      // A tela continua editável durante a gravação: a resposta só substitui o
+      // rascunho se ele ainda for o que foi enviado.
+      setFormFields((atual) => (atual === formFields ? fields : atual));
       setSavedFormFields(fields);
       toast.success(t("Perguntas do formulário salvas."));
     } catch {

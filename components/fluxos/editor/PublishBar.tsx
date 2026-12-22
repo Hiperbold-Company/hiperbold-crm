@@ -47,6 +47,7 @@ import { RenameFollowupFlowButton } from "@/app/app/ai/followups/_components/Ren
 import { ExportarAutomacaoButton } from "@/app/app/automacoes/_components/ExportarAutomacaoButton";
 import { TestarAutomacao } from "./TestarAutomacao";
 import { TriggerConfigControl } from "./TriggerConfigControl";
+import { AvisosDeConexao } from "./AvisosDeConexao";
 
 interface Props {
   flowId: string;
@@ -279,6 +280,7 @@ export function PublishBar({
           {t("Alterações não salvas")}
         </Badge>
       )}
+      <AvisosDeConexao graph={graph} />
     </>
   );
 
