@@ -165,4 +165,13 @@ describe("grade de horário do agente", () => {
     );
     expect(screen.queryByTestId("horario-aviso-conexao")).toBeNull();
   });
+
+  it("desligar todos os dias pede para ligar um ou desligar o horário", () => {
+    render(<Controlado inicial={gatilho(NOITE_ANTIGA)} />);
+    expect(screen.queryByTestId("horario-nenhum-dia")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Segunda"));
+    expect(screen.getByTestId("horario-nenhum-dia")).toHaveTextContent(
+      "Ligue pelo menos um dia ou desligue o horário de funcionamento.",
+    );
+  });
 });

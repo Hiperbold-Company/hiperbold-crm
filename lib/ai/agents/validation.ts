@@ -33,6 +33,10 @@ const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
  * `end == start` é o dia inteiro. A leitura que falha aberta mora em
  * `lib/agent-engine/agent/janela-de-atendimento.ts`.
  */
+/** A frase que a tela e o servidor usam quando o horário está ligado sem dia nenhum. */
+export const AVISO_NENHUM_DIA_LIGADO =
+  "Ligue pelo menos um dia ou desligue o horário de funcionamento.";
+
 const horarioDoDiaSchema = z.object({
   start: z.string().regex(HHMM),
   end: z.string().regex(HHMM),
@@ -65,6 +69,18 @@ const triggerConfigSchema = z
             // de TAMANHO_MAXIMO_DO_TEXTO em aviso-fora-do-horario.ts.
             notice: z.string().max(1000).nullable().optional(),
           })
+          // Interruptor ligado e nenhum dia ligado: o motor ficaria sem janela
+          // e a IA responderia SEMPRE, enquanto a tela mostra "Fechado" em
+          // todos os dias. Recusar é melhor que gravar uma tela que mente.
+          // "Algum dia" = a grade tem um dia, ou (sem grade) `weekdays` tem um.
+          .refine(
+            (bh) =>
+              Object.keys(bh.horario_por_dia ?? {}).length > 0 || bh.weekdays.length > 0,
+            {
+              message: AVISO_NENHUM_DIA_LIGADO,
+              path: ["horario_por_dia"],
+            },
+          )
           .nullable()
           .optional()
           .default(null),

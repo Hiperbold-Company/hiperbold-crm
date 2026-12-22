@@ -256,3 +256,24 @@ describe("contrato de gravação da tela", () => {
     expect(horarioForaDaJanelaComum({ "1": { start: "18:00", end: "08:00" } })).toBe(true);
   });
 });
+
+describe("horário ligado sem nenhum dia ligado", () => {
+  const parse = (bh: unknown) =>
+    versionCreateSchema.shape.trigger_config.safeParse({ events: ["message"], filters: { business_hours: bh } });
+  const base = { timezone: FUSO, start: "08:00", end: "18:00" };
+
+  it("o servidor recusa: grade vazia e nenhum dia (a IA responderia sempre)", () => {
+    const r = parse({ ...base, weekdays: [], horario_por_dia: {} });
+    expect(r.success).toBe(false);
+    expect(JSON.stringify(r.error?.issues)).toContain(
+      "Ligue pelo menos um dia ou desligue o horário de funcionamento.",
+    );
+    expect(parse({ ...base, weekdays: [] }).success).toBe(false);
+  });
+
+  it("aceita com um dia na grade, ou com o par antigo e dias marcados, ou desligado", () => {
+    expect(parse({ ...base, weekdays: [], horario_por_dia: { "6": { start: "00:00", end: "00:00" } } }).success).toBe(true);
+    expect(parse({ ...base, weekdays: [1] }).success).toBe(true);
+    expect(parse(null).success).toBe(true);
+  });
+});

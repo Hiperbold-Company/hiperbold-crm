@@ -909,6 +909,10 @@ export function AgentForm(props: Props) {
     const horario = form.trigger_config.filters.business_hours;
     if (horario && gradeTemHoraInvalida(gradeDoHorario(horario)))
       errors.trigger_config = t("Escolha o horário");
+    // Ligado sem dia nenhum: o motor responderia a qualquer hora. A mesma
+    // recusa existe no Zod do servidor (`AVISO_NENHUM_DIA_LIGADO`).
+    if (horario && Object.keys(gradeDoHorario(horario)).length === 0)
+      errors.trigger_config = t("Ligue pelo menos um dia ou desligue o horário de funcionamento.");
     if (form.tool_ids.length > TETO_TOOLS_POR_AGENTE)
       errors.tool_ids = `${t("Máximo de")} ${TETO_TOOLS_POR_AGENTE} ${t("capacidades por agente.")}`;
 

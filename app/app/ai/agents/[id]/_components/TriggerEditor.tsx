@@ -612,6 +612,12 @@ export function TriggerEditor({
                 })}
               </ul>
 
+              {Object.keys(grade).length === 0 ? (
+                <p className="text-xs text-destructive" data-testid="horario-nenhum-dia">
+                  {t("Ligue pelo menos um dia ou desligue o horário de funcionamento.")}
+                </p>
+              ) : null}
+
               {resumo ? (
                 <p
                   data-rd-agente={rda("horario-resumo")}
