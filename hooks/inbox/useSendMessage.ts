@@ -1,9 +1,9 @@
 "use client";
 import { useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useRef } from "react";
 import { apiClient } from "@/lib/api/client";
 import { randomId } from "@/lib/random-id";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
+import { useCallbacksPorEnvio } from "@/hooks/inbox/callbacks-por-envio";
 import type { Message } from "@/lib/types/messaging";
 
 interface SendArgs {
@@ -47,34 +47,36 @@ const identidadeDoEnvio = (input: SendArgs) => JSON.stringify(input);
  */
 const REAPROVEITA_CHAVE_MS = 2 * 60 * 1000;
 
+/**
+ * A chave de idempotência de cada envio que FALHOU há pouco.
+ *
+ * Depois de um erro de rede o texto volta ao campo; se a pessoa toca Enviar de
+ * novo com o mesmo texto, a chave é a mesma e o servidor devolve o recibo do
+ * primeiro envio em vez de mandar duas vezes (o primeiro pode ter saído).
+ * Texto editado é outra mensagem e ganha outra chave. Fica fora do hook porque o
+ * texto também volta depois de trocar de conversa, num compositor novo. Só em
+ * memória: nada do atendimento fica guardado no aparelho.
+ */
+const chaves = new Map<string, { chave: string; falhouEm: number }>();
+
 export function useSendMessage() {
   const qc = useQueryClient();
-  /**
-   * A chave de idempotência de cada envio que FALHOU há pouco.
-   *
-   * Depois de um erro de rede o texto volta ao campo; se a pessoa toca Enviar
-   * de novo com o mesmo texto, a chave é a mesma e o servidor devolve o recibo
-   * do primeiro envio em vez de mandar duas vezes (o primeiro pode ter saído).
-   * Texto editado é outra mensagem e ganha outra chave. Só em memória: nada do
-   * atendimento fica guardado no aparelho.
-   */
-  const chaves = useRef(new Map<string, { chave: string; falhouEm: number }>());
 
-  return useMutation({
+  const envio = useMutation({
     mutationFn: async (input: SendArgs) => {
       const identidade = identidadeDoEnvio(input);
-      const anterior = chaves.current.get(identidade);
+      const anterior = chaves.get(identidade);
       // Só a chave de um envio que FALHOU há pouco. A de um envio ainda em voo
       // não: o campo foi limpo no envio, então o mesmo texto de novo é a pessoa
       // escrevendo outra vez, e não o mesmo toque repetido.
       const idempotencyKey = anterior && Date.now() - anterior.falhouEm < REAPROVEITA_CHAVE_MS
         ? anterior.chave
         : randomId();
-      chaves.current.delete(identidade);
+      chaves.delete(identidade);
       try {
         return await apiClient.post<{ data: Message }>("/api/v1/messages", input, { idempotencyKey });
       } catch (err) {
-        chaves.current.set(identidade, { chave: idempotencyKey, falhouEm: Date.now() });
+        chaves.set(identidade, { chave: idempotencyKey, falhouEm: Date.now() });
         throw err;
       }
     },
@@ -173,4 +175,5 @@ export function useSendMessage() {
       qc.invalidateQueries({ queryKey: ["conversations"] });
     },
   });
+  return useCallbacksPorEnvio(envio);
 }
