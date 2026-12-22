@@ -25,6 +25,7 @@
 import { z } from "zod";
 
 import { corDaEtapaSchema } from "@/lib/leads/stage-cor";
+import { ROLE_RANK } from "@/lib/auth/types";
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { encryptWebhookSecret } from "@/lib/webhooks/secrets";
@@ -91,7 +92,7 @@ export const crmListStages: McpToolDefinition<typeof listStagesShape> = {
     "is_won/is_lost, win_probability (probabilidade de ganho 0-100 ou null quando a etapa nao foi " +
     "calibrada), expected_duration_hours (janela de esfriando em HORAS, ou null quando a etapa " +
     "usa o padrao de 24 h), description (o criterio da etapa: quando um card entra nela, ou null), " +
-    "fluxos (só com incluir_fluxos=true: os fluxos de follow-up que entrar na etapa arma, " +
+    "fluxos (só com incluir_fluxos=true e papel gerente ou acima: os fluxos de follow-up que entrar na etapa arma, " +
     "[{id, name, sem_agente}]; ausente se a leitura falhou) e a " +
     "autoria da última mudança de configuração (last_change_actor_kind: user|ai|system). " +
     "Use antes de mover um lead ou de criar etapa nova, para não duplicar coluna existente.",
@@ -105,7 +106,10 @@ export const crmListStages: McpToolDefinition<typeof listStagesShape> = {
       throw new ApiError(404, "not_found", undefined, ctx.requestId, "Funil não encontrado.");
     }
     const corpo = corpoDoFunil(etapas);
-    if (input.incluir_fluxos !== true) return corpo;
+    // Mesmo piso da REST (`GET /api/v1/pipelines/{id}/stages`, papel `manager`):
+    // abaixo dele, ou com chave de agente de IA, o parâmetro é ignorado sem erro.
+    const podeVerFluxos = ROLE_RANK[ctx.role] >= ROLE_RANK.manager && ctx.actor.type !== "ai_agent";
+    if (input.incluir_fluxos !== true || !podeVerFluxos) return corpo;
     // A mesma leitura do REST (`app/api/v1/pipelines/[id]/stages/route.ts`), sempre
     // pela organização do token. Se falhar, o campo fica AUSENTE em vez de lista
     // vazia — "nenhum fluxo" e "não carregou" são respostas diferentes — e a

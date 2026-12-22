@@ -16,6 +16,7 @@ import {
   createContactHandler,
 } from "@/app/api/v1/contacts/_handler";
 import { ApiError } from "@/lib/api/types";
+import { ensureScope } from "@/lib/mcp/auth";
 import { encontrarContatoPorTelefone } from "@/lib/channels/contato-por-telefone";
 import { encontrarContatoPorEmail } from "@/lib/contacts/conflito-unico";
 import { PHONE_REGEX, type ContactCreate } from "@/lib/schemas/contacts";
@@ -501,6 +502,15 @@ export const crmCreateContact: McpToolDefinition<typeof criacaoShape> = {
   category: "write",
   requiresRole: "agent",
   requiresScope: "mcp:write",
+  // Nome, telefone e e-mail são dado pessoal: `mcp.tool_called` guarda só que
+  // foram informados. O cadastro gravado fica no próprio contato.
+  redigirParaAuditoria: (args) => {
+    const redigido: Record<string, unknown> = { ...args };
+    for (const campo of ["name", "phone_number", "email"]) {
+      if (campo in redigido) redigido[campo] = "[redigido]";
+    }
+    return redigido;
+  },
   handler: async (input, ctx) => {
     if (ctx.contatoDoTurno) {
       return {
@@ -518,15 +528,9 @@ export const crmCreateContact: McpToolDefinition<typeof criacaoShape> = {
         mensagem: "cadastrar cliente por aqui é só para integração com chave de API, nunca para o agente de IA.",
       };
     }
-    if (!(ctx.tokenScopes ?? []).includes(ESCOPO_CONTATOS_ESCRITA)) {
-      return {
-        criado: false,
-        motivo: "sem_escopo_de_escrita",
-        mensagem:
-          "o token desta integração não tem a permissão de cadastrar contatos " +
-          "(contacts:write); peça ao responsável pelo token para incluir essa permissão.",
-      };
-    }
+    // Falta de permissão é recusa de AUTORIZAÇÃO (403), como a do `ensureScope` do
+    // servidor: lançar faz a auditoria gravar a chamada como falha.
+    ensureScope([...(ctx.tokenScopes ?? [])], ESCOPO_CONTATOS_ESCRITA);
     if (!input.phone_number && !input.email) {
       return {
         criado: false,
@@ -543,35 +547,44 @@ export const crmCreateContact: McpToolDefinition<typeof criacaoShape> = {
       requestId: ctx.requestId,
     };
 
-    /** O contato que já existe NESTA empresa: a ficha, salvo a de contato pessoal (#6101). */
+    /** Só o id volta quando o token não tem permissão de LER contatos. */
+    const podeLerFicha = (ctx.tokenScopes ?? []).some((e) => e === "mcp:read" || e === "contacts:read");
+
+    /**
+     * O contato que já existe NESTA empresa.
+     *
+     * FALHA FECHADA no contato pessoal (#6101): o marcador é lido antes de tudo,
+     * pela empresa do token; pessoal, leitura que falhou ou linha que não veio
+     * recebem a MESMA resposta genérica, sem ficha e sem id — a resposta não
+     * pode revelar que o contato existe marcado como pessoal.
+     */
     const jaExiste = async (contactId: string | null) => {
       const resposta = {
         criado: false,
         motivo: "ja_existe",
         mensagem:
           "já existe um contato com este telefone ou e-mail nesta empresa — nada foi criado; " +
-          "use o contato devolvido para decidir o próximo passo.",
+          "use o contato devolvido, quando houver, para decidir o próximo passo.",
       };
       if (!contactId) return resposta;
-      let ficha: (FichaExistente & { is_personal?: boolean | null }) | null = null;
+      const { data: marcador, error: erroDoMarcador } = await ctx.supabase
+        .from("contacts")
+        .select("id, is_personal")
+        .eq("organization_id", ctx.organizationId)
+        .eq("id", contactId)
+        .maybeSingle();
+      const linha = marcador as { id: string; is_personal: boolean | null } | null;
+      if (erroDoMarcador || !linha || linha.is_personal !== false) return resposta;
+      if (!podeLerFicha) return { ...resposta, contato: { id: contactId } };
       try {
-        ficha = await getContactHandler(ctx.supabase, ctxDoHandler, { contactId });
+        const ficha = await getContactHandler(ctx.supabase, ctxDoHandler, { contactId });
+        if (ficha.is_personal === true) return resposta;
+        return { ...resposta, contato: recorteDaFicha(ficha) };
       } catch {
-        // A ficha não abriu (anonimizada, por exemplo): o id basta para a
-        // integração agir, e perdê-lo por causa da leitura seria pior.
+        // A ficha não abriu (anonimizada, por exemplo), mas o marcador já provou
+        // que o contato não é pessoal: o id basta para a integração agir.
         return { ...resposta, contato: { id: contactId } };
       }
-      // Mesma regra de `crm_get_contact`: ficha pessoal não sai pelo MCP — nem o id.
-      if (ficha.is_personal === true) {
-        return {
-          criado: false,
-          motivo: "ja_existe",
-          mensagem:
-            "já existe um contato com este telefone ou e-mail nesta empresa, marcado como " +
-            "pessoal — ele está fora da operação; nada foi criado e a ficha não é sua para abrir.",
-        };
-      }
-      return { ...resposta, contato: recorteDaFicha(ficha) };
     };
 
     // DEDUPLICAÇÃO ANTES DA ESCRITA, pelas mesmas buscas da casa e sempre por

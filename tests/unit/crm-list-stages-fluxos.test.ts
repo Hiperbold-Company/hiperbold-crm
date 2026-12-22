@@ -41,11 +41,15 @@ const OUTRA_ORG = "0e000000-0000-4000-8000-0000000000ff";
 const FLUXO_DE_OUTRA_ORG = "f0000000-0000-4000-8000-000000000003";
 const VERSAO_DE_OUTRA_ORG = "a0000000-0000-4000-8000-000000000003";
 
-function ctx(db: Registro) {
+/** Padrão: chave de integração com papel de gerente, o piso da REST de etapas. */
+function ctx(db: Registro, extra: Record<string, unknown> = {}) {
   return {
     supabase: db.client,
     organizationId: ORG_ID,
     requestId: "req-6436",
+    role: "manager",
+    actor: { type: "api_token", id: "tok-1", role: "manager" },
+    ...extra,
   } as never;
 }
 
@@ -97,10 +101,14 @@ interface EtapaComFluxos {
   fluxos?: Array<{ id: string; name: string; sem_agente: boolean }>;
 }
 
-async function listar(db: Registro, incluirFluxos = true): Promise<EtapaComFluxos[]> {
+async function listar(
+  db: Registro,
+  incluirFluxos = true,
+  extra: Record<string, unknown> = {},
+): Promise<EtapaComFluxos[]> {
   const saida = (await crmListStages.handler(
     { pipeline_id: PIPE, incluir_fluxos: incluirFluxos },
-    ctx(db),
+    ctx(db, extra),
   )) as { etapas: EtapaComFluxos[] };
   return saida.etapas;
 }
@@ -121,6 +129,21 @@ describe("#6436 — crm_list_stages devolve os fluxos de follow-up por etapa", (
     }
     expect(db.leituras).not.toContain("followup_flow_pointers");
     expect(crmListStages.inputSchema.incluir_fluxos.parse(undefined)).toBe(false);
+  });
+
+  it("abaixo de gerente, ou com chave de agente de IA, o parâmetro é ignorado sem erro (piso da REST)", async () => {
+    const casos = [
+      { role: "agent", actor: { type: "api_token", id: "tok-1", role: "agent" } },
+      { role: "ai_operator", actor: { type: "ai_agent", id: "run-1", role: "ai_operator" } },
+      { role: "manager", actor: { type: "ai_agent", id: "run-1", role: "manager" } },
+    ];
+    for (const extra of casos) {
+      const db = dbComFluxos();
+      const etapas = await listar(db, true, extra);
+      expect(etapas.length).toBeGreaterThan(0);
+      for (const etapa of etapas) expect(Object.prototype.hasOwnProperty.call(etapa, "fluxos")).toBe(false);
+      expect(db.leituras).not.toContain("followup_flow_pointers");
+    }
   });
 
   it("fluxo ativo aparece na etapa e fluxo em rascunho fica de fora", async () => {

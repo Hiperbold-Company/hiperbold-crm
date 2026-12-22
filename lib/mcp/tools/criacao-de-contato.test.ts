@@ -32,6 +32,8 @@ const h = vi.hoisted(() => ({
   tabelasTocadas: [] as string[],
   rpcs: [] as string[],
   antesDoInsert: null as null | (() => void),
+  fichaFalha: false,
+  erroNoMarcador: false,
 }));
 
 vi.mock("@/lib/audit", () => ({
@@ -46,6 +48,7 @@ vi.mock("@/app/api/v1/contacts/_handler", async (original) => {
     ...real,
     // A ficha lida do MESMO banco, sempre pela organização do contexto.
     getContactHandler: async (_sb: unknown, ctx: { organization_id: string }, input: { contactId: string }) => {
+      if (h.fichaFalha) throw new Error("ficha_nao_abriu");
       const linha = h.linhas.find((l) => l.id === input.contactId && l.organization_id === ctx.organization_id);
       if (!linha) throw new Error("not_found");
       return linha;
@@ -53,6 +56,7 @@ vi.mock("@/app/api/v1/contacts/_handler", async (original) => {
   };
 });
 
+import { McpAuthError } from "@/lib/mcp/auth";
 import { crmCreateContact } from "./contacts";
 
 const ORG_A = "a0000000-0000-4000-8000-00000000000a";
@@ -70,6 +74,7 @@ function consulta(tabela: string) {
   const filtros: Array<(l: Record<string, unknown>) => boolean> = [];
   let limite: number | null = null;
   let nova: Record<string, unknown> | null = null;
+  let colunas = "";
   const dados = () => (tabela === "contacts" ? h.linhas : []);
   const casam = () => {
     const r = dados().filter((l) => filtros.every((f) => f(l)));
@@ -100,7 +105,10 @@ function consulta(tabela: string) {
     return { data: gravada, error: null };
   };
   const b = {
-    select: () => b,
+    select: (c?: string) => {
+      colunas = c ?? "";
+      return b;
+    },
     insert: (linha: Record<string, unknown>) => {
       nova = linha;
       return b;
@@ -123,7 +131,10 @@ function consulta(tabela: string) {
       return b;
     },
     single: async () => (nova ? inserir() : { data: casam()[0] ?? null, error: null }),
-    maybeSingle: async () => ({ data: casam()[0] ?? null, error: null }),
+    maybeSingle: async () =>
+      h.erroNoMarcador && colunas.includes("is_personal")
+        ? { data: null, error: { code: "XX000", message: "falha simulada" } }
+        : { data: casam()[0] ?? null, error: null },
     then: (resolve: (v: unknown) => unknown) => resolve({ data: casam(), error: null }),
   };
   return b;
@@ -156,7 +167,7 @@ function ctx(extra: Partial<McpContext> = {}): McpContext {
     role: "agent",
     actor: { type: "api_token", id: "tok-a", role: "agent" },
     apiTokenId: "tok-a",
-    tokenScopes: ["mcp:write", "contacts:write"],
+    tokenScopes: ["mcp:read", "mcp:write", "contacts:write"],
     requestId: "req-1",
     supabase: banco as never,
     ...extra,
@@ -174,6 +185,8 @@ beforeEach(() => {
   h.tabelasTocadas.length = 0;
   h.rpcs.length = 0;
   h.antesDoInsert = null;
+  h.fichaFalha = false;
+  h.erroNoMarcador = false;
   h.audit.mockClear();
 });
 
@@ -278,7 +291,20 @@ describe("crm_create_contact — deduplicação", () => {
     expect(h.linhas).toHaveLength(1);
   });
 
-  it("(d) existente marcado como pessoal: ja_existe sem a ficha e sem o id (#6101)", async () => {
+  /** A resposta de `ja_existe` quando nada pode ser devolvido: a referência das recusas fechadas. */
+  async function respostaGenerica(): Promise<Resposta> {
+    h.linhas.length = 0;
+    semear({ id: "ca000000-0000-4000-8000-0000000000aa", organization_id: ORG_A, name: "X", phone_number: TELEFONE, is_personal: true });
+    const r = await criar({ name: "Ana", phone_number: TELEFONE });
+    h.linhas.length = 0;
+    return r;
+  }
+
+  it("(d) existente marcado como pessoal: a MESMA resposta genérica, sem ficha e sem id (#6101)", async () => {
+    const generica = await respostaGenerica();
+    expect(generica).toEqual({ criado: false, motivo: "ja_existe", mensagem: expect.any(String) });
+    expect(generica.mensagem).not.toMatch(/pessoal/i);
+
     semear({
       id: "ca000000-0000-4000-8000-000000000003",
       organization_id: ORG_A,
@@ -286,15 +312,63 @@ describe("crm_create_contact — deduplicação", () => {
       phone_number: TELEFONE,
       is_personal: true,
     });
-
     const r = await criar({ name: "Ana", phone_number: TELEFONE });
 
-    expect(r).toMatchObject({ criado: false, motivo: "ja_existe" });
-    expect(r).not.toHaveProperty("contato");
+    expect(r).toEqual(generica);
     const texto = JSON.stringify(r);
     expect(texto).not.toContain("ca000000-0000-4000-8000-000000000003");
     expect(texto).not.toContain("Mãe do dono");
     expect(h.linhas).toHaveLength(1);
+  });
+
+  it("(d) falha fechada: pessoal com a ficha que não abre também não devolve o id", async () => {
+    const generica = await respostaGenerica();
+    h.fichaFalha = true;
+    semear({ id: "ca000000-0000-4000-8000-000000000005", organization_id: ORG_A, name: "Ana", phone_number: TELEFONE, is_personal: true });
+
+    const r = await criar({ name: "Ana", phone_number: TELEFONE });
+
+    expect(r).toEqual(generica);
+    expect(JSON.stringify(r)).not.toContain("ca000000-0000-4000-8000-000000000005");
+  });
+
+  it("(d) falha fechada: se o marcador de pessoal não pode ser lido, nem o id sai", async () => {
+    const generica = await respostaGenerica();
+    h.erroNoMarcador = true;
+    semear({ id: "ca000000-0000-4000-8000-000000000006", organization_id: ORG_A, name: "Ana", phone_number: TELEFONE });
+
+    const r = await criar({ name: "Ana", phone_number: TELEFONE });
+
+    expect(r).toEqual(generica);
+    expect(JSON.stringify(r)).not.toContain("ca000000-0000-4000-8000-000000000006");
+  });
+
+  it("não pessoal com a ficha que não abre devolve só o id (o marcador já foi conferido)", async () => {
+    h.fichaFalha = true;
+    semear({ id: "ca000000-0000-4000-8000-000000000007", organization_id: ORG_A, name: "Ana", phone_number: TELEFONE });
+
+    const r = await criar({ name: "Ana", phone_number: TELEFONE });
+
+    expect(r).toMatchObject({ criado: false, motivo: "ja_existe", contato: { id: "ca000000-0000-4000-8000-000000000007" } });
+    expect(Object.keys(r.contato ?? {})).toEqual(["id"]);
+  });
+
+  it("token sem mcp:read nem contacts:read recebe só o id, sem a ficha", async () => {
+    semear({ id: "ca000000-0000-4000-8000-000000000008", organization_id: ORG_A, name: "Ana Souza", phone_number: TELEFONE, email: EMAIL });
+
+    const r = await criar({ name: "Ana", phone_number: TELEFONE }, ctx({ tokenScopes: ["mcp:write", "contacts:write"] }));
+
+    expect(r).toMatchObject({ criado: false, motivo: "ja_existe", contato: { id: "ca000000-0000-4000-8000-000000000008" } });
+    expect(Object.keys(r.contato ?? {})).toEqual(["id"]);
+    expect(JSON.stringify(r)).not.toContain("Ana Souza");
+    expect(JSON.stringify(r)).not.toContain(EMAIL);
+
+    // Controle: com contacts:read a ficha vem.
+    const comLeitura = await criar(
+      { name: "Ana", phone_number: TELEFONE },
+      ctx({ tokenScopes: ["mcp:write", "contacts:write", "contacts:read"] }),
+    );
+    expect(comLeitura.contato).toMatchObject({ id: "ca000000-0000-4000-8000-000000000008", phone_number: TELEFONE });
   });
 
   it("(e) corrida: outro cadastro entra antes do INSERT — o 409 vira ja_existe, sem lançar", async () => {
@@ -324,16 +398,21 @@ describe("crm_create_contact — recusas antes da escrita", () => {
     expect(h.linhas).toHaveLength(0);
   });
 
-  it("(f) token sem contacts:write recusa — mcp:write sozinho não basta", async () => {
-    const r = await criar({ name: "Ana", phone_number: TELEFONE }, ctx({ tokenScopes: ["mcp:write"] }));
-    expect(r).toMatchObject({ criado: false, motivo: "sem_escopo_de_escrita" });
-    expect(r.mensagem).toMatch(/contacts:write/);
+  it("(f) token sem contacts:write: erro de autorização 403, como o ensureScope — mcp:write sozinho não basta", async () => {
+    const erro = await criar({ name: "Ana", phone_number: TELEFONE }, ctx({ tokenScopes: ["mcp:write"] })).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(erro).toBeInstanceOf(McpAuthError);
+    expect(erro).toMatchObject({ httpStatus: 403, mcpCode: -32002 });
+    expect((erro as Error).message).toMatch(/contacts:write/);
     expect(h.linhas).toHaveLength(0);
   });
 
-  it("(f) sem escopos no contexto (o turno do agente nunca os tem) recusa", async () => {
-    const r = await criar({ name: "Ana", phone_number: TELEFONE }, ctx({ tokenScopes: undefined }));
-    expect(r).toMatchObject({ criado: false, motivo: "sem_escopo_de_escrita" });
+  it("(f) sem escopos no contexto (o turno do agente nunca os tem): o mesmo 403", async () => {
+    await expect(criar({ name: "Ana", phone_number: TELEFONE }, ctx({ tokenScopes: undefined }))).rejects.toBeInstanceOf(
+      McpAuthError,
+    );
     expect(h.linhas).toHaveLength(0);
   });
 
@@ -348,5 +427,29 @@ describe("crm_create_contact — recusas antes da escrita", () => {
     expect(schema.safeParse({ name: "Ana", phone_number: "32 98479-3302" }).success).toBe(false);
     expect(schema.safeParse({ name: "  ", email: EMAIL }).success).toBe(false);
     expect(schema.safeParse({ name: "Ana", email: "não é e-mail" }).success).toBe(false);
+  });
+});
+
+describe("crm_create_contact — o que vai para a auditoria", () => {
+  it("nome, telefone e e-mail não entram no log; a origem fica", () => {
+    const redigido = crmCreateContact.redigirParaAuditoria?.({
+      name: "Maria da Silva",
+      phone_number: TELEFONE,
+      email: EMAIL,
+      source: "erp",
+    });
+
+    const serializado = JSON.stringify(redigido ?? {});
+    expect(serializado).not.toContain("Maria");
+    expect(serializado).not.toContain(TELEFONE);
+    expect(serializado).not.toContain(EMAIL);
+    expect(redigido).toEqual({ name: "[redigido]", phone_number: "[redigido]", email: "[redigido]", source: "erp" });
+  });
+
+  it("campo ausente continua ausente (não inventa chave)", () => {
+    expect(crmCreateContact.redigirParaAuditoria?.({ name: "Ana", email: EMAIL })).toEqual({
+      name: "[redigido]",
+      email: "[redigido]",
+    });
   });
 });
