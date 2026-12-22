@@ -274,7 +274,9 @@ export default async function ConversoesPage({
         </p>
       </header>
 
-      <nav className="flex gap-1 border-b" aria-label={t("Seções de conversões")}>
+      {/* No celular as quatro abas não cabem numa linha: quebram em duas, cada uma
+          inteira. Sem isso "Links rastreáveis" ficava fora da tela, sem sinal. */}
+      <nav className="flex flex-wrap gap-x-1 border-b" aria-label={t("Seções de conversões")}>
         {(
           [
             ["configuracao", t("Configuração")],
@@ -289,8 +291,8 @@ export default async function ConversoesPage({
             aria-current={aba === chave ? "page" : undefined}
             className={
               aba === chave
-                ? "-mb-px border-b-2 border-primary px-3 py-2 text-sm font-medium"
-                : "px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
+                ? "-mb-px border-b-2 border-primary px-3 py-2 text-sm font-medium whitespace-nowrap"
+                : "px-3 py-2 text-sm whitespace-nowrap text-muted-foreground hover:text-foreground"
             }
           >
             {rotulo}
@@ -505,7 +507,9 @@ export default async function ConversoesPage({
                               : "—"}
                         </td>
                         <td className="p-3 whitespace-nowrap">
-                          {p.valorCentavos === null ? "—" : formatCentsBRL(p.valorCentavos, tagDeIdioma(idioma))}
+                          {p.valorCentavos === null
+                            ? "—"
+                            : formatCentsBRL(p.valorCentavos, tagDeIdioma(idioma))}
                         </td>
                         <td className="p-3">
                           <span>{t(MOTIVO_LEGIVEL[p.motivo ?? ""] ?? p.motivo ?? "—")}</span>

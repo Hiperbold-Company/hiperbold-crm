@@ -10938,8 +10938,11 @@
   gap: 16px;
 }
 
-/* Coluna única de largura de formulário (Servidor MCP). */
-[data-redesign="ligado"] div[data-rd-ajustes="lista-cfg"] {
+/* Coluna única de largura de formulário (Servidor MCP). O cartão da tabela de
+   pedidos LGPD também leva "lista-cfg" (para perder a borda dentro do cartão de
+   ajustes, regra abaixo) e não pode herdar os 720px: a tabela parava a ~200px
+   da borda direita do cartão. */
+[data-redesign="ligado"] div[data-rd-ajustes="lista-cfg"]:not([data-slot="card"]) {
   display: flex;
   max-width: 720px;
   flex-direction: column;
