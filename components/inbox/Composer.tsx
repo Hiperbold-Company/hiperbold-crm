@@ -75,6 +75,7 @@ import {
   podarMencoesDaEdicao,
   type MencaoEscolhida,
 } from "@/lib/notifications/mentions";
+import { mimeParaUpload } from "@/lib/messaging/media/upload-validation";
 import { cn } from "@/lib/utils";
 import { resolveSharedContact } from "@/lib/messaging/contact-card";
 import { BarraDeRecursos } from "@/components/inbox/composer/BarraDeRecursos";
@@ -87,7 +88,7 @@ import { ModeloDoAgendamento } from "@/components/inbox/composer/ModeloDoAgendam
 import { useFusoDaOrganizacao } from "@/hooks/auth/AuthProvider";
 import { useAgendarMensagem, type RepeticaoEscolhida } from "@/hooks/inbox/useMensagensAgendadas";
 import { FUSO_PADRAO } from "@/lib/mensagens-agendadas/horario";
-import { exigenciaAoAgendar, type ModeloDaAgendada } from "@/lib/mensagens-agendadas/regras";
+import { exigenciaAoAgendar, tipoAgendavel, type ModeloDaAgendada } from "@/lib/mensagens-agendadas/regras";
 import { type Recurso } from "@/lib/inbox/recursos";
 import { lerRespostaRapidaGravada } from "@/lib/inbox/resposta-rapida";
 import type { Message } from "@/lib/types/messaging";
@@ -479,6 +480,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   );
   const send = useSendMessage();
   const upload = useUploadMedia();
+  const [erroDoAnexoAgendado, setErroDoAnexoAgendado] = useState(false);
   const createNote = useCreateNote();
   const templates = useMessageTemplates();
   // Os GRUPOS (#3245) — vazio é o caso de quem nunca criou grupo, e aí a barra
@@ -589,7 +591,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
    * forma mais fácil de furar o bloqueio até assumir (#3012): o botão
    * `disabled` não impede um arquivo de ser solto em cima do compositor.
    */
-  const aceitaArquivoArrastado = !respostaBarrada && !agendando && pendingFiles.length === 0;
+  const aceitaArquivoArrastado = !respostaBarrada && pendingFiles.length === 0;
 
   /**
    * O RASCUNHO QUE JÁ ESTÁ NO CAMPO (#3354).
@@ -649,6 +651,19 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     // Recusado na escolha, antes de qualquer byte subir.
     if (files.some((file) => recusaDeAnexoGrande(file.size))) {
       toast.error(t("O arquivo excede o limite de 50 MB."));
+      return;
+    }
+    // Agendando vai UM arquivo, imagem ou documento (migration 1302), e o texto do campo é a legenda.
+    if (agendando) {
+      const arquivo = files[0]!;
+      if (files.length > 1 || !tipoAgendavel(mimeParaUpload(arquivo.type, arquivo.name))) {
+        toast.error(files.length > 1 ? t("Só dá para agendar um arquivo por mensagem.") : t("Não dá para agendar este tipo"));
+        return;
+      }
+      setPendingFiles([arquivo]);
+      setLegendaInicial(text.trim() || null);
+      setPendingEm(mode);
+      escreverNoCampo("", false);
       return;
     }
     setPendingFiles(files);
@@ -991,6 +1006,41 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
    * A recursão entra pelo `onSuccess`, então uma falha INTERROMPE a fila e o
    * diálogo fica aberto para o retry — como já ficava no caminho de um arquivo.
    */
+  /**
+   * O anexo da mensagem AGENDADA (migration 1302): sobe só agora, no "Agendar", e
+   * nada sai na hora. Se o arquivo não subir, a agendada não é criada e a prévia fica.
+   */
+  async function agendarAnexo(caption: string): Promise<void> {
+    const arquivo = pendingFiles[0];
+    if (!arquivo || !agendaAqui || upload.isPending || agendar.isPending) return;
+    setErroDoAnexoAgendado(false);
+    let enviado;
+    try {
+      enviado = await upload.mutateAsync({ conversationId, file: arquivo, destino: "mensagem" });
+    } catch {
+      setErroDoAnexoAgendado(true);
+      return;
+    }
+    agendar.mutate(
+      {
+        conversationId,
+        body: caption,
+        anexo: { storage_path: enviado.storage_path, media_filename: enviado.media_filename ?? null },
+        sendAt: agendaAqui.quando,
+        template: exigenciaDoAgendamento?.tipo === "modelo_obrigatorio" ? modeloAgendado : null,
+        repeticao: agendaAqui.repeticao ?? null,
+      },
+      {
+        onSuccess: () => {
+          setPendingFiles([]);
+          setLegendaInicial(null);
+          if (agendaAtual.current === agendaAqui) tirarAgendamento();
+          toast.success(t("Mensagem agendada."));
+        },
+      },
+    );
+  }
+
   function enviarAnexos(caption: string, indice = 0): void {
     const arquivo = pendingFiles[indice];
     if (!arquivo) {
@@ -1077,8 +1127,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
    * a conversa esfriou).
    */
   function onPaste(e: ClipboardEvent<HTMLTextAreaElement>) {
-    // Agendando, imagem colada não entra: anexo sairia na hora (migration 1017).
-    if (respostaBarrada || agendando || pendingFiles.length > 0) return;
+    if (respostaBarrada || pendingFiles.length > 0) return;
     const imagem = imagemDoClipboard(e.clipboardData, new Date());
     if (!imagem) return; // colagem de texto segue o caminho normal do browser
     e.preventDefault();
@@ -1565,7 +1614,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             )}
           >
           <AttachMenu
-            disabled={respostaBarrada || agendando}
+            disabled={respostaBarrada}
+            agendando={agendando}
             onPick={escolherArquivo}
             onPickContact={mode === "reply" && anexos.contato ? () => setContactPickerOpen(true) : undefined}
             onPickProduct={mode === "reply" ? () => setProductPickerOpen(true) : undefined}
@@ -1766,8 +1816,12 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         files={pendingFiles}
         legendaInicial={legendaInicial}
         notaInterna={pendingEm === "note"}
-        sending={upload.isPending || send.isPending || createNote.isPending}
+        agendando={agendando && pendingEm === "reply"}
+        bloqueado={faltaModeloNoAgendamento}
+        erro={erroDoAnexoAgendado ? t("Não foi possível enviar o arquivo. Tente de novo.") : null}
+        sending={upload.isPending || send.isPending || createNote.isPending || agendar.isPending}
         onCancel={() => {
+          setErroDoAnexoAgendado(false);
           const devolver = legendaInicial;
           setPendingFiles([]);
           setLegendaInicial(null);
@@ -1810,7 +1864,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           //
           // O tratamento de erro continua o de sempre: falha de upload mostra o
           // toast do próprio hook e o diálogo fica aberto, nos dois casos.
-          enviarAnexos(caption);
+          if (agendando && pendingEm === "reply") void agendarAnexo(caption);
+          else enviarAnexos(caption);
         }}
       />
       <ContactPickerDialog

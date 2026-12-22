@@ -20,15 +20,17 @@ interface Props {
    * Ausente = tudo, o comportamento dos canais de WhatsApp.
    */
   aceita?: { imagem: boolean; video: boolean; documento: boolean };
+  /** Modo agendar: só imagem e documento (`TIPOS_DO_ANEXO_AGENDADO`); o resto fica desligado, com a dica. */
+  agendando?: boolean;
 }
 
 /** Menu "+" do composer (padrão WhatsApp): Fotos e vídeos / Documento / Contato. */
-export function AttachMenu({ disabled, onPick, onPickContact, onPickProduct, onSemAssinatura, aceita }: Props) {
+export function AttachMenu({ disabled, onPick, onPickContact, onPickProduct, onSemAssinatura, aceita, agendando = false }: Props) {
   const t = useT();
   const imagem = aceita?.imagem ?? true;
-  const video = aceita?.video ?? true;
+  const video = !agendando && (aceita?.video ?? true);
   const documento = aceita?.documento ?? true;
-  const tiposDeMidia = [imagem ? "image/*" : null, video ? "video/*" : null].filter(Boolean).join(",");
+  const tiposDeMidia = [imagem ? (agendando ? "image/jpeg,image/png,image/webp" : "image/*") : null, video ? "video/*" : null].filter(Boolean).join(",");
   const rotuloDeMidia = imagem && video ? t("Fotos e vídeos") : imagem ? t("Fotos") : t("Vídeos");
   const mediaRef = useRef<HTMLInputElement | null>(null);
   const docRef = useRef<HTMLInputElement | null>(null);
@@ -89,7 +91,9 @@ export function AttachMenu({ disabled, onPick, onPickContact, onPickProduct, onS
             {onPickContact && (
               <button
                 type="button"
-                className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted lg:min-h-0"
+                className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted disabled:opacity-50 lg:min-h-0"
+                disabled={agendando}
+                title={agendando ? t("Não dá para agendar este tipo") : undefined}
                 onClick={onPickContact}
               >
                 <UserCircle size={18} weight="duotone" className="text-primary" aria-hidden />
@@ -99,7 +103,9 @@ export function AttachMenu({ disabled, onPick, onPickContact, onPickProduct, onS
             {onPickProduct && (
               <button
                 type="button"
-                className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted lg:min-h-0"
+                className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted disabled:opacity-50 lg:min-h-0"
+                disabled={agendando}
+                title={agendando ? t("Não dá para agendar este tipo") : undefined}
                 onClick={onPickProduct}
               >
                 <Storefront size={18} weight="duotone" className="text-primary" aria-hidden />
@@ -129,7 +135,7 @@ export function AttachMenu({ disabled, onPick, onPickContact, onPickProduct, onS
       <input
         ref={docRef}
         type="file"
-        accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"
+        accept={agendando ? ".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv" : ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"}
         className="hidden"
         onChange={handle}
       />
