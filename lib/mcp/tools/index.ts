@@ -11,7 +11,7 @@
  */
 import type { McpToolDefinition } from "../types";
 import { TOOL_CATALOG, VALID_TOOL_IDS } from "./catalog";
-import { crmSearchContacts, crmGetContact, crmProposeContactField } from "./contacts";
+import { crmSearchContacts, crmGetContact, crmProposeContactField, crmCreateContact } from "./contacts";
 import { crmSetCustomField } from "./campo-personalizado";
 import { crmUpdateContact } from "./editar-contato";
 import { crmCloseConversation } from "./fechar-conversa";
@@ -184,6 +184,8 @@ export const allTools: ReadonlyArray<McpToolDefinition> = [
   crmListAppointments,
   crmSearchContacts,
   crmGetContact,
+  // Cadastro sem mensagem, sem negócio e sem conversa; só para integração (oficial #6080).
+  crmCreateContact,
   crmProposeContactField,
   crmSetCustomField,
   crmUpdateContact,

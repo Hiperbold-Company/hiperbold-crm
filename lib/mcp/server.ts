@@ -95,6 +95,8 @@ export function createMcpServer(
           role: auth.role,
           actor: auth.actor,
           apiTokenId: auth.apiTokenId,
+          // Só esta porta conhece os escopos do token; o turno do agente nunca os passa.
+          tokenScopes: auth.scopes,
           requestId,
           supabase,
         };

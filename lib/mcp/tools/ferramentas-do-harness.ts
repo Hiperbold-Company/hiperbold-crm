@@ -31,6 +31,13 @@ export interface FerramentaDoHarness {
   id: string;
   /** Por que o modelo não pode ter uma tool para isso — texto que vai à TELA. */
   motivo: string;
+  /**
+   * `true` = a capacidade é SÓ da integração por chave de API (porta MCP
+   * externa): nenhum turno de agente a monta, nem o do engine nem o da ponte
+   * `pickToolsFromMcp` (`lib/ai/runtime/tools.ts`). Ausente = do harness no sentido
+   * de sempre (o engine faz por conta própria).
+   */
+  soDaIntegracao?: true;
 }
 
 export const FERRAMENTAS_DO_HARNESS: ReadonlyArray<FerramentaDoHarness> = [
@@ -44,6 +51,14 @@ export const FERRAMENTAS_DO_HARNESS: ReadonlyArray<FerramentaDoHarness> = [
     motivo:
       'O agente já passa a conversa para uma pessoa pelo caminho seguro do sistema, que silencia o automático na hora. Não há nada a ligar aqui.',
   },
+  {
+    // Oficial #6080: cadastrar a partir da conversa seria cadastrar um terceiro
+    // com o que o modelo ouviu. A capacidade existe para a integração por chave.
+    id: 'crm_create_contact',
+    motivo:
+      'Cadastrar cliente novo é só para integrações com chave de API. O agente não cadastra ninguém a partir da conversa. Não há nada a ligar aqui.',
+    soDaIntegracao: true,
+  },
 ];
 
 /**
@@ -54,6 +69,15 @@ export const FERRAMENTAS_DO_HARNESS: ReadonlyArray<FerramentaDoHarness> = [
  */
 export const IDS_DO_HARNESS: ReadonlySet<string> = new Set(
   FERRAMENTAS_DO_HARNESS.map((f) => f.id),
+);
+
+/**
+ * As capacidades que NENHUM turno de agente monta (`soDaIntegracao`). Subconjunto
+ * de `IDS_DO_HARNESS`: a ponte `pickToolsFromMcp` não pode pular o harness
+ * inteiro, porque o handoff é montado por ela.
+ */
+export const IDS_SO_DA_INTEGRACAO: ReadonlySet<string> = new Set(
+  FERRAMENTAS_DO_HARNESS.filter((f) => f.soDaIntegracao === true).map((f) => f.id),
 );
 
 /** O motivo que a tela mostra, ou `null` quando a capacidade é oferecível. */

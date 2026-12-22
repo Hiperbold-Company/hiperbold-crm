@@ -31,6 +31,7 @@ import type { ServidorMcpExternoMontado } from "@/lib/mcp/servidor-externo/carre
 import type { ServidorDoAgenteNoTurno } from "@/lib/mcp/servidor-externo/do-agente/carregar";
 import { escolhasDoServidor, escolhasRemotas } from "@/lib/mcp/servidor-externo/ids";
 import { catalogEntry, deCapacidadeDesligada, deModuloDesligado } from "@/lib/mcp/tools/catalog";
+import { IDS_SO_DA_INTEGRACAO } from "@/lib/mcp/tools/ferramentas-do-harness";
 import type { CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
 import type { ModuloOpcional } from "@/lib/instalacao/modulos";
 import { higienizarUuidsDeAterro } from "@/lib/mcp/uuid-de-aterro";
@@ -773,6 +774,12 @@ export function pickToolsFromMcp(entrada: PickToolsInput): Record<string, Tool> 
     // A marca era declaração sem efeito no runtime: eu a criei no catálogo e
     // não a apliquei aqui. Não montar é o que faz a declaração valer.
     if (catalogEntry(def.name)?.apenasHumano) continue;
+
+    // Capacidade SÓ da integração por chave de API (`crm_create_contact`, oficial
+    // #6080): nenhum turno de agente a monta — nem com contato, nem sem, nem no
+    // ensaio. A lista é a do harness (`soDaIntegracao`), a mesma que a tela lê
+    // para não deixar marcar; o handler ainda recusa sozinho, como segunda barreira.
+    if (IDS_SO_DA_INTEGRACAO.has(def.name)) continue;
 
     // Módulo opcional desligado nesta instalação (doc 37): a capacidade não
     // existe aqui, então nem chega ao modelo — mesmo que a versão publicada do
