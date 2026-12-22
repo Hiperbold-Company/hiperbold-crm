@@ -81,6 +81,8 @@ import { BarraDeRecursos } from "@/components/inbox/composer/BarraDeRecursos";
 import { AgendarMensagemButton, SeloDeAgendamento } from "@/components/inbox/composer/AgendarMensagem";
 import { PainelDeMensagens } from "@/components/inbox/composer/PainelDeMensagens";
 import { Quotes } from "@/lib/ui/icons";
+import { OpcoesDeEnvio } from "@/components/inbox/composer/OpcoesDeEnvio";
+import { useEhMac } from "@/hooks/system/useEhMac";
 import { ModeloDoAgendamento } from "@/components/inbox/composer/ModeloDoAgendamento";
 import { useFusoDaOrganizacao } from "@/hooks/auth/AuthProvider";
 import { useAgendarMensagem, type RepeticaoEscolhida } from "@/hooks/inbox/useMensagensAgendadas";
@@ -237,6 +239,8 @@ interface Props {
   channelSessionId?: string | null;
   /** Gerente para cima: compartilha resposta rápida e cria modelo no painel. */
   podeGerenciarMensagens?: boolean;
+  /** A organização assina as mensagens dos atendentes: oferece "Enviar sem assinatura". */
+  assinaHumanos?: boolean;
 }
 
 export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
@@ -264,6 +268,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     janelaSoDe24h = false,
     channelSessionId = null,
     podeGerenciarMensagens = false,
+    assinaHumanos = false,
   },
   ref,
 ) {
@@ -396,6 +401,9 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     repeticao?: RepeticaoEscolhida | null;
   } | null>(null);
   const [modeloAgendado, setModeloAgendado] = useState<ModeloDaAgendada | null>(null);
+  /** "Enviar sem assinatura" escolhido pelo menu "+": vale para o próximo envio. */
+  const [semAssinaturaArmada, setSemAssinaturaArmada] = useState(false);
+  const ehMac = useEhMac();
   const agendaAqui = agenda?.conversationId === conversationId ? agenda : null;
   /**
    * TROCAR DE CONVERSA ZERA o painel de mensagens e o agendamento. O compositor
@@ -409,6 +417,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     setPainelAberto(false);
     setAgenda(null);
     setModeloAgendado(null);
+    setSemAssinaturaArmada(false);
   }
   const fusoDaOrganizacao = useFusoDaOrganizacao() ?? FUSO_PADRAO;
   const agendar = useAgendarMensagem();
@@ -456,6 +465,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           ]),
         );
       }
+      // Sem isto o "Enviar" de novo mandaria o cupom com o nome na frente.
+      if (falha.semAssinatura) setSemAssinaturaArmada(true);
       // Um agendamento volta com o horário: sem ele o Enter mandaria na hora.
       const { agenda: horario } = falha;
       if (horario) setAgenda((a) => (a?.conversationId === conversationId ? a : { conversationId, ...horario }));
@@ -552,6 +563,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   // o cliente escrever, e o modelo escolhido cobre o caso de ele não escrever.
   // Só a janela de 24h: permissão e conexão continuam barrando (`janelaSoDe24h`).
   const agendando = mode === "reply" && agendaAqui !== null;
+  const ofereceSemAssinatura = assinaHumanos && mode === "reply" && !agendando;
+  const armadaAqui = ofereceSemAssinatura && semAssinaturaArmada;
   const respostaBarrada =
     isDisabled || (mode === "reply" && !!janelaFechada && !(agendando && janelaSoDe24h));
   const exigenciaDoAgendamento = agendaAqui
@@ -688,7 +701,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     });
   }
 
-  function handleSubmit() {
+  function handleSubmit(pedidoSemAssinatura = false) {
     const legivel = text.trim();
     if (!legivel || (mode === "note" ? isDisabled : envioBarrado)) return;
 
@@ -707,7 +720,10 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     const corpo =
       mode === "note" ? embutirMencoes(legivel, mencoes) : interpolateTemplate(legivel, contato);
 
+    const semAssinatura = ofereceSemAssinatura && (pedidoSemAssinatura || semAssinaturaArmada);
+
     setText("");
+    if (semAssinatura) setSemAssinaturaArmada(false);
     requestAnimationFrame(() => autoresize());
 
     // A falha devolve o texto à conversa DESTE envio, aberta ou não.
@@ -765,6 +781,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         body: corpo,
         type: "text",
         ...(respondendo ? { reply_to_message_id: respondendo.id } : {}),
+        ...(semAssinatura ? { sem_assinatura: true } : {}),
       },
       {
         onSuccess: () => {
@@ -787,7 +804,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         // atendente", a faixa diz PARA ONDE IR e trava a caixa — a frase
         // sozinha mandava transferir uma conversa que já é de quem está aqui.
         onError: (erro) => {
-          devolver();
+          devolver({ semAssinatura });
           const aviso = erro instanceof ApiError ? avisoDaContinua(erro.code, erro.details) : null;
           if (aviso) setContinua({ conversationId, ...aviso });
         },
@@ -979,6 +996,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     if (!arquivo) {
       setPendingFiles([]);
       setLegendaInicial(null);
+      setSemAssinaturaArmada(false);
       return;
     }
     const destino: DestinoDoUpload = pendingEm === "note" ? "nota" : "mensagem";
@@ -1030,6 +1048,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             media_filename: uploaded.media_filename ?? undefined,
             media_mime: uploaded.media_mime,
             media_size_bytes: uploaded.media_size_bytes,
+            ...(armadaAqui ? { sem_assinatura: true } : {}),
           },
           { onSuccess: proximo },
         );
@@ -1172,6 +1191,13 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         return;
       }
     }
+    // Ctrl/⌘+Shift+Enter: esta mensagem sai sem assinatura. Só onde a opção existe;
+    // fora dela a tecla continua quebrando linha.
+    if (e.key === "Enter" && e.shiftKey && (e.ctrlKey || e.metaKey) && ofereceSemAssinatura && !menuOpen) {
+      e.preventDefault();
+      handleSubmit(true);
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       if (menuOpen) {
         e.preventDefault(); // deixa o Enter pro menu; não envia /query como mensagem
@@ -1209,6 +1235,43 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
               }}
             />
     ) : null;
+
+  const envioTravado = (mode === "note" ? isDisabled : envioBarrado) || !text.trim();
+  const rotuloDoEnviar = agendando ? t("Agendar") : armadaAqui ? t("Enviar sem assinatura") : t("Enviar");
+  // Com o menu ao lado, o raio fica só nas pontas de fora. No celular o menu mora
+  // no "+", e o botão continua inteiro.
+  const coladoAoMenu = ofereceSemAssinatura && !armadaAqui && "md:rounded-r-none";
+  const botaoEnviar = redesignLigado ? (
+    <Button
+      type="button"
+      data-rd-chat="enviar"
+      className={cn(
+        "shrink-0",
+        // O CSS do visual novo mira o filho DIRETO da caixa; dentro do grupo as
+        // mesmas medidas vêm daqui.
+        ofereceSemAssinatura && "h-9 gap-1.5 rounded-[8px] px-3.5 font-semibold",
+        coladoAoMenu,
+      )}
+      onClick={() => handleSubmit()}
+      disabled={envioTravado}
+      aria-label={rotuloDoEnviar}
+    >
+      <span className="rd-fs-13">{rotuloDoEnviar}</span>
+      <ArrowRight size={14} weight="bold" aria-hidden />
+    </Button>
+  ) : (
+    <Button
+      type="button"
+      size={armadaAqui ? "default" : "icon"}
+      className={cn("shrink-0", coladoAoMenu)}
+      onClick={() => handleSubmit()}
+      disabled={envioTravado}
+      aria-label={rotuloDoEnviar}
+    >
+      {armadaAqui && <span className="mr-1.5">{rotuloDoEnviar}</span>}
+      <PaperPlaneTilt size={16} weight="fill" aria-hidden />
+    </Button>
+  );
 
   const modosEl = (
     <div data-rd-chat={rd("modos")} className="mb-1.5 flex gap-1">
@@ -1506,6 +1569,14 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             onPick={escolherArquivo}
             onPickContact={mode === "reply" && anexos.contato ? () => setContactPickerOpen(true) : undefined}
             onPickProduct={mode === "reply" ? () => setProductPickerOpen(true) : undefined}
+            onSemAssinatura={
+              ofereceSemAssinatura
+                ? () => {
+                    setSemAssinaturaArmada(true);
+                    requestAnimationFrame(() => taRef.current?.focus());
+                  }
+                : undefined
+            }
             aceita={mode === "reply" ? anexos : undefined}
           />
           <EmojiButton
@@ -1659,29 +1730,33 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           {redesignLigado && agendarNo && (
             <span data-rd-chat="agendar">{agendarNo}</span>
           )}
-          {redesignLigado ? (
-            <Button
-              type="button"
-              data-rd-chat="enviar"
-              className="shrink-0"
-              onClick={handleSubmit}
-              disabled={(mode === "note" ? isDisabled : envioBarrado) || !text.trim()}
-              aria-label={agendando ? t("Agendar") : t("Enviar")}
-            >
-              <span className="rd-fs-13">{agendando ? t("Agendar") : t("Enviar")}</span>
-              <ArrowRight size={14} weight="bold" aria-hidden />
-            </Button>
-          ) : text.trim() || mode === "note" ? (
-            <Button
-              type="button"
-              size="icon"
-              className="shrink-0"
-              onClick={handleSubmit}
-              disabled={(mode === "note" ? isDisabled : envioBarrado) || !text.trim()}
-              aria-label={agendando ? t("Agendar") : t("Enviar")}
-            >
-              <PaperPlaneTilt size={16} weight="fill" aria-hidden />
-            </Button>
+          {redesignLigado || text.trim() || mode === "note" || armadaAqui ? (
+            ofereceSemAssinatura ? (
+              <span data-rd-chat={rd("enviar-grupo")} className="inline-flex shrink-0 items-center">
+                {botaoEnviar}
+                {armadaAqui ? (
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="shrink-0"
+                    onClick={() => setSemAssinaturaArmada(false)}
+                    aria-label={t("Voltar a enviar com assinatura")}
+                    title={t("Voltar a enviar com assinatura")}
+                  >
+                    <X size={16} aria-hidden />
+                  </Button>
+                ) : (
+                  <OpcoesDeEnvio
+                    disabled={envioTravado}
+                    atalho={ehMac ? "⌘⇧↵" : "Ctrl+Shift+Enter"}
+                    onSemAssinatura={() => handleSubmit(true)}
+                  />
+                )}
+              </span>
+            ) : (
+              botaoEnviar
+            )
           ) : (
             active && anexos.voz && <AudioRecorder conversationId={conversationId} disabled={respostaBarrada} />
           )}

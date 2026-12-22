@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
+import { enviadaSemAssinatura } from "@/lib/messaging/assinatura";
 import { format } from "date-fns";
 import { useT } from "@/hooks/i18n/useT";
 import { ArrowBendUpLeft, ArrowBendUpRight, CalendarX, CaretDown, Check, Checks, Clock, FileText, PencilSimple, Robot, Trash, WarningOctagon } from "@/lib/ui/icons";
@@ -699,6 +700,9 @@ export function MessageBubble({
             // ou endereço é lido como se sempre tivesse dito aquilo — e a
             // divergência só aparece quando alguém cobra o que não foi.
             <span title={t("O autor editou esta mensagem")}>{t("editada")}</span>
+          )}
+          {isOutbound && enviadaSemAssinatura(message.metadata) && (
+            <span className="text-xs">{t("sem assinatura")}</span>
           )}
           <span>{time}</span>
           {showCitationButton && (

@@ -190,3 +190,18 @@ const NOME_QUE_DESMONTA_A_LINHA = /[*\r\n]/;
 export function semAssinatura(texto: string): string {
   return texto.replace(LINHA_DE_ASSINATURA, "");
 }
+
+/**
+ * A marca, em `messages.metadata`, de que o atendente mandou ESTA mensagem sem
+ * assinatura. Só o servidor grava (`sendMessageHandler`). Fica na linha porque o
+ * botão de reenviar remonta o envio a partir dela, e voltaria a assinar.
+ */
+export const CHAVE_SEM_ASSINATURA = "sem_assinatura";
+
+export function enviadaSemAssinatura(metadata: unknown): boolean {
+  return (
+    !!metadata &&
+    typeof metadata === "object" &&
+    (metadata as Record<string, unknown>)[CHAVE_SEM_ASSINATURA] === true
+  );
+}

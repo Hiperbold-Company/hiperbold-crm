@@ -132,6 +132,19 @@ export type PecaDoChat =
   | "empresa-atualizar"
   | "contato-painel"
   | "contato-painel-link"
+  // fase 7 (oficial 1.143 a 1.167): barra de lote, chip de etiqueta, busca em
+  // dois blocos, envio sem assinatura e aviso de ritmo do número
+  | "lote"
+  | "lote-acao"
+  | "etiqueta"
+  | "busca-bloco"
+  | "busca-destaque"
+  | "busca-mais"
+  | "enviar"
+  | "enviar-grupo"
+  | "enviar-opcoes"
+  | "aviso-ritmo"
+  | "aviso-ritmo-barra"
   | "vazio";
 
 export function useMarcaDoChat(): (peca: PecaDoChat) => PecaDoChat | undefined {

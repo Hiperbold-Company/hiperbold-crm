@@ -131825,6 +131825,19 @@ create index if not exists idx_webhook_events_log_channel_session_id
 -- na função antes de chamá-la, então o prazo maior vale só aqui.
 alter function public.fn_exclusao_executar(uuid, uuid, boolean) set statement_timeout = '120s';
 
+-- ---- conversa nova marcada no envio, para o aviso de ritmo do número (migration 1301) ----
+--
+-- Só avisa: nada no envio lê a marca. Sem preencher o passado, a janela do aviso é móvel e se enche em um dia.
+alter table public.messages
+  add column if not exists abre_conversa boolean not null default false;
+
+comment on column public.messages.abre_conversa is
+  'true = primeira mensagem de uma conversa sem mensagem anterior, enviada por nós. É a régua do aviso de ritmo por conexão; não bloqueia envio.';
+
+create index if not exists messages_conversa_nova_por_conexao_idx
+  on public.messages (organization_id, channel_session_id, sent_at)
+  where abre_conversa;
+
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --
 -- ⚠️ ESTE É O ÚLTIMO BLOCO DO ARQUIVO, DE PROPÓSITO. A varredura só alcança a definer que já existe quando
