@@ -587,6 +587,10 @@ export const AUDIT_ACTIONS = [
   "followup.scheduled",
   "followup.cancelled",
   "lead.reactivation_proposed",
+  // A decisão da pessoa sobre a proposta. O envio, quando agendado, entra à
+  // parte como `followup.scheduled`; sem envio, o metadata leva o motivo.
+  "lead.reactivation_accepted",
+  "lead.reactivation_dismissed",
   // A marca da INSTALAÇÃO (nome, logo, cor, selo) trocada em `platform_branding`
   // — mutação de plataforma, não de tenant, e por isso sem `organization_id`.
   // Auditável porque muda a fachada que TODOS os clientes daquela instalação

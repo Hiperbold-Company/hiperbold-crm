@@ -22,8 +22,19 @@ import { z } from "zod";
 
 import { fail, ok, falhaInterna } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { audit } from "@/lib/audit";
+import { getRequestPool } from "@/lib/agent-engine/db/request-pool";
+import { requestTurnDeps } from "@/lib/agent-engine/agent/request-deps";
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
+import {
+  agendarRetomada,
+  mensagemDaRetomada,
+  verificarEnvioDaRetomada,
+  type VerificacaoDaRetomada,
+} from "@/lib/leads/envio-da-retomada";
+import { logger } from "@/lib/logger";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -134,52 +145,23 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     .from("crm_leads")
     .select("contact_id")
     .eq("id", leadId)
+    .eq("organization_id", orgId)
     .maybeSingle();
   const contactId = (lead as { contact_id: string | null } | null)?.contact_id ?? null;
 
-  // ── O ENVIO, pelo caminho que JÁ EXISTE ─────────────────────────────────
-  //
-  // `cron_jobs` + `followup_turn` é como toda mensagem agendada sai deste
-  // produto. Criar um segundo caminho seria o mesmo erro de ter duas definições
-  // de "esfriando": funcionaria hoje e divergiria no primeiro ajuste de
-  // anti-banimento, janela de envio ou throttle — e a divergência apareceria
-  // como "algumas mensagens ignoram o horário permitido".
-  //
-  // ⚠️ NÃO agenda se o contato JÁ tem um follow-up pendente. A guarda existe no
-  // agendador do agente com a razão escrita lá — "evita bombardear o lead com
-  // confirmações repetidas" — e vale igual aqui. Na prática é raro (lead com
-  // follow-up agendado está `em_voo`, não `em_risco`, e não recebe proposta),
-  // mas o raro acontece quando o agente agenda ENTRE a proposta e o clique.
-  let envioAgendado = false;
-  if (decision === "accept" && contactId) {
-    const { data: pendente } = await supabase
-      .from("cron_jobs")
-      .select("id")
-      .eq("organization_id", orgId)
-      .eq("contact_id", contactId)
-      .eq("kind", "at")
-      .eq("job_kind", "followup_turn")
-      .eq("enabled", true)
-      .gt("next_run_at", new Date().toISOString())
-      .maybeSingle();
-    if (!pendente) {
-      const { error: cronErr } = await supabase.from("cron_jobs").insert({
-        organization_id: orgId,
-        contact_id: contactId,
-        kind: "at",
-        job_kind: "followup_turn",
-        // Agora: a pessoa acabou de autorizar. Adiar seria transformar uma
-        // decisão em promessa, que é o que a wave inteira combate.
-        next_run_at: new Date().toISOString(),
-        payload: {
-          reason: "Retomada de contato autorizada por um humano",
-          promise: null,
-          promised_at: null,
-          source: "reactivation",
-          proposal_id,
-        },
-      });
-      envioAgendado = !cronErr;
+  // A mensagem vai sair? Perguntado ANTES de agendar: a aprovação já está
+  // gravada, então daqui em diante nada lança — falha vira motivo na tela.
+  let envio: VerificacaoDaRetomada | null = null;
+  if (decision === "accept") {
+    try {
+      const { llmCfg, log } = requestTurnDeps();
+      envio = await verificarEnvioDaRetomada(
+        { pool: getRequestPool(), llmCfg, log },
+        { organizationId: orgId, contactId },
+      );
+    } catch (err) {
+      registraFalhaDoEnvio(err, { orgId, leadId, requestId });
+      envio = { envia: false, motivo: "falha", conversationId: null };
     }
   }
 
@@ -220,20 +202,71 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     );
   }
 
+  // ── O ENVIO, pelo caminho que JÁ EXISTE ─────────────────────────────────
+  //
+  // `cron_jobs` + `followup_turn` é como toda mensagem agendada sai deste
+  // produto, com a fronteira do atendimento capturada agora: sem ela o worker
+  // recusa o turno. Vem DEPOIS da atividade porque a falha dela responde "nada
+  // foi enviado ao cliente".
+  if (envio?.envia && contactId) {
+    try {
+      const retorno = await agendarRetomada(createAdminClient(), {
+        organizationId: orgId,
+        contactId,
+        proposalId: proposal_id,
+      });
+      await audit({
+        action: "followup.scheduled",
+        actorUserId: userId,
+        organizationId: orgId,
+        resourceType: "cron_job",
+        resourceId: retorno.id,
+        requestId,
+        metadata: { via: "reactivation", contact_id: contactId, lead_id: leadId, proposal_id },
+      });
+    } catch (err) {
+      registraFalhaDoEnvio(err, { orgId, leadId, requestId });
+      envio = { envia: false, motivo: "falha", conversationId: envio.conversationId };
+    }
+  }
+
+  await audit({
+    action: decision === "accept" ? "lead.reactivation_accepted" : "lead.reactivation_dismissed",
+    actorUserId: userId,
+    organizationId: orgId,
+    resourceType: "crm_lead",
+    resourceId: leadId,
+    requestId,
+    metadata: {
+      proposal_id,
+      ...(envio ? { envio_agendado: envio.envia, motivo: envio.envia ? null : envio.motivo } : {}),
+    },
+  });
+
   return ok(
     {
       id: (decidida as { id: string }).id,
       status: decision === "accept" ? "accepted" : "dismissed",
-      // O campo VOLTOU, e agora diz a verdade: ele reflete se um
-      // `followup_turn` foi de fato enfileirado. Ele saiu por um tempo porque a
-      // versão anterior respondia `true` sem agendar nada — comentário protege
-      // quem edita, contrato protege quem consome, e são pessoas diferentes.
-      //
-      // `false` numa aceitação é estado REAL, não erro: o contato já tinha
-      // follow-up pendente, ou o negócio não tem contato. Quem consome precisa
-      // distinguir "autorizado e a caminho" de "autorizado e parado".
-      envio_agendado: envioAgendado,
+      // `false` numa aceitação é estado REAL, não erro: quem consome distingue
+      // "autorizado e a caminho" de "autorizado e parado", e `motivo` diz por quê.
+      envio_agendado: envio?.envia === true,
+      motivo: envio && !envio.envia ? envio.motivo : null,
+      /** Pronta para a tela, no idioma de quem aprovou. `null` na recusa. */
+      mensagem: envio ? mensagemDaRetomada(t, envio) : null,
+      conversation_id: envio?.conversationId ?? null,
     },
     { requestId },
   );
+}
+
+function registraFalhaDoEnvio(
+  err: unknown,
+  onde: { orgId: string; leadId: string; requestId: string },
+): void {
+  logger.error("reativacao.envio_nao_agendado", {
+    organization_id: onde.orgId,
+    lead_id: onde.leadId,
+    request_id: onde.requestId,
+    error: (err instanceof Error ? err.message : String((err as { message?: unknown } | null)?.message ?? err)).slice(0, 200),
+  });
 }

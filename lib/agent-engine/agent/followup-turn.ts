@@ -4,6 +4,7 @@ import { recortarValores } from "@/lib/campos/recorte-por-papel";
 import {resultadoDoEnvioDoFollowup} from "../edge/crm/send-ledger";
 import { parseServiceBoundary } from "@/lib/atendimento/fronteira";
 import { requireCurrentServiceBoundary } from "@/lib/atendimento/fronteira-server";
+import { avisarRetomadaSemEnvio } from "@/lib/atendimento/aviso-retomada-sem-envio";
 import { OrgNaoOperanteError } from "@/lib/organizacao/operante";
 /**
  * Handler do job `followup_turn` (F3-03; blueprint 1.3) — a peça BUILD da
@@ -112,8 +113,10 @@ const HOUR_MS = 3_600_000;
 export const followupTurnPayloadSchema = z
   .object({
     reason: z.string().optional(),
-    promise: z.string().optional(),
-    promised_at: z.string().optional(),
+    // `null` = retorno sem promessa (`PayloadDoRetorno`): a retomada aprovada por
+    // uma pessoa grava assim, e recusá-lo matava o turno antes de começar.
+    promise: z.string().nullish(),
+    promised_at: z.string().nullish(),
     context_snapshot: z.string().nullable().optional(),
     // F3-04: 'template' = re-entrada DETERMINÍSTICA — envia a variante versionada
     // direto pela cadeia de guardrails, sem LLM (custo $0, blueprint). Ausente/'agent'
@@ -418,6 +421,20 @@ async function idDaResposta(
  * de delegar ao núcleo compartilhado do run (runAgentTurn).
  */
 export function createFollowupTurnHandler(deps: FollowupTurnDeps) {
+  const executar = criarExecutorDoFollowup(deps);
+  return async (job: JobRow, pool: pg.Pool, ctx: { workerId: string }): Promise<void> => {
+    try {
+      await executar(job, pool, ctx);
+    } catch (err) {
+      // O run já dispôs do job: cancelado em definitivo avisa, reagendado não.
+      if (err instanceof JobSettledError) await avisarRetomadaSemEnvio(pool, job, { concluido: false }, deps.log);
+      throw err;
+    }
+    await avisarRetomadaSemEnvio(pool, job, { concluido: true }, deps.log);
+  };
+}
+
+function criarExecutorDoFollowup(deps: FollowupTurnDeps) {
   return async (job: JobRow, pool: pg.Pool, ctx: { workerId: string }): Promise<void> => {
     const tenantId = job.organization_id;
     const leadId = job.contact_id;
@@ -751,8 +768,8 @@ export function createFollowupTurnHandler(deps: FollowupTurnDeps) {
         const temporalBlock = buildTemporalBlock({
           now: clock(),
           reason: payload.reason,
-          promise: payload.promise,
-          promisedAt: payload.promised_at,
+          promise: payload.promise ?? undefined,
+          promisedAt: payload.promised_at ?? undefined,
           lastInbound: lastInboundOf(context),
         });
         return buildFollowupOpeningMessage(temporalBlock, previous, leadState, context, notesIndexBlock, projeta);
