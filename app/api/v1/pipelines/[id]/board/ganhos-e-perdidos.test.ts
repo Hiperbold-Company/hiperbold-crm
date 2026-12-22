@@ -1,10 +1,10 @@
 /**
- * GANHOS E PERDIDOS FORA DO QUADRO, POR PADRÃO (21/12/2026).
+ * PERDIDOS FORA DO QUADRO, POR PADRÃO; GANHOS SEMPRE (21 e 22/12/2026).
  *
  * Exercita a ROTA com o dublê que APLICA os filtros (inclusive o `.not in`):
  * um teste só da regra pura ficaria verde com o filtro nunca emitido. As réguas:
  *
- *  1. sem `?incluir_fechados`, nenhum negócio das etapas de Ganho/Perdido sai —
+ *  1. sem `?incluir_fechados`, nenhum negócio da etapa de Perdido sai, e os de Ganho vêm —
  *     e o corte é pela ETAPA, não pelo `status`;
  *  2. com `?incluir_fechados=1`, o quadro traz o funil inteiro, como antes;
  *  3. as ETAPAS vêm todas nos dois casos ("Mover para…" oferece Ganho e Perdido);
@@ -26,17 +26,18 @@ vi.mock("@/lib/auth/server", () => ({
 import { PIPE, authOk, funil, funilRow, makeDb, negocio } from "@/tests/helpers/stages-db-double";
 
 const LEAD_GANHO = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const LEAD_PERDIDO = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
 // `funil()`: e1 Novo, e2 Proposta (comuns), e3 Pago (ganho), e4 Cancelado (perda).
 const QUADRO = [
   negocio("novo", "e1", { status: "open", position_in_stage: 10, contact_id: "c-novo" }),
   negocio("proposta", "e2", { status: "open", position_in_stage: 20 }),
   negocio(LEAD_GANHO, "e3", { status: "won", position_in_stage: 30, contact_id: "c-ganho" }),
-  negocio("cancelado", "e4", { status: "lost", position_in_stage: 40, contact_id: "c-perdido" }),
-  // Aberto numa etapa de ganho: a COLUNA some, e ele com ela (corte por etapa).
-  negocio("aberto-em-ganho", "e3", { status: "open", position_in_stage: 50 }),
-  // Ganho numa etapa comum: fica, porque a coluna dele fica.
-  negocio("ganho-em-comum", "e2", { status: "won", position_in_stage: 60 }),
+  negocio(LEAD_PERDIDO, "e4", { status: "lost", position_in_stage: 40, contact_id: "c-perdido" }),
+  // Aberto numa etapa de perda: a COLUNA some, e ele com ela (corte por etapa).
+  negocio("aberto-em-perda", "e4", { status: "open", position_in_stage: 50 }),
+  // Perdido numa etapa comum: fica, porque a coluna dele fica.
+  negocio("perdido-em-comum", "e2", { status: "lost", position_in_stage: 60 }),
 ];
 
 function db() {
@@ -74,15 +75,14 @@ async function quadro(qs = "") {
   };
 }
 
-describe("GET /board — ganhos e perdidos fora por padrão", () => {
-  it("⭐ sem o parâmetro, nenhum negócio das etapas de Ganho e Perdido vem", async () => {
+describe("GET /board — perdidos fora por padrão, ganhos sempre", () => {
+  it("⭐ sem o parâmetro, o Ganho vem e o Perdido não", async () => {
     db();
     const r = await quadro();
     expect(r.status).toBe(200);
-    expect(r.ids).toEqual(["ganho-em-comum", "novo", "proposta"]);
-    expect(r.ids).not.toContain(LEAD_GANHO);
-    expect(r.ids).not.toContain("cancelado");
-    expect(r.ids).not.toContain("aberto-em-ganho");
+    expect(r.ids).toEqual([LEAD_GANHO, "novo", "perdido-em-comum", "proposta"].sort());
+    expect(r.ids).not.toContain(LEAD_PERDIDO);
+    expect(r.ids).not.toContain("aberto-em-perda");
     expect(r.ocultos).toBe(true);
   });
 
@@ -97,7 +97,7 @@ describe("GET /board — ganhos e perdidos fora por padrão", () => {
   it("valor que não é 1/true não liga (o padrão continua escondendo)", async () => {
     db();
     const r = await quadro("?incluir_fechados=0");
-    expect(r.ids).not.toContain(LEAD_GANHO);
+    expect(r.ids).not.toContain(LEAD_PERDIDO);
     expect(r.ocultos).toBe(true);
   });
 
@@ -112,18 +112,18 @@ describe("GET /board — ganhos e perdidos fora por padrão", () => {
 
   it("o ?lead= de um negócio em coluna escondida ainda vem (o dossiê do link abre)", async () => {
     db();
-    const r = await quadro(`?lead=${LEAD_GANHO}`);
-    expect(r.ids).toContain(LEAD_GANHO);
-    expect(r.ids).not.toContain("cancelado");
+    const r = await quadro(`?lead=${LEAD_PERDIDO}`);
+    expect(r.ids).toContain(LEAD_PERDIDO);
+    expect(r.ids).not.toContain("aberto-em-perda");
   });
 
   it("o contato do negócio escondido não é lido: a carga cai junto", async () => {
     db();
     const r = await quadro();
     expect(r.status).toBe(200);
-    // Só o contato do negócio visível ganhou `contact_tags`: o dublê só devolve
+    // Só os contatos dos negócios visíveis ganharam `contact_tags`: o dublê só devolve
     // o que a rota PEDIU no `.in("id", ...)`.
     const comTags = r.leads.filter((l) => l.contact_tags !== undefined).map((l) => l.id);
-    expect(comTags).toEqual(["novo"]);
+    expect(comTags).toEqual(["novo", LEAD_GANHO]);
   });
 });
