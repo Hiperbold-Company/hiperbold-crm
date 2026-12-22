@@ -14,9 +14,27 @@ import { logger } from "@/lib/logger";
 import { normalizarIdioma } from "@/lib/i18n/idiomas";
 import { audit } from "@/lib/audit";
 import { fraseDaConfirmacao, lerContextoDoCaso } from "./confirmacao-do-comando";
+import { codigoCurtoDoCaso } from "./codigo-curto-do-caso";
 
 const RESPOSTA = /^(RESPONDER|PERGUNTAR)\s+([0-9a-f-]{36})\s+([\s\S]+)$/i;
 const CasoId = z.string().uuid();
+
+/** O verbo, o código que o aviso mostra (o `#` é opcional) e o texto. */
+const COMANDO_COM_CODIGO = /^(RESPONDER|PERGUNTAR)\s+#?([0-9a-f]{4})\s+([\s\S]+)$/i;
+
+/**
+ * "Parece comando": o verbo sozinho, com código ou com id. Estreito de propósito:
+ * "responder depois, estou no trânsito", de um membro da equipe que também é
+ * cliente, é conversa e segue para o CRM.
+ */
+const TENTATIVA_DE_COMANDO =
+  /^(RESPONDER|PERGUNTAR)(\s*$|\s+#?[0-9a-f]{4}(\s|$)|\s+[0-9a-f]{8}-)/i;
+
+/**
+ * De quantas entregas recentes do número o código é procurado: o comando
+ * responde a um aviso recente, e sessenta cobrem semanas de um número movimentado.
+ */
+const ENTREGAS_NA_JANELA = 60;
 
 export type ResultadoDeRespostaWhatsApp = "accepted" | "duplicate" | "unavailable" | "malformed" | null;
 
@@ -40,6 +58,49 @@ export function parseComandoDeRespostaDoSuporte(
   return {
     caseId: caseId.data,
     action: action === "PERGUNTAR" ? "need_lead_info" : "resolved",
+    body,
+  };
+}
+
+/**
+ * O caso pelo código: sai das entregas que de fato chegaram a ESTE número, nesta
+ * conexão e nesta organização. Código de ninguém, ou de dois casos (quatro
+ * caracteres colidem), não resolve: escolher seria responder o caso errado.
+ */
+async function comandoPeloCodigo(
+  admin: SupabaseClient,
+  entrada: {
+    organizationId: string;
+    channelSessionId: string;
+    texto: string | null;
+    phone: string | null;
+  },
+): Promise<ComandoDeRespostaDoSuporte | null> {
+  const m = COMANDO_COM_CODIGO.exec(entrada.texto?.trim() ?? "");
+  if (!m || !entrada.phone) return null;
+  const body = m[3]!.trim();
+  if (body.length === 0 || body.length > 4000) return null;
+  const codigo = `#${m[2]!.toUpperCase()}`;
+  const { data, error } = await admin
+    .from("entregas_de_aviso_de_caso")
+    .select("case_id")
+    .eq("organization_id", entrada.organizationId)
+    .eq("channel_session_id", entrada.channelSessionId)
+    .eq("status", "enviado")
+    .in("destino", phoneLookupVariants(entrada.phone))
+    .order("created_at", { ascending: false })
+    .limit(ENTREGAS_NA_JANELA);
+  if (error || !Array.isArray(data)) return null;
+  const casos = new Set(
+    (data as Array<{ case_id: string }>)
+      .map((linha) => linha.case_id)
+      .filter((id) => codigoCurtoDoCaso(id) === codigo),
+  );
+  const [caseId] = casos;
+  if (casos.size !== 1 || !caseId) return null;
+  return {
+    caseId,
+    action: m[1]!.toUpperCase() === "PERGUNTAR" ? "need_lead_info" : "resolved",
     body,
   };
 }
@@ -93,8 +154,25 @@ export async function consumirComResultado(
   const phone = entrada.identidade.phone ??
     (entrada.identidade.kind === "lid" ? config.destino : null);
 
+  // O id completo manda (avisos já entregues o trazem); sem ele, o código. A
+  // busca pelo código só acontece na conexão que envia os avisos.
+  const aceitaComando =
+    config.respostaWhatsappHabilitada && config.sessaoId === entrada.channelSessionId;
+  // Sem comando aceito nesta conexão não há tentativa: "Responder" de um membro
+  // que também é cliente segue como mensagem dele.
+  const tentativaDeComando =
+    entrada.direction === "inbound" && aceitaComando &&
+    TENTATIVA_DE_COMANDO.test(entrada.texto?.trim() ?? "");
   const comando = entrada.direction === "inbound"
-    ? parseComandoDeRespostaDoSuporte(entrada.texto)
+    ? (parseComandoDeRespostaDoSuporte(entrada.texto) ??
+       (aceitaComando
+         ? await comandoPeloCodigo(admin, {
+             organizationId: entrada.organizationId,
+             channelSessionId: entrada.channelSessionId,
+             texto: entrada.texto,
+             phone,
+           })
+         : null))
     : null;
 
   // ── O MEMBRO DA EQUIPE QUE TAMBÉM É CLIENTE (#3900) ─────────────────────
@@ -107,14 +185,20 @@ export async function consumirComResultado(
   // A exceção é ESTREITA de propósito, e são três condições:
   //   · só ENTRADA — o eco do aviso que acabou de sair continua cortado, senão
   //     cada aviso criaria uma conversa com o próprio destinatário;
-  //   · só quando NÃO há comando reconhecível — `RESPONDER`/`PERGUNTAR` do
-  //     número do aviso continuam sendo resposta de caso, como antes;
+  //   · só quando NÃO há comando nem tentativa de comando — `RESPONDER`/
+  //     `PERGUNTAR` do número do aviso continuam sendo resposta de caso, e o que
+  //     não resolveu recebe a frase de formato;
   //   · só quando o destino é o WhatsApp de um membro ATIVO — cliente comum
   //     segue cortado, e é o caso de todo mundo em modo `fixo`.
   //
   // A mensagem que passa não é "quase perdida": ela segue o caminho normal do
   // ingestor, vira contato e conversa como a de qualquer cliente.
-  if (entrada.direction === "inbound" && !comando && destinoDoAvisoEhDeMembroDaEquipe(config)) {
+  if (
+    entrada.direction === "inbound" &&
+    !comando &&
+    !tentativaDeComando &&
+    destinoDoAvisoEhDeMembroDaEquipe(config)
+  ) {
     return { consumed: false, result: null };
   }
 

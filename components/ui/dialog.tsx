@@ -62,7 +62,9 @@ const DialogContent = React.forwardRef<
           // `ds-modal` animam a mesma propriedade `translate` e terminam no
           // mesmo `-50% -50%`, então o modal nunca sai do centro — o porquê
           // inteiro está no bloco do modal em `app/globals.css`.
-          "ds-modal fixed top-[50%] left-[50%] z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto border bg-background p-6 shadow-lg sm:rounded-lg",
+          // `grid-cols-[minmax(0,1fr)]` e `[&>*]:min-w-0`: sem isso a coluna do grid
+          // cresce até o filho mais largo e o diálogo rola para o lado no celular.
+          "ds-modal fixed top-[50%] left-[50%] z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-lg translate-x-[-50%] translate-y-[-50%] grid-cols-[minmax(0,1fr)] gap-4 overflow-x-hidden overflow-y-auto overscroll-contain border bg-background p-6 shadow-lg [touch-action:pan-y_pinch-zoom] sm:rounded-lg [&>*]:min-w-0",
           className,
         )}
         {...props}

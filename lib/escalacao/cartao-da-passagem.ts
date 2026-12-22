@@ -52,6 +52,12 @@ import {
   type OrigemDaPassagem,
   type TentativaDaPassagem,
 } from "./passagem";
+import {
+  lerEnviosDoTurno,
+  tentativaFoiVetada,
+  turnoTeveVetoSemEnvio,
+  type EnviosDoTurno,
+} from "./envios-do-turno";
 import { ROTULO_DE_ANONIMIZADO } from "./texto-do-aviso";
 
 /** A linha como a rota da conversa a devolve. As chaves são as colunas. */
@@ -64,6 +70,11 @@ export interface PassagemDaConversa {
   notes: string | null;
   content: string | null;
   tentativas: unknown;
+  /**
+   * As `ferramentas` do rastro do turno que produziu esta passagem. Ausente =
+   * nenhum rastro ligado, e o cartão não filtra nada.
+   */
+  envios_do_turno?: unknown;
   cliente_avisado: boolean | null;
   aviso_motivo_codigo: MotivoDoAviso | null;
   caso_id: string | null;
@@ -124,6 +135,13 @@ export interface CartaoDaPassagem {
   /** `content` — o texto livre de quem passou (modelo, MCP, pessoa do caso). */
   textoDeQuemPassou: string | null;
   tentativas: TentativaDaPassagem[];
+  /**
+   * Declarado como tentado, mas barrado pela revisão antes de chegar ao cliente.
+   * Fora de `tentativas`: "tentei e foi barrado" não é "já foi dito".
+   */
+  tentativasBarradas: TentativaDaPassagem[];
+  /** O que o rastro prova sobre os envios. `null` = não medido. */
+  enviosDoTurno: EnviosDoTurno | null;
   /** `null` = ninguém TENTOU avisar, que é diferente de tentou e não conseguiu. */
   aviso: { avisado: boolean; frase: string | null } | null;
   /** Quem assumiu, quando o servidor resolveu o nome. */
@@ -212,6 +230,15 @@ export function montarCartoesDaPassagem(
     const estado = estadoDe(p);
     const corpo = texto(p.body);
     const semContexto = anonimizada || corpo === null || corpo === PISO_DO_BRIEFING.trim();
+    const enviosDoTurno = anonimizada ? null : lerEnviosDoTurno(p.envios_do_turno);
+    const tentativas = anonimizada ? [] : tentativasLegiveis(p.tentativas);
+    // Turno com veto e nenhuma mensagem entregue: nada do declarado saiu, nem a
+    // paráfrase da frase barrada. Com entrega, sai só o que repete a frase.
+    const barrada = (tentativa: TentativaDaPassagem): boolean =>
+      enviosDoTurno !== null &&
+      enviosDoTurno.vetos.length > 0 &&
+      (turnoTeveVetoSemEnvio(enviosDoTurno) ||
+        tentativaFoiVetada(tentativa.o_que, enviosDoTurno.vetos));
 
     return {
       id: p.id,
@@ -231,7 +258,9 @@ export function montarCartoesDaPassagem(
       semContexto,
       falaDoCliente: anonimizada ? null : texto(p.notes),
       textoDeQuemPassou: anonimizada ? null : texto(p.content),
-      tentativas: anonimizada ? [] : tentativasLegiveis(p.tentativas),
+      tentativas: tentativas.filter((tentativa) => !barrada(tentativa)),
+      tentativasBarradas: tentativas.filter(barrada),
+      enviosDoTurno,
       aviso:
         anonimizada || p.cliente_avisado === null
           ? null

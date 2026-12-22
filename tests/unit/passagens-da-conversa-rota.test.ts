@@ -235,6 +235,33 @@ describe("GET /api/v1/conversations/[id]/passagens", () => {
     expect(Math.max(...espiao.limites)).toBeLessThanOrEqual(50);
   });
 
+  it("cada passagem leva o rastro dos envios do turno dela, só o da própria conversa", async () => {
+    const ferramentas = [{ nome: "send_message", estado: "falhou", erro: "barrado" }];
+    const traco = (over: Linha) => ({
+      organization_id: ORG,
+      conversation_id: CONVERSA,
+      is_dry_run: false,
+      created_at: "2026-09-18T10:00:20.000Z",
+      ferramentas,
+      ...over,
+    });
+    vi.mocked(createClient).mockResolvedValue(
+      bancoFalso({
+        conversations: [{ id: CONVERSA, organization_id: ORG }],
+        passagens_de_atendimento: [passagem()],
+        agent_turn_traces: [
+          traco({}),
+          traco({ organization_id: "org-2", created_at: "2026-09-18T10:00:00.000Z", ferramentas: [] }),
+          traco({ is_dry_run: true, created_at: "2026-09-18T10:00:00.000Z", ferramentas: [] }),
+        ],
+      }),
+    );
+
+    const { body } = await chamaRota();
+
+    expect(body.data?.[0]?.envios_do_turno).toEqual(ferramentas);
+  });
+
   it("o nome de quem assumiu é resolvido, e vem junto da linha", async () => {
     vi.mocked(nomesDosAtendentes).mockResolvedValue(new Map([["u-joana", "Joana"]]));
     vi.mocked(createClient).mockResolvedValue(

@@ -13,13 +13,14 @@
  *     O que o cliente precisa: 15% de desconto no plano anual
  *     Por que a IA travou: a política permite até 10%
  *
+ *     Caso: #0B1F
  *     Abrir: https://crm.exemplo.com.br/app/ai/cases?caso=<uuid>
  *
  *     Responder aqui não chega ao cliente — abra o link para responder.
  *
  * Com a opção «Responder casos por este WhatsApp» ligada, a última linha dá
- * lugar às instruções de `RESPONDER <uuid> <resposta ou decisão>` e
- * `PERGUNTAR <uuid> <pergunta ao cliente>` (ver `montarAvisoDeCaso`).
+ * lugar às instruções de `RESPONDER #0B1F <resposta ou decisão>` e
+ * `PERGUNTAR #0B1F <pergunta ao cliente>` (ver `montarAvisoDeCaso`).
  *
  * ## As decisões, cada uma com o motivo
  *
@@ -52,14 +53,15 @@
  * de propósito. Sem essa linha, a primeira resposta da equipe vai para o vazio
  * e ninguém descobre por quê.
  *
- * **Os comandos levam o id completo.** Com a opção ligada, uma resposta do
- * suporte precisa apontar para o caso exato, e uma pergunta adicional volta ao
- * cliente pelo agente.
+ * **Os comandos levam o CÓDIGO CURTO, não o id.** Ninguém digita 36 caracteres
+ * no celular sem errar. O código (`codigoCurtoDoCaso`) se resolve pelas entregas
+ * feitas àquele número, e é ele que diz de qual caso é a orientação.
  */
 import { tipoDeCasoLabel } from "@/lib/ai/case-copy";
 import { traduzir } from "@/lib/i18n/dicionario";
 import type { Idioma } from "@/lib/i18n/idiomas";
 
+import { codigoCurtoDoCaso } from "./codigo-curto-do-caso";
 import { TETOS_DO_TEXTO_DO_LEAD, sanitizarTextoDoLead } from "./sanitizar-texto-do-lead";
 
 /** O rótulo que a cascata de LGPD grava no nome do contato anonimizado. */
@@ -110,6 +112,9 @@ export function montarAvisoDeCaso(aviso: AvisoDeCaso): string {
 
   const linhas: string[] = [`🔔 ${aviso.marca}: ${t("novo caso esperando você")}`, ""];
 
+  const codigo = codigoCurtoDoCaso(aviso.caseId);
+  if (codigo) linhas.push(`${t("Caso")}: ${codigo}`);
+
   linhas.push(`${t("Tipo")}: ${t(tipoDeCasoLabel(aviso.kind ?? "outro"))}`);
 
   // No caso de fail-safe o `title` é fixo e genérico (o motor o escreve quando a
@@ -138,9 +143,10 @@ export function montarAvisoDeCaso(aviso: AvisoDeCaso): string {
   linhas.push("", `${t("Abrir")}: ${aviso.link}`, "");
   if (aviso.respostaWhatsappHabilitada) {
     linhas.push(t("Para orientar a IA sem falar diretamente com o cliente, envie:"));
-    linhas.push(`RESPONDER ${aviso.caseId} <resposta ou decisão>`);
+    // Sem código (id sem hexa, que o banco não produz) o id inteiro ainda vale.
+    linhas.push(`RESPONDER ${codigo || aviso.caseId} <resposta ou decisão>`);
     linhas.push(t("Para pedir que a IA esclareça algo com o cliente, envie:"));
-    linhas.push(`PERGUNTAR ${aviso.caseId} <pergunta ao cliente>`);
+    linhas.push(`PERGUNTAR ${codigo || aviso.caseId} <pergunta ao cliente>`);
     linhas.push(t("A IA usa sua orientação e o histórico para continuar o atendimento."));
   } else {
     linhas.push(t("Responder aqui não chega ao cliente — abra o link para responder."));
@@ -189,7 +195,7 @@ export function montarAvisoDeTeste(entrada: {
     "",
     entrada.respostaWhatsappHabilitada
       ? t(
-          "Para orientar a IA, responda ao aviso de um caso com RESPONDER ou PERGUNTAR, o ID do caso e a sua mensagem. Responder a esta mensagem de teste não chega a ninguém.",
+          "Para orientar a IA, envie RESPONDER ou PERGUNTAR, o código do caso que o aviso mostra e a sua mensagem. Responder a esta mensagem de teste não chega a ninguém.",
         )
       : t("Responder aqui não chega ao cliente — abra o link para responder."),
   ].join("\n");

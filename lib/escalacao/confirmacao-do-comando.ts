@@ -81,7 +81,7 @@ export function fraseDaConfirmacao(entrada: {
     return traduzir("Não consegui: esse caso já foi respondido ou não existe.", idioma);
   }
   if (tipo === "malformed") {
-    return traduzir("Formato: RESPONDER <id> <orientação> ou PERGUNTAR <id> <pergunta>.", idioma);
+    return traduzir("Formato: RESPONDER #0B1F e a orientação, ou PERGUNTAR #0B1F e a pergunta, com o código que o aviso mostra.", idioma);
   }
 
   const cliente = rotulo(entrada.contexto?.cliente);
