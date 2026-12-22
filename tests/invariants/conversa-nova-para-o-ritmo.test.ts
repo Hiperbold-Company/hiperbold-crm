@@ -20,6 +20,8 @@ describe("migration 1301: conversa nova para o aviso de ritmo", () => {
   it("a contagem por conexão usa o índice parcial", () => {
     const plano = sql(`begin;
 set local enable_seqscan = off;
+-- Tabela vazia: o planejador empata com o índice genérico. Sem ele, só o parcial atende.
+drop index if exists public.idx_messages_channel_session_id;
 explain (costs off) select count(*) from public.messages
  where organization_id = '00000000-0000-4000-8000-000000000001'
    and channel_session_id = '00000000-0000-4000-8000-000000000002'

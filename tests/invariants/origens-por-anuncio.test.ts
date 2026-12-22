@@ -40,29 +40,28 @@ beforeAll(() => {
 
   sql(`
     set session_replication_role = replica;
-    insert into auth.users (id, email) values ('${M}', 'anuncio-m@invariant.test') on conflict do nothing;
+    insert into auth.users (id, email) values ('${M}', 'anuncio-m@invariant.test');
     insert into public.organizations (id, slug, legal_name, display_name, timezone) values
       ('${ORG}', 'anuncio-org', 'A', 'A', 'America/Sao_Paulo'),
-      ('${ORG2}', 'anuncio-org-2', 'B', 'B', 'America/Sao_Paulo') on conflict do nothing;
+      ('${ORG2}', 'anuncio-org-2', 'B', 'B', 'America/Sao_Paulo');
     insert into public.user_organizations (user_id, organization_id, role, accepted_at)
-      values ('${M}', '${ORG}', 'manager', now()) on conflict do nothing;
+      values ('${M}', '${ORG}', 'manager', now());
     insert into public.crm_pipelines (id, organization_id, name, slug, position) values
-      ('${id("5555", 1)}', '${ORG}', 'V', 'v', 1000), ('${id("5555", 2)}', '${ORG2}', 'V', 'v', 1000) on conflict do nothing;
+      ('${id("5555", 1)}', '${ORG}', 'V', 'vendas', 1000), ('${id("5555", 2)}', '${ORG2}', 'V', 'vendas', 1000);
     insert into public.crm_stages (id, organization_id, pipeline_id, name, slug, position) values
-      ('${id("6666", 1)}', '${ORG}', '${id("5555", 1)}', 'N', 'n', 1000),
-      ('${id("6666", 2)}', '${ORG2}', '${id("5555", 2)}', 'N', 'n', 1000) on conflict do nothing;
+      ('${id("6666", 1)}', '${ORG}', '${id("5555", 1)}', 'N', 'novo', 1000),
+      ('${id("6666", 2)}', '${ORG2}', '${id("5555", 2)}', 'N', 'novo', 1000);
     insert into public.contacts (id, organization_id, display_name, source_metadata, is_anonymized, anonymized_at) values
-      ${[contato(1, doContato), contato(2, {}), contato(3, doContato), contato(4, doContato), contato(5, {}), contato(6, {}), contato(7, {}), contato(8, doContato, true), contato(9, {}, false, ORG2)].join(",\n")}
-      on conflict do nothing;
+      ${[contato(1, doContato), contato(2, {}), contato(3, doContato), contato(4, doContato), contato(5, {}), contato(6, {}), contato(7, {}), contato(8, doContato, true), contato(9, {}, false, ORG2)].join(",\n")};
     insert into public.conversations (id, organization_id, channel_session_id, contact_id) values
-      ${[1, 2, 6, 7].map(conversa).join(",\n")} on conflict do nothing;
+      ${[1, 2, 6, 7].map(conversa).join(",\n")};
     insert into public.messages (id, organization_id, conversation_id, channel_session_id, contact_id, type, direction, sent_at, created_at, metadata) values
       ${[
         msg(1, "2026-12-10T14:59:50Z", "111", "Clareamento"),
         msg(2, "2026-12-10T14:59:50Z", "111", "Clareamento"),
         msg(6, "2026-12-10T14:30:00Z", "666", "Antigo"),
         msg(7, "2026-12-10T12:00:00Z", "777", "Da prova"),
-      ].join(",\n")} on conflict do nothing;
+      ].join(",\n")};
     insert into public.crm_leads (id, organization_id, pipeline_id, stage_id, contact_id, title, status, currency, value_cents, created_at, closed_at, custom_fields, source_metadata) values
       ${[
         lead(1, "won", 10000, {}, doContato),
@@ -74,7 +73,7 @@ beforeAll(() => {
         lead(7, "open", 0, {}, { meta_capi_lead_birth_v1: { message_id: id("9999", 7), ctwa_clid: "c" } }),
         lead(8, "open", 0, {}, {}),
         lead(9, "won", 70000, { utm_source: "ig", utm_content: "Video Novo" }, {}, ORG2),
-      ].join(",\n")} on conflict do nothing;
+      ].join(",\n")};
     insert into public.crm_lead_activities (organization_id, lead_id, source_module, source_id, type) values
       ${[1, 2, 6].map(nasc).join(", ")};
     set session_replication_role = origin;
