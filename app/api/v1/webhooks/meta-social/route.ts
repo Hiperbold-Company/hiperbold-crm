@@ -11,13 +11,15 @@
  * `(plataforma pelo object, entry.id)` entre as não arquivadas. É a LINHA DO
  * BANCO que diz a organização; conta desconhecida é ignorada com 200.
  *
- * 200 quando a assinatura confere e nada FALHOU: a Meta reentrega o que não
+ * 200 quando a assinatura confere e nada ficou por tentar de novo: a Meta reentrega o que não
  * recebe 2xx, e recusar o que ignoramos (conta desconhecida, envelope assinado
  * fora do contrato, entrada sem `entry[].id`) viraria reentrega em backoff por
  * horas, sem nada que ela pudesse mudar.
  *
- * 500 quando algum evento falhou por erro NOSSO (leitura da sessão, escrita da
- * mensagem): aí a reentrega é justamente o que salva a mensagem. É seguro
+ * 503 quando algum evento falhou de um jeito que passa (banco fora do ar, leitura
+ * da sessão): aí a reentrega é justamente o que salva a mensagem. A falha
+ * DEFINITIVA (`ehFalhaDefinitiva`: dado que o banco nunca vai aceitar)
+ * fica em 200 com o motivo no log, porque reentregar daria no mesmo. É seguro
  * porque a ingestão é idempotente — o que já entrou volta como `duplicate`
  * (`unique (organization_id, external_id)`, 23505) e só o que falhou é gravado.
  */
@@ -26,6 +28,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { fail } from "@/lib/api/wrappers";
+import { ehFalhaDefinitiva } from "@/lib/channels/falha-da-ingestao";
 import { verificationChallenge } from "@/lib/channels/meta/webhook";
 import { ingerirComentario, lerComentariosMetaSocial } from "@/lib/channels/meta-social/comentarios";
 import { configMetaSocial } from "@/lib/channels/meta-social/config";
@@ -92,7 +95,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const admin = createAdminClient();
   const sessoes = new Map<string, SessaoMetaSocial | null>();
   const desfechos: string[] = [];
-  let falhas = 0;
+  let pedirReentrega = false;
 
   for (const e of eventos) {
     const chave = `${e.plataforma}:${e.contaId}`;
@@ -107,12 +110,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       desfechos.push(r.reason ? `${r.status}:${r.reason}` : r.status);
     } catch (err) {
       // Não interrompe o laço: os outros eventos do lote seguem sendo gravados,
-      // e a reentrega (pelo 500 abaixo) refaz só o que faltou.
-      falhas += 1;
+      // e a reentrega (pelo 503 abaixo) refaz só o que faltou.
+      const transitoria = !ehFalhaDefinitiva(err);
+      if (transitoria) pedirReentrega = true;
       desfechos.push("failed");
       logger.error("[meta-social.webhook] evento não ingerido", {
         request_id: requestId,
         plataforma: e.plataforma,
+        organization_id: sessoes.get(chave)?.organizationId ?? null,
+        transitoria,
         detalhe: err instanceof Error ? err.message.slice(0, 200) : "erro",
       });
     }
@@ -133,10 +139,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       const r = await ingerirComentario(admin, sessao, c);
       desfechos.push(`${r.status}:${r.reason}`);
     } catch (err) {
-      falhas += 1;
+      const transitoria = !ehFalhaDefinitiva(err);
+      if (transitoria) pedirReentrega = true;
       desfechos.push("failed");
       logger.error("[meta-social.webhook] comentário não ingerido", {
         request_id: requestId,
+        organization_id: sessoes.get(chave)?.organizationId ?? null,
+        transitoria,
         detalhe: err instanceof Error ? err.message.slice(0, 200) : "erro",
       });
     }
@@ -144,7 +153,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   const resposta = NextResponse.json(
     { received: eventos.length + comentarios.length, outcomes: desfechos },
-    { status: falhas > 0 ? 500 : 200 },
+    { status: pedirReentrega ? 503 : 200 },
   );
   resposta.headers.set("X-Request-Id", requestId);
   return resposta;

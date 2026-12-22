@@ -21,6 +21,7 @@ import { CHANNEL_PROVIDER_SOCIAL } from "./capabilities";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { capturarLoteDoHistorico } from "@/lib/channels/meta/historico-captura";
+import { logger } from "@/lib/logger";
 
 import { CHANNEL_PROVIDER_DATAFY, CHANNEL_PROVIDER_UAZAPI, CHANNEL_PROVIDER_ZERNIO } from "./capabilities";
 import { canalGraphParceiroLigado } from "./graph-parceiro/credentials";
@@ -32,7 +33,7 @@ import {
 } from "./graph-parceiro/webhook";
 import { ehLeituraDePassagem, sincronizarSaudeDaConexao } from "./health";
 import { lerEnvelopeMeta } from "./meta/envelope";
-import { ingestMetaAppContactSync, ingestMetaEcho, ingestMetaInbound } from "./meta/ingest";
+import { ingestMetaAppContactSync, ingestMetaEcho, ingestMetaInbound, type IngestOutcome } from "./meta/ingest";
 import { parseMetaWebhook } from "./meta/webhook";
 import { samePhone } from "./phone-variants";
 import { lerConexaoUazapi, parseUazapiConexao } from "./uazapi/conexao-evento";
@@ -88,7 +89,7 @@ export type InboundWebhookOutcome =
        * Quem investiga procura em lugares diferentes, e o segundo significa que
        * o fio mudou — a única causa possível num payload que passou pelo HMAC.
        */
-      code: "unauthorized" | "provider_mismatch" | "invalid_json" | "contrato_violado" | "captura_falhou";
+      code: "unauthorized" | "provider_mismatch" | "invalid_json" | "contrato_violado" | "captura_falhou" | "tentar_de_novo";
       message: string;
     };
 
@@ -667,6 +668,21 @@ async function datafyInbound(
   const eventos = parseMetaWebhook(leitura.envelope);
   const desfechos: string[] = [];
   const agora = new Date().toISOString();
+  // Mesma regra da rota do canal oficial: o que não entrou por falha passageira
+  // pede reentrega, no FIM do lote, para não segurar as outras.
+  let pedirReentrega = false;
+  let falhaDefinitiva = false;
+  const anotarFalha = (tipo: string, r: IngestOutcome, externalId?: string) => {
+    if (r.status !== "failed") return;
+    if (r.transitoria) pedirReentrega = true;
+    else falhaDefinitiva = true;
+    logger.error(`[canal-parceiro] ${tipo} não gravado`, {
+      organization_id: orgId,
+      channel_session_id: input.session.id,
+      external_id: externalId,
+      reason: r.reason,
+    });
+  };
 
   for (const e of eventos) {
     // Mesma régua da rota do canal oficial: evento carimbado com outra conta é
@@ -685,6 +701,7 @@ async function datafyInbound(
         channelSessionId: input.session.id,
       });
       desfechos.push(r.status);
+      anotarFalha("mensagem", r, e.externalId);
       continue;
     }
     if (e.kind === "outbound_echo") {
@@ -698,6 +715,7 @@ async function datafyInbound(
         channelSessionId: input.session.id,
       });
       desfechos.push(`eco:${r.status}`);
+      anotarFalha("eco", r, e.externalId);
       continue;
     }
     if (e.kind === "app_contact_sync") {
@@ -713,6 +731,7 @@ async function datafyInbound(
         channelSessionId: input.session.id,
       });
       desfechos.push(`contato:${r.status}`);
+      anotarFalha("contato", r);
       continue;
     }
     if (e.kind === "history_chunk") {
@@ -758,5 +777,17 @@ async function datafyInbound(
     desfechos.push("ignorado");
   }
 
-  return { ok: true, body: { received: eventos.length, outcomes: desfechos } };
+  // Texto fixo nos dois casos: ele sai no corpo da resposta, e o motivo já está no log.
+  if (pedirReentrega) {
+    return { ok: false, code: "tentar_de_novo", message: "banco indisponível — reentregue o evento" };
+  }
+  return {
+    ok: true,
+    body: {
+      received: eventos.length,
+      outcomes: desfechos,
+      // `reason` vai para o arquivo do webhook, que já guarda o corpo cru.
+      ...(falhaDefinitiva ? { reason: "mensagem_nao_gravada" } : {}),
+    },
+  };
 }

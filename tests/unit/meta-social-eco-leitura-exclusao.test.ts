@@ -204,7 +204,7 @@ describe("leitura", () => {
   });
 });
 
-describe("webhook: falha nossa é 500, fora do contrato é 200", () => {
+describe("webhook: falha nossa é 503, fora do contrato é 200", () => {
   const assinado = (texto: string) =>
     new NextRequest("https://crm.exemplo/api/v1/webhooks/meta-social", {
       method: "POST",
@@ -216,7 +216,7 @@ describe("webhook: falha nossa é 500, fora do contrato é 200", () => {
     entry: [{ id: "IG-A", messaging: [{ sender: { id: "IGSID" }, recipient: { id: "IG-A" }, message: { mid: "m.1", text: "oi" } }] }],
   });
 
-  it("ingestão lança (escrita/lookup) → 500, para a Meta reentregar", async () => {
+  it("ingestão lança (escrita/lookup) → 503, para a Meta reentregar", async () => {
     const banco = bancoFalso({ channel_sessions: [sessao] });
     const quebrado = {
       ...banco.db,
@@ -228,7 +228,7 @@ describe("webhook: falha nossa é 500, fora do contrato é 200", () => {
     h.db = quebrado;
     const { POST } = await import("@/app/api/v1/webhooks/meta-social/route");
     const r = await POST(assinado(corpo));
-    expect(r.status).toBe(500);
+    expect(r.status).toBe(503);
     expect(await r.json()).toMatchObject({ outcomes: ["failed"] });
   });
 

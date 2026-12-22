@@ -65,10 +65,15 @@ export async function metaSessionByWebhookToken(
       .select("id, organization_id, meta_waba_id")
       .eq("webhook_path_token", token)
       .eq("provider", CHANNEL_PROVIDER_META);
-  const { data } = await queryTolerantToMissingArchived(
+  const { data, error } = await queryTolerantToMissingArchived(
     () => base().is(ARCHIVED_AT, null).maybeSingle(),
     () => base().maybeSingle(),
   );
+  // LANÇA quando a leitura falha: "não achei" e "não consegui perguntar" pedem
+  // respostas opostas à Meta (encerrar o assunto ou mandar de novo).
+  if (error) {
+    throw new Error(`meta_webhook_session_lookup_failed: ${error.code ?? "sem_codigo"}`, { cause: error });
+  }
 
   if (!data) return null;
   return {
