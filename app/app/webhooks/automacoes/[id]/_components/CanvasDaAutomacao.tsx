@@ -49,6 +49,7 @@ import {
   ID_DAS_CONDICOES,
   MAXIMO_DE_ACOES,
   PROBLEMAS,
+  caixaPodeSairDoDesenho,
   desenhoDaRegra,
   desenhoDaTela,
   excluirCaixa,
@@ -364,9 +365,8 @@ export function CanvasDaAutomacao({ regra }: Props) {
    * todo mundo. O desenho recusa editar e grava o grupo como está.
    */
   const preservadas = desenho.caixas.some((c) => c.data.kind === "condicoes" && Boolean(c.data.grupoPreservado));
-  const selecionadoGuardaGrupo =
-    selecionado?.data.kind === "condicoes" && Boolean(selecionado.data.grupoPreservado);
-  const podeExcluir = Boolean((selecionado && selecionado.data.kind !== "gatilho" && !selecionadoGuardaGrupo) || ligacao);
+  const podeExcluirCaixa = Boolean(selecionado && caixaPodeSairDoDesenho(selecionado.data));
+  const podeExcluir = podeExcluirCaixa || Boolean(ligacao);
 
   const painel = selecionado ? (
     selecionado.data.kind === "gatilho" ? (
@@ -600,6 +600,22 @@ export function CanvasDaAutomacao({ regra }: Props) {
               />
             )}
           </div>
+          {/* Abaixo de `lg` o painel cobre a barra do editor, e fechá-lo desfaz a
+              seleção: o excluir da caixa também mora aqui, fora da área que rola. */}
+          {podeExcluirCaixa ? (
+            <div className="shrink-0 border-t border-border p-3">
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full text-destructive"
+                onClick={() => setConfirmarExclusao(true)}
+                data-testid="designer-painel-excluir"
+              >
+                <Trash size={14} aria-hidden className="mr-1" />
+                {t("Excluir caixa")}
+              </Button>
+            </div>
+          ) : null}
         </aside>
       </div>
 
