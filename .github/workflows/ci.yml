@@ -270,6 +270,8 @@ jobs:
         # de heap e passa com 5 GB; com o heap abaixo, Memory used 5,19 e 5,37 GB, RSS
         # 5,8 e 5,9 GB. O heap vale para cada processo, um de cada vez. Se voltar a
         # estourar, rebalancear a divisão (cabeçalho do tsconfig.typecheck.servidor).
+        # 22/12/2026: estourou de novo e virou três partes (servidor, testes, resto): até
+        # 5,8 GB em cada uma, com a mesma cobertura.
         env:
           NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm typecheck

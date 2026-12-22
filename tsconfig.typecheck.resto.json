@@ -1,11 +1,11 @@
 {
-  // Metade 2 de 2 do `pnpm typecheck`: tudo o que `tsconfig.typecheck.json` cobre,
-  // menos o que `tsconfig.typecheck.servidor.json` já cobre. Por que dividir e
-  // como medir: cabeçalho daquele arquivo.
+  // Parte 3 de 3 do `pnpm typecheck`: tudo o que `tsconfig.typecheck.json` cobre,
+  // menos o que `tsconfig.typecheck.servidor.json` e `tsconfig.typecheck.testes.json`
+  // já cobrem. Por que dividir e como medir: cabeçalho do primeiro.
   //
   // O `include` é o do `tsconfig.typecheck.json` (mais `types/**/*.d.ts` e o
-  // setup do Vitest, que precisam estar nos dois programas). O `exclude` é o
-  // dele mais os padrões da metade servidor, um a um. Arquivo novo em qualquer
+  // setup do Vitest, que precisam estar nos três programas). O `exclude` é o
+  // dele mais os padrões das outras duas partes, um a um. Arquivo novo em qualquer
   // pasta cai aqui por padrão — nunca fica sem checagem.
   "extends": "./tsconfig.typecheck.json",
   "include": [
@@ -36,6 +36,17 @@
     "tests/unit/e*.ts",
     "tests/unit/f*.ts",
     "tests/unit/g*.ts",
-    "tests/unit/h*.ts"
+    "tests/unit/h*.ts",
+    "tests/unit/i*.ts",
+    "tests/unit/j*.ts",
+    "tests/unit/k*.ts",
+    "tests/unit/l*.ts",
+    "tests/unit/m*.ts",
+    "tests/unit/n*.ts",
+    "tests/unit/o*.ts",
+    "tests/unit/p*.ts",
+    "tests/unit/q*.ts",
+    "tests/unit/r*.ts",
+    "tests/unit/s*.ts"
   ]
 }
