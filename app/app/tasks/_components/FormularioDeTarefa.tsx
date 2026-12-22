@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import {
   periodicidadeDaRegra,
+  type EdicaoDaTarefa,
   type NovaTarefa,
   type PeriodicidadeDaSerie,
   type PrioridadeDaTarefa,
@@ -40,7 +41,7 @@ import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 interface Props {
   aberto: boolean;
   aoMudarAbertura: (aberto: boolean) => void;
-  /** `null` = criar. */
+  /** `null` = criar. Na edição, `aoSalvar` recebe só os campos que a pessoa mudou. */
   tarefa?: Tarefa | null;
   /** `YYYY-MM-DD` vindo do clique numa célula do calendário. */
   prazoSugerido?: string;
@@ -289,27 +290,42 @@ export function FormularioDeTarefa({
     setSalvando(true);
     setErro(null);
     try {
-      await aoSalvar({
-        title: titulo.trim(),
-        description: descricao.trim() || null,
-        due_date: prazo,
-        priority: prioridade,
-        status: situacao,
-        ...(recurrence !== undefined ? { recurrence } : {}),
-        lead_id: tarefa?.lead_id ?? leadId ?? null,
-        contact_id: tarefa?.contact_id ?? contactId ?? null,
-        // A demanda só viaja em CRIAÇÃO. Ao editar uma tarefa existente,
-        // reenviar o vínculo o sobrescreveria com o do formulário — e o
-        // formulário de edição não é onde se re-vincula (a tela de Tarefas não
-        // ganhou esse campo). Criar de dentro do inbox, sim: nasce presa.
-        ...(editando ? {} : { demanda_id: demandaId ?? null }),
-        // Só vai quando MUDOU. Uma tarefa antiga pode ter como responsável
-        // alguém que saiu da equipe: reenviar o mesmo id faria a rota recusar a
-        // edição do título por causa de um campo em que ninguém mexeu.
-        ...(responsavel !== responsavelInicial || !editando
-          ? { assigned_to: responsavel === NINGUEM ? null : responsavel }
-          : {}),
-      });
+      const assignedTo = responsavel === NINGUEM ? null : responsavel;
+      if (tarefa) {
+        // Só o que mudou: mandar o formulário inteiro reabria a tarefa que outra
+        // pessoa concluiu e prendia a tarefa solta ao negócio aberto na tela.
+        // O prazo compara o que a tela mostra, para não arredondar os segundos
+        // de um instante intocado e rearmar o lembrete.
+        const patch: EdicaoDaTarefa = {};
+        if (titulo.trim() !== tarefa.title.trim()) patch.title = titulo.trim();
+        if (descricao.trim() !== (tarefa.description ?? "").trim()) {
+          patch.description = descricao.trim() || null;
+        }
+        if (dia !== prazoInicial.dia || (dia && hora !== prazoInicial.hora)) {
+          patch.due_date = prazo;
+        }
+        if (prioridade !== tarefa.priority) patch.priority = prioridade;
+        if (situacao !== tarefa.status) patch.status = situacao;
+        if (recurrence !== undefined) patch.recurrence = recurrence;
+        // Quem saiu da equipe segue gravado: reenviar o mesmo id faria a rota
+        // recusar a edição do título.
+        if (responsavel !== responsavelInicial) patch.assigned_to = assignedTo;
+        // Os chamadores repassam ao PATCH, que aceita corpo parcial.
+        if (Object.keys(patch).length) await aoSalvar(patch as NovaTarefa);
+      } else {
+        await aoSalvar({
+          title: titulo.trim(),
+          description: descricao.trim() || null,
+          due_date: prazo,
+          priority: prioridade,
+          status: situacao,
+          ...(recurrence !== undefined ? { recurrence } : {}),
+          lead_id: leadId ?? null,
+          contact_id: contactId ?? null,
+          demanda_id: demandaId ?? null,
+          assigned_to: assignedTo,
+        });
+      }
       aoMudarAbertura(false);
     } catch (falha) {
       // A mensagem do servidor quando ela existe: ela nomeia o campo recusado.

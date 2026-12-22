@@ -4,7 +4,8 @@ import { logger } from "@/lib/logger";
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
 import { calculaBucketsAtuais, type EstadoCalculado } from "@/lib/leads/risk-seed";
-import { propoeReativacao } from "@/lib/leads/reactivation";
+import { encerraPropostaDeReativacao, propoeReativacao } from "@/lib/leads/reactivation";
+import { lerPaginadoEmLotes } from "@/lib/supabase/pagina";
 import type { RiskBucket } from "@/lib/leads/risk-radar";
 import type { ActivityType } from "@/lib/leads/activity-vocabulary";
 
@@ -86,14 +87,24 @@ export async function observaTravessias(
 ): Promise<ResultadoDaObservacao> {
   const atuais = await calculaBucketsAtuais(admin, organizationId, now);
 
-  const { data: gravados, error } = await admin
-    .from("crm_lead_risk_states")
-    .select("lead_id, bucket")
-    .eq("organization_id", organizationId);
-  if (error) throw new Error(`observador de risco: ${error.message}`);
-  const anterior = new Map<string, RiskBucket>(
-    ((gravados ?? []) as EstadoGravado[]).map((g) => [g.lead_id, g.bucket]),
+  // Só os estados dos abertos, por id e em páginas. Sem isso o PostgREST
+  // devolvia 1.000 linhas e os demais pareciam "novos": o esfriamento deles era
+  // regravado a CADA rodada. A tabela inteira não serve, porque ela só cresce
+  // (ganho e perda não apagam a linha).
+  const lidos = await lerPaginadoEmLotes<EstadoGravado>(
+    atuais.map((e) => e.leadId),
+    (lote, inicio, fim, contar) =>
+      admin
+        .from("crm_lead_risk_states")
+        .select("lead_id, bucket", contar ? { count: "exact" } : undefined)
+        .eq("organization_id", organizationId)
+        .in("lead_id", lote)
+        .order("lead_id", { ascending: true })
+        .range(inicio, fim),
+    (estado) => estado.lead_id,
   );
+  if (lidos.erro) throw new Error(`observador de risco: ${lidos.erro}`);
+  const anterior = new Map<string, RiskBucket>(lidos.linhas.map((g) => [g.lead_id, g.bucket]));
 
   const r: ResultadoDaObservacao = {
     avaliados: atuais.length,
@@ -169,7 +180,12 @@ export async function observaTravessias(
         now,
       });
       if (proposta) r.propostas += 1;
-    } else r.reativaram += 1;
+    } else {
+      r.reativaram += 1;
+      // Voltou a andar: "retomar?" deixou de fazer sentido. Pendente, a proposta
+      // seguiria no card e, ao vencer, abriria aviso de um negócio em dia.
+      await encerraPropostaDeReativacao(admin, { organizationId, leadId: e.leadId, now });
+    }
 
     const atividade = await emitLeadActivity(admin, {
       organizationId,

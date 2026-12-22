@@ -3,6 +3,7 @@
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useConversationCounts } from "@/hooks/inbox/useConversationCounts";
 import { useT } from "@/hooks/i18n/useT";
+import { useDepoisDeMontar } from "@/hooks/ui/useDepoisDeMontar";
 import { cn } from "@/lib/utils";
 
 /**
@@ -18,9 +19,12 @@ import { cn } from "@/lib/utils";
 export function ContadorDaFila({ compacto }: { compacto: boolean }) {
   const t = useT();
   const { activeOrg } = useAuth();
+  // A contagem só existe no cliente: se chegasse durante a hidratação, o render
+  // não bateria com o HTML do servidor (React #418).
+  const depoisDeMontar = useDepoisDeMontar();
   const { data } = useConversationCounts(activeOrg?.orgId ?? null);
   const esperando = data?.fila ?? data?.unassigned ?? 0;
-  if (!esperando) return null;
+  if (!depoisDeMontar || !esperando) return null;
   const rotulo =
     esperando === 1 ? t("1 conversa esperando uma pessoa") : `${esperando} ${t("conversas esperando uma pessoa")}`;
   return (

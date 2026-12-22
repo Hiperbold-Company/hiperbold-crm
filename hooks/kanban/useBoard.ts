@@ -338,6 +338,8 @@ export function useBoard(
       : undefined,
     onChange,
     enabled: ativo,
+    // Aba esquecida não segura a assinatura; na volta, o "reassinado" relê o quadro.
+    pausarOculta: true,
   });
 
   // Timers pendentes morrem com o componente — senão um setState chega depois

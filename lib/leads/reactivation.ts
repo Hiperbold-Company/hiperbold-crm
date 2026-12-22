@@ -4,6 +4,7 @@ import type { createAdminClient } from "@/lib/supabase/admin";
 
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
+import { logger } from "@/lib/logger";
 
 /**
  * A PROPOSTA DE REATIVAÇÃO: nasce quando o negócio esfria, vence sozinha, e o
@@ -101,6 +102,37 @@ export async function propoeReativacao(
   return { id: (data as { id: string }).id, leadId: input.leadId, expiresAt };
 }
 
+/**
+ * Encerra a proposta viva porque o negócio voltou a andar. Sem item de caixa nem
+ * linha na timeline: o retorno já tem a linha dele.
+ *
+ * O status é `expired` porque o CHECK da tabela só aceita
+ * pending/accepted/dismissed/expired. O fechamento do negócio não passa por
+ * aqui. Falha baixa e registrada: o negócio já andou.
+ */
+export async function encerraPropostaDeReativacao(
+  admin: SupabaseClient,
+  input: { organizationId: string; leadId: string; now?: Date },
+): Promise<boolean> {
+  const now = input.now ?? new Date();
+  const { data, error } = await admin
+    .from("crm_lead_reactivations")
+    .update({ status: "expired", decided_at: now.toISOString() })
+    .eq("organization_id", input.organizationId)
+    .eq("lead_id", input.leadId)
+    .eq("status", "pending") // não atropela quem decidiu no mesmo instante
+    .select("id");
+  if (error) {
+    logger.error("reativacao.encerramento_falhou", {
+      organizationId: input.organizationId,
+      leadId: input.leadId,
+      motivo: error.message,
+    });
+    return false;
+  }
+  return (data ?? []).length > 0;
+}
+
 export interface ResultadoDoVencimento {
   vencidas: number;
   itensDeCaixa: number;
@@ -112,7 +144,7 @@ interface PropostaVencida {
   lead_id: string;
   organization_id: string;
   expires_at: string;
-  crm_leads: { title: string; contact_id: string | null } | null;
+  crm_leads: { contact_id: string | null; status: string | null } | null;
 }
 
 /**
@@ -123,7 +155,8 @@ interface PropostaVencida {
  *  1. a proposta sai de `pending` (some do card: acaba a simulação de atenção);
  *  2. entra uma linha na timeline (o negócio registra que ninguém decidiu —
  *     isso é acontecimento, não telemetria);
- *  3. nasce UM item de caixa com ação nomeada (a demanda ganha dono e endereço).
+ *  3. nasce UM item de caixa com ação nomeada (a demanda ganha dono e endereço),
+ *     só para negócio ainda aberto.
  *
  * Sem a 3, "some do card" recria o problema anterior: negócio parado sem
  * ninguém sabendo. Sem a 2, o dossiê não sabe explicar por que o botão sumiu.
@@ -135,7 +168,7 @@ export async function venceReativacoes(
 ): Promise<ResultadoDoVencimento> {
   const { data, error } = await admin
     .from("crm_lead_reactivations")
-    .select("id, lead_id, organization_id, expires_at, crm_leads(title, contact_id)")
+    .select("id, lead_id, organization_id, expires_at, crm_leads(contact_id, status)")
     .eq("organization_id", organizationId)
     .eq("status", "pending")
     .lt("expires_at", now.toISOString());
@@ -144,6 +177,10 @@ export async function venceReativacoes(
   const vencidas = (data ?? []) as unknown as PropostaVencida[];
   const r: ResultadoDoVencimento = { vencidas: 0, itensDeCaixa: 0, falhasDeAtividade: 0 };
   if (vencidas.length === 0) return r;
+
+  // Só as de negócio ainda aberto vão para a Central (#6517): avisar sobre card
+  // já fechado ensina a ignorar o aviso. A timeline registra todas.
+  let deNegocioAberto = 0;
 
   for (const p of vencidas) {
     // `decided_at` preenchido porque o CHECK exige: status não-pendente sem
@@ -156,6 +193,7 @@ export async function venceReativacoes(
       .eq("status", "pending"); // não atropela quem decidiu no mesmo instante
     if (upErr) continue;
     r.vencidas += 1;
+    if (p.crm_leads?.status === "open") deNegocioAberto += 1;
 
     const atividade = await emitLeadActivity(admin, {
       organizationId,
@@ -182,7 +220,7 @@ export async function venceReativacoes(
     }
   }
 
-  if (r.vencidas > 0) {
+  if (deNegocioAberto > 0) {
     // UM item para o lote, não um por proposta: cinquenta avisos idênticos são
     // o mesmo ruído de cinquenta itens do acervo. E reusa o item aberto se já
     // houver — item que se duplica ao reprocessar é a praga que ele evita.
@@ -200,9 +238,9 @@ export async function venceReativacoes(
           organization_id: organizationId,
           kind: "reactivation_expired",
           severity: "warn",
-          title: `Decida sobre ${r.vencidas} ${r.vencidas === 1 ? "negócio parado" : "negócios parados"} — a sugestão de retomar venceu`,
+          title: `Decida sobre ${deNegocioAberto} ${deNegocioAberto === 1 ? "negócio parado" : "negócios parados"} — a sugestão de retomar venceu`,
           body:
-            `${r.vencidas === 1 ? "Um negócio esfriou" : `${r.vencidas} negócios esfriaram`} e a sugestão de ` +
+            `${deNegocioAberto === 1 ? "Um negócio esfriou" : `${deNegocioAberto} negócios esfriaram`} e a sugestão de ` +
             `retomar contato ficou sem resposta até o prazo. Eles saíram do quadro para não ` +
             `parecerem em andamento. Retomar ou encerrar — as duas são decisões; deixar como ` +
             `está é a única que não é.`,
