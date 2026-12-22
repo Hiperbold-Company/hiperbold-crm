@@ -125635,7 +125635,7 @@ grant select, insert, update, delete on public.efeitos_da_entrada to service_rol
 -- uma conversa por conexão é de propósito).
 create or replace function public.fn_upsert_wa_conversation(
   p_org uuid, p_contact uuid, p_session uuid
-) returns uuid language plpgsql security definer set search_path = public as $$
+) returns uuid language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_id uuid;
   v_telefone text;
