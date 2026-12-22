@@ -183,7 +183,11 @@ export function useCadencia(id: string) {
           if (timer.current) clearTimeout(timer.current);
           await fila.current;
           pendente.current = {};
-        } else if (!(await descarregar())) return false;
+        } else if (!(await descarregar()) || Object.keys(pendente.current).length > 0) {
+          // A fila só conta o ÚLTIMO envio: um passo recusado continua pendente
+          // mesmo depois de o nome gravar, e ativar enviaria o texto antigo.
+          return false;
+        }
         const confirmada = await gravar({ status: nova.status });
         if (!confirmada) return false;
         atual.current = linhaParaCadencia(confirmada); setCadencia(atual.current);

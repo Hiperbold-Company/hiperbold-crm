@@ -256,6 +256,8 @@ export function nomeDoArquivo(nomeDoFluxo: string): string {
 export interface ContextoDaConta {
   stages: Map<string, string>;
   pipelinePorEtapa: Map<string, string>;
+  /** Funis desta organização, por id — o filtro do gatilho «Lead criado» é conferido por existência. */
+  pipelines: Set<string>;
   templates: Map<string, string>;
   /** Membros ativos (aceitos, não revogados). */
   users: Set<string>;
@@ -583,6 +585,20 @@ export function reconciliarComAConta(
       };
     } else if (pedidos.length > 0) {
       trigger_config = { ...trigger_config, params: { event_type_ids: daqui } };
+    }
+  } else if (trigger_config.kind === "lead_created") {
+    // O arquivo não traz o nome do funil, então um id de fora não tem como ser
+    // remapeado. Tirar só o funil ALARGARIA o gatilho para qualquer um; deixar o
+    // id publica um fluxo que nunca dispara. Volta a manual, como acima.
+    const funil = trigger_config.params?.pipeline_id;
+    if (funil && !conta.pipelines.has(funil)) {
+      pendencias.push({ codigo: "gatilho_trocado_para_manual", bloqueia: true });
+      trigger_config = {
+        kind: "manual",
+        ...(trigger_config.cancel_on_reply !== undefined
+          ? { cancel_on_reply: trigger_config.cancel_on_reply }
+          : {}),
+      };
     }
   }
 

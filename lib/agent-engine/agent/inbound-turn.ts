@@ -8,7 +8,7 @@ import { applyPreviewPolicy, previewGateContext, type TurnPreview } from './prev
 // #4880 (ponto 2) — "este canal sabe citar?" (medido por adaptador).
 import { canalCitaMensagem, canalConhecido } from '@/lib/channels/citacao';
 import { etiquetarProdutoAposEnvio } from './etiqueta-apos-envio';
-import { claimOfJob } from '../queue/claim';
+import { carimboExigido, claimOfJob } from '../queue/claim';
 import { currentExecutionBoundary, guardServiceEffect } from '@/lib/atendimento/fronteira-server';
 /**
  * Loop do agente v0 — handler do job `inbound_turn` (F2-09; blueprint 8.8).
@@ -2910,7 +2910,7 @@ async function executarTurnoDoAgente(
     if (!janelaDeEnvioAberta(agora, knobs, resposta)) {
       const abertura = proximaAberturaDaJanela(agora, knobs, resposta);
       await rescheduleJob(pool, liveJob().id, ctx.workerId, {
-        acquiredAt: claimOfJob(liveJob())?.acquired_at,
+        acquiredAt: carimboExigido(claimOfJob(liveJob())),
         delayMs: Math.max(abertura.getTime() - agora.getTime(), 1_000),
         reason: 'fora da janela anti-ban de envio — turno adiado para a abertura',
         // O rastro que faz o adiamento ser ALCANÇÁVEL (#3383): sem a chave no
@@ -3868,7 +3868,7 @@ async function executarTurnoDoAgente(
         });
       }
       await rescheduleJob(pool, liveJob().id, ctx.workerId, {
-        acquiredAt: claimOfJob(liveJob())?.acquired_at,
+        acquiredAt: carimboExigido(claimOfJob(liveJob())),
         delayMs: esperaMs,
         reason:
           'fora do horário de funcionamento do agente — turno adiado para a abertura da janela',
@@ -3913,7 +3913,7 @@ async function executarTurnoDoAgente(
     if (liberaEm !== undefined) {
       const esperaMs = liberaEm.getTime() - clock().getTime();
       await rescheduleJob(pool, liveJob().id, ctx.workerId, {
-        acquiredAt: claimOfJob(liveJob())?.acquired_at,
+        acquiredAt: carimboExigido(claimOfJob(liveJob())),
         delayMs: esperaMs,
         reason: 'intervalo mínimo entre respostas do agente — turno adiado',
       });
@@ -7727,7 +7727,7 @@ async function executarTurnoDoAgente(
       // valor JÁ CHECADO não muda, só a inferência precisa de um nome que não reatribui.
       const veto = pacingCapVeto;
       await rescheduleJob(pool, liveJob().id, ctx.workerId, {
-        acquiredAt: claimOfJob(liveJob())?.acquired_at,
+        acquiredAt: carimboExigido(claimOfJob(liveJob())),
         delayMs: Math.max(veto.nextAllowedAt.getTime() - clock().getTime(), 1_000),
         reason: `cap de envio (${veto.code}) atingido — turno adiado para a próxima abertura`,
       });

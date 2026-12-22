@@ -35,11 +35,9 @@ import { autorizaCron } from "@/lib/auth/cron-auth";
 import { logger } from "@/lib/logger";
 import { idsDeOrgsParadas } from "@/lib/organizacao/operante";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { lerPorCursor, TAMANHO_DA_PAGINA } from "@/lib/supabase/pagina";
 
 export const dynamic = "force-dynamic";
-
-/** Quantas organizações uma rodada atende. O resto fica para a de daqui a 10 min. */
-const TETO_DE_ORGANIZACOES = 200;
 
 async function handle(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
@@ -48,16 +46,22 @@ async function handle(req: NextRequest): Promise<Response> {
   }
 
   const admin = createAdminClient();
-  const { data, error } = await admin
-    .from("config_aviso_de_agendamento")
-    .select("organization_id")
-    .eq("ligado", true)
-    .limit(TETO_DE_ORGANIZACOES);
-  if (error) {
-    logger.error("[agenda-resumo-do-dia] configurações não lidas", { error: error.message, requestId });
+  // TODAS as ligadas, por cursor: um `.limit(200)` sem ordem relia as mesmas 200
+  // a cada rodada, e as demais nunca recebiam o resumo.
+  const leitura = await lerPorCursor<{ organization_id: string }>(
+    (ultima) => {
+      const consulta = admin.from("config_aviso_de_agendamento").select("organization_id").eq("ligado", true);
+      return (ultima ? consulta.gt("organization_id", ultima.organization_id) : consulta)
+        .order("organization_id")
+        .limit(TAMANHO_DA_PAGINA);
+    },
+    (linha) => linha.organization_id,
+  );
+  if (leitura.erro !== null) {
+    logger.error("[agenda-resumo-do-dia] configurações não lidas", { error: leitura.erro, requestId });
     return fail("internal_error", "Falha ao buscar configurações.", 500, { requestId });
   }
-  const ligadas = ((data ?? []) as Array<{ organization_id: string }>).map((l) => l.organization_id);
+  const ligadas = leitura.linhas.map((l) => l.organization_id);
   if (ligadas.length === 0) return ok({ organizacoes: 0, enviados: 0, desfechos: {} }, { requestId });
 
   // Organização parada (suspensa, redigida, arquivada) não gasta nem fala.

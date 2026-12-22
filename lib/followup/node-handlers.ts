@@ -482,6 +482,27 @@ export function resolveWaitPhase(events: EnrollmentEventRef[], nodeId: string, s
 }
 
 /**
+ * O `inbound_woke` que chegou ANTES de a espera estacionar é CONTINUAÇÃO da
+ * conversa que a inscrição acabou de classificar? É a única razão para um wake
+ * não cortar a espera nova (oficial #5752 e #5759).
+ *
+ * Na mesma janela (inscrição já no nó de espera, `next_eval_at = agora`, antes
+ * do 1º tick) cabem dois casos opostos, e quem os separa é o evento que fechou
+ * o passo anterior (chave `${nó}:${passos-1}`, sem sufixo, normalmente de OUTRO nó):
+ *  - `ai_classified`: a mensagem é a segunda da mesma rajada — não corta, senão
+ *    a espera de dias passa em 0 s;
+ *  - qualquer outro (`action_sent`, condição, gatilho) ou trilha sem o passo:
+ *    é resposta ao que o contato recebeu — corta, como sempre cortou.
+ */
+export function inboundEContinuacaoDaClassificacao(events: EnrollmentEventRef[], stepsTaken: number): boolean {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i]!;
+    if (e.idempotency_key === `${e.node_id}:${stepsTaken - 1}`) return e.event_type === "ai_classified";
+  }
+  return false;
+}
+
+/**
  * Piso do inbound que casa neste `match_reply`: o instante em que a espera
  * começou, não o `updated_at` da inscrição.
  *
@@ -504,6 +525,25 @@ export function pisoDoInboundDaEspera(
     const start = Date.parse(next) - node.config.grace_timeout_ms;
     if (Number.isFinite(start)) return new Date(start).toISOString();
     break;
+  }
+  return fallback;
+}
+
+/**
+ * Piso da resposta que diz a QUANTIDADE do nó `repeat`: o início da última
+ * espera por resposta (`match_reply`) da trilha.
+ *
+ * O `updated_at` da inscrição não serve: o passo que trouxe a inscrição da
+ * pergunta até o `repeat` o regrava com um instante posterior à resposta, e o
+ * "3" do contato ficaria escondido (o fluxo sairia pelo caminho de "não
+ * entendi"). Sem espera na trilha, vale o fallback.
+ */
+export function pisoDaQuantidade(nodes: readonly FlowNode[], events: EnrollmentEventRef[], fallback: string): string {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i]!;
+    if (e.event_type !== "wait_started") continue;
+    const node = nodes.find((n) => n.id === e.node_id);
+    if (node?.type === "match_reply") return pisoDoInboundDaEspera(node, events, fallback);
   }
   return fallback;
 }
@@ -708,6 +748,9 @@ export interface EntradaDoNo {
   clock: () => Date;
   waitElapsed?: boolean;
   wokeEarly?: boolean;
+  /** wait: o wake da 1ª passada é a continuação do que acabou de ser classificado
+   *  (`inboundEContinuacaoDaClassificacao`) e não corta a espera nova. Ausente = corta. */
+  continuacaoDaClassificacao?: boolean;
   /** Last inbound `messages.body` for this contact/conversation — engine loads on `match_reply` + wokeEarly. */
   lastInboundBody?: string;
   /**
@@ -1041,7 +1084,7 @@ export const DECISORES: { [K in NodeType]: Decisor<K> } = {
     return { kind: "recheck", next_eval_at: new Date(clock().getTime() + ACTION_RECHECK_MS) };
   },
   wait: (input) => {
-    const { node, edges, enrollment, clock, lead, waitElapsed, wokeEarly } = input;
+    const { node, edges, enrollment, clock, lead, waitElapsed, wokeEarly, continuacaoDaClassificacao } = input;
     // Automação: "até responder" é bloco de conversa; "em segundos" é o
     // `fixed` com outra unidade e sem piso de 5 min — sem acordar por resposta.
     if (node.config.mode === "until_reply") return decidirConversa(input);
@@ -1102,7 +1145,15 @@ export const DECISORES: { [K in NodeType]: Decisor<K> } = {
     // não um atraso obrigatório depois de cada envio. Vale também com horário
     // (`ate_o_horario`): ele segura o toque PROATIVO, não a resposta a quem
     // acabou de escrever.
-    if (wokeEarly) {
+    //
+    // Dois wakes NÃO cortam, e os dois chegam antes de a espera estacionar:
+    //  - espera imune (`immune_to_reply`, oficial #5896): entre o avanço para cá
+    //    e o tick que grava `dormente` a inscrição ainda está `active`, e a
+    //    reatividade a alcança. A espera começa normalmente, dormente;
+    //  - a segunda mensagem da rajada que acabou de ser classificada (#5752).
+    // Depois de estacionar (`waitElapsed`), a resposta corta como sempre cortou.
+    const imuneAoContato = config.mode === "fixed" && config.immune_to_reply === true;
+    if (wokeEarly && !imuneAoContato && (waitElapsed || !continuacaoDaClassificacao)) {
       const edge = selectEdge(edges, node.id, { type: "always" });
       if (!edge) return { kind: "fail", error: `wait node "${node.id}" has no outbound edge after elapsing` };
       return { kind: "advance", next_node_id: edge.target, next_eval_at: clock() };

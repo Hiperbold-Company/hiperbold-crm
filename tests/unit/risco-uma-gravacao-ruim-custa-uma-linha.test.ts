@@ -66,8 +66,15 @@ function adminDuble() {
   return {
     from(tabela: string) {
       if (tabela === "crm_leads") {
+        // A rota pede a próxima empresa depois da última: a primeira página tem ORG, a seguinte, nada.
+        const pagina = (data: Array<{ organization_id: string }>) => ({
+          gt: async () => ({ data: [], error: null }),
+          then: (ok: (v: unknown) => unknown) => Promise.resolve({ data, error: null }).then(ok),
+        });
         return {
-          select: () => ({ eq: async () => ({ data: [{ organization_id: ORG }], error: null }) }),
+          select: () => ({
+            eq: () => ({ order: () => ({ limit: () => pagina([{ organization_id: ORG }]) }) }),
+          }),
         };
       }
       if (tabela === "crm_lead_risk_states") {

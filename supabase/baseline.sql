@@ -124675,6 +124675,8 @@ end$fn$;
 revoke execute on function public.fn_mensagem_do_vendedor_e_atividade() from public, anon, authenticated;
 grant execute on function public.fn_mensagem_do_vendedor_e_atividade() to service_role;
 
+notify pgrst, 'reload schema';
+
 -- ---- rejeitar a sugestão e pedir outra gera sugestão nova na mesma revisão (migration 1281) ----
 -- `dismissed` entra na condição de regeração de `fn_reply_begin` junto com
 -- `failed`; o comentário do "Rejeitar" fica na linha e a geração seguinte o lê.
@@ -125577,6 +125579,32 @@ begin
 end;$$;
 revoke all on function public.fn_meet_delivery_settle(uuid,uuid,text,timestamptz,text,timestamptz) from public,anon,authenticated;
 grant execute on function public.fn_meet_delivery_settle(uuid,uuid,text,timestamptz,text,timestamptz) to service_role;
+
+-- ---- o passo do follow-up grava o próprio instante (migration 1284) ----
+-- Espelho da migration 20261222121100_1284_followup_grava_o_instante_do_passo.sql. O porquê inteiro está no cabeçalho dela.
+-- Antes da VARREDURA anon: redefine função.
+
+create or replace function public.fn_followup_patch(p_org uuid,p_id uuid,p_revision bigint,p_patch jsonb)
+returns bigint language plpgsql security definer set search_path=public, pg_temp as $$
+declare current public.followup_enrollments; patched public.followup_enrollments; contact uuid;
+begin
+ select contact_id into contact from public.followup_enrollments where id=p_id and organization_id=p_org;
+ if not found then raise exception 'followup_stale' using errcode='P0001'; end if;
+ perform public.fn_service_lock(p_org,contact);
+ select * into current from public.followup_enrollments where id=p_id and organization_id=p_org for update;
+ if current.contact_id is distinct from contact or current.revision is distinct from p_revision then raise exception 'followup_stale' using errcode='P0001'; end if;
+ if p_patch->>'status' in ('active','waiting_reply') and current.appointment_revision is not null and not public.fn_appointment_enrollment_current(p_org,p_id,current.current_node_id) then raise exception 'followup_stale' using errcode='P0001'; end if;
+ select * into patched from jsonb_populate_record(current,p_patch);
+ update public.followup_enrollments set status=patched.status,current_node_id=patched.current_node_id,next_eval_at=patched.next_eval_at,
+  claimed_until=patched.claimed_until,attempts=patched.attempts,last_error=patched.last_error,steps_taken=patched.steps_taken,
+  outcome=patched.outcome,cancel_reason=patched.cancel_reason,completed_at=patched.completed_at,timing_plan=patched.timing_plan,
+  vars=coalesce(patched.vars,current.vars),
+  updated_at=greatest(current.updated_at,patched.updated_at)
+ where organization_id=p_org and id=p_id returning revision into p_revision;
+ return p_revision;
+end; $$;
+revoke all on function public.fn_followup_patch(uuid,uuid,bigint,jsonb) from public,anon,authenticated;
+grant execute on function public.fn_followup_patch(uuid,uuid,bigint,jsonb) to service_role;
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --

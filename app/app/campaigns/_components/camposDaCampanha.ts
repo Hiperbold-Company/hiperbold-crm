@@ -22,6 +22,7 @@
  * O que vem do servidor (o número aceita modelo? o modelo está completo?) entra
  * pelo `ContextoDaCampanha` — este módulo não busca nada.
  */
+import { erroDaJanela } from "@/lib/campanhas/janela";
 import type { CampanhaDetalhada } from "@/hooks/campanhas/useCampanhas";
 import { legendaPassaDoTeto, textoQueViraLegenda } from "@/lib/campanhas/imagem";
 import type { FonteDaCampanha } from "@/lib/campanhas/modelo";
@@ -283,9 +284,44 @@ export function problemasDoRitmo(c: CamposDaCampanha, ctx: ContextoDaCampanha): 
   return p;
 }
 
-/** As duas horas preenchidas e o fim não depois do início (o servidor recusa igual). */
+/** Só uma das horas, ou o fim não depois do início (o servidor recusa igual). */
 export function janelaInvalida(c: CamposDaCampanha): boolean {
-  return c.janelaInicio !== "" && c.janelaFim !== "" && Number(c.janelaFim) <= Number(c.janelaInicio);
+  return erroDaJanela(c.janelaInicio, c.janelaFim) !== null;
+}
+
+/**
+ * A chave da contagem do público (o corpo da prévia): o filtro e, no oficial, o
+ * modelo. O texto só entra com imagem (a legenda tem teto) ou com variável
+ * `{{...}}` (a prévia exclui quem não tem o dado). Contagem de outra chave é
+ * contagem velha: o formulário e o assistente a descartam por aqui.
+ */
+export function chaveDaContagem(
+  c: CamposDaCampanha,
+  ctx: { ehOficial: boolean; podeTerImagem: boolean },
+  campanhaId: string | null,
+): string {
+  const { ehOficial, podeTerImagem } = ctx;
+  const temImagem = c.imagem !== null || c.arquivoDaImagem !== null;
+  const comImagem = !ehOficial && podeTerImagem && temImagem;
+  const comVariavel = !ehOficial && /\{\{[^}]*\}\}/.test(c.texto);
+  return JSON.stringify({
+    audience_filter: filtroDosCampos(c),
+    message_body: comImagem || comVariavel ? c.texto : "",
+    ...(campanhaId ? { campaign_id: campanhaId } : {}),
+    // D-251: com imagem, a contagem aplica o teto da legenda, como a preparação.
+    ...(comImagem ? { com_imagem: true, dividir: c.dividir === true } : {}),
+    ...(ehOficial && c.modelo
+      ? {
+          modelo: {
+            channel_session_id: c.canal,
+            name: c.modelo.name,
+            language: c.modelo.language,
+            variables: variaveisParaEnviar(c.modelo.variables),
+          },
+          ...(temImagem ? { imagem_a_seguir: true } : {}),
+        }
+      : {}),
+  });
 }
 
 export function problemasDaCampanha(c: CamposDaCampanha, ctx: ContextoDaCampanha): ProblemaDaCampanha[] {

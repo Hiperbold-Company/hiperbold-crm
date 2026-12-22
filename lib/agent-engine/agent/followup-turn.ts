@@ -764,12 +764,36 @@ export function createFollowupTurnHandler(deps: FollowupTurnDeps) {
 /**
  * O que aconteceu com um envio sem LLM. `deferred` carrega o INSTANTE porque
  * quem recebe precisa dele: sem a data, "adiado" e "some" são a mesma coisa
- * para o enrollment.
+ * para o enrollment. O `reason` do `skipped` só vem quando a causa tem frase
+ * própria; sem ele, vale o texto genérico.
  */
 type EnvioFixoDesfecho =
   | { kind: "sent" }
   | { kind: "deferred"; until: Date; reason: string }
-  | { kind: "skipped" };
+  | { kind: "skipped"; reason?: string };
+
+/**
+ * O que a inscrição diz quando a janela de 24 h do canal oficial barrou o passo
+ * (veto `messaging_window_closed` da cadeia), no texto fixo e no escrito pela IA.
+ * Tem conserto do lado de quem montou o fluxo, então não pode sair genérico.
+ */
+export const MOTIVO_DA_JANELA_DE_24H_FECHADA =
+  'A janela de 24 horas deste canal estava fechada: fora dela só um modelo aprovado pode sair. A mensagem não foi enviada. Use um modelo aprovado neste passo.';
+
+/**
+ * O último veto deste job foi a janela de 24 h? A cadeia veta ANTES de gravar no
+ * `send_ledger`, então `resultadoDoEnvioDoFollowup` só sabe dizer que nada saiu;
+ * a causa está em `before_send_traces`, gravada na mesma tentativa.
+ */
+async function vetadoPelaJanelaDe24h(pool: pg.Pool, tenantId: string, jobId: string): Promise<boolean> {
+  const { rows } = await pool.query<{ vetoed_code: string | null }>(
+    `select vetoed_code from before_send_traces
+      where organization_id = $1 and job_id = $2 and vetoed_code is not null
+      order by created_at desc limit 1`,
+    [tenantId, jobId],
+  );
+  return rows[0]?.vetoed_code === 'messaging_window_closed';
+}
 
 interface ReentrySendTarget {
   tenantId: string;
@@ -957,7 +981,7 @@ async function runFlowDrivenTurn(
       if (desfecho.kind === 'sent') {
         await complete(pool, { jobId:job.id,jobClaim:claimOfJob(job), organizationId: target.tenantId, enrollmentId, nodeId, result: { kind: 'sent' } });
       } else if (desfecho.kind === 'skipped') {
-        await complete(pool,{jobId:job.id,jobClaim:claimOfJob(job),organizationId:target.tenantId,enrollmentId,nodeId,result:{kind:'skipped',reason:'O envio foi recusado pelas regras do atendimento.'}});
+        await complete(pool,{jobId:job.id,jobClaim:claimOfJob(job),organizationId:target.tenantId,enrollmentId,nodeId,result:{kind:'skipped',reason:desfecho.reason ?? 'O envio foi recusado pelas regras do atendimento.'}});
       } else {
         await complete(pool,{jobId:job.id,jobClaim:claimOfJob(job),organizationId:target.tenantId,enrollmentId,nodeId,result:{kind:'deferred',until:desfecho.until,reason:desfecho.reason}});
       }
@@ -1002,7 +1026,11 @@ async function runFlowDrivenTurn(
         return `${opening}\n\n## Orientação do passo do fluxo\n${input.promptHint}`;
       },
     });
-    const result = await resultadoDoEnvioDoFollowup(pool,job.organization_id,job.id);
+    const envio = await resultadoDoEnvioDoFollowup(pool,job.organization_id,job.id);
+    const result =
+      envio.kind === 'skipped' && (await vetadoPelaJanelaDe24h(pool, job.organization_id, job.id))
+        ? { kind: 'skipped' as const, reason: MOTIVO_DA_JANELA_DE_24H_FECHADA }
+        : envio;
     await complete(pool, { jobId:job.id,jobClaim:claimOfJob(job), organizationId: target.tenantId, enrollmentId, nodeId, result });
     return;
   }
@@ -1663,6 +1691,9 @@ async function sendFixedOutbound(
       return { kind: "deferred", until: chain.nextAllowedAt, reason: chain.code };
     }
     runLog.info('envio fixo vetado pela cadeia — não re-agendado', { code: chain.code });
+    if (chain.code === 'messaging_window_closed') {
+      return { kind: "skipped", reason: MOTIVO_DA_JANELA_DE_24H_FECHADA };
+    }
     return { kind: "skipped" };
   }
 

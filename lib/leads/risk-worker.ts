@@ -46,6 +46,11 @@ export interface ResultadoDaObservacao {
    * pior que o defeito que ele conserta.
    */
   falhasDeGravacao: number;
+  /**
+   * Propostas de reativação que o banco recusou nesta passada. Contada à parte:
+   * o estado foi gravado, só a proposta não nasceu.
+   */
+  falhasDeProposta: number;
 }
 
 /**
@@ -57,11 +62,11 @@ export interface ResultadoDaObservacao {
  * para um evento só, e a timeline passa a parecer que o sistema fala sozinho.
  */
 function narra(
-  de: RiskBucket | null,
+  de: RiskBucket,
   para: RiskBucket,
 ): { tipo: ActivityType; reason: string } | null {
   if (de === para) return null;
-  if (para === "em_risco" && (de === "em_dia" || de === null)) {
+  if (para === "em_risco" && de === "em_dia") {
     return { tipo: "lead_cooled", reason: "Sem resposta além do prazo deste estágio" };
   }
   if (para === "critico") {
@@ -69,7 +74,7 @@ function narra(
     // muito tempo" é a mudança que decide se alguém liga hoje ou semana que vem.
     return { tipo: "lead_cooled", reason: "Parado há muito tempo — sem resposta" };
   }
-  if (para === "em_dia" && de !== null && de !== "em_dia") {
+  if (para === "em_dia") {
     return { tipo: "lead_reactivated", reason: "Voltou a ter movimento" };
   }
   return null;
@@ -115,6 +120,7 @@ export async function observaTravessias(
     falhasDeAtividade: 0,
     propostas: 0,
     falhasDeGravacao: 0,
+    falhasDeProposta: 0,
   };
 
   for (const e of atuais) {
@@ -122,7 +128,10 @@ export async function observaTravessias(
     if (de === e.bucket) continue; // nada mudou: NÃO escreve (ver o ⚠️ acima)
     r.travessias += 1;
 
-    const linha = narra(de, e.bucket);
+    // A PRIMEIRA observação só registra onde o negócio está. Quem já estava parado
+    // antes de o radar enxergá-lo não "esfriou agora": narrar o passivo encheria a
+    // linha do tempo e abriria uma proposta por negócio, todas na mesma passada.
+    const linha = de === null ? null : narra(de, e.bucket);
     const { error: upErr } = await admin.from("crm_lead_risk_states").upsert(
       {
         lead_id: e.leadId,
@@ -173,13 +182,26 @@ export async function observaTravessias(
       // uma indisponibilidade do provedor viraria silêncio, que é a doença que
       // esta wave cura. "Sem rascunho ainda" é estado honesto; "proposta que não
       // nasceu" não é estado, é ausência.
-      const proposta = await propoeReativacao(admin, {
-        organizationId,
-        leadId: e.leadId,
-        coldHours: e.coldHours,
-        now,
-      });
-      if (proposta) r.propostas += 1;
+      //
+      // A falha do banco aqui custa uma proposta, não a passada: `propoeReativacao`
+      // grava pela porta SQL, que LANÇA. O `try` fica aqui, e não dentro dela,
+      // porque o MCP lê o `null` dela como "já existe proposta".
+      try {
+        const proposta = await propoeReativacao(admin, {
+          organizationId,
+          leadId: e.leadId,
+          coldHours: e.coldHours,
+          now,
+        });
+        if (proposta) r.propostas += 1;
+      } catch (err) {
+        r.falhasDeProposta += 1;
+        logger.error("reativacao.proposta_falhou", {
+          organizationId,
+          leadId: e.leadId,
+          motivo: err instanceof Error ? err.message : String(err),
+        });
+      }
     } else {
       r.reativaram += 1;
       // Voltou a andar: "retomar?" deixou de fazer sentido. Pendente, a proposta

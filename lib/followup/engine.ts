@@ -45,6 +45,8 @@ import {
   repeatTakenFromEvents,
   repeatTotalFromEvents,
   resolveWaitPhase,
+  inboundEContinuacaoDaClassificacao,
+  pisoDaQuantidade,
   selectEdge,
   ultimoDesfechoDe,
   type EnrollmentEventRef,
@@ -1395,6 +1397,7 @@ async function processarUmPasso(
 
   let waitElapsed: boolean | undefined;
   let wokeEarly: boolean | undefined;
+  let continuacaoDaClassificacao: boolean | undefined;
   let actionEnqueued: boolean | undefined;
   let actionRecheckCount: number | undefined;
   let actionCompleted: boolean | undefined;
@@ -1442,6 +1445,11 @@ async function processarUmPasso(
       const wakeKey = `${node.id}:${enrollment.steps_taken}:wake`;
       wokeEarly = events.some((e) => e.node_id === node.id && e.idempotency_key === wakeKey);
     }
+    // Quem separa "segunda mensagem da rajada classificada" de "resposta ao
+    // envio" é o evento do passo anterior, que já está na trilha.
+    if (node.type === "wait") {
+      continuacaoDaClassificacao = inboundEContinuacaoDaClassificacao(events, enrollment.steps_taken);
+    }
     if (node.type === "action") {
       // Turno descartado pela suspensão: a estadia RETOMA com um turno novo.
       actionEnqueued = waitElapsed && !turnoDaAcaoDescartado(events, node.id);
@@ -1478,7 +1486,7 @@ async function processarUmPasso(
         null,
         node.type === "match_reply"
           ? pisoDoInboundDaEspera(node, events, enrollment.updated_at)
-          : enrollment.updated_at,
+          : pisoDaQuantidade(graph.nodes, events, enrollment.updated_at),
       )) ?? "";
     if (node.type === "match_reply" && lastInboundBody.trim()) {
       wokeEarly = true;
@@ -1591,6 +1599,7 @@ async function processarUmPasso(
     clock,
     waitElapsed,
     wokeEarly,
+    continuacaoDaClassificacao,
     lastInboundBody,
     respondeuComMidia,
     actionEnqueued,
