@@ -23,6 +23,8 @@ import type { CredentialRow } from "@/hooks/ai/useCredentials";
 interface Props {
   /** Funis da org, para a marcação de escopo do agente (spec 17 passo 3). */
   funis?: FunilDaResposta[];
+  /** Funis arquivados que seguem marcados no agente — ver `FunisDoAgente`. */
+  funisArquivadosMarcados?: FunilDaResposta[];
   cobertura?: CoberturaPorFunil;
   /** O acervo da organização, para a seção "o que ele consulta" (0181). */
   materiais?: MaterialDoAcervo[];
@@ -95,6 +97,7 @@ export function AgentTabs(props: Props) {
           modeloDoPlano={props.modeloDoPlano}
           channelSessions={props.channelSessions}
           funis={props.funis}
+          funisArquivadosMarcados={props.funisArquivadosMarcados}
           cobertura={props.cobertura}
           materiais={props.materiais}
           routerMembership={props.routerMembership}

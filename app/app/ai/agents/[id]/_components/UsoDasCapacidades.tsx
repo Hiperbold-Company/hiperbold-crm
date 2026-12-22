@@ -19,7 +19,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api/client";
 import { useT } from "@/hooks/i18n/useT";
-import type { CapacidadeComUso, SinalDeUso } from "@/lib/ai/agents/uso-de-capacidades";
+import { preencher } from "@/lib/i18n/idioma-do-aviso";
+import type {
+  CapacidadeComUso,
+  SinalDeUso,
+  TermoSemResultado,
+} from "@/lib/ai/agents/uso-de-capacidades";
 
 interface Props {
   agentId: string;
@@ -32,6 +37,7 @@ interface Resposta {
     versao_lida: { id: string; status: string } | null;
     resumo: { usos: number; falhas: number; precisam_de_atencao: number };
     capacidades: CapacidadeComUso[];
+    termos_sem_resultado?: TermoSemResultado[];
   };
 }
 
@@ -110,6 +116,7 @@ export function UsoDasCapacidades({ agentId, active }: Props) {
   }
 
   const { janela_em_dias, resumo, capacidades, versao_lida } = query.data;
+  const termosSemResultado = query.data.termos_sem_resultado ?? [];
 
   return (
     <div className="flex flex-col gap-4" data-testid="uso-das-capacidades">
@@ -152,6 +159,33 @@ export function UsoDasCapacidades({ agentId, active }: Props) {
           {query.isFetching ? t("Atualizando…") : t("Atualizar")}
         </Button>
       </div>
+
+      {termosSemResultado.length > 0 ? (
+        <div
+          data-testid="buscas-sem-resultado"
+          className="rounded-md border border-warning/30 bg-warning-bg p-3"
+        >
+          <p className="text-sm font-medium">{t("O que o agente procurou e não achou")}</p>
+          <p className="pt-1 text-xs text-muted-foreground">
+            {t("Se você vende ou oferece algum destes itens, cadastre-o.")}
+          </p>
+          <ul className="flex flex-col gap-1 pt-2 text-xs">
+            {termosSemResultado.map((s) => (
+              <li key={`${s.tool_name}:${s.termo}`} className="flex flex-wrap items-baseline gap-2">
+                <span className="font-medium break-all">«{s.termo}»</span>
+                <span className="text-muted-foreground">
+                  {preencher(
+                    s.total === 1
+                      ? t("{falhas} de {total} busca sem resultado")
+                      : t("{falhas} de {total} buscas sem resultado"),
+                    { falhas: s.falhas, total: s.total },
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {capacidades.length === 0 ? (
         <p
