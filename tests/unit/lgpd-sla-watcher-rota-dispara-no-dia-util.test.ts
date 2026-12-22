@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/v1/cron/lgpd-sla-watcher/route";
 
 const { triggerSlaAlarm, audit, banco, reemissao } = vi.hoisted(() => ({
-  reemissao: { reemitidos: 0, falhas: 0 },
+  reemissao: { reemitidos: 0, em_revisao: 0, falhas: 0 },
   triggerSlaAlarm: vi.fn(),
   audit: vi.fn(),
   banco: { linhas: [] as unknown[] },

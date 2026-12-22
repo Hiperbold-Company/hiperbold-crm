@@ -92,6 +92,52 @@ describe("1309: a sessão não grava fusão nem anonimização", () => {
     }
   });
 
+  it("nem por upsert, na parte que cria ou na que edita", () => {
+    const antes = ficha(VITIMA);
+    const upsert = (campo: string, valor: string, edicao: string) =>
+      recusa(
+        AGENTE,
+        `insert into public.contacts (id, organization_id, name, ${campo}) values ('${VITIMA}', '${ORG}', 'Vitima', ${valor})
+         on conflict (id) do update set ${edicao};`,
+      );
+    expect(upsert("is_merged_into", `'${OUTRA}'`, "is_merged_into = excluded.is_merged_into")).toContain(RECUSA);
+    // A linha criada é limpa, e a marca só entra no conflito.
+    expect(upsert("display_name", "'Vitima'", `is_merged_into = '${OUTRA}'`)).toContain(RECUSA);
+    expect(ficha(VITIMA)).toEqual(antes);
+  });
+
+  it("a sessão não desfaz a união", () => {
+    const [principal, absorvida] = [8, 9].map(contato);
+    sql(`insert into public.contacts (id, organization_id, name) values ('${principal}', '${ORG}', 'Principal 8');
+         insert into public.contacts (id, organization_id, name, is_merged_into, merged_at) values ('${absorvida}', '${ORG}', 'Absorvida 9', '${principal}', now());`);
+    expect(recusa(AGENTE, `update public.contacts set is_merged_into = null where id = '${absorvida}';`)).toContain(RECUSA);
+    expect(recusa(AGENTE, `update public.contacts set is_merged_into = null, merged_at = null where id = '${absorvida}';`)).toContain(RECUSA);
+    expect(ficha(absorvida!).is_merged_into).toBe(principal);
+  });
+
+  it("anon não alcança a ficha e, se um dia alcançar, o gatilho recusa", () => {
+    const antes = ficha(VITIMA);
+    const uniao = `update public.contacts set is_merged_into = '${OUTRA}' where id = '${VITIMA}';`;
+    const tentar = (comando: string) => {
+      try {
+        sql(comando);
+        return "";
+      } catch (err) {
+        return motivoDoErro(err);
+      }
+    };
+    tentar(`set role anon; ${uniao}`);
+    expect(ficha(VITIMA)).toEqual(antes);
+    // Dá a anon o que falta para chegar à linha; o erro desfaz a transação inteira.
+    const comAcesso = tentar(`begin;
+      grant select, insert, update on public.contacts to anon;
+      grant execute on all functions in schema public to anon;
+      create policy anon_1309 on public.contacts for all to anon using (true) with check (true);
+      set local role anon; ${uniao} commit;`);
+    expect(comAcesso).toContain(RECUSA);
+    expect(ficha(VITIMA)).toEqual(antes);
+  });
+
   it("atendente segue criando e editando nome, telefone e e-mail", () => {
     const nova = contato(3);
     comoSessao(
@@ -172,11 +218,44 @@ describe("1310: o botão numa ficha já anonimizada", () => {
         values ('${absorvida}', '${ORG}', 'Paula Intacta Souza', 'paula@exemplo.test', '+5511955550099', '${principal}', now());
     `);
     const retorno = comoSessao(ADMIN, `select public.fn_lgpd_anonymize_contact('${ORG}', '${principal}')::text;`);
-    expect(retorno).toContain('"already_anonymized": true');
+    expect(JSON.parse(retorno.slice(retorno.lastIndexOf('{"')))).toMatchObject({ already_anonymized: true, fichas_unidas: 1 });
     expect(retorno).toContain("2026-10-01T12:00:00");
     expect(ficha(absorvida!)).toMatchObject({ is_anonymized: true, email: null, phone_number: null });
     expect(ficha(absorvida!).name).toMatch(/^Cliente Anonimizado/);
     expect(new Date(ficha(principal!).anonymized_at).toISOString()).toBe("2026-10-01T12:00:00.000Z");
+  });
+
+  it("a conta das fichas unidas vem também na primeira vez, e é zero quando não há nenhuma", () => {
+    const [principal, absorvida] = [1211, 1212].map(contato);
+    sql(`insert into public.contacts (id, organization_id, name) values ('${principal}', '${ORG}', 'Rita Moura');
+         insert into public.contacts (id, organization_id, name, is_merged_into, merged_at) values ('${absorvida}', '${ORG}', 'Ritinha', '${principal}', now());`);
+    const anonimizar = () => {
+      const saida = comoSessao(ADMIN, `select public.fn_lgpd_anonymize_contact('${ORG}', '${principal}')::text;`);
+      return JSON.parse(saida.slice(saida.lastIndexOf('{"')));
+    };
+    expect(anonimizar()).toMatchObject({ already_anonymized: false, fichas_unidas: 1 });
+    expect(anonimizar()).toMatchObject({ already_anonymized: true, fichas_unidas: 0 });
+  });
+
+  it("limpa a absorvida também do negócio de outra pessoa", () => {
+    const [principal, absorvida, dona] = [1221, 1222, 1223].map(contato);
+    sql(`
+      insert into public.contacts (id, organization_id, name, is_anonymized, anonymized_at)
+        values ('${principal}', '${ORG}', 'Cliente Anonimizado #z', true, '2026-10-01T12:00:00Z');
+      insert into public.contacts (id, organization_id, name, email, phone_number, is_merged_into, merged_at) values
+        ('${absorvida}', '${ORG}', 'Paula Intacta Souza', 'paula1222@exemplo.test', '+5511955551222', '${principal}', now()),
+        ('${dona}', '${ORG}', 'Ana Braga', 'ana1223@exemplo.test', '+5511955551223', null, null);
+      insert into public.crm_leads (id, organization_id, pipeline_id, stage_id, contact_id, title, description) values
+        ('${negocio(1221)}', '${ORG}', '${FUNIL}', '${ETAPA}', '${dona}', 'Casa da Ana',
+         'Ana Braga decide com Paula Intacta Souza, paula1222@exemplo.test, 5511955551222');
+      insert into public.crm_lead_links (organization_id, lead_id, target_kind, target_id, link_kind)
+        values ('${ORG}', '${negocio(1221)}', 'contact', '${principal}', 'related');
+    `);
+    const donaAntes = ficha(dona!);
+    comoSessao(ADMIN, `select public.fn_lgpd_anonymize_contact('${ORG}', '${principal}');`);
+    expect(descricao(negocio(1221))).toBe(`Ana Braga decide com ${MARCA}, ${MARCA}, ${MARCA}`);
+    expect(ficha(dona!)).toEqual(donaAntes);
+    expect(ficha(absorvida!)).toMatchObject({ is_anonymized: true, email: null });
   });
 
   it("as duas funções seguem com o prazo de 120 s, e quem pode chamar não mudou", () => {
@@ -189,5 +268,56 @@ describe("1310: o botão numa ficha já anonimizada", () => {
     const cascata = "fn_lgpd_cascade_redact_contact(uuid,uuid,uuid)";
     expect([pode("anon", botao), pode("authenticated", botao), pode("service_role", botao)]).toEqual(["f", "t", "f"]);
     expect([pode("anon", cascata), pode("authenticated", cascata), pode("service_role", cascata)]).toEqual(["f", "f", "t"]);
+  });
+});
+
+describe("1310: a ficha que reúne outras não é excluída pela sessão", () => {
+  const par = (base: number) => {
+    const [principal, absorvida] = [base, base + 1].map(contato);
+    sql(`insert into public.contacts (id, organization_id, name) values ('${principal}', '${ORG}', 'Principal ${base}');
+         insert into public.contacts (id, organization_id, name, email, is_merged_into, merged_at) values
+           ('${absorvida}', '${ORG}', 'Absorvida ${base}', 'absorvida${base}@exemplo.test', '${principal}', now());`);
+    return { principal: principal!, absorvida: absorvida! };
+  };
+  const existe = (id: string) => sql(`select count(*) from public.contacts where id = '${id}';`) === "1";
+
+  it.each<[string, string, number, (id: string) => string]>([
+    ["atendente, pela tabela", AGENTE, 1301, (id) => `delete from public.contacts where id = '${id}';`],
+    ["atendente, pela lixeira", AGENTE, 1311, (id) => `select public.fn_apagar_contato_com_historico('${id}', '${ORG}');`],
+    ["admin, pela lixeira", ADMIN, 1321, (id) => `select public.fn_apagar_contato_com_historico('${id}', '${ORG}');`],
+  ])("%s", (_nome, usuario, base, comando) => {
+    const p = par(base);
+    expect(recusa(usuario, comando(p.principal))).toContain("contato_com_fichas_unidas");
+    expect(existe(p.principal)).toBe(true);
+    expect(ficha(p.absorvida).is_merged_into).toBe(p.principal);
+  });
+
+  it("no lote ela fica de fora, sem derrubar as outras", () => {
+    const p = par(1331);
+    const solta = contato(1333);
+    sql(`insert into public.contacts (id, organization_id, name) values ('${solta}', '${ORG}', 'Solta');`);
+    comoSessao(GERENTE, `select public.fn_excluir_contatos_em_lote('${ORG}', array['${p.principal}', '${solta}']::uuid[]);`);
+    expect([existe(p.principal), existe(solta)]).toEqual([true, false]);
+    expect(ficha(p.absorvida).is_merged_into).toBe(p.principal);
+  });
+
+  it("a ficha sem outras unidas sai, e o serviço segue podendo", () => {
+    const p = par(1341);
+    const solta = contato(1343);
+    sql(`insert into public.contacts (id, organization_id, name) values ('${solta}', '${ORG}', 'Solta');`);
+    comoSessao(AGENTE, `delete from public.contacts where id = '${solta}';`);
+    sql(`set role service_role; delete from public.contacts where id = '${p.principal}';`);
+    expect([existe(solta), existe(p.principal), existe(p.absorvida)]).toEqual([false, false, true]);
+  });
+
+  it("excluir a empresa inteira leva as unidas junto, mesmo com uma sessão ligada", () => {
+    const outraOrg = "13090000-0000-4000-8000-00000000000b";
+    const [principal, absorvida] = [1351, 1352].map(contato);
+    sql(`insert into public.organizations (id, slug, legal_name, display_name) values ('${outraOrg}', 'lgpd-1309-b', 'B', 'B');
+         insert into public.contacts (id, organization_id, name) values ('${principal}', '${outraOrg}', 'Principal B');
+         insert into public.contacts (id, organization_id, name, is_merged_into, merged_at) values ('${absorvida}', '${outraOrg}', 'Absorvida B', '${principal}', now());`);
+    sql(`select set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false);
+         delete from public.organizations where id = '${outraOrg}';`);
+    expect([existe(principal!), existe(absorvida!)]).toEqual([false, false]);
   });
 });

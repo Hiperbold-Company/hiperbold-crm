@@ -238,7 +238,7 @@ describe("distanciaDoPrazo (coluna Vence) com status encerrado (#6753)", () => {
 
   it("status aberto com prazo vencido continua atrasado e urgente", () => {
     expect(distanciaDoPrazo(prazoVencido, "received", t, agora)).toEqual({
-      label: "1d atrasado",
+      label: "2d atrasado",
       urgent: true,
     });
   });

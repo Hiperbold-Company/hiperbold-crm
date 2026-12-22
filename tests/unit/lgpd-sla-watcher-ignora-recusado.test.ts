@@ -19,7 +19,7 @@ const { triggerSlaAlarm, banco } = vi.hoisted(() => ({
 vi.mock("@/lib/auth/cron-auth", () => ({ autorizaCron: () => true }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 // O alvo aqui é o alarme; a reemissão do pedido parado tem o invariante dela.
-vi.mock("@/lib/lgpd/reemitir-pedido-parado", () => ({ reemitirPedidosParados: async () => ({ reemitidos: 0, falhas: 0 }) }));
+vi.mock("@/lib/lgpd/reemitir-pedido-parado", () => ({ reemitirPedidosParados: async () => ({ reemitidos: 0, em_revisao: 0, falhas: 0 }) }));
 vi.mock("@/lib/branding/saida", () => ({ marcaDaSaida: async () => ({}) }));
 vi.mock("@/lib/lgpd/sla-alarm", () => ({
   triggerSlaAlarm: (...a: unknown[]) => triggerSlaAlarm(...a),

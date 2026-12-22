@@ -147,12 +147,12 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   if (queryError) {
     console.error("[lgpd-sla-watcher] query failed", queryError.message);
-    if (reemissao.reemitidos > 0) {
+    if (reemissao.reemitidos > 0 || reemissao.em_revisao > 0) {
       void audit({
         action: "lgpd.sla_watcher_run",
         requestId,
         bypassedRls: true,
-        metadata: { reemitted: reemissao.reemitidos, errors: reemissao.falhas + 1 },
+        metadata: { reemitted: reemissao.reemitidos, sent_to_review: reemissao.em_revisao, errors: reemissao.falhas + 1 },
       });
     }
     return fail("internal_error", "Failed to query lgpd_requests.", 500, { requestId });
@@ -292,7 +292,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   // reencontrado, e num caminho de compliance o registro de que o alarme
   // continua de pé vale mais que a linha economizada. O que sai é só o tick de
   // uma instalação sem nenhuma solicitação vencida — que é o caso normal.
-  if (alarmedCount > 0 || dedupedCount > 0 || errorsCount > 0 || reemissao.reemitidos > 0) {
+  if (alarmedCount > 0 || dedupedCount > 0 || errorsCount > 0 || reemissao.reemitidos > 0 || reemissao.em_revisao > 0) {
     void audit({
       action: "lgpd.sla_watcher_run",
       requestId,
@@ -304,6 +304,7 @@ export async function GET(req: NextRequest): Promise<Response> {
         deduped: dedupedCount,
         errors: errorsCount,
         reemitted: reemissao.reemitidos,
+        sent_to_review: reemissao.em_revisao,
         duration_ms: durationMs,
       },
     });
@@ -317,6 +318,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       deduped: dedupedCount,
       errors: errorsCount,
       reemitted: reemissao.reemitidos,
+      sent_to_review: reemissao.em_revisao,
     },
     { requestId },
   );

@@ -1,4 +1,4 @@
--- manifest: Anonimizar alcança a cadeia inteira de fichas unidas: o nome, o e-mail e o telefone da ficha absorvida em qualquer nível saem também do negócio de outra pessoa, e o botão numa ficha já anonimizada redige a absorvida que ficou com os dados. O prazo de 120 s das duas funções é mantido.
+-- manifest: Anonimizar alcança a cadeia inteira de fichas unidas: o nome, o e-mail e o telefone da ficha absorvida em qualquer nível saem também do negócio de outra pessoa, e o botão numa ficha já anonimizada redige a absorvida que ficou com os dados. O prazo de 120 s das duas funções é mantido. A ficha que reúne outras não é excluída por uma sessão: soltaria as unidas com os dados.
 
 -- Os corpos são os da 1294 (cascata e o passo do que é de outra pessoa) e o último de
 -- `fn_lgpd_anonymize_contact`, com o que está marcado (1310). As conferências de papel,
@@ -341,12 +341,32 @@ begin
 
   if v_already then
     -- (1294) A principal pode ter sido anonimizada antes de as fichas absorvidas serem.
+    -- (1310) O nome, o e-mail e o telefone delas também podem estar no negócio de outra pessoa,
+    -- que se acha pelo vínculo da principal: lidos antes de o laço os apagar.
+    v_unidas := array(select a from public.fn_lgpd_fichas_absorvidas(p_organization_id, p_contact_id) a);
+    if cardinality(v_unidas) > 0 then
+      select array_agg(n), array_agg(distinct c.email)
+        into v_nomes, v_emails
+        from contacts c, unnest(array[c.name, c.display_name, c.address_book_name]) n
+       where c.organization_id = p_organization_id
+         and c.id = any (v_unidas);
+      select coalesce(array_agg(distinct v), '{}')
+        into v_telefones
+        from (
+          select unnest(public.fn_telefone_variantes(c.phone_number)) as v
+            from contacts c where c.organization_id = p_organization_id and c.id = any (v_unidas)
+          union all
+          select unnest(public.fn_telefone_variantes(t.phone_number))
+            from contact_phones t where t.organization_id = p_organization_id and t.contact_id = any (v_unidas)
+        ) as todos;
+      v_counts := public.fn_lgpd_tirar_titular_do_que_e_de_outro(p_organization_id, p_contact_id, v_nomes, v_emails, v_telefones);
+    end if;
     for v_unida in
       select a as id from public.fn_lgpd_fichas_absorvidas(p_organization_id, p_contact_id) a
     loop
       v_retorno := public.fn_lgpd_cascade_redact_contact(p_organization_id, v_unida.id, p_request_id);
       v_media_paths := v_media_paths || array(select jsonb_array_elements_text(v_retorno->'media_paths'));
-      v_counts := jsonb_build_object('fichas_unidas', coalesce((v_counts->>'fichas_unidas')::int, 0) + 1);
+      v_counts := v_counts || jsonb_build_object('fichas_unidas', coalesce((v_counts->>'fichas_unidas')::int, 0) + 1);
     end loop;
     return jsonb_build_object('already_anonymized', true, 'counts', v_counts, 'media_paths', v_media_paths);
   end if;
@@ -907,7 +927,7 @@ grant execute on function public.fn_lgpd_cascade_redact_contact(uuid, uuid, uuid
 
 create or replace function public.fn_lgpd_anonymize_contact(p_organization_id uuid,p_contact_id uuid)
 returns jsonb language plpgsql security definer set search_path=public, pg_temp as $$
-declare c public.contacts; support jsonb; v_quando timestamptz;
+declare c public.contacts; support jsonb; v_quando timestamptz; v_unidas int;
 begin
  support:=public.fn_support_context();
  if auth.uid() is null or not public.fn_support_write_allowed(p_organization_id)
@@ -927,16 +947,16 @@ begin
  if c.is_anonymized then
   -- (1310) A ficha que uma fusão absorveu nesta pode ter ficado com os dados. A cascata só
   -- alcança as absorvidas quando a principal já foi anonimizada, e a data original fica.
-  perform public.fn_lgpd_cascade_redact_contact(p_organization_id,p_contact_id,null);
-  return jsonb_build_object('already_anonymized',true,'anonymized_at',c.anonymized_at);
+  v_unidas:=coalesce((public.fn_lgpd_cascade_redact_contact(p_organization_id,p_contact_id,null)->'counts'->>'fichas_unidas')::int,0);
+  return jsonb_build_object('already_anonymized',true,'anonymized_at',c.anonymized_at,'fichas_unidas',v_unidas);
  end if;
  -- issue #1504 — a redação em si é da função ÚNICA. Este caminho (o botão) e o
  -- pedido formal passam por aqui; o portão acima é quem decide QUEM pode
  -- anonimizar, e nada é escrito por conta próprio neste corpo.
- perform public.fn_lgpd_cascade_redact_contact(p_organization_id,p_contact_id,null);
+ v_unidas:=coalesce((public.fn_lgpd_cascade_redact_contact(p_organization_id,p_contact_id,null)->'counts'->>'fichas_unidas')::int,0);
  select anonymized_at into v_quando
    from public.contacts where organization_id=p_organization_id and id=p_contact_id;
- return jsonb_build_object('already_anonymized',false,'anonymized_at',v_quando);
+ return jsonb_build_object('already_anonymized',false,'anonymized_at',v_quando,'fichas_unidas',v_unidas);
 end;$$;
 revoke all on function public.fn_lgpd_anonymize_contact(uuid, uuid) from public, anon, authenticated, service_role;
 grant execute on function public.fn_lgpd_anonymize_contact(uuid, uuid) to authenticated;
@@ -944,5 +964,139 @@ grant execute on function public.fn_lgpd_anonymize_contact(uuid, uuid) to authen
 -- `create or replace` apaga o prazo gravado na função (1294): reposto nas duas.
 alter function public.fn_lgpd_cascade_redact_contact(uuid, uuid, uuid) set statement_timeout = '120s';
 alter function public.fn_lgpd_anonymize_contact(uuid, uuid) set statement_timeout = '120s';
+
+-- (1310) A chave `is_merged_into` é `on delete set null`: excluir a ficha principal soltava as
+-- que ela reúne, com os dados da pessoa e fora do alcance de quem anonimizasse. A exclusão pedida
+-- por uma sessão é recusada, inclusive dentro das funções `security definer` (por isso a pergunta é
+-- `auth.uid()`, e não `current_user`). Passam a chave de serviço e a exclusão da empresa inteira,
+-- que leva as unidas junto (molde da 1019).
+create or replace function public.fn_contato_com_fichas_unidas_nao_sai()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if auth.uid() is null
+     or not exists (select 1 from public.organizations o where o.id = old.organization_id) then
+    return old;
+  end if;
+  if exists (
+    select 1 from public.contacts c
+     where c.organization_id = old.organization_id and c.is_merged_into = old.id
+  ) then
+    raise exception using
+      errcode = 'HB409',
+      message = 'contato_com_fichas_unidas',
+      detail  = 'O contato reúne outras fichas da mesma pessoa. Para apagar os dados, anonimize o contato.';
+  end if;
+  return old;
+end;
+$$;
+revoke execute on function public.fn_contato_com_fichas_unidas_nao_sai() from public, anon, authenticated;
+
+drop trigger if exists trg_contato_com_fichas_unidas_nao_sai on public.contacts;
+create trigger trg_contato_com_fichas_unidas_nao_sai
+  before delete on public.contacts
+  for each row execute function public.fn_contato_com_fichas_unidas_nao_sai();
+
+-- O corpo é o da 1269, com o que está marcado (1310).
+create or replace function public.fn_excluir_contatos_em_lote(
+  p_organization_id uuid,
+  p_contact_ids uuid[]
+)
+returns uuid[]
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_alvo uuid[];
+  v_apagados uuid[];
+begin
+  if auth.uid() is not null then
+    if p_organization_id is null
+       or p_organization_id not in (select public.fn_user_org_ids())
+       or not public.fn_role_at_least(p_organization_id, 'manager') then
+      raise exception using errcode = '42501', message = 'insufficient_role';
+    end if;
+    if not public.fn_session_mfa_proven() then
+      return '{}'::uuid[];
+    end if;
+    if not public.fn_support_write_allowed(p_organization_id) then
+      raise exception using errcode = '42501', message = 'support_readonly';
+    end if;
+  end if;
+
+  if p_organization_id is null or p_contact_ids is null or cardinality(p_contact_ids) = 0 then
+    return '{}'::uuid[];
+  end if;
+  if cardinality(p_contact_ids) > 100 then
+    raise exception using errcode = '22023', message = 'lote_grande_demais';
+  end if;
+
+  select coalesce(array_agg(c.id), '{}'::uuid[]) into v_alvo
+    from public.contacts c
+   where c.organization_id = p_organization_id
+     and c.id = any (p_contact_ids)
+     and c.is_merged_into is null
+     and c.is_anonymized = false
+     and not exists (
+       select 1 from public.calendar_appointments a
+        where a.contact_id = c.id and a.organization_id = p_organization_id
+     )
+     -- 1019: negócio em aberto barra a ficha (o gatilho recusaria e abortaria o bloco inteiro).
+     and not exists (
+       select 1 from public.crm_leads l
+        where l.contact_id = c.id and l.organization_id = p_organization_id and l.status = 'open'
+     )
+     -- (1310) A ficha que reúne outras: o gatilho a recusaria e derrubaria o lote inteiro.
+     and not exists (
+       select 1 from public.contacts u
+        where u.is_merged_into = c.id and u.organization_id = p_organization_id
+     );
+  if cardinality(v_alvo) = 0 then
+    return '{}'::uuid[];
+  end if;
+
+  -- O que a RLS dava: conversa fora do alcance de quem pede não sai por ele.
+  if auth.uid() is not null and exists (
+    select 1 from public.conversations c
+     where c.organization_id = p_organization_id and c.contact_id = any (v_alvo)
+       and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
+  ) then
+    raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
+  end if;
+  -- E pela conversa de cada mensagem que vai sair (pode ser conversa de outro contato).
+  if auth.uid() is not null and exists (
+    select 1 from public.messages m
+      join public.conversations c on c.id = m.conversation_id
+     where m.contact_id = any (v_alvo) and m.organization_id = p_organization_id
+       and not public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
+  ) then
+    raise exception using errcode = '42501', message = 'conversa_fora_do_alcance';
+  end if;
+
+  delete from public.messages
+   where organization_id = p_organization_id and contact_id = any (v_alvo);
+  delete from public.conversations
+   where organization_id = p_organization_id and contact_id = any (v_alvo);
+
+  with d as (
+    delete from public.contacts
+     where organization_id = p_organization_id and id = any (v_alvo)
+    returning id
+  )
+  select coalesce(array_agg(id), '{}'::uuid[]) into v_apagados from d;
+
+  if cardinality(v_apagados) <> cardinality(v_alvo) then
+    raise exception using errcode = 'P0001', message = 'lote_nao_apagou_tudo';
+  end if;
+
+  return v_apagados;
+end;
+$$;
+revoke execute on function public.fn_excluir_contatos_em_lote(uuid, uuid[]) from public, anon;
+grant execute on function public.fn_excluir_contatos_em_lote(uuid, uuid[]) to authenticated, service_role;
 
 notify pgrst, 'reload schema';

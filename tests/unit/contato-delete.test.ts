@@ -194,6 +194,14 @@ describe("deleteContactHandler", () => {
           ["status", "open"],
         ],
       },
+      {
+        tabela: "contacts",
+        cliente: "admin",
+        filtros: [
+          ["is_merged_into", CONTATO],
+          ["organization_id", ORG],
+        ],
+      },
     ]);
     expect(ultimaAuditoria()).toMatchObject({
       action: "contact.deleted",
