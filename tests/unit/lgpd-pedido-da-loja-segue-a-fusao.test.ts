@@ -69,6 +69,25 @@ describe("a ficha achada foi absorvida", () => {
     montar([ficha("a", null, daLoja), ficha("b", null, daLoja)]);
     expect(await findContactByExternalId(ORG, "7")).toBeNull();
   });
+
+  // Uma falha passageira não pode virar "essa pessoa não existe": a reentrega nunca refaria.
+  it.each([
+    ["pelo id da loja", 0],
+    ["pelo e-mail", 1],
+  ])("a consulta %s falha: lança, e não responde que não achou", async (_nome, qual) => {
+    montar([]);
+    let consulta = -1;
+    const real = banco;
+    const resposta = (erro: boolean) => {
+      const q: Record<string, unknown> = {};
+      for (const m of ["select", "eq", "limit"]) q[m] = () => q;
+      q.then = (ok: (r: unknown) => unknown) => ok(erro ? { data: null, error: { message: "conexão caiu" } } : { data: [], error: null });
+      return q;
+    };
+    banco = { from: () => resposta(++consulta === qual) } as unknown as BancoEmMemoria;
+    await expect(findContactByExternalId(ORG, "7", "x@example.test")).rejects.toThrow("conexão caiu");
+    banco = real;
+  });
 });
 
 describe("o worker", () => {
@@ -78,5 +97,13 @@ describe("o worker", () => {
       expect((await processar()).status).toBe("ok");
       expect(cascata).toHaveBeenLastCalledWith(expect.objectContaining({ organizationId: ORG, contactId: "ativa" }));
     }
+  });
+
+  it("principal já anonimizada, com ficha unida apagada agora: o pedido guarda a contagem", async () => {
+    cascata.mockResolvedValueOnce({ alreadyAnonymized: true, counts: { fichas_unidas: 2 }, mediaPaths: ["a/b.jpg"] } as never);
+    montar([ficha("ativa", null, daLoja)]);
+    expect((await processar()).detail).toBe("already_anonymized");
+    const { data } = await banco.from("lgpd_requests").select("*").eq("id", PEDIDO).maybeSingle();
+    expect((data as Linha).cascaded_to).toEqual({ fichas_unidas: 2, media_queued: 1 });
   });
 });

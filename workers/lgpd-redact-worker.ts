@@ -359,7 +359,8 @@ export async function processLgpdRedact(event: EventRow): Promise<HandlerResult>
             completed_at: new Date().toISOString(),
             result: { already_anonymized: true, contact_id: contactId },
             error_message: null,
-            cascaded_to: {},
+            // A principal já estava anonimizada, mas fichas unidas a ela podem ter sido agora.
+            cascaded_to: { ...cascade.counts, media_queued: cascade.mediaPaths.length },
           })
           .eq("organization_id", orgId)
           .eq("id", requestId)
@@ -370,7 +371,7 @@ export async function processLgpdRedact(event: EventRow): Promise<HandlerResult>
           organizationId: orgId,
           resourceType: "lgpd_request",
           resourceId: requestId,
-          metadata: { contact_id: contactId },
+          metadata: { contact_id: contactId, counts: cascade.counts },
           bypassedRls: true,
         });
 
