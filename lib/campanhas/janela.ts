@@ -9,9 +9,18 @@ type Hora = number | string | null | undefined;
 
 const vazia = (h: Hora) => h === null || h === undefined || h === "";
 
-/** A frase do problema do par, ou `null` quando as duas estão vazias ou em ordem. */
-export function erroDaJanela(inicio: Hora, fim: Hora): string | null {
+/** O problema do par. */
+export type ErroDaJanela = "meia" | "invertida";
+
+/** A frase de cada problema: a tela e a rota traduzem por esta tabela. */
+export const FRASE_DA_JANELA: Record<ErroDaJanela, string> = {
+  meia: MENSAGEM_DA_MEIA_JANELA,
+  invertida: MENSAGEM_DA_JANELA_INVALIDA,
+};
+
+/** O problema do par, ou `null` quando as duas estão vazias ou em ordem. */
+export function erroDaJanela(inicio: Hora, fim: Hora): ErroDaJanela | null {
   if (vazia(inicio) && vazia(fim)) return null;
-  if (vazia(inicio) || vazia(fim)) return MENSAGEM_DA_MEIA_JANELA;
-  return Number(fim) <= Number(inicio) ? MENSAGEM_DA_JANELA_INVALIDA : null;
+  if (vazia(inicio) || vazia(fim)) return "meia";
+  return Number(fim) <= Number(inicio) ? "invertida" : null;
 }

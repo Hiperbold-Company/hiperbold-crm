@@ -42,7 +42,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { ArrowBendUpLeft } from "@/lib/ui/icons";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
-import { erroDaJanela } from "@/lib/campanhas/janela";
+import { erroDaJanela, FRASE_DA_JANELA } from "@/lib/campanhas/janela";
 import { TEXTO_DA_EXCLUSAO } from "@/lib/campanhas/tipos";
 
 import { fusoValido } from "../_components/assistenteDaCampanha";
@@ -613,7 +613,7 @@ function RitmoDaCampanha({
         />
         {erroDoHorario && (
           <p id="r-janela-erro" role="alert" className="text-sm text-error-fg sm:col-span-2">
-            {t(erroDoHorario)}
+            {t(FRASE_DA_JANELA[erroDoHorario])}
           </p>
         )}
       </div>

@@ -3,7 +3,7 @@
  * e nada aqui aceita `organization_id`: a organização vem do `requireRole()`,
  * nunca do corpo.
  */
-import { erroDaJanela } from "./janela";
+import { erroDaJanela, FRASE_DA_JANELA } from "./janela";
 import { z } from "zod";
 
 import { filtroDeAudienciaSchema } from "./audiencia";
@@ -112,7 +112,7 @@ export const criarCampanhaSchema = z
     if (erro) {
       ctx.addIssue({
         code: "custom",
-        message: erro,
+        message: FRASE_DA_JANELA[erro],
         path: [c.janela_fim_hora == null ? "janela_fim_hora" : c.janela_inicio_hora == null ? "janela_inicio_hora" : "janela_fim_hora"],
       });
     }

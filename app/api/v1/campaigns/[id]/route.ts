@@ -16,7 +16,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { carregarCampanha } from "@/lib/campanhas/acoes";
 import { ehEditavel, ehTerminal } from "@/lib/campanhas/maquina-de-estados";
 import { gravarPool, lerPoolExtra } from "@/lib/campanhas/pool-de-numeros";
-import { erroDaJanela, MENSAGEM_DA_JANELA_INVALIDA } from "@/lib/campanhas/janela";
+import { erroDaJanela, FRASE_DA_JANELA, MENSAGEM_DA_JANELA_INVALIDA } from "@/lib/campanhas/janela";
 import { decidirConteudo, decidirVelocidade, lerModoDoCanal } from "@/lib/campanhas/conteudo-do-canal";
 import { variaveisDaCampanhaSchema } from "@/lib/campanhas/modelo";
 import { editarCampanhaSchema } from "@/lib/campanhas/schemas";
@@ -167,7 +167,7 @@ export async function PATCH(
       janela_fim_hora: entrada.janela_fim_hora !== undefined ? entrada.janela_fim_hora : campanha.janela_fim_hora,
     };
     const erro = erroDaJanela(janela.janela_inicio_hora, janela.janela_fim_hora);
-    if (erro) return fail("validation_failed", t(erro), 422, { requestId });
+    if (erro) return fail("validation_failed", t(FRASE_DA_JANELA[erro]), 422, { requestId });
   }
 
   const mudanca: Record<string, unknown> = { updated_by: authz.user.id, ...janela };

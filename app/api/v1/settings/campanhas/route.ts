@@ -19,7 +19,7 @@ import {
   configuracaoDeCampanhasSchema,
   lerConfiguracao,
 } from "@/lib/campanhas/configuracao";
-import { erroDaJanela } from "@/lib/campanhas/janela";
+import { erroDaJanela, FRASE_DA_JANELA } from "@/lib/campanhas/janela";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -64,7 +64,7 @@ export async function PATCH(req: NextRequest): Promise<Response> {
   }
   const nova = parsed.data;
   const erroNaJanela = erroDaJanela(nova.janela_inicio_hora, nova.janela_fim_hora);
-  if (erroNaJanela) return fail("validation_failed", t(erroNaJanela), 422, { requestId });
+  if (erroNaJanela) return fail("validation_failed", t(FRASE_DA_JANELA[erroNaJanela]), 422, { requestId });
 
   const admin = createAdminClient();
   // D-132: só a chave `campanhas`, gravada pelo banco (sem ler nem regravar o

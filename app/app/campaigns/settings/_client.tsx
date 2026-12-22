@@ -39,7 +39,7 @@ import {
 import { useT } from "@/hooks/i18n/useT";
 import { useTelefoneExemplo } from "@/hooks/contacts/useTelefoneExemplo";
 import { ArrowBendUpLeft } from "@/lib/ui/icons";
-import { erroDaJanela } from "@/lib/campanhas/janela";
+import { erroDaJanela, FRASE_DA_JANELA } from "@/lib/campanhas/janela";
 
 export function ConfiguracaoDeCampanhas() {
   const t = useT();
@@ -129,7 +129,7 @@ function Padroes() {
         <Campo id="p-fim" rotulo={t("Parar de enviar às (hora)")} valor={fim} onChange={setFim} />
         {erroDoHorario && (
           <p role="alert" className="text-sm text-error-fg sm:col-span-2">
-            {t(erroDoHorario)}
+            {t(FRASE_DA_JANELA[erroDoHorario])}
           </p>
         )}
       </div>

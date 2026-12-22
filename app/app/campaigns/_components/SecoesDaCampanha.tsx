@@ -13,7 +13,7 @@
  */
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 
-import { erroDaJanela } from "@/lib/campanhas/janela";
+import { erroDaJanela, FRASE_DA_JANELA } from "@/lib/campanhas/janela";
 import { PreviaDoModelo } from "@/components/channels/PreviaDoModelo";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -630,7 +630,7 @@ export function CamposDeJanela({ campos, setCampos }: PropsDosCampos) {
         />
         {erro && (
           <p id="janela-erro" role="alert" className="text-sm text-error-fg">
-            {t(erro)}
+            {t(FRASE_DA_JANELA[erro])}
           </p>
         )}
       </div>
