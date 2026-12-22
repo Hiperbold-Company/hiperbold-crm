@@ -21,6 +21,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { resolveAuthDual } from "@/lib/api/auth-dual";
 import { audit } from "@/lib/audit";
 import { testAgentVersion } from "@/lib/agent-engine/agent/sandbox";
 import { tool } from "@/lib/agent-engine/edge/llm/run-model-call";
@@ -101,6 +102,7 @@ const CONTATOS = [
 ];
 
 const insercoes: Record<string, unknown>[] = [];
+const atualizacoes: Record<string, unknown>[] = [];
 const tabelas: string[] = [];
 
 function stubAdmin() {
@@ -129,7 +131,8 @@ function stubAdmin() {
             insercoes.push(row);
             return { select: () => ({ single: async () => ({ data: { id: "run-1" }, error: null }) }) };
           },
-          update: () => {
+          update: (campos: Record<string, unknown>) => {
+            atualizacoes.push(campos);
             const chain = {
               eq: () => chain,
               then: (ok: (v: { error: null }) => unknown) => Promise.resolve({ error: null }).then(ok),
@@ -137,6 +140,14 @@ function stubAdmin() {
             return chain;
           },
         };
+      }
+      if (table === "ai_agents") {
+        let linhas: Record<string, unknown>[] = [{ id: AGENT, organization_id: ORG }];
+        const b: Record<string, unknown> = {};
+        b.select = () => b;
+        b.eq = (c: string, v: unknown) => ((linhas = linhas.filter((l) => l[c] === v)), b);
+        b.maybeSingle = async () => ({ data: linhas[0] ?? null, error: null });
+        return b;
       }
       throw new Error(`tabela inesperada no teste com contato: ${table}`);
     },
@@ -156,6 +167,7 @@ async function postar(body: unknown) {
 describe("rota do teste com contato cadastrado", () => {
   beforeEach(() => {
     insercoes.length = 0;
+    atualizacoes.length = 0;
     tabelas.length = 0;
     vi.mocked(testAgentVersion).mockClear();
     vi.mocked(audit).mockClear();
@@ -213,6 +225,51 @@ describe("rota do teste com contato cadastrado", () => {
     const res = await postar({ sample_message: "oi", contact_id: C_OK, sample_contact: { name: "X" } });
     expect(res.status).toBe(422);
     expect(testAgentVersion).not.toHaveBeenCalled();
+  });
+
+  it("token de integração com contact_id recebe 403 e não lê contato", async () => {
+    vi.mocked(resolveAuthDual).mockResolvedValueOnce({
+      ok: true,
+      organizationId: ORG,
+      actor: { type: "api_token", id: "tok" },
+      supabase: {},
+      idioma: "pt-BR",
+      via: "token",
+      scopes: ["config:write"],
+      apiTokenId: "tok",
+    } as never);
+    const res = await postar({ sample_message: "oi", contact_id: C_OK });
+    expect(res.status).toBe(403);
+    expect(tabelas).not.toContain("contacts");
+    expect(testAgentVersion).not.toHaveBeenCalled();
+  });
+
+  it("teste que falha com contato também é auditado", async () => {
+    vi.mocked(testAgentVersion).mockRejectedValueOnce(new Error("modelo fora"));
+    const res = await postar({ sample_message: "oi", contact_id: C_OK });
+    expect(res.status).toBe(422);
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "ai_agent.tested",
+        metadata: expect.objectContaining({ contact_id: C_OK, status: "failed" }),
+      }),
+    );
+  });
+
+  it("com contato real a linha do run guarda as propostas sem argumentos", async () => {
+    vi.mocked(testAgentVersion).mockResolvedValueOnce({
+      candidates: [],
+      proposals: [{ tool: "crm_update_contact", arguments: { name: "Ana Souza", phone: "+5511987654321" } }],
+      impediments: [],
+      warnings: [],
+      restrictions: [],
+      midia: [],
+      materiais: [],
+    } as never);
+    await postar({ sample_message: "oi", contact_id: C_OK });
+    const fechamento = atualizacoes.find((a) => a.status === "completed");
+    expect(fechamento?.tool_calls).toEqual([{ tool: "crm_update_contact" }]);
+    expect(JSON.stringify(atualizacoes)).not.toContain("987654321");
   });
 
   it("sem contato o teste segue como antes", async () => {
@@ -316,5 +373,28 @@ describe("prévia com contato cadastrado não tem efeito", () => {
     expect(leitura).toMatchObject({ ok: false, error: { code: "scenario_contact_unavailable" } });
     expect(historico).toMatchObject({ ok: false, error: { code: "scenario_contact_unavailable" } });
     expect(p.result.restrictions).toContain("preview_no_client_effects");
+  });
+});
+
+describe("GET contatos-do-teste", () => {
+  async function buscar(agente: string, q: string) {
+    const { GET } = await import("@/app/api/v1/ai/agents/[id]/contatos-do-teste/route");
+    const req = new NextRequest(`http://localhost/x?q=${encodeURIComponent(q)}`);
+    return GET(req, { params: Promise.resolve({ id: agente }) });
+  }
+
+  beforeEach(() => {
+    vi.mocked(createAdminClient).mockReturnValue(stubAdmin() as never);
+  });
+
+  it("agente de outra organização: 404", async () => {
+    const res = await buscar("12345678-1234-4234-8234-123456789012", "Ana");
+    expect(res.status).toBe(404);
+  });
+
+  it("agente da organização com termo abaixo do piso: lista vazia sem consultar", async () => {
+    const res = await buscar(AGENT, ", ,");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { data: unknown[] }).data).toEqual([]);
   });
 });

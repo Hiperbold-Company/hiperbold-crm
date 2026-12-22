@@ -22,6 +22,7 @@ import { resolveAuthDual } from "@/lib/api/auth-dual";
 import { ESCOPOS_DE_ESCRITA_DA_CONFIGURACAO } from "@/lib/api/auth-dual-admin";
 import { ok, fail } from "@/lib/api/wrappers";
 import { buscarContatosParaOTeste } from "@/lib/ai/agents/contato-do-teste";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { logger } from "@/lib/logger";
 
@@ -45,6 +46,16 @@ export async function GET(req: NextRequest, ctx: Ctx): Promise<Response> {
   });
   if (!authz.ok) return authz.response;
   const t = (texto: string) => traduzir(texto, authz.idioma ?? "pt-BR");
+
+  // O agente do caminho tem de ser desta organização: a porta não lista
+  // contatos em nome de um agente alheio.
+  const { data: agente } = await createAdminClient()
+    .from("ai_agents")
+    .select("id")
+    .eq("organization_id", authz.organizationId)
+    .eq("id", id)
+    .maybeSingle();
+  if (!agente) return fail("not_found", t("Agente não encontrado."), 404, { requestId });
 
   const termo = (req.nextUrl.searchParams.get("q") ?? "").slice(0, 120);
   try {

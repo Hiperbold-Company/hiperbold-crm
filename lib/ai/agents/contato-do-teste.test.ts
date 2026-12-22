@@ -123,6 +123,13 @@ describe("buscarContatosParaOTeste", () => {
     expect(r.map((c) => c.id)).toEqual(["c-ok"]);
   });
 
+  it("nome que é o próprio telefone sai mascarado, não desfaz a máscara", async () => {
+    const linhas = [base("c-tel", { name: null, display_name: "+55 11 98765-4321" })];
+    const r = await buscarContatosParaOTeste(banco(linhas, []) as never, ORG, "req", "1198");
+    expect(r).toEqual([{ id: "c-tel", nome: "+55 11 ••••-4321", telefone_mascarado: "+55 11 ••••-4321" }]);
+    expect(JSON.stringify(r)).not.toContain("98765");
+  });
+
   it("abaixo do piso não consulta", async () => {
     const selects: string[] = [];
     expect(await buscarContatosParaOTeste(banco(LINHAS, selects) as never, ORG, "req", "a")).toEqual([]);
@@ -138,6 +145,8 @@ describe("piso e máscara", () => {
     expect(termoDaBuscaDoTesteVale("Al")).toBe(true);
     expect(termoDaBuscaDoTesteVale("119")).toBe(false);
     expect(termoDaBuscaDoTesteVale("1198")).toBe(true);
+    // Termos que virariam "casa tudo" no banco.
+    for (const lixo of [", ,", ";;", "**", "()", " , ; "]) expect(termoDaBuscaDoTesteVale(lixo)).toBe(false);
   });
 
   it("máscara esconde o meio", () => {

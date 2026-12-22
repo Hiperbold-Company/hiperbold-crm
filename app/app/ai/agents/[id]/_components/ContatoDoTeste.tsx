@@ -107,7 +107,7 @@ export function ContatoDoTeste({
         >
           <ShieldCheck aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
           {t(
-            "O teste lê nome, telefone, e-mail e etiquetas da ficha deste contato para montar a resposta. Nada é enviado a ele e nada muda na ficha.",
+            "O teste lê nome, telefone, e-mail e etiquetas da ficha deste contato e os envia ao modelo de IA do agente para montar a resposta. Nada é enviado ao contato e nada muda na ficha.",
           )}
         </p>
       </div>

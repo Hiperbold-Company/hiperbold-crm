@@ -110,6 +110,19 @@ export function mascararTelefoneDoMeio(telefone: string | null | undefined): str
   return `••••-${fim}`;
 }
 
+/**
+ * O nome da lista da busca. Quem não tem nome às vezes tem o PRÓPRIO número no
+ * `name`/`display_name` (pushName, importação): mostrá-lo ali desfaria a
+ * máscara do telefone. Nome com cara de telefone sai mascarado também.
+ */
+function nomeParaABusca(c: LinhaDoContato): string | null {
+  const nome = nomeDoContato(c);
+  if (nome && /^[\d\s()+\-.]+$/.test(nome) && nome.replace(/\D/g, "").length >= 4) {
+    return mascararTelefoneDoMeio(nome);
+  }
+  return nome;
+}
+
 export interface ResultadoDaBuscaDoTeste {
   id: string;
   nome: string | null;
@@ -151,7 +164,7 @@ export async function buscarContatosParaOTeste(
     .slice(0, LIMITE_DA_BUSCA_DO_TESTE)
     .map((c) => ({
       id: c.id,
-      nome: nomeDoContato(c),
+      nome: nomeParaABusca(c),
       telefone_mascarado: mascararTelefoneDoMeio(c.phone_number),
     }));
 }

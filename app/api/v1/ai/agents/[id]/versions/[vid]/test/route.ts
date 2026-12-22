@@ -131,6 +131,17 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
     });
   }
 
+  // Contato real só pela SESSÃO de um admin: um token de integração com
+  // `config:write` não lê a ficha de cliente por esta porta (auditoria do item 99).
+  if (parsed.data.contact_id && authz.via === "token") {
+    return fail(
+      "forbidden",
+      t("O teste com contato cadastrado só pode ser feito pela tela, por um administrador."),
+      403,
+      { requestId },
+    );
+  }
+
   const admin = createAdminClient();
 
   // #2237 — esta rota só precisa saber que a versão existe (na org e no
@@ -184,6 +195,24 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
   }
 
   let resultPayload: Record<string, unknown>;
+  const auditarTeste = (status: "completed" | "failed") =>
+    void audit({
+      action: "ai_agent.tested",
+      actorUserId: authUserId,
+      actorApiTokenId: authz.apiTokenId ?? null,
+      organizationId: organizationId,
+      resourceType: "ai_agent_version",
+      resourceId: vid,
+      requestId,
+      // Ler a ficha de um contato real é leitura sensível: fica o id na
+      // auditoria, também quando o teste falha (a ficha já foi lida).
+      metadata: {
+        run_id: runRow.id,
+        dry_run: true,
+        status,
+        contact_id: contatoCadastrado?.id ?? null,
+      },
+    });
 
   try {
     const result = await testAgentVersion(getRequestPool(), requestTurnDeps(), {
@@ -232,7 +261,12 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
       // cara de certo. Quem tem o dado é `llm_calls` (`purpose='agent_preview'`),
       // e ligar as duas é trabalho à parte — não se conserta um zero honesto com
       // um palpite.
-      tool_calls: JSON.parse(JSON.stringify(result.proposals)),
+      // Com contato real, os argumentos das propostas podem carregar dado
+      // pessoal (nome, telefone, nota) numa linha que a anonimização não
+      // alcança: grava só o nome da ferramenta.
+      tool_calls: contatoCadastrado
+        ? result.proposals.map((p) => ({ tool: p.tool }))
+        : JSON.parse(JSON.stringify(result.proposals)),
     });
   } catch (err) {
     // ⚠️ Este `catch` era vazio, e engolir o erro aqui é o que tornava o
@@ -257,6 +291,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
       // operador segue genérica, porque o texto do erro é técnico.
       error_message: mensagem.slice(0, 2000),
     });
+    auditarTeste("failed");
     return fail(
       "preview_failed",
       err instanceof LlmConteudoBloqueadoError ? err.message : t("Não foi possível executar o teste. Confira modelo, credencial e materiais do agente."),
@@ -265,17 +300,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
     );
   }
 
-  void audit({
-    action: "ai_agent.tested",
-    actorUserId: authUserId,
-    actorApiTokenId: authz.apiTokenId ?? null,
-    organizationId: organizationId,
-    resourceType: "ai_agent_version",
-    resourceId: vid,
-    requestId,
-    // Ler a ficha de um contato real é leitura sensível: fica o id na auditoria.
-    metadata: { run_id: runRow.id, dry_run: true, contact_id: contatoCadastrado?.id ?? null },
-  });
+  auditarTeste("completed");
 
   return ok(resultPayload, { requestId });
 }
