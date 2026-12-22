@@ -46,6 +46,11 @@ export interface ResultadoDaObservacao {
    * pior que o defeito que ele conserta.
    */
   falhasDeGravacao: number;
+  /**
+   * Propostas de reativação que o banco recusou nesta passada. Contada à parte:
+   * o estado foi gravado, só a proposta não nasceu.
+   */
+  falhasDeProposta: number;
 }
 
 /**
@@ -115,6 +120,7 @@ export async function observaTravessias(
     falhasDeAtividade: 0,
     propostas: 0,
     falhasDeGravacao: 0,
+    falhasDeProposta: 0,
   };
 
   for (const e of atuais) {
@@ -173,13 +179,26 @@ export async function observaTravessias(
       // uma indisponibilidade do provedor viraria silêncio, que é a doença que
       // esta wave cura. "Sem rascunho ainda" é estado honesto; "proposta que não
       // nasceu" não é estado, é ausência.
-      const proposta = await propoeReativacao(admin, {
-        organizationId,
-        leadId: e.leadId,
-        coldHours: e.coldHours,
-        now,
-      });
-      if (proposta) r.propostas += 1;
+      //
+      // A falha do banco aqui custa uma proposta, não a passada: `propoeReativacao`
+      // grava pela porta SQL, que LANÇA. O `try` fica aqui, e não dentro dela,
+      // porque o MCP lê o `null` dela como "já existe proposta".
+      try {
+        const proposta = await propoeReativacao(admin, {
+          organizationId,
+          leadId: e.leadId,
+          coldHours: e.coldHours,
+          now,
+        });
+        if (proposta) r.propostas += 1;
+      } catch (err) {
+        r.falhasDeProposta += 1;
+        logger.error("reativacao.proposta_falhou", {
+          organizationId,
+          leadId: e.leadId,
+          motivo: err instanceof Error ? err.message : String(err),
+        });
+      }
     } else {
       r.reativaram += 1;
       // Voltou a andar: "retomar?" deixou de fazer sentido. Pendente, a proposta
