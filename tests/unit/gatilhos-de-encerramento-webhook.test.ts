@@ -103,6 +103,8 @@ function bancoFalso(tabelas: Record<string, Linha[]>): SupabaseClient {
       const consulta = {
         select: () => consulta,
         order: () => consulta,
+        // O desfecho procura a espera do par com recorte de data.
+        gte: () => consulta,
         update: () => consulta,
         eq: (coluna: string, valor: unknown) => {
           filtros.push([coluna, valor]);
