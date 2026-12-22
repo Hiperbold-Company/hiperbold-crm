@@ -35,6 +35,7 @@ export function PeopleListClient() {
   const t = useT();
   const [rows, setRows] = useState<PersonRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [temMais, setTemMais] = useState(false);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
@@ -53,6 +54,7 @@ export function PeopleListClient() {
     const res = await fetch(`/api/v1/people${qs}`);
     const json = await res.json();
     setRows(Array.isArray(json.data) ? json.data : []);
+    setTemMais(json.meta?.has_more === true);
     setLoading(false);
   }, [search]);
 
@@ -101,6 +103,12 @@ export function PeopleListClient() {
           autoComplete="new-password"
         />
       </div>
+
+      {temMais ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("Há mais pessoas: a lista mostra só as 50 mais recentes. Use a busca para achar as outras.")}
+        </p>
+      ) : null}
 
       <Card className="overflow-hidden">
         <Table>

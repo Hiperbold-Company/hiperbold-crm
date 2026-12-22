@@ -268,9 +268,10 @@ export async function POST(req: NextRequest): Promise<Response> {
     // A planilha traz preço: o produto que ela cria ou atualiza é de valor FIXO
     // (migration 0972). Produto de valor variável se cadastra pela tela.
     tipo_de_preco: "fixo",
-    custo_cents: p.custo_cents,
-    marca: p.marca ?? null,
-    categoria: p.categoria ?? null,
+    // Só a coluna que a planilha trouxe. Vale para o arquivo inteiro, então o lote segue com um shape só.
+    ...(p.custo_cents !== undefined ? { custo_cents: p.custo_cents } : {}),
+    ...(p.marca !== undefined ? { marca: p.marca } : {}),
+    ...(p.categoria !== undefined ? { categoria: p.categoria } : {}),
     controla_estoque: p.controla_estoque,
     quantidade: p.quantidade,
     origem: "planilha",

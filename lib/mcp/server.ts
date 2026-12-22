@@ -29,6 +29,7 @@ import { FERRAMENTAS_COM_DONO, exigirVisibilidadeDoToken } from "./visibilidade-
 import { allTools } from "./tools";
 import { deCapacidadeDesligada, deModuloDesligado, eSoDoTurnoDoAgente, eToolDeAdministracao } from "./tools/catalog";
 import { higienizarUuidsDeAterro } from "./uuid-de-aterro";
+import { higienizarEmailsDeAterro } from "./email-de-aterro";
 import type { McpContext } from "./types";
 
 const SERVER_NAME = "deskcomm-crm";
@@ -87,7 +88,11 @@ export function createMcpServer(
           tool.inputSchema as Record<string, z.ZodTypeAny>,
           (rawArgs ?? {}) as Record<string, unknown>,
         );
-        const args = higiene.limpos;
+        // O irmão do uuid: ver `lib/mcp/email-de-aterro.ts`.
+        const args = higienizarEmailsDeAterro(
+          tool.inputSchema as Record<string, z.ZodTypeAny>,
+          higiene.limpos,
+        ).limpos;
         const argsAudit = tool.redigirParaAuditoria ? tool.redigirParaAuditoria(args) : args;
         const ctx: McpContext = {
           ...(idempotencyKey !== undefined ? { idempotencyKey } : {}),
