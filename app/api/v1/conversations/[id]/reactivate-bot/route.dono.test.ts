@@ -103,6 +103,14 @@ describe("reactivate-bot e o dono da conversa (#3436)", () => {
     expect(devolverAtendimentoAoAgente).toHaveBeenCalledTimes(1);
   });
 
+  it("quem clicou é uma pessoa: pede à IA a resposta da mensagem que ficou pendente", async () => {
+    sessao("agent");
+    conversaDe(EU);
+    await chamar();
+
+    expect(vi.mocked(devolverAtendimentoAoAgente).mock.calls[0]![1]).toMatchObject({ responderPendente: {} });
+  });
+
   it("CONTROLE: agent na PRÓPRIA conversa devolve (200)", async () => {
     sessao("agent");
     conversaDe(EU);

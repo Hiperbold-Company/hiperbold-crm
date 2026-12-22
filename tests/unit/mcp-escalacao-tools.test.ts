@@ -24,6 +24,8 @@ import {
 import type { McpContext } from "@/lib/mcp/types";
 
 vi.mock("@/lib/audit", () => ({ audit: vi.fn().mockResolvedValue(undefined) }));
+const responderAoDevolver = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => "pedida"));
+vi.mock("@/lib/escalacao/responder-ao-devolver", () => ({ responderAoDevolver }));
 
 const consultasNoPool: Array<{ sql: string; params: unknown[] }> = [];
 let linhasAfetadas = 1;
@@ -514,6 +516,8 @@ describe("crm_resume_ai_attendance", () => {
     expect(res.resumed).toBe(true);
     expect(res.human_continuity.summary).toContain("Pedir o CNPJ para emitir a nota.");
     expect(res.human_continuity.pending_with_customer).toBe("Pedir o CNPJ para emitir a nota.");
+    // Mesma regra do botão: a mensagem pendente do cliente é conferida.
+    expect(responderAoDevolver.mock.calls.map((c) => c[1])).toEqual([expect.objectContaining({ conversationId: CONV })]);
   });
 
   it("conversa de outra organização não é encontrada", async () => {

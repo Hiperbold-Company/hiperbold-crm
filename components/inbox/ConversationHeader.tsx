@@ -239,6 +239,11 @@ export function ConversationHeader({
     }).comando.quem === "automatico";
 
   const encerrada = status === "closed" || status === "archived" || status === "resolved";
+  /** O que a IA faz ao receber a conversa de volta (`lib/escalacao/responder-ao-devolver.ts`). */
+  const comARegraDaIa = (dica: string) =>
+    encerrada || conversation.is_group
+      ? dica
+      : `${dica} ${t("Se a última mensagem do cliente tem até 10 minutos e ficou sem resposta, a IA responde. Se é mais antiga, ela espera o cliente escrever de novo.")}`;
   /**
    * ASSUMIR A CONVERSA DE UM COLEGA (oficial, item 153). Quem pode reatribuir
    * (atendente ou acima, a mesma régua do Transferir) pega para si sem depender
@@ -484,7 +489,7 @@ export function ConversationHeader({
                 // automático" e "Pausar o automático" neste arquivo.
                 title={
                   liberarDevolveAoAutomatico
-                    ? t("Solta esta conversa: ela fica sem dono e o atendimento automático volta a responder.")
+                    ? comARegraDaIa(t("Solta esta conversa: ela fica sem dono e o atendimento automático volta a responder."))
                     : t("Solta esta conversa: ela fica sem dono e volta para a fila, esperando um atendente.")
                 }
                 onClick={() => release.mutate({ conversation_id: conversation.id })}
@@ -516,11 +521,11 @@ export function ConversationHeader({
                 // CLIENTE e não desta conversa: quando foi ela que travou, o clique
                 // religa o automático para TODAS as conversas daquela pessoa. Um botão
                 // que às vezes faz mais do que o nome promete precisa dizer quando.
-                title={
+                title={comARegraDaIa(
                   motivo === "contato_travado"
                     ? t("Religa o atendimento automático para este cliente — vale para todas as conversas dele.")
-                    : t("Devolve esta conversa ao atendimento automático.")
-                }
+                    : t("Devolve esta conversa ao atendimento automático."),
+                )}
                 onClick={() => retomar.mutate({ conversation_id: conversation.id })}
               >
                 {retomar.isPending ? t("Devolvendo...") : t("Devolver ao automático")}
@@ -823,7 +828,7 @@ export function ConversationHeader({
                 // automático" e "Pausar o automático" neste arquivo.
                 title={
                   liberarDevolveAoAutomatico
-                    ? t("Solta esta conversa: ela fica sem dono e o atendimento automático volta a responder.")
+                    ? comARegraDaIa(t("Solta esta conversa: ela fica sem dono e o atendimento automático volta a responder."))
                     : t("Solta esta conversa: ela fica sem dono e volta para a fila, esperando um atendente.")
                 }
                 onClick={() => release.mutate({ conversation_id: conversation.id })}
@@ -855,11 +860,11 @@ export function ConversationHeader({
                 // CLIENTE e não desta conversa: quando foi ela que travou, o clique
                 // religa o automático para TODAS as conversas daquela pessoa. Um botão
                 // que às vezes faz mais do que o nome promete precisa dizer quando.
-                title={
+                title={comARegraDaIa(
                   motivo === "contato_travado"
                     ? t("Religa o atendimento automático para este cliente — vale para todas as conversas dele.")
-                    : t("Devolve esta conversa ao atendimento automático.")
-                }
+                    : t("Devolve esta conversa ao atendimento automático."),
+                )}
                 onClick={() => retomar.mutate({ conversation_id: conversation.id })}
               >
                 {retomar.isPending ? t("Devolvendo...") : t("Devolver ao automático")}

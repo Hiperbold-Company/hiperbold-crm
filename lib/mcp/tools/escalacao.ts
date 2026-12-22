@@ -382,7 +382,8 @@ export const crmResumeAiAttendance: McpToolDefinition<typeof retomarInputShape> 
         requestId: ctx.requestId,
         apiTokenId: ctx.apiTokenId,
       },
-      { conversationId: input.conversation_id },
+      // Quem chega aqui é uma pessoa (a recusa acima): vale a mesma regra do botão.
+      { conversationId: input.conversation_id, responderPendente: {} },
     );
     if (!resultado.ok) throw new Error(resultado.erro);
 

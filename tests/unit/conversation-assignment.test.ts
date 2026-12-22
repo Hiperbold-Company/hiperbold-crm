@@ -18,11 +18,13 @@ import { requireRole } from "@/lib/auth/require-role";
 import { audit, isServiceRoleConfigured } from "@/lib/audit";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { responderAoDevolver } from "@/lib/escalacao/responder-ao-devolver";
 import type { AuthUser } from "@/lib/auth/types";
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
+vi.mock("@/lib/escalacao/responder-ao-devolver", () => ({ responderAoDevolver: vi.fn(async () => "pedida") }));
 vi.mock("@/lib/audit", () => ({
   audit: vi.fn(async () => undefined),
   isServiceRoleConfigured: vi.fn(() => false),
@@ -171,6 +173,18 @@ describe("POST /release — solta com evento na mesma transação", () => {
       p_expected_assignee: AGENT_ID,
       p_enforce_expected: true,
     });
+    // Liberar volta ao automático: a mensagem pendente do cliente é conferida.
+    expect(vi.mocked(responderAoDevolver).mock.calls.map((c) => c[1])).toEqual([
+      expect.objectContaining({ organizationId: ORG_ID, conversationId: CONV_ID }),
+    ]);
+  });
+
+  it("release que não soltou (409) não aciona a IA", async () => {
+    const state = stubState({ assignRows: [] });
+    agentSession(state);
+    const { POST } = await import("@/app/api/v1/conversations/[id]/release/route");
+    expect((await POST(postReq("release", {}), params)).status).toBe(409);
+    expect(responderAoDevolver).not.toHaveBeenCalled();
   });
 });
 
