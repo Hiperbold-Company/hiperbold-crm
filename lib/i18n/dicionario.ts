@@ -32370,7 +32370,7 @@ export const DICIONARIO: Traducoes = {
   "A IA não responde ao áudio: a conversa vai para a equipe e aparece um aviso na Central. Para a IA voltar, use \"Devolver ao automático\" na conversa.": { en: "The AI won't reply to audio: the conversation goes to the team and a notice appears in the Hub. To bring the AI back, use \"Return to automatic\" in the conversation.", es: "La IA no responde al audio: la conversación pasa al equipo y aparece un aviso en la Central. Para que la IA vuelva, usa \"Devolver al automático\" en la conversación." },
   "Cliente mandou áudio": { en: "Customer sent audio", es: "El cliente envió audio" },
   "Cliente mandou áudio — ouvir e responder": { en: "Customer sent audio — listen and reply", es: "El cliente envió audio — escuchar y responder" },
-  "O agente está configurado para passar áudio à equipe sem avisar o cliente": { en: "The agent is set to hand audio messages to the team without telling the customer", es: "El agente está configurado para pasar los audios al equipo sin avisar al cliente", "zh-CN": "该智能体设置为将语音消息转交团队，且不通知客户" },
+  "O agente está configurado para passar áudio à equipe sem avisar o cliente": { en: "The agent is set to hand audio messages to the team without telling the customer", es: "El agente está configurado para pasar los audios al equipo sin avisar al cliente" },
 };
 
 /**
