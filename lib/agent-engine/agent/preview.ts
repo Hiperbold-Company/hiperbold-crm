@@ -553,7 +553,12 @@ export function applyPreviewPolicy(
 }
 export function scenarioContext(
   messages: LeadContext['messages'],
-  contact?: { name?: string; phone?: string },
+  /**
+   * A identidade do cenário. No teste com contato cadastrado ela vem da ficha
+   * (`lib/ai/agents/contato-do-teste.ts`) — e continua CENÁRIO: `lead_id` e
+   * `conversation_id` seguem vazios, e quem chama mantém `contactId: null`.
+   */
+  contact?: { name?: string; phone?: string; email?: string | null; tags?: string[] },
 ): Extract<LeadContextResult, { ok: true }> {
   return {
     ok: true,
@@ -562,8 +567,8 @@ export function scenarioContext(
       contact: {
         name: contact?.name ?? 'Teste',
         phone: contact?.phone ?? null,
-        email: null,
-        tags: [],
+        email: contact?.email ?? null,
+        tags: contact?.tags ?? [],
         is_blocked: false,
       },
       conversation_id: null,

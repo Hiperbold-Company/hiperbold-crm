@@ -28,7 +28,14 @@ export type PecaDoAgente =
   | "consulta-ajuda"
   // Selos do seletor de modelo (faixa de custo e "Recomendado"), `SeloDeCusto.tsx`.
   | "selo"
-  | "selo-recomendado";
+  | "selo-recomendado"
+  // Aba Teste (item 99, contato cadastrado): o painel, o seletor de modo (reusa
+  // o CSS de `seg`), o cartão do contato, o aviso (reusa `aviso`) e a lista da busca.
+  | "teste"
+  | "teste-modo"
+  | "teste-contato"
+  | "teste-aviso"
+  | "teste-busca";
 
 export type MarcaDoAgente = (peca: PecaDoAgente) => PecaDoAgente | undefined;
 

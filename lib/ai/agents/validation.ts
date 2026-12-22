@@ -344,6 +344,11 @@ export const publishSchema = z.object({ version_id: UUID }).strict();
 export const testRunSchema = z
   .object({
     sample_message: z.string().trim().min(1).max(4000),
+    /**
+     * Contato cadastrado do teste. Só um id: quem resolve a ficha é o servidor,
+     * pela organização da sessão (`lib/ai/agents/contato-do-teste.ts`).
+     */
+    contact_id: UUID.optional(),
     sample_contact: z
       .object({
         name: z.string().trim().min(1).max(120).optional(),
@@ -351,7 +356,11 @@ export const testRunSchema = z
       })
       .optional(),
   })
-  .strict();
+  .strict()
+  .refine(({ contact_id, sample_contact }) => !contact_id || !sample_contact, {
+    path: ["sample_contact"],
+    message: "Escolha um contato cadastrado ou um contato de exemplo, não os dois.",
+  });
 
 export const runsListQuerySchema = z
   .object({

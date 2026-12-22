@@ -24,6 +24,15 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  *
  * Sample contact é apenas pra contexto do prompt — nunca toca contacts/conversations
  * tables, nunca chama WAHA, nunca cria messages.outbound.
+ *
+ * `contact_id` (contato cadastrado): a ÚNICA leitura de contato desta rota.
+ * O servidor resolve o id pela organização da sessão (`resolverContatoDoTeste`)
+ * e lê só nome, telefone, e-mail e etiquetas — nunca campo personalizado,
+ * negócio, conversa ou histórico. Contato de outra empresa, anonimizado,
+ * bloqueado, pessoal ou grupo responde o MESMO 404. A ficha entra como
+ * identidade do cenário; a prévia segue sem contato real (`contactId: null`),
+ * então nada é enviado a ele e nada é gravado na ficha, no negócio, na conversa
+ * ou na memória. O id vai à auditoria (`ai_agent.tested`), não à linha do run.
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
@@ -34,6 +43,7 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { testRunSchema } from "@/lib/ai/agents/validation";
+import { resolverContatoDoTeste } from "@/lib/ai/agents/contato-do-teste";
 import { avaliarRespostaDeTeste } from "@/lib/ai/agents/avaliar-resposta-de-teste";
 import { testAgentVersion } from "@/lib/agent-engine/agent/sandbox";
 import { requestTurnDeps } from "@/lib/agent-engine/agent/request-deps";
@@ -142,6 +152,13 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
 
   if (!version) return fail("not_found", t("Version não encontrada."), 404, { requestId });
 
+  const contatoCadastrado = parsed.data.contact_id
+    ? await resolverContatoDoTeste(admin, organizationId, parsed.data.contact_id)
+    : null;
+  if (parsed.data.contact_id && !contatoCadastrado) {
+    return fail("not_found", t("Contato não encontrado."), 404, { requestId });
+  }
+
   const startedAt = new Date();
 
   const { data: runRow, error: runErr } = await admin
@@ -176,6 +193,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
       runId: runRow.id,
       sampleMessage: parsed.data.sample_message,
       sampleContact: parsed.data.sample_contact,
+      contatoCadastrado: contatoCadastrado ?? undefined,
       channelId: version.channel_session_id,
     });
     const finalText = result.candidates.map((c) => c.body).join("\n\n");
@@ -255,7 +273,8 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
     resourceType: "ai_agent_version",
     resourceId: vid,
     requestId,
-    metadata: { run_id: runRow.id, dry_run: true },
+    // Ler a ficha de um contato real é leitura sensível: fica o id na auditoria.
+    metadata: { run_id: runRow.id, dry_run: true, contact_id: contatoCadastrado?.id ?? null },
   });
 
   return ok(resultPayload, { requestId });
