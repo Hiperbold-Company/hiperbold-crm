@@ -32371,6 +32371,7 @@ export const DICIONARIO: Traducoes = {
   "Cliente mandou áudio": { en: "Customer sent audio", es: "El cliente envió audio" },
   "Cliente mandou áudio — ouvir e responder": { en: "Customer sent audio — listen and reply", es: "El cliente envió audio — escuchar y responder" },
   "O agente está configurado para passar áudio à equipe sem avisar o cliente": { en: "The agent is set to hand audio messages to the team without telling the customer", es: "El agente está configurado para pasar los audios al equipo sin avisar al cliente" },
+  "Fuso horário inválido. Escolha um fuso da lista, como America/Sao_Paulo.": { es: "Zona horaria no válida. Elige una zona de la lista, como America/Sao_Paulo.", en: "Invalid time zone. Pick a time zone from the list, such as America/Sao_Paulo." },
 };
 
 /**
