@@ -40,6 +40,8 @@ const NUNCA_COLAPSA = new Set([
   "reactivation_accepted",
   "reactivation_dismissed",
   "reactivation_expired",
+  // Sem ela à vista, o "aprovada" logo acima leria como mensagem enviada.
+  "reactivation_not_sent",
   // As quatro intervenções no follow-up (0145) entram pelo MESMO critério, e não
   // por analogia: elas só nascem de alguém clicando — o motor não pausa, não
   // adia e não pula. E a janela de 60s as pegaria todas juntas, porque quem
