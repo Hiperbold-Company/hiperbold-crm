@@ -33,6 +33,7 @@ function previsao(moeda: string, bruto: number, ponderado: number): PrevisaoDoFu
     fonte: "etapa",
     meses: [{ ...balde, mes: "2026-10" }],
     totais: [balde],
+    vencidos: [],
     sem_data: [balde],
     sem_probabilidade: [balde],
   };
@@ -52,8 +53,8 @@ describe("painel de previsão em Métricas", () => {
 
     // Os dois baldes de fora do cronograma usam a mesma régua.
     const texto = semNbsp(document.body.textContent ?? "");
-    expect(texto).toContain("PYG: Gs. 125.000 · bruto Gs. 250.000 · 2 negócios");
-    expect(texto).toContain("PYG: Gs. 250.000 · 2 negócios");
+    expect(texto).toContain("Gs. 125.000 ponderado · bruto Gs. 250.000 · 2 negócios");
+    expect(texto).toContain("bruto Gs. 250.000 · 2 negócios");
     expect(texto).not.toContain("12.500.000");
     expect(texto).not.toContain("25.000.000");
   });
@@ -63,6 +64,31 @@ describe("painel de previsão em Métricas", () => {
     render(<PrevisaoPanel />);
 
     const texto = semNbsp(document.body.textContent ?? "");
-    expect(texto).toContain("BRL: R$ 124,95 · bruto R$ 249,90 · 2 negócios");
+    expect(texto).toContain("R$ 124,95 ponderado · bruto R$ 249,90 · 2 negócios");
+  });
+
+  it("188: o bloco do vencido só aparece quando há vencido, com singular e link para os atrasados do funil", () => {
+    dados = previsao("BRL", 24_990, 12_495);
+    const { rerender } = render(<PrevisaoPanel />);
+    expect(screen.queryByTestId("previsao-vencidos")).toBeNull();
+
+    dados = {
+      ...dados,
+      vencidos: [{ moeda: "BRL", bruto_cents: 10_000, ponderado_cents: 5_000, n: 1 }],
+    };
+    rerender(<PrevisaoPanel />);
+    const bloco = screen.getByTestId("previsao-vencidos");
+    expect(semNbsp(bloco.textContent ?? "")).toContain("R$ 50,00 ponderado · bruto R$ 100,00 · 1 negócio");
+    expect(bloco.textContent).not.toContain("1 negócios");
+    expect(screen.getByRole("link", { name: "Ver no funil" }).getAttribute("href")).toBe(
+      "/app/pipelines/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb?overdue=1",
+    );
+  });
+
+  it("188: com duas moedas, o código volta para a frente do valor", () => {
+    dados = previsao("BRL", 24_990, 12_495);
+    dados = { ...dados, sem_data: [...dados.sem_data, { moeda: "USD", bruto_cents: 100, ponderado_cents: 50, n: 1 }] };
+    render(<PrevisaoPanel />);
+    expect(semNbsp(document.body.textContent ?? "")).toContain("BRL: R$ 124,95 ponderado");
   });
 });

@@ -72,6 +72,7 @@ const INVENTARIO: readonly Declarada[] = [
   { funcao: "atualizarInterfaceDaOrganizacao", origem: "lib/organizacao/configuracao.ts", classe: "admin" },
   { funcao: "atualizarPerfilDaOrganizacao", origem: "lib/organizacao/configuracao.ts", classe: "admin" },
   { funcao: "buildExternalMcpTools", origem: "lib/agent-engine/edge/crm/mcp-externo-tools.ts", classe: "dual" },
+  { funcao: "pessoasDoNegocioParaIa", origem: "lib/leads/contatos-relacionados.ts", classe: "dual" },
   { funcao: "chavesForaDaIaDaOrganizacao", origem: "lib/campos/chaves-restritas.ts", classe: "dual" },
   { funcao: "chavesRestritasDaOrganizacao", origem: "lib/campos/chaves-restritas.ts", classe: "dual" },
   { funcao: "conferirRecibosDeAgendamento", origem: "lib/ai/runtime/recibos-de-agendamento.ts", classe: "dual" },

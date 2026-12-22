@@ -7,8 +7,12 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getWahaClient } from "@/lib/waha/client";
 import { connectWahaChannel, ChannelConnectionError } from "@/lib/channels/connect-waha";
-import { loadOnboardingChannel } from "@/lib/channels/onboarding-session";
+import { loadOnboardingChannel, temConexaoDoOnboarding } from "@/lib/channels/onboarding-session";
 import { traduzirLimiteDoPlano } from "@/lib/cobranca/limites";
+import { traduzir } from "@/lib/i18n/dicionario";
+import type { AceiteRegistrado } from "@/lib/instalacao/aceite-do-risco-no-qr";
+import { cobrarAceiteDoRisco, lerConfiguracaoDoAceite } from "@/lib/instalacao/aceite-do-risco-no-qr-servidor";
+import { createChannelSchema } from "@/lib/schemas/channels";
 
 export async function GET(): Promise<Response> {
   const requestId = randomUUID();
@@ -38,11 +42,23 @@ export async function POST(req: Request): Promise<Response> {
   if (await mfaEmDivida()) return fail("mfa_required", "Confirme a verificação em duas etapas.", 403, { requestId });
   const waha = getWahaClient(); if (!waha) return fail("waha_not_configured", "O serviço de conexão está indisponível. Tente novamente.", 503, { requestId });
   try {
+    // O "Li e aceito" do risco, quando a instalação exige: só se esta chamada vai criar a conexão. Retomar
+    // o QR de uma que já existe não cobra.
+    let aceite: AceiteRegistrado | null = null;
+    if ((await lerConfiguracaoDoAceite(createAdminClient())).exigir && !(await temConexaoDoOnboarding(await createClient(), auth.org.orgId))) {
+      const corpo = createChannelSchema.safeParse(await req.json().catch(() => ({})));
+      const cobrado = await cobrarAceiteDoRisco(createAdminClient(), {
+        aceitou: corpo.success && corpo.data.aceite_do_risco === true, organizationId: auth.org.orgId,
+        user: auth.user, requestId, headers: req.headers, t: (texto) => traduzir(texto, auth.user.idioma),
+      });
+      if (!cobrado.ok) return cobrado.response;
+      aceite = cobrado.aceite;
+    }
     const result = await connectWahaChannel(await createClient(), createAdminClient(), waha, {
       organizationId: auth.org.orgId, idempotencyKey: req.headers.get("Idempotency-Key") ?? "",
       userId: auth.user.id, requestId, onboarding: true, restart: new URL(req.url).searchParams.get("restart") === "1",
     });
-    return ok({ status: result.channel.status, session: result.channel.waha_session_name, channel_session_id: result.channel.id }, { requestId });
+    return ok({ status: result.channel.status, session: result.channel.waha_session_name, channel_session_id: result.channel.id, aceite }, { requestId });
   } catch (error) {
     const limite = traduzirLimiteDoPlano(error, auth.user.idioma);
     if (limite) return fail(limite.code, limite.message, 409, { requestId, details: limite.details });

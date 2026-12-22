@@ -15,6 +15,7 @@ import type { Stage } from "@/lib/kanban/types";
 import { ContatoDoNegocio } from "./ContatoDoNegocio";
 import { AnotacoesDoCliente } from "@/components/inbox/AnotacoesDoCliente";
 import { AtalhosDoNegocio } from "./AtalhosDoCard";
+import { ContextoDoChatFlutuante, useChatFlutuante } from "./chat-flutuante/contexto";
 import { ConversaNoDossie } from "./ConversaNoDossie";
 import { ConversasDosNumeros } from "./ConversasDosNumeros";
 import { LeadFieldsForm, type ControleDosCamposDoNegocio } from "./LeadFieldsForm";
@@ -166,6 +167,13 @@ export function LeadDossier({
   // régua do BulkActionBar). O dossiê não tinha nenhuma checagem de papel;
   // esta é a primeira, no padrão já estabelecido do kanban.
   const user = useUser();
+  const chat = useChatFlutuante();
+  const chatDaFicha = chat && {
+    abrir: (id: string) => {
+      onOpenChange(false);
+      chat.abrir(id);
+    },
+  };
   const activeOrg = useActiveOrg();
   const podeCriarProposta =
     user.is_platform_admin || (activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager) || false;
@@ -333,12 +341,16 @@ export function LeadDossier({
           contactId={lead.contact_id}
         />
 
-        <ConversaNoDossie
-          conversa={lead.conversa}
-          contactId={lead.contact_id}
-          phone={lead.contact_phone}
-          leadId={lead.id}
-        />
+        {/* No funil a conversa abre por cima do quadro, e esta ficha é uma gaveta
+            que cobre tudo: ela fecha para a conversa ficar ao alcance. */}
+        <ContextoDoChatFlutuante.Provider value={chatDaFicha}>
+          <ConversaNoDossie
+            conversa={lead.conversa}
+            contactId={lead.contact_id}
+            phone={lead.contact_phone}
+            leadId={lead.id}
+          />
+        </ContextoDoChatFlutuante.Provider>
 
         {/* ① Contato — os dados do CLIENTE: telefone e e-mail numa aba, links
             (Instagram, site, Google Meu Negócio…) na outra. Vêm do contato, não

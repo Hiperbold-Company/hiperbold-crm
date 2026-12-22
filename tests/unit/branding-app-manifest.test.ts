@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ marca: vi.fn(), linha: vi.fn(), lingua: { valor: null as string | null } }));
 vi.mock("next/headers", () => ({
@@ -5,6 +7,7 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("@/lib/branding/saida", () => ({ marcaDaSaida: mocks.marca }));
 vi.mock("@/lib/branding/instalacao", () => ({ marcaDaInstalacao: mocks.linha }));
+import { NAV_CATALOG } from "@/lib/navigation/catalogo";
 import manifest, { dynamic } from "@/app/manifest";
 beforeEach(() => {
   mocks.lingua.valor = null;
@@ -46,5 +49,21 @@ describe("manifest do ícone configurável", () => {
     // recebe a tela no padrão (`idiomaDoVisitante` → `idiomaDaTela`).
     mocks.lingua.valor = "es-AR,es;q=0.9";
     expect((await manifest()).description).toBe("Atendimento e vendas pelo WhatsApp, também no celular.");
+  });
+  it("atalhos do ícone: Chat, Agenda e Pipeline, com o rótulo do catálogo e página no app", async () => {
+    mocks.linha.mockResolvedValueOnce({ favicon_path: "platform/novo.png" });
+    const atalhos = (await manifest()).shortcuts ?? [];
+    expect(atalhos.map((a) => [a.url, a.name, a.short_name])).toEqual([
+      ["/app/inbox", "Chat", "Chat"],
+      ["/app/agenda", "Agenda", "Agenda"],
+      ["/app/kanban", "Pipeline", "Pipeline"],
+    ]);
+    for (const a of atalhos) {
+      expect(NAV_CATALOG.some((item) => item.href === a.url)).toBe(true);
+      expect(existsSync(`app${a.url}/page.tsx`)).toBe(true);
+      expect(a.icons?.[0]?.src).toBe("/app-icon/192?v=platform%2Fnovo.png");
+      // A marca da instalação já é o nome do app; no atalho seria repetição.
+      expect(a.name).not.toContain("Central");
+    }
   });
 });

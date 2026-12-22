@@ -9,6 +9,7 @@ import type { EventRow } from "@/lib/event-log/dispatcher";
 
 import {
   aplicarGatilhosDeAutomacao,
+  EVENTOS_DOS_GATILHOS,
   IDADE_MAXIMA_DA_MENSAGEM_MS,
   type GatilhosDb,
 } from "./gatilhos.handler";
@@ -23,6 +24,7 @@ import {
 } from "./gatilhos";
 import {
   automacaoTriggerConfigSchema,
+  automacaoTriggerSchema,
   type AutomacaoTrigger,
   type AutomacaoTriggerConfig,
 } from "./schemas";
@@ -261,6 +263,35 @@ describe("fatos de cada emissor", () => {
       }),
     );
     expect(k).toMatchObject({ tipo: "case_opened", case_id: CASO, conversation_id: CONV });
+  });
+
+  it("caso encerrado: o status final vira desfecho, e só o desfecho marcado casa", () => {
+    const encerrado = (status: string) =>
+      fatosDoEvento(
+        row({
+          event_type: "ai.case_closed",
+          entity_kind: "agent_case",
+          entity_id: CASO,
+          payload: { case_id: CASO, conversation_id: CONV, contact_id: CONTATO, lead_id: LEAD, status },
+        }),
+      );
+    const [f] = encerrado("resolved");
+    expect(f).toMatchObject({ tipo: "case_closed", case_id: CASO, conversation_id: CONV, desfecho: "resolved" });
+    expect(casaGatilho({ kind: "case_closed", outcomes: ["resolved"] }, f!, false)).toBe(true);
+    expect(casaGatilho({ kind: "case_closed", outcomes: ["escalated", "cancelled"] }, f!, false)).toBe(false);
+    expect(casaGatilho({ kind: "case_opened" }, f!, false)).toBe(false);
+    // O negócio do caso é o da execução, e o desfecho sai com o nome que a Central mostra.
+    expect(varsDoGatilho(f!, "ev")).toMatchObject({
+      _lead_id: LEAD,
+      gatilho: { tipo: "case_closed", desfecho: "Resolvido", event_id: "ev" },
+    });
+    expect(encerrado("escalated")[0]).toMatchObject({ desfecho: "escalated" });
+    expect(encerrado("cancelled")[0]).toMatchObject({ desfecho: "cancelled" });
+    expect(encerrado("awaiting_lead")).toEqual([]);
+    expect(encerrado("status_novo")).toEqual([]);
+    // Sem consumir o evento, o gatilho existiria na tela e nunca dispararia.
+    expect(EVENTOS_DOS_GATILHOS).toContain("ai.case_closed");
+    expect(automacaoTriggerSchema.safeParse({ kind: "case_closed", outcomes: [] }).success).toBe(false);
   });
   it("evento causado por REGRA antiga não inicia automação (caused_by_rule e request_id rule:)", () => {
     expect(

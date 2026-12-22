@@ -30,6 +30,7 @@
  * se a escolha virasse estado gravado, ela não teria como voltar a ser nula.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("sonner", () => ({
@@ -198,5 +199,28 @@ describe("o passo do telefone pergunta como a pessoa já usa o número", () => {
 
     await waitFor(() => expect(screen.getByTestId("dublê-oficial")).toBeTruthy());
     expect(screen.queryByText(/ainda não está pronto para RECEBER/i)).toBeNull();
+  });
+
+  it("ler um QR Code: com a exigência ligada, o aviso de risco aparece neste passo antes do QR", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: unknown, init?: { method?: string }) => {
+        chamadas.push(`${init?.method ?? "GET"} ${String(url)}`);
+        const data = String(url).endsWith("/aceite-do-risco")
+          ? { exigir: true, texto: "Aviso da casa." }
+          : { disponivel: true, pendente: null };
+        return Response.json({ data });
+      }),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ConnectWhatsappClient sessionName="org_teste" oficialPodeReceber pareamentoQr />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByTestId("forma-qr").querySelector("input")!);
+
+    expect(await screen.findByText("Aviso da casa.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Continuar" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(chamadas.filter((c) => c.startsWith("POST"))).toEqual([]);
   });
 });

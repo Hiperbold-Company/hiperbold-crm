@@ -33,6 +33,8 @@ const CFG = {
   redriveMinAgeMs: 0,
   redriveBatchSize: 10,
   redriveSpacingMs: 0,
+  // Dentro do horário de envio, a qualquer hora que a suíte rode.
+  agora: () => new Date("2026-12-21T15:00:00Z"),
 };
 
 afterEach(() => {

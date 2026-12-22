@@ -4,6 +4,7 @@ import { apiClient } from "@/lib/api/client";
 import { randomId } from "@/lib/random-id";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { useCallbacksPorEnvio } from "@/hooks/inbox/callbacks-por-envio";
+import { CHAVE_DO_RITMO } from "@/hooks/inbox/useRitmoDeConversasNovas";
 import type { Message } from "@/lib/types/messaging";
 
 interface SendArgs {
@@ -29,6 +30,8 @@ interface SendArgs {
   template_values?: Record<string, string>;
   /** A mensagem citada — id da NOSSA linha; o handler traduz para o do canal. */
   reply_to_message_id?: string;
+  /** Só esta mensagem sai sem o nome do atendente. */
+  sem_assinatura?: boolean;
   metadata?: Record<string, unknown>;
 }
 
@@ -173,6 +176,7 @@ export function useSendMessage() {
     onSettled: (_data, _err, args) => {
       qc.invalidateQueries({ queryKey: ["messages", args.conversation_id] });
       qc.invalidateQueries({ queryKey: ["conversations"] });
+      qc.invalidateQueries({ queryKey: [CHAVE_DO_RITMO, args.conversation_id] });
     },
   });
   return useCallbacksPorEnvio(envio);

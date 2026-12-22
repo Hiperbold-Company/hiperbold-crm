@@ -30,6 +30,7 @@ import { dentroDoLimiteDoPareamentoQr } from "@/lib/channels/pareamento-qr-limit
 import { urlDoWebhookDeCanal } from "@/lib/channels/url-do-webhook";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
+import { cobrarAceiteDoRisco } from "@/lib/instalacao/aceite-do-risco-no-qr-servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -38,6 +39,8 @@ export const runtime = "nodejs";
 const iniciarSchema = z.object({
   /** Opcional: com o número, o servidor devolve um código para digitar no celular em vez do QR. */
   telefone: z.string().trim().max(30).nullish(),
+  /** O "Li e aceito" do risco, quando a instalação exige. */
+  aceite_do_risco: z.boolean().optional(),
 });
 
 export async function GET(): Promise<NextResponse> {
@@ -74,6 +77,17 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       { requestId, headers: { "Retry-After": "3600" } },
     );
   }
+
+  // Antes de criar: sem o aceite (ou sem conseguir registrá-lo) nenhuma instância nasce.
+  const aceite = await cobrarAceiteDoRisco(createAdminClient(), {
+    aceitou: parsed.data.aceite_do_risco === true,
+    organizationId: authz.org.orgId,
+    user: authz.user,
+    requestId,
+    headers: req.headers,
+    t,
+  });
+  if (!aceite.ok) return aceite.response;
 
   const r = await iniciarPareamentoQr(createAdminClient(), {
     organizationId: authz.org.orgId,
@@ -112,7 +126,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
 
   return ok(
-    { id: r.id, estado: r.estado, qr: r.qr, codigo: r.codigo, expira_em: r.expira_em },
+    { id: r.id, estado: r.estado, qr: r.qr, codigo: r.codigo, expira_em: r.expira_em, aceite: aceite.aceite },
     { requestId, status: 201 },
   );
 }

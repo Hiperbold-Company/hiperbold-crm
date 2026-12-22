@@ -151,7 +151,7 @@ describe("juntar fichas quando a absorvida já teve turno de follow-up (#6044)",
     });
   });
 
-  it("o turno que estava pendente não é enviado depois da fusão: é descartado, com aviso na Central", async () => {
+  it("o turno que estava pendente não é enviado depois da fusão: é descartado", async () => {
     sql(`
       insert into channel_sessions (id, organization_id, waha_session_name, webhook_secret_encrypted)
         select '${SESSAO}', '${ORG}', 'fusao-followup', '\\x00'::bytea
@@ -183,9 +183,8 @@ describe("juntar fichas quando a absorvida já teve turno de follow-up (#6044)",
     expect(lastLine(sql(`select status || '/' || last_error from job_queue where id = '${JOB}'`))).toBe(
       "failed/service_boundary_stale",
     );
-    expect(
-      lastLine(sql(`select count(*) from agent_inbox_items where organization_id = '${ORG}' and status = 'open'`)),
-    ).toBe("1");
+    // Sem conferir aviso na Central: no oficial ele vem de `registrarRetornoDescartado`
+    // (#4696), que este produto não tem. O descarte daqui só encerra o job.
   });
 });
 

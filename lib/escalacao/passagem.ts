@@ -182,6 +182,7 @@ export const FRASE_DO_MOTIVO_DO_AVISO = {
  */
 export const FRASE_DO_PORQUE_DO_AVISO: Readonly<Record<string, string>> = {
   cliente_sem_mensagem_recente: "O cliente não escreve há mais de um dia",
+  opcao_audio_sem_aviso: "O agente está configurado para passar áudio à equipe sem avisar o cliente",
 };
 
 /**

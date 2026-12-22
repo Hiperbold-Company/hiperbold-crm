@@ -11,6 +11,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { logger } from "@/lib/logger";
 import { isMediaPathOfOrg } from "@/lib/messaging/media/upload-validation";
 
+import { MENSAGEM_REDIGIDA } from "./cascata";
+
 export interface DrainStats {
   attempted: number;
   deleted: number;
@@ -21,6 +23,8 @@ export interface DrainStats {
 interface QueueRow {
   id: string;
   organization_id: string;
+  /** O pedido LGPD que mandou apagar; nulo na limpeza diária e na anonimização pela ficha do contato. */
+  request_id: string | null;
   bucket: string;
   object_path: string;
   attempts: number;
@@ -53,7 +57,7 @@ export async function drainStorageRedactionQueue(
 
   const { data: rows, error } = await admin
     .from("storage_redaction_queue")
-    .select("id, organization_id, bucket, object_path, attempts")
+    .select("id, organization_id, request_id, bucket, object_path, attempts")
     .eq("status", "pending")
     .order("enqueued_at", { ascending: true })
     .limit(limit);
@@ -120,6 +124,40 @@ export async function drainStorageRedactionQueue(
             attempts: nextAttempts,
             processed_at: new Date().toISOString(),
             error_message: "imagem_de_campanha_em_uso",
+          })
+          .eq("id", row.id);
+        stats.skipped++;
+        continue;
+      }
+    }
+
+    // Migration 1302: o arquivo entrou na fila como órfão, e desde então alguém pode ter agendado o
+    // envio dele. Só a mensagem que ainda vai sair o segura; enviada ou cancelada, a limpeza diária
+    // reabre a linha. Pedido LGPD não pergunta; e a anonimização sem pedido já tirou o ponteiro e
+    // redigiu o texto da agendada, então também apaga.
+    if (row.request_id == null) {
+      const { data: aEnviar, error: erroAgendada } = await admin
+        .from("scheduled_messages")
+        .select("id")
+        .eq("organization_id", row.organization_id)
+        .eq("media_storage_path", row.object_path)
+        .in("status", ["agendada", "enviando"])
+        .neq("body", MENSAGEM_REDIGIDA)
+        .limit(1);
+      if (erroAgendada) {
+        logger.warn("[lgpd-redact-worker] não conferiu se uma mensagem agendada usa o arquivo; fica para a próxima", {
+          queue_id: row.id,
+        });
+        continue;
+      }
+      if ((aEnviar ?? []).length > 0) {
+        await admin
+          .from("storage_redaction_queue")
+          .update({
+            status: "skipped",
+            attempts: nextAttempts,
+            processed_at: new Date().toISOString(),
+            error_message: "anexo_de_agendada_em_uso",
           })
           .eq("id", row.id);
         stats.skipped++;

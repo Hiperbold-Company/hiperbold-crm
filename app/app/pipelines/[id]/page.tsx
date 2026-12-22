@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { bloqueioDoBotao, estadoDoBloqueio } from "@/lib/billing/planos/estado-do-bloqueio";
 import type { Pipeline, Stage } from "@/lib/kanban/types";
+import { configAssinatura } from "@/lib/messaging/assinatura";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logger } from "@/lib/logger";
@@ -80,6 +81,13 @@ export default async function PipelinePage({ params }: { params: Promise<{ id: s
     .eq("organization_id", activeOrg.orgId)
     .eq("is_archived", false)
     .order("position");
+  // A opção "Enviar sem assinatura" do campo de mensagem, como no Chat. Lido com
+  // a SESSÃO (RLS); sem linha ou com erro, a opção não aparece.
+  const { data: org } = await supabase
+    .from("organizations")
+    .select("settings")
+    .eq("id", activeOrg.orgId)
+    .maybeSingle();
   return (
     <PipelinePageClient
       pipelineId={id}
@@ -89,6 +97,7 @@ export default async function PipelinePage({ params }: { params: Promise<{ id: s
       funis={funis ?? []}
       funilInicial={pipeline as Pipeline}
       etapasIniciais={(etapas ?? []) as Stage[]}
+      assinaHumanos={configAssinatura(org?.settings).humanos}
     />
   );
 }

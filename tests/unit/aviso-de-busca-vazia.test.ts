@@ -10,6 +10,7 @@ import { termosSemResultado } from "@/lib/ai/agents/uso-de-capacidades";
 
 const ORG = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const AGENTE = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const CONTATO = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const DIA = 86_400_000;
 
 type Linha = Record<string, unknown>;
@@ -19,6 +20,7 @@ function banco(audit: Linha[], avisos: Linha[] = []) {
     api_audit_log: audit,
     agent_inbox_items: avisos,
     organizations: [{ id: ORG, locale: "pt-BR" }],
+    contacts: [{ id: CONTATO, organization_id: ORG, name: "Marina Souza", display_name: "Mari" }],
   };
   return {
     avisos,
@@ -67,6 +69,7 @@ function busca(request_id: string, termo: string, diasAtras = 1, organization_id
 const entrada = {
   organizationId: ORG,
   agentId: AGENTE,
+  contactId: CONTATO,
   requestId: "atual",
   toolName: "crm_search_products",
   capacidade: "Procurar produtos",
@@ -92,6 +95,33 @@ describe("aviso de busca vazia", () => {
       ref_id: AGENTE,
       title: "A busca do agente não achou «pizza»",
     });
+  });
+
+  it.each([
+    ["e-mail", "pedido de marina@exemplo.com.br"],
+    ["telefone", "11 98888-7777"],
+    ["CPF", "529.982.247-25"],
+    ["CNPJ", "11.222.333/0001-81"],
+    ["sequência longa", "protocolo 20261234567"],
+    ["nome do contato, sem acento nem caixa", "contrato da SOUZA"],
+  ])("termo com %s: o aviso sai e não guarda o termo", async (_caso, termo) => {
+    const b = banco([busca("um", termo), busca("dois", termo)]);
+    expect(await abreAvisoDeBuscaVazia(b.client, { ...entrada, termo })).toBe(true);
+    expect(b.avisos).toHaveLength(1);
+    expect(b.avisos[0]!.title).toBe("A busca do agente não achou «•••»");
+    expect(JSON.stringify(b.avisos[0]).toLowerCase()).not.toContain(termo.toLowerCase());
+  });
+
+  it("sem conseguir ler o nome do contato, esconde o termo", async () => {
+    const b = banco([busca("um", "pizza"), busca("dois", "pizza")]);
+    await abreAvisoDeBuscaVazia(b.client, { ...entrada, contactId: "outro" });
+    expect(b.avisos[0]!.title).toBe("A busca do agente não achou «•••»");
+  });
+
+  it.each(["tinta 18 litros", "cano 100mm", "souvenir"])("termo de catálogo «%s» continua aparecendo", async (termo) => {
+    const b = banco([busca("um", termo), busca("dois", termo)]);
+    await abreAvisoDeBuscaVazia(b.client, { ...entrada, termo });
+    expect(b.avisos[0]!.title).toBe(`A busca do agente não achou «${termo}»`);
   });
 
   it("não conta outra organização, outro termo nem o que saiu da janela", async () => {

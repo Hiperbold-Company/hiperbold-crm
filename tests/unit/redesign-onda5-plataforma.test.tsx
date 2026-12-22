@@ -392,15 +392,16 @@ describe("redesign: onda5 plataforma, CSS escopado pela chave", () => {
     return { regras, erros: out };
   }
 
-  it("o bloco existe, só a passada do celular vem depois dele, e todo seletor começa por [data-redesign=\"ligado\"]", () => {
+  it("o bloco existe, a passada do celular é a última depois dele, e todo seletor começa por [data-redesign=\"ligado\"]", () => {
     const r = erros(bloco(CSS));
     expect(r.regras).toBeGreaterThan(15);
     expect(r.erros).toEqual([]);
-    // Depois dele, só o bloco da passada do celular (parte 3 da onda 5), que se
-    // declara o último do arquivo no próprio teste.
-    const depois = CSS.slice(CSS.indexOf(FIM)).split("\n").filter((l) => l.trim());
-    expect(depois[0]).toContain(FIM);
-    expect(depois[1]).toContain("/* redesign: onda5 celular ───");
+    // Depois dele, os blocos das peças novas e, por último, a passada do celular
+    // (parte 3 da onda 5), que se declara a última do arquivo no próprio teste.
+    const depois = [...CSS.slice(CSS.indexOf(FIM) + FIM.length).matchAll(/^\/\* redesign: (.+?) ───/gm)]
+      .map((m) => m[1]!)
+      .filter((nome) => !nome.endsWith("— fim"));
+    expect(depois).toEqual(["paginacao", "f7", "onda5 celular"]);
   });
 
   it("controle negativo: a régua reprova seletor sem escopo, !important e cor literal", () => {

@@ -70,6 +70,18 @@ async function caminhoDaRequisicao(): Promise<string> {
   }
 }
 
+/**
+ * O navegador está abrindo o ENDEREÇO (documento), e não o roteador do Next buscando a tela por
+ * dentro (login, Link, action)? Sem o cabeçalho (http sem TLS, cliente antigo), a resposta é não.
+ */
+async function abrindoPeloEndereco(): Promise<boolean> {
+  try {
+    return (await headers()).get("sec-fetch-dest") === "document";
+  } catch {
+    return false;
+  }
+}
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await loadAuthUser();
   if (!user) redirect("/login");
@@ -344,8 +356,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   // `/app` redireciona AQUI, depois de todas as guardas: a página fica dentro do Suspense de
   // `loading.tsx`, e o redirect dela só sai depois de o navegador receber a casca, o que carregava a
-  // tela duas vezes. A página segue cobrindo a navegação interna, em que o layout não roda de novo.
-  if ((await caminhoDaRequisicao()) === "/app") redirect(await destinoDaEntrada(user, activeOrg));
+  // tela duas vezes. SÓ na abertura pelo endereço: na navegação interna (quem acaba de entrar), um
+  // redirect do layout deixa a tela em branco, e quem redireciona é a página.
+  if ((await caminhoDaRequisicao()) === "/app" && (await abrindoPeloEndereco())) redirect(await destinoDaEntrada(user, activeOrg));
 
   // Read sidebar collapsed state SSR to avoid flash. Com o redesign ligado,
   // sem cookie o menu nasce como o trilho do protótipo (`menuRecolhido`).

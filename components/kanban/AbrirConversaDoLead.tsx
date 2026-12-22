@@ -4,6 +4,7 @@ import { ArrowRight, ChatCircle } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 import { BotaoNovaAba } from "./BotaoNovaAba";
 import { useAbrirPelaConexao } from "./AbrirPelaConexao";
+import { useChatFlutuante } from "./chat-flutuante/contexto";
 import { useSeletorDeConexao } from "./SeletorDeConexao";
 
 /**
@@ -62,6 +63,7 @@ export function temAlvoParaAbrir(contactId?: string | null, phone?: string | nul
 
 export function AbrirConversaDoLead({ contactId, phone, leadId, variante = "card" }: Props) {
   const t = useT();
+  const chat = useChatFlutuante();
   // A abertura passa pela conexão de quem clica (`AbrirPelaConexao.tsx`): sem
   // conversa ainda, ela nasce na conexão vinculada a ele; sem conexão
   // vinculada, como sempre.
@@ -147,12 +149,12 @@ export function AbrirConversaDoLead({ contactId, phone, leadId, variante = "card
       // propagação, abrir a conversa também abriria o dossiê por baixo.
       onClick={(e) => {
         e.stopPropagation();
-        abrir(true);
+        abrir(!chat || e.metaKey || e.ctrlKey || e.shiftKey);
       }}
       onPointerDown={(e) => e.stopPropagation()}
       disabled={!podeAbrir || abrindo}
       aria-busy={abrindo}
-      title={podeAbrir ? t("Abrir conversa no Chat do CRM") : semTelefone}
+      title={podeAbrir ? t(chat ? "Responder aqui, sem sair do funil" : "Abrir conversa no Chat do CRM") : semTelefone}
       className={cn(
         "group/conversa mt-1 flex w-full items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-2xs",
         "transition-colors",

@@ -13,6 +13,12 @@ import type { BloqueioDoBotao } from "@/lib/billing/planos/estado-do-bloqueio";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDosDialogos } from "@/lib/redesign/dialogos";
 import { useTelefoneExemplo } from "@/hooks/contacts/useTelefoneExemplo";
+import {
+  ACEITE_NAO_REGISTRADO,
+  ACEITE_OBRIGATORIO,
+  type AceiteRegistrado,
+} from "@/lib/instalacao/aceite-do-risco-no-qr";
+import { AceiteDoRisco, RiscoAceitoPor, useAceiteDoRisco } from "./AceiteDoRisco";
 import { AvisoDeLimiteDeConexoes } from "./AvisoDeLimiteDeConexoes";
 
 /**
@@ -52,11 +58,14 @@ type Fase = "inicio" | "qr";
 export function PareamentoQrClient({
   bloqueio,
   aoConectar,
+  aoPreferirOficial,
 }: {
   /** O mesmo estado de "conexões" do plano que a página já calcula: nunca decidido aqui. */
   bloqueio?: BloqueioDoBotao;
   /** Avisa quem lista as conexões que há uma nova. */
   aoConectar?: () => void;
+  /** "Prefiro a API oficial", no aviso de risco: quem monta sabe onde ela fica. */
+  aoPreferirOficial?: () => void;
 }) {
   const t = useT();
   const rd = useMarcaDosDialogos();
@@ -68,6 +77,9 @@ export function PareamentoQrClient({
   const [telefone, setTelefone] = useState("");
   const [parouDeAtualizar, setParouDeAtualizar] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  const { exigido, reler } = useAceiteDoRisco();
+  const [aceite, setAceite] = useState<AceiteRegistrado | null>(null);
+  const [aceiteFalhou, setAceiteFalhou] = useState(false);
   // Início da espera atual (reinicia ao gerar outro QR). Em ref: o polling lê sem re-renderizar.
   const esperaDesde = useRef<number>(0);
 
@@ -161,18 +173,27 @@ export function PareamentoQrClient({
     };
   }, [fase, sessaoId, parouDeAtualizar, concluir, t]);
 
-  const comecar = async (comTelefone: boolean) => {
+  const comecar = async (comTelefone: boolean, aceitou = false) => {
     setOcupado(true);
     setAviso(null);
+    setAceiteFalhou(false);
     try {
-      const r = await apiClient.post<{ data: Andamento }>("/api/v1/channels/pareamento-qr", {
+      const r = await apiClient.post<{ data: Andamento & { aceite?: AceiteRegistrado | null } }>("/api/v1/channels/pareamento-qr", {
         telefone: comTelefone ? telefone : null,
+        ...(aceitou ? { aceite_do_risco: true } : {}),
       });
+      setAceite(r.data.aceite ?? null);
       esperaDesde.current = Date.now();
       setParouDeAtualizar(false);
       setSessao(r.data);
       setFase("qr");
     } catch (e) {
+      if (e instanceof ApiError && e.code === ACEITE_NAO_REGISTRADO) {
+        setAceiteFalhou(true);
+        return;
+      }
+      // A exigência foi ligada depois que esta tela abriu, ou não deu para lê-la: o aviso entra agora.
+      if (e instanceof ApiError && e.code === ACEITE_OBRIGATORIO) await reler();
       toast.error(e instanceof Error ? t(e.message) : t("Não foi possível iniciar a conexão."));
     } finally {
       setOcupado(false);
@@ -231,7 +252,21 @@ export function PareamentoQrClient({
           </p>
         </div>
 
-        {fase === "inicio" && (
+        {fase === "inicio" && exigido && (
+          <>
+            <AceiteDoRisco
+              texto={exigido.texto}
+              ocupado={ocupado}
+              desabilitado={bloqueado}
+              falhou={aceiteFalhou}
+              aoContinuar={() => void comecar(false, true)}
+              aoPreferirOficial={aoPreferirOficial}
+            />
+            {bloqueado && <AvisoDeLimiteDeConexoes motivo={bloqueio?.motivo} />}
+          </>
+        )}
+
+        {fase === "inicio" && !exigido && (
           <div className="flex flex-col gap-3">
             <div data-rd-dialogos={rd("acoes")}>
               <Button
@@ -296,6 +331,7 @@ export function PareamentoQrClient({
               {!parouDeAtualizar && (
                 <p className="text-xs text-muted-foreground">{t("Aguardando a leitura…")}</p>
               )}
+              {aceite && <RiscoAceitoPor aceite={aceite} />}
             </div>
 
             <div className="flex flex-wrap gap-2" data-rd-dialogos={rd("acoes")}>

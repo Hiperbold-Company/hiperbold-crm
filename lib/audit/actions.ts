@@ -345,6 +345,10 @@ export const AUDIT_ACTIONS = [
   // criou a instância no servidor. O desfecho vem em `channel.connected` (leu) ou
   // `channel.archived` (cancelou ou expirou), sempre com `via: "qr"`.
   "channel.qr_pairing_started",
+  // O "Li e aceito" do risco de conectar por QR Code, antes de a conexão nova nascer (só quando a
+  // instalação exige). Metadata: `texto_hash`, a versão do aviso aceito. O `request_id` é o mesmo da
+  // linha da conexão criada em seguida.
+  "channel.qr_risk_accepted",
   // O cliente pediu um QR novo para RECONECTAR uma conexão que já existe (o aparelho saiu).
   // Nada é criado nem apagado; o desfecho vem em `channel.connected` com `via: "reconexao"`.
   "channel.reconnect_started",
@@ -711,6 +715,8 @@ export const AUDIT_ACTIONS = [
   // O passo de ver o funcionário responder antes de terminar o wizard.
   "onboarding.agente_testado",
   "onboarding.agente_teste_pulado",
+  "onboarding.respostas_prontas_criadas",
+  "onboarding.respostas_prontas_dispensadas",
   "security.mfa_exigida",
   "security.mfa_dispensada",
   "security.mfa_desativada",

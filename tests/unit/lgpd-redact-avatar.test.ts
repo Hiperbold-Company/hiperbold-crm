@@ -59,7 +59,7 @@ vi.mock("@/lib/supabase/admin", () => ({
           ops.push(`select:${tabela}`);
           return tabela === "contacts"
             ? { data: contatoRow, error: null }
-            : { data: filaPendente, error: null };
+            : { data: tabela === "scheduled_messages" ? [] : filaPendente, error: null };
         }),
       insert: (payload: Record<string, unknown>) =>
         chain(async () => {

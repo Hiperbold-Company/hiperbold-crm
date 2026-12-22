@@ -86,6 +86,7 @@ vi.mock("@/lib/api/client", () => ({
   },
 }));
 vi.mock("@/hooks/inbox/useConversationsRealtime", () => ({
+  useContatosDaBusca: () => ({}),
   useConversationsRealtime: () => ({
     data: { pages: [{ data: [conversa] }] },
     realtimeStatus: "ok",

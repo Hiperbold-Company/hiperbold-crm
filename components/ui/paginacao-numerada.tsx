@@ -9,6 +9,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useT } from "@/hooks/i18n/useT";
+import { useMarcaDaPaginacao } from "@/lib/redesign/paginacao";
 import { CaretDoubleLeft, CaretDoubleRight, CaretLeft, CaretRight } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +55,7 @@ export function PaginacaoNumerada({
   // Some no celular; com `compacto`, some sempre.
   const soLargo = compacto ? "hidden" : "max-sm:hidden";
   const t = useT();
+  const rd = useMarcaDaPaginacao();
   const inicio = total === 0 ? 0 : (pagina - 1) * tamanho + 1;
   const fim = Math.min(pagina * tamanho, total);
   const naPrimeira = pagina <= 1;
@@ -63,10 +65,11 @@ export function PaginacaoNumerada({
     <nav
       aria-label={t("Paginação")}
       data-testid="paginacao"
+      data-rd-paginacao={rd("rodape")}
       className={cn("flex flex-wrap items-center justify-between gap-3 text-sm", className)}
     >
       <div className="flex items-center gap-3 text-text-muted">
-        <span data-testid="paginacao-resumo">
+        <span data-testid="paginacao-resumo" data-rd-paginacao={rd("resumo")}>
           {t("Mostrando {inicio}–{fim} de {total}")
             .replace("{inicio}", String(inicio))
             .replace("{fim}", String(fim))
@@ -88,7 +91,7 @@ export function PaginacaoNumerada({
         )}
       </div>
 
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1" data-rd-paginacao={rd("navegacao")}>
         <Button
           variant="ghost"
           size="sm"
@@ -123,6 +126,7 @@ export function PaginacaoNumerada({
               variant={n === pagina ? "outline" : "ghost"}
               size="sm"
               className={cn("min-w-8 px-2", soLargo)}
+              data-rd-paginacao={rd(n === pagina ? "pagina-atual" : "pagina")}
               onClick={() => onPagina(n)}
               disabled={carregando && n !== pagina}
               aria-label={`${t("Página")} ${n}`}

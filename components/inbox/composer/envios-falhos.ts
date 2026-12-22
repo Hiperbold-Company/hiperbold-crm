@@ -14,6 +14,8 @@ export interface EnvioFalho {
   texto: string;
   mencoes: MencaoEscolhida[];
   nota: boolean;
+  /** O envio era sem assinatura: o texto volta com a mesma escolha. */
+  semAssinatura?: boolean;
   /** Presente quando o envio era um agendamento. */
   agenda?: { quando: Date; repeticao?: RepeticaoEscolhida | null };
 }

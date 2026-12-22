@@ -37,14 +37,13 @@ export interface TetosDoNumero {
   diario: number | null;
 }
 
-/** A janela que vale: a desta campanha, se preenchida; senão, a do número. */
+/** A janela que vale: a desta campanha, se as DUAS horas estão preenchidas; senão, a do número. */
 export function janelaQueVale(
   campos: PropsDosCampos["campos"],
   doNumero: { inicio: number; fim: number },
 ): { inicio: number; fim: number } {
-  const inicio = campos.janelaInicio !== "" ? Number(campos.janelaInicio) : doNumero.inicio;
-  const fim = campos.janelaFim !== "" ? Number(campos.janelaFim) : doNumero.fim;
-  return { inicio, fim };
+  if (campos.janelaInicio === "" || campos.janelaFim === "") return doNumero;
+  return { inicio: Number(campos.janelaInicio), fim: Number(campos.janelaFim) };
 }
 
 export function PassoQuando({

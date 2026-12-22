@@ -3,6 +3,8 @@
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import Link from "next/link";
 import { useState } from "react";
+import { RodapeDaLista } from "@/components/ui/rodape-da-lista";
+import { usePaginaLocal } from "@/lib/paginacao/pagina-local";
 import { toast } from "sonner";
 
 import {
@@ -36,6 +38,8 @@ import { useT } from "@/hooks/i18n/useT";
 import type { RecursosDaChave } from "@/lib/api/plano-da-api";
 
 /** Para onde o aviso do plano manda quem pode mudar de plano (a tela de assinar). */
+const SEM_TOKENS: NonNullable<ReturnType<typeof useApiTokens>["data"]>["data"] = [];
+
 const CAMINHO_PARA_ASSINAR = "/app/settings/plano/assinar";
 
 /**
@@ -95,7 +99,8 @@ export function ApiTokensClient({ recursos }: { recursos: RecursosDaChave }) {
   const [expiresInDays, setExpiresInDays] = useState<string>("");
   const [created, setCreated] = useState<CreatedApiToken | null>(null);
 
-  const tokens = data?.data ?? [];
+  const tokens = data?.data ?? SEM_TOKENS;
+  const paginacao = usePaginaLocal(tokens);
   const podeCriar = recursos.api || recursos.mcp;
 
   const onCreate = async (e: React.FormEvent) => {
@@ -169,7 +174,7 @@ export function ApiTokensClient({ recursos }: { recursos: RecursosDaChave }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {tokens.map((tok) => (
+              {paginacao.visiveis.map((tok) => (
                 <TableRow key={tok.id}>
                   <TableCell className="font-medium">{tok.name}</TableCell>
                   <TableCell>
@@ -215,6 +220,7 @@ export function ApiTokensClient({ recursos }: { recursos: RecursosDaChave }) {
           </Table>
         </div>
       )}
+      {!isLoading && <RodapeDaLista paginacao={paginacao} />}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent>

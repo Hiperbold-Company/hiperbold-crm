@@ -32,7 +32,12 @@ export type PecaDeEntrar =
   | "passo"
   | "progresso"
   | "corpo"
-  | "trilho";
+  | "trilho"
+  /* respostas prontas: o convite na tela final e a tela /onboarding/respostas */
+  | "final-convite"
+  | "respostas-lista"
+  | "respostas-cartao"
+  | "respostas-rodape";
 
 export type MarcaDeEntrar = (peca: PecaDeEntrar) => PecaDeEntrar | undefined;
 

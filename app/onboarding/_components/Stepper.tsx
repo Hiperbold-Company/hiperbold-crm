@@ -34,6 +34,8 @@ export function Stepper({ passos }: { passos: PassoVisivel[] }) {
   const t = useT();
   const pathname = usePathname() ?? "";
   const idx = passos.findIndex((p) => pathname.includes(`/${p.segmento}`));
+  // Convite da tela final, não passo: fica sem o trilho numerado.
+  if (pathname.startsWith("/onboarding/respostas")) return null;
 
   return (
     <ol

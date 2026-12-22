@@ -80,6 +80,32 @@ export interface ModeloDaAgendada {
   body: string;
 }
 
+/**
+ * O que se pode agendar como anexo (migration 1302): imagem e documento comuns.
+ * Mais curto que o do envio na hora, de propósito: áudio e vídeo ficam de fora.
+ */
+export const TIPOS_DO_ANEXO_AGENDADO: ReadonlySet<string> = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "text/csv",
+  "text/plain",
+]);
+
+/** O tipo sem parâmetros (`text/plain;charset=utf-8` → `text/plain`). */
+export function tipoBase(mime: string | null | undefined): string {
+  return (mime ?? "").split(";")[0]!.trim().toLowerCase();
+}
+
+export function tipoAgendavel(mime: string | null | undefined): boolean {
+  return TIPOS_DO_ANEXO_AGENDADO.has(tipoBase(mime));
+}
+
 /** Lê a janela sem lançar: provider desconhecido não pode derrubar o agendamento. */
 function janelaEm(provider: string | null | undefined, lastInboundAt: string | null, quando: Date): EstadoDaJanela {
   try {

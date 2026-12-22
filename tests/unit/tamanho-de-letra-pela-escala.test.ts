@@ -18,7 +18,6 @@ const RAIZ = process.cwd();
  */
 const PENDENTES_DE_OUTRA_BRANCH = [
   "app/app/metrics/_components/AbaNegocios.tsx",
-  "components/inbox/InboxFilters.tsx",
   "components/shell/PaletaDeDestinos.tsx",
 ];
 

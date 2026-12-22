@@ -63,6 +63,7 @@ export const FRASES_DA_AUDITORIA: Readonly<Record<string, string>> = {
   "pipeline.stage_updated": "Alterou uma etapa do funil",
   "pipeline.stage_archived": "Arquivou uma etapa do funil",
   "channel.connected": "Conectou um canal",
+  "channel.qr_risk_accepted": "Aceitou o risco de conectar por QR Code",
   "channel.reconnected": "Reconectou um canal",
   "channel.deleted": "Excluiu um canal",
   "channel.archived": "Arquivou um canal",

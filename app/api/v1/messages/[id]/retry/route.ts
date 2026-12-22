@@ -28,6 +28,7 @@ import { estadoDaJanela } from "@/lib/channels/janela";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { semMarcaDeEspera } from "@/lib/messaging/linha-em-espera";
+import { enviadaSemAssinatura } from "@/lib/messaging/assinatura";
 import { nomeOriginalDaMensagem } from "@/lib/messaging/media/nome-de-arquivo";
 import { reenvioDaMensagem } from "@/lib/messaging/reenvio";
 import type { SendMessageInput } from "@/lib/schemas";
@@ -139,6 +140,8 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
     // o nome do objeto no bucket (`out-<uuid>.pdf`).
     media_filename: nomeOriginalDaMensagem(lida.metadata) ?? undefined,
     reply_to_message_id: lida.reply_to_message_id ?? undefined,
+    // A que saiu sem assinatura sai de novo sem ela.
+    ...(enviadaSemAssinatura(lida.metadata) ? { sem_assinatura: true } : {}),
   };
 
   let message;

@@ -33,11 +33,26 @@ export const modeloDaAgendadaSchema = z.object({
   body: z.string().max(4096).optional(),
 });
 
+/**
+ * O arquivo que vai junto (migration 1302): o que `POST /conversations/:id/media`
+ * devolveu. Só o caminho e o nome; tipo e tamanho o servidor lê do Storage
+ * (`conferirAnexo`), porque o que o navegador declara não é prova.
+ */
+export const anexoDaAgendadaSchema = z.object({
+  storage_path: z.string().min(1).max(1024),
+  media_filename: z.string().max(1024).nullable().optional(),
+});
+
 export const criarAgendadaSchema = z.object({
-  body: z.string().trim().min(1).max(4096),
+  /** Com anexo, o texto é legenda e pode ficar vazio. */
+  body: z.string().trim().max(4096),
+  anexo: anexoDaAgendadaSchema.nullable().optional(),
   send_at: z.string().datetime({ offset: true }),
   template: modeloDaAgendadaSchema.nullable().optional(),
   repeticao: repeticaoSchema.nullable().optional(),
+}).refine((d) => d.body.length > 0 || Boolean(d.anexo), {
+  message: "Escreva a mensagem ou inclua um arquivo.",
+  path: ["body"],
 });
 export type CriarAgendadaInput = z.infer<typeof criarAgendadaSchema>;
 
@@ -49,7 +64,8 @@ export type CriarAgendadaInput = z.infer<typeof criarAgendadaSchema>;
 export const editarAgendadaSchema = z
   .object({
     expected_updated_at: z.string().datetime({ offset: true }),
-    body: z.string().trim().min(1).max(4096).optional(),
+    /** Vazio só passa se a linha tem anexo: quem confere é a rota, que lê a linha. O arquivo não se troca. */
+    body: z.string().trim().max(4096).optional(),
     send_at: z.string().datetime({ offset: true }).optional(),
     template: modeloDaAgendadaSchema.nullable().optional(),
     repeticao: repeticaoSchema.nullable().optional(),

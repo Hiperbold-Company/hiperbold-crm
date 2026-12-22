@@ -139,7 +139,9 @@ const TETO_DA_LEITURA_MS = 2_000;
  *   pendente calado. Lê a tabela, não a view `calendar_service_google_candidates`:
  *   sem os filtros da view (dono, publicação, anonimizado) e sem o de
  *   `google_next_attempt_at`, o predicado é mais LARGO que o da rota, que é o
- *   lado seguro com cache — e não depende do GRANT da view (o baseline o dá
+ *   lado seguro com cache. O corte do que já terminou sem nunca ter ido ao Google É
+ *   repetido aqui: sem ele, um só compromisso antigo manteria a rota acordada para
+ *   sempre. Ler a tabela também não depende do GRANT da view (o baseline o dá
  *   explicitamente só ao `service_role`): uma role menor no pool sem ele
  *   derrubaria o retrato inteiro, e as rotas voltariam a rodar sempre.
  * - os seis do #3694 são a condição EXATA da consulta que cada rota faz, ou um
@@ -253,7 +255,7 @@ select
     select 1 from calendar_appointments
      -- A reunião do Calendly nunca vai ao Google pelo CRM (o Calendly já a pôs lá).
      where source <> 'calendly'
-       and (needs_google_push
+       and ((needs_google_push and (google_event_id is not null or ends_at > now()))
         or (google_event_id is not null and google_conflict is null)
         or google_conflict -> 'resolution' is not null)
   ) as agenda_google_push,

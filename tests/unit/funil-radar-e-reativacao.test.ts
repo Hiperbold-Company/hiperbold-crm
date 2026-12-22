@@ -55,6 +55,19 @@ describe("radar com mais de 1.000 negócios abertos", () => {
     expect(r.avaliados).toBe(1700);
     expect(r.travessias).toBe(0);
   });
+
+  it("a primeira observação de negócio já parado só registra; a travessia seguinte é que avisa", async () => {
+    const parado = { last_activity_at: haHoras(3000), created_at: haHoras(3000) };
+    const primeira = bancoEmMemoria({ crm_leads: [negocio(1, parado)] });
+    const r = await observaTravessias(primeira.cliente as never, ORG, AGORA);
+    expect(r).toMatchObject({ travessias: 1, silenciosas: 1, esfriaram: 0, propostas: 0 });
+
+    const depois = bancoEmMemoria({
+      crm_leads: [negocio(1, parado)],
+      crm_lead_risk_states: [{ lead_id: id(1), organization_id: ORG, bucket: "em_dia" }],
+    });
+    expect(await observaTravessias(depois.cliente as never, ORG, AGORA)).toMatchObject({ esfriaram: 1 });
+  });
 });
 
 const proposta = (lead: string, status: string, prazo: string) => ({
@@ -91,7 +104,50 @@ describe("sugestão de retomar contato", () => {
       crm_lead_reactivations: [proposta("a", "won", haHoras(1)), proposta("b", "open", haHoras(1))],
     });
     await venceReativacoes(cliente as never, ORG, AGORA);
-    expect(tabelas.agent_inbox_items![0]!.title).toContain("1 negócio parado");
+    expect(tabelas.agent_inbox_items).toHaveLength(1);
+    expect(tabelas.agent_inbox_items![0]).toMatchObject({
+      title: "Decida sobre um negócio parado — a sugestão de retomar venceu",
+      ref_kind: "lead",
+      ref_id: "b",
+      negocios: [{ id: "b" }],
+    });
+  });
+
+  const avisoAberto = (negocios: unknown) => ({
+    id: "aviso",
+    organization_id: ORG,
+    kind: "reactivation_expired",
+    status: "open",
+    title: "título gravado",
+    negocios,
+  });
+
+  it("o aviso já aberto ganha os negócios novos ainda abertos, sem repetir", async () => {
+    const { cliente, tabelas } = bancoEmMemoria({
+      crm_lead_reactivations: [
+        proposta("a", "open", haHoras(1)),
+        proposta("b", "open", haHoras(1)),
+        proposta("c", "won", haHoras(1)),
+      ],
+      agent_inbox_items: [avisoAberto([{ id: "a" }])],
+    });
+    await venceReativacoes(cliente as never, ORG, AGORA);
+    expect(tabelas.agent_inbox_items).toHaveLength(1);
+    expect(tabelas.agent_inbox_items![0]).toMatchObject({
+      title: "Decida sobre 2 negócios parados — a sugestão de retomar venceu",
+      ref_kind: "organization",
+      ref_id: ORG,
+      negocios: [{ id: "a" }, { id: "b" }],
+    });
+  });
+
+  it("o aviso antigo, que não cita negócio, fica como está", async () => {
+    const { cliente, tabelas } = bancoEmMemoria({
+      crm_lead_reactivations: [proposta("b", "open", haHoras(1))],
+      agent_inbox_items: [avisoAberto([])],
+    });
+    await venceReativacoes(cliente as never, ORG, AGORA);
+    expect(tabelas.agent_inbox_items).toEqual([avisoAberto([])]);
   });
 });
 

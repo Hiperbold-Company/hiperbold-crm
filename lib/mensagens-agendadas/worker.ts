@@ -30,6 +30,8 @@
  *   - janela de HORÁRIO do canal (7h–22h por padrão): fora dela a linha volta a
  *     `agendada` com `adiada_ate` na próxima abertura;
  *   - texto ou modelo pela janela de 24h (`decidirEnvioAgendado`);
+ *   - o anexo (migration 1302) ainda existe no Storage: arquivo apagado antes da
+ *     hora vira falha com motivo, e leitura que falhou devolve a linha à fila;
  *   - espaçamento entre envios do mesmo número (`espacarEnvio`, anti-ban).
  *
  * ─── Falha tem aviso, e nada se reenvia sozinho ─────────────────────────────
@@ -69,8 +71,10 @@ import { espacarEnvio } from "@/lib/automation/throttle";
 import { MENSAGEM_REDIGIDA } from "@/lib/lgpd/cascata";
 import { logger } from "@/lib/logger";
 import { idsDeOrgsParadas, OrgNaoOperanteError } from "@/lib/organizacao/operante";
+import { kindFromMime } from "@/lib/messaging/media/upload-validation";
 import type { Message } from "@/lib/types/messaging";
 
+import { lerObjetoDoAnexo } from "./anexo";
 import { revalidarAutor } from "./autor";
 import { encerraASerie, proximaOcorrenciaDepois, regraDaLinha, type StatusDoEnvioDaSerie } from "./recorrencia";
 import { decidirEnvioAgendado, lerModelo, PRAZO_DA_RODADA_MS, PRESA_APOS_MS } from "./regras";
@@ -91,6 +95,7 @@ export const MOTIVO_SEM_VISIBILIDADE = "Quem agendou não enxerga mais esta conv
 export const MOTIVO_MODELO_NAO_APROVADO =
   "O modelo escolhido não está mais aprovado na conexão desta conversa. Nada foi enviado.";
 export const MOTIVO_SEM_CONVERSA = "A conversa não existe mais. Nada foi enviado.";
+export const MOTIVO_ANEXO_APAGADO = "O anexo foi apagado.";
 export const MOTIVO_CANAL_RECUSOU = "O canal recusou o envio. O motivo está na mensagem, na conversa.";
 export const MOTIVO_ERRO = "Não foi possível enviar no horário. Nada foi reenviado automaticamente.";
 export const MOTIVO_PRESA =
@@ -102,6 +107,8 @@ export interface DepsDoWorker {
   enviar: Enviar;
   espacar: (channelSessionId: string) => Promise<void>;
   adiar: (admin: SupabaseClient, org: string, channelSessionId: string, agora: Date) => Promise<string | null>;
+  /** O arquivo do anexo ainda existe? Falha de leitura lança (a linha volta para a fila). */
+  anexoExiste: (admin: SupabaseClient, caminho: string) => Promise<boolean>;
   /** O relógio de agora, para o lease e o prazo da rodada (o `agora` da rodada envelhece). */
   relogio?: () => Date;
 }
@@ -110,6 +117,7 @@ const DEPS_REAIS: DepsDoWorker = {
   enviar: sendMessageHandler,
   espacar: espacarEnvio,
   adiar: adiarAteAJanelaAbrir,
+  anexoExiste: async (admin, caminho) => (await lerObjetoDoAnexo(admin, caminho)) !== null,
   relogio: () => new Date(),
 };
 
@@ -142,6 +150,7 @@ export const MOTIVOS_QUE_ENCERRAM_A_SERIE: readonly string[] = [
   MOTIVO_SEM_PERMISSAO,
   MOTIVO_SEM_VISIBILIDADE,
   MOTIVO_SEM_CONVERSA,
+  MOTIVO_ANEXO_APAGADO,
 ];
 
 /**
@@ -381,6 +390,12 @@ async function processar(
     modeloDoEnvio = conferido.valor;
   }
 
+  // Só quando é a mensagem dela que sai: com a janela fechada vai o modelo, sem o anexo.
+  const anexo = decisao.tipo === "texto" ? (linha.media_storage_path ?? null) : null;
+  if (anexo && !(await deps.anexoExiste(admin, anexo))) {
+    return { status: "falhou", motivo: MOTIVO_ANEXO_APAGADO };
+  }
+
   const entrada: Parameters<Enviar>[2] =
     decisao.tipo === "modelo" && modeloDoEnvio
       ? ({
@@ -391,7 +406,17 @@ async function processar(
           template_values: modeloDoEnvio.values,
           body: modeloDoEnvio.body,
         } as Parameters<Enviar>[2])
-      : ({ conversation_id: conversa.id, type: "text", body: linha.body } as Parameters<Enviar>[2]);
+      : anexo
+        ? ({
+            conversation_id: conversa.id,
+            type: kindFromMime(linha.media_mime ?? "") ?? "document",
+            ...(linha.body ? { body: linha.body } : {}),
+            media_storage_path: anexo,
+            media_mime: linha.media_mime ?? undefined,
+            media_size_bytes: linha.media_size_bytes ?? undefined,
+            ...(linha.media_filename ? { media_filename: linha.media_filename } : {}),
+          } as Parameters<Enviar>[2])
+        : ({ conversation_id: conversa.id, type: "text", body: linha.body } as Parameters<Enviar>[2]);
 
   if (conversa.channel_session_id) await deps.espacar(conversa.channel_session_id);
 
@@ -413,16 +438,17 @@ async function processar(
   // memória é o de ANTES da redação — enviá-lo mandaria à pessoa anonimizada o conteúdo apagado.
   const { data: atual, error: erroAtual } = await admin
     .from("scheduled_messages")
-    .select("id, body, template")
+    .select("id, body, template, media_storage_path")
     .eq("id", linha.id)
     .eq("organization_id", org)
     .maybeSingle();
   if (erroAtual) throw new Error(`releitura: ${erroAtual.message}`);
-  const linhaAtual = atual as { body?: string | null; template?: unknown } | null;
+  const linhaAtual = atual as { body?: string | null; template?: unknown; media_storage_path?: string | null } | null;
   if (!linhaAtual) return { status: "perdida" };
   const redigida =
     linhaAtual.body === MENSAGEM_REDIGIDA ||
-    (linha.template !== null && linhaAtual.template == null);
+    (linha.template !== null && linhaAtual.template == null) ||
+    (Boolean(linha.media_storage_path) && !linhaAtual.media_storage_path);
   if (redigida) return { status: "cancelada", motivo: MOTIVO_ANONIMIZADO };
   if (conversa.contact_id) {
     const { data: contatoAgora, error } = await admin

@@ -116,6 +116,15 @@ function banco() {
       gt: (c: string, v: string) => filtro((l) => valor(l, c) != null && comparar(valor(l, c), v) > 0),
       lte: (c: string, v: string) => filtro((l) => valor(l, c) != null && comparar(valor(l, c), v) <= 0),
       lt: (c: string, v: string) => filtro((l) => valor(l, c) != null && comparar(valor(l, c), v) < 0),
+      // A pausa manual só grava se o silêncio não aumentou desde a leitura.
+      or: (expressao: string) => {
+        const limite = /^bot_silenced_until\.is\.null,bot_silenced_until\.lt\."([^"]+)"$/.exec(expressao)?.[1];
+        if (!limite) throw new Error(`filtro não modelado: ${expressao}`);
+        return filtro((l) => {
+          const atual = l.bot_silenced_until as string | null;
+          return atual === null || (atual !== "infinity" && ms(atual) < ms(limite));
+        });
+      },
       order: (c: string, o?: { ascending?: boolean }) => {
         r.sort((a, b) => comparar(valor(a, c), valor(b, c)) * (o?.ascending === false ? -1 : 1));
         return q;
@@ -141,7 +150,7 @@ function banco() {
       then: (ok: (v: unknown) => unknown) =>
         Promise.resolve({ data: erro ? null : fechar(), error: erro }).then(ok),
     };
-    // Filtro que este banco não aplica (`not`, `or`, `filter`…) passa adiante:
+    // Filtro que este banco não aplica (`not`, `filter`…) passa adiante:
     // nenhum deles decide o que estes casos medem.
     return new Proxy(q, { get: (alvo, prop) => (prop in alvo ? alvo[prop as string] : () => q) });
   };

@@ -121,7 +121,7 @@ export function ConversationTagsEditor({ conversationId, orgId, tags, recolhido 
         {tags.length > 0 ? (
           tags.map((tag) => (
             <Fragment key={tag}>
-              <ChipDeEtiqueta tag={tag} className="h-5 gap-1 px-1.5 text-2xs">
+              <ChipDeEtiqueta tag={tag} className="h-5 gap-1 px-1.5 text-xs">
                 <button
                   type="button"
                   onClick={() => remove(tag)}
@@ -196,7 +196,7 @@ export function ConversationTagsEditor({ conversationId, orgId, tags, recolhido 
                   : add(tag)
               }
               disabled={mutation.isPending || tags.length >= 20}
-              className="inline-flex items-center gap-1 rounded-full border border-dashed border-border px-2 py-0.5 text-2xs text-muted-foreground hover:border-solid hover:text-foreground disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-full border border-dashed border-border px-2 py-0.5 text-xs text-muted-foreground hover:border-solid hover:text-foreground disabled:opacity-50"
             >
               <PontoDaEtiqueta tag={tag} />
               + {tag}
@@ -211,7 +211,7 @@ export function ConversationTagsEditor({ conversationId, orgId, tags, recolhido 
               type="button"
               onClick={() => add(draft)}
               disabled={mutation.isPending || tags.length >= 20}
-              className="inline-flex items-center gap-1 rounded-full border border-dashed border-border px-2 py-0.5 text-2xs text-muted-foreground hover:border-solid hover:text-foreground disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-full border border-dashed border-border px-2 py-0.5 text-xs text-muted-foreground hover:border-solid hover:text-foreground disabled:opacity-50"
             >
               {t("Criar")} «{nova}»
             </button>
@@ -247,7 +247,7 @@ export function ConversationTagsEditor({ conversationId, orgId, tags, recolhido 
           {t("Tags só desta conversa")}
           {tags.length > 0 ? ` (${tags.length})` : null}
         </summary>
-        <p className="mt-1 text-2xs text-muted-foreground">
+        <p className="mt-1 text-xs text-muted-foreground">
           {t("Ficam só nesta conversa: não vão para o contato e não disparam automações.")}
         </p>
         {corpo}

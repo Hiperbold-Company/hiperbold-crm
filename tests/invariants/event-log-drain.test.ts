@@ -768,3 +768,32 @@ describe("drainEventLog — o desfecho é de quem tem o claim (#5927)", () => {
   );
 });
 
+
+describe("drainEventLog — handler que grava na própria linha", () => {
+  // O aviso de passagem e o de remarcação por voz marcam o próprio evento com o que já
+  // mandaram. Isso muda `updated_at` (trigger de toque); a posse não pode sair daí.
+  it("o desfecho dele vale: sai `done`, consumido uma vez", async () => {
+    const chave = "test-grava-na-propria-linha";
+    let vezes = 0;
+    registerHandler({
+      key: chave,
+      naOrgParada: "roda",
+      events: ["test.grava_na_propria_linha"],
+      async handle(row: EventRow): Promise<HandlerResult> {
+        vezes += 1;
+        sql(`select pg_sleep(0.02); update public.event_log
+          set metadata = metadata || '{"ja_enviado":true}'::jsonb where id = '${row.id}';`);
+        return { consumer_key: chave, status: "ok" };
+      },
+    });
+    const id = emitDrainCase("n/a", "test.grava_na_propria_linha");
+
+    const resumo = await drainEventLog(fakeAdminClient(), { limit: 50, varrerPresos: false });
+
+    expect(rowState(id)).toMatchObject({ status: "done", consumed_by: [chave] });
+    expect(resumo.done).toBe(1);
+    await drainEventLog(fakeAdminClient(), { limit: 50, varrerPresos: false });
+    expect(vezes).toBe(1);
+    expect(sql(`select metadata->>'ja_enviado' from public.event_log where id = '${id}';`)).toContain("true");
+  });
+});

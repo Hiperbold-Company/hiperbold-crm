@@ -26,6 +26,9 @@ import {
   useMensagensAgendadas,
   type MensagemAgendada,
 } from "@/hooks/inbox/useMensagensAgendadas";
+import { DocumentCard } from "@/components/inbox/media/DocumentCard";
+import { ImageMedia } from "@/components/inbox/media/ImageMedia";
+import { useMarcaDoChat } from "@/components/inbox/redesign/marca";
 import { useRotuloDaRepeticao } from "@/components/inbox/composer/AgendarMensagem";
 import { FUSO_PADRAO, instanteDaParede, paredeDoInstante, rotuloDoHorario } from "@/lib/mensagens-agendadas/horario";
 import { horarioValido } from "@/lib/mensagens-agendadas/regras";
@@ -86,6 +89,7 @@ export function BalaoAgendado({
   const rotulo = rotuloDoHorario(quando, fuso, tag);
   const falhou = agendada.status === "falhou";
   const enviando = agendada.status === "enviando";
+  const temAnexo = Boolean(agendada.media_storage_path);
   // A SÉRIE (migration 1056): o balão é um só, com a PRÓXIMA ocorrência.
   const rotuloDaRepeticao = useRotuloDaRepeticao();
   const repete = Boolean(agendada.recorrencia && agendada.recorrencia !== "nenhuma");
@@ -110,7 +114,7 @@ export function BalaoAgendado({
     editar.mutate(
       {
         agendada,
-        ...(novoTexto && novoTexto !== agendada.body ? { body: novoTexto } : {}),
+        ...((novoTexto || temAnexo) && novoTexto !== agendada.body ? { body: novoTexto } : {}),
         ...(trocouHorario ? { sendAt: novoQuando } : {}),
       },
       {
@@ -135,7 +139,7 @@ export function BalaoAgendado({
             : "border-primary/50 bg-primary/5",
         )}
       >
-        <div className="mb-1 flex items-center gap-1.5 text-2xs font-medium text-muted-foreground">
+        <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <CalendarBlank size={13} weight="regular" aria-hidden />
           {falhou
             ? t("Agendada para {data} às {hora} · não enviada").replace("{data}", rotulo.data).replace("{hora}", rotulo.hora)
@@ -153,6 +157,9 @@ export function BalaoAgendado({
               aria-label={t("Texto da mensagem agendada")}
               className={cn(CAMPO, "w-full resize-y py-1.5")}
             />
+            {temAnexo && (
+              <p className="text-xs text-muted-foreground">{t("Para trocar o arquivo, cancele e agende de novo.")}</p>
+            )}
             <div className="flex gap-2">
               <input
                 type="date"
@@ -173,19 +180,20 @@ export function BalaoAgendado({
               <Button type="button" size="sm" variant="ghost" onClick={() => setEditando(false)}>
                 {t("Voltar")}
               </Button>
-              <Button type="button" size="sm" onClick={salvar} disabled={editar.isPending || !texto.trim()}>
+              <Button type="button" size="sm" onClick={salvar} disabled={editar.isPending || (!texto.trim() && !temAnexo)}>
                 {editar.isPending ? t("Salvando…") : t("Salvar")}
               </Button>
             </div>
           </div>
         ) : (
           <>
-            <p className="whitespace-pre-wrap break-words">{agendada.body}</p>
+            {temAnexo && <AnexoDoBalao agendada={agendada} />}
+            {agendada.body && <p className="whitespace-pre-wrap break-words">{agendada.body}</p>}
             {repete && redesign && (
               <div className="mt-1 flex flex-wrap items-center gap-2" data-testid="balao-agendado-repeticao">
                 <span
                   data-testid="selo-da-repeticao"
-                  className="inline-flex h-5 items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 text-2xs font-medium text-primary"
+                  className="inline-flex h-5 items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 text-xs font-medium text-primary"
                 >
                   <ArrowsClockwise size={11} weight="bold" aria-hidden />
                   {rotuloDaRepeticao({ recorrencia: agendada.recorrencia!, intervalo_dias: agendada.intervalo_dias ?? null })}
@@ -195,7 +203,7 @@ export function BalaoAgendado({
                 </span>
                 <button
                   type="button"
-                  className="text-2xs text-primary hover:underline"
+                  className="text-xs text-primary hover:underline"
                   onClick={() => setVerEnvios((v) => !v)}
                 >
                   {verEnvios ? t("Esconder envios") : t("Ver envios")}
@@ -203,7 +211,7 @@ export function BalaoAgendado({
               </div>
             )}
             {repete && !redesign && (
-              <p className="mt-1 text-2xs text-muted-foreground" data-testid="balao-agendado-repeticao">
+              <p className="mt-1 text-xs text-muted-foreground" data-testid="balao-agendado-repeticao">
                 {agendada.termino_local
                   ? t("Repete: {repeticao}, até {data}")
                       .replace("{repeticao}", rotuloDaRepeticao({ recorrencia: agendada.recorrencia!, intervalo_dias: agendada.intervalo_dias ?? null }))
@@ -220,15 +228,15 @@ export function BalaoAgendado({
             )}
             {repete && verEnvios && <EnviosDaSerie id={agendada.id} fuso={fuso} redesign={redesign} />}
             {agendada.template && (
-              <p className="mt-1 text-2xs text-muted-foreground">
-                {t("Se a janela de 24 horas estiver fechada, sai o modelo {modelo}.").replace(
-                  "{modelo}",
-                  agendada.template.name,
-                )}
+              <p className="mt-1 text-xs text-muted-foreground">
+                {(temAnexo
+                  ? t("Se a janela de 24 horas estiver fechada, sai o modelo {modelo}, sem o anexo.")
+                  : t("Se a janela de 24 horas estiver fechada, sai o modelo {modelo}.")
+                ).replace("{modelo}", agendada.template.name)}
               </p>
             )}
             {agendada.status === "agendada" && agendada.adiada_ate && (
-              <p className="mt-1 text-2xs text-muted-foreground">
+              <p className="mt-1 text-xs text-muted-foreground">
                 {t("Fora do horário de envio da conexão: sai quando ele abrir.")}
               </p>
             )}
@@ -267,17 +275,41 @@ export function BalaoAgendado({
   );
 }
 
+/** O arquivo que vai sair, com as mesmas peças da mensagem enviada (miniatura ou cartão). */
+function AnexoDoBalao({ agendada }: { agendada: MensagemAgendada }) {
+  const t = useT();
+  const marca = useMarcaDoChat();
+  const src = `/api/v1/scheduled-messages/${agendada.id}/media`;
+  return (
+    <div className="mb-1" data-testid="balao-agendado-anexo" data-rd-chat={marca("agendada-anexo")}>
+      {agendada.media_mime?.startsWith("image/") ? (
+        <ImageMedia messageId={agendada.id} alt={agendada.media_filename ?? t("Imagem")} src={src} />
+      ) : (
+        <DocumentCard
+          messageId={agendada.id}
+          mime={agendada.media_mime ?? null}
+          sizeBytes={agendada.media_size_bytes ?? null}
+          storagePath={agendada.media_storage_path ?? null}
+          isOutbound={false}
+          fileName={agendada.media_filename}
+          src={src}
+        />
+      )}
+    </div>
+  );
+}
+
 /** O histórico da série: uma linha por ocorrência, com o desfecho e o motivo. */
 function EnviosDaSerie({ id, fuso, redesign }: { id: string; fuso: string; redesign: boolean }) {
   const t = useT();
   const tag = useTagDeIdioma();
   const { data, isLoading } = useEnviosDaAgendada(id);
-  if (isLoading) return <p className="mt-1 text-2xs text-muted-foreground">{t("Carregando…")}</p>;
+  if (isLoading) return <p className="mt-1 text-xs text-muted-foreground">{t("Carregando…")}</p>;
   if (!data || data.length === 0) {
-    return <p className="mt-1 text-2xs text-muted-foreground">{t("Nenhum envio desta repetição ainda.")}</p>;
+    return <p className="mt-1 text-xs text-muted-foreground">{t("Nenhum envio desta repetição ainda.")}</p>;
   }
   return (
-    <ul className="mt-1 space-y-0.5 text-2xs text-muted-foreground" data-testid="envios-da-serie">
+    <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground" data-testid="envios-da-serie">
       {data.map((o) => {
         const r = rotuloDoHorario(new Date(o.prevista_para), fuso, tag);
         const desfecho =

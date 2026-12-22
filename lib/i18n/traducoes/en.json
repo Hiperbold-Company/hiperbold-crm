@@ -506,6 +506,7 @@
   "A inteligência que ele usa": "The intelligence it uses",
   "A inteligência que ele usa para organizar": "The intelligence it uses to organize",
   "A janela de 24 horas com este contato fechou: o canal recusa texto livre. Responda com um modelo aprovado ou aguarde o contato escrever de novo.": "The 24-hour window with this contact has closed: the channel rejects free text. Reply with an approved template or wait for the contact to write again.",
+  "A janela de 24 horas deste canal estava fechada: fora dela só um modelo aprovado pode sair. A mensagem não foi enviada. Use um modelo aprovado neste passo.": "This channel's 24-hour window was closed: outside it, only an approved template can be sent. The message was not sent. Use an approved template in this step.",
   "A janela de 24 horas fechou. Envie um modelo aprovado ou aguarde o cliente escrever.": "The 24-hour window has closed. Send an approved template or wait for the customer to write.",
   "A janela de 24h fechou há": "Time since the 24-hour window closed:",
   "A janela de atendimento fechou. Abra o Inbox para ver as opções deste canal.": "The support window closed. Open the Inbox to see this channel's options.",
@@ -6724,6 +6725,7 @@
   "Montevidéu": "Montevideo",
   "Montevidéu (Uruguai)": "Montevideo (Uruguay)",
   "Morno": "Warm",
+  "Mostra as colunas de um funil na ordem em que aparecem no quadro, com a chance de fechamento e a janela de esfriando de cada uma, para o agente saber onde pode colocar cada negócio e quanto tempo sem movimento ainda é normal. Também diz quais fluxos de follow-up cada etapa arma ao receber um negócio, e avisa quando essa leitura falhou.": "Shows the columns of a pipeline in the order they appear on the board, with the closing chance and the cooling window of each, so the agent knows where it can place each deal and how long without movement is still normal. It also says which follow-up flows each stage triggers when it receives a deal, and warns when that reading failed.",
   "Mostra as colunas de um funil na ordem em que aparecem no quadro, para o agente saber onde pode colocar cada negócio.": "Shows a pipeline's columns in the order they appear on the board, so the agent knows where to put each deal.",
   "Mostra as conversas em andamento, quem está cuidando de cada uma e a posição de cada cliente na fila de espera.": "Shows the ongoing conversations, who's handling each one, and each client's position in the waiting queue.",
   "Mostra as melhorias que o sistema sugeriu a partir dos atendimentos, com o motivo de cada uma. Aprovar continua sendo decisão sua.": "Shows the improvements the system suggested based on support interactions, with the reason for each one. Approving is still your decision.",
@@ -8764,6 +8766,7 @@
   "O número deste canal ainda não entrou no pré-go-live, então a mensagem escrita pela IA não sai por ele.": "This channel's number hasn't entered pre-go-live yet, so the message written by the AI won't go out through it.",
   "O número escolhido não está conectado no momento. Reconecte em Conexões — a mensagem sai sozinha quando ele voltar.": "The chosen number isn't connected right now. Reconnect it in Connections — the message will go out on its own when it's back.",
   "O número escolhido para os avisos virou o número de uma conexão ativa da sua conta — o aviso não foi enviado.": "The number chosen for alerts became the number of an active connection on your account — the alert wasn't sent.",
+  "O número está fora da janela de envio agora. Nada foi enviado: gere de novo quando a janela reabrir.": "The number is outside its sending window right now. Nothing was sent: generate again when it reopens.",
   "O número está no ar. Seguindo para o próximo passo.": "The number is online. Moving on to the next step.",
   "O número foi restringido pela plataforma por denúncias de spam.": "The number was restricted by the platform for spam reports.",
   "O número já está pareado num servidor de WhatsApp seu, e você tem o endereço dele e o token da instância em mãos.": "The number is already paired on a WhatsApp server of yours, and you have its address and the instance token at hand.",
@@ -16083,6 +16086,7 @@
   "há mais de um número que poderia enviar e nenhum foi escolhido no tipo de atendimento": "more than one number could send it and none was chosen in the service type",
   "não há conexão de WhatsApp ativa para enviar": "there is no active WhatsApp connection to send it",
   "o número escolhido no tipo de atendimento não está disponível": "the number chosen in the service type is not available",
+  "o número estava fora da janela de envio": "the number was outside its sending window",
   "o envio falhou": "sending failed",
   "o envio começou e não foi confirmado": "sending started and was not confirmed",
   "Ligação recebida não atendida": "Incoming call not answered",
@@ -16865,5 +16869,8 @@
   "A conexão do aviso ao atendente só envia modelo aprovado. Escolha um modelo em vez de escrever o texto.": "The connection for the agent notice only sends approved templates. Choose a template instead of writing the text.",
   "Escreva o texto do aviso ao atendente.": "Write the text of the agent notice.",
   "O modelo do aviso ao atendente não existe nesta conexão, não está aprovado ou tem variável que não é texto. Escolha outro modelo.": "The agent notice template doesn't exist on this connection, isn't approved or has a variable that isn't text. Choose another template.",
-  "Preencha todas as variáveis do modelo do aviso ao atendente.": "Fill in all the variables of the agent notice template."
+  "Preencha todas as variáveis do modelo do aviso ao atendente.": "Fill in all the variables of the agent notice template.",
+  "Se a janela de 24 horas estiver fechada, sai o modelo {modelo}, sem o anexo.": "If the 24-hour window is closed, the template {modelo} is sent, without the attachment.",
+  "A janela de resposta do número também precisa cobrir esses horários.": "The number's reply window must also cover these hours.",
+  "Aceitou o risco de conectar por QR Code": "Accepted the risk of connecting by QR code"
 }

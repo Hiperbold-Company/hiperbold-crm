@@ -151,6 +151,13 @@ export const onboardingStateSchema = z.object({
       porque: z.string().optional(),
     })
     .optional(),
+  /** O convite das respostas rápidas prontas, na tela final. Presente = já aplicou ou dispensou. */
+  respostas_prontas: z
+    .object({
+      criadas: z.number().optional(),
+      skipped: z.boolean().optional(),
+    })
+    .optional(),
   team: z
     .object({
       invites_sent: z.number(),
