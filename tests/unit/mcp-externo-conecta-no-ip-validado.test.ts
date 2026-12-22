@@ -46,6 +46,8 @@ describe("conexão no IP validado", () => {
     expect(chamadas[0]!.opcoes.servername).toBe("mcp.exemplo.com");
     expect(chamadas[0]!.url.hostname).toBe("mcp.exemplo.com");
     expect(Buffer.concat(chamadas[0]!.corpo).toString()).toBe('{"a":1}');
+    // Tamanho declarado: servidor que recusa corpo em partes continua atendendo.
+    expect((chamadas[0]!.opcoes.headers as Record<string, string>)["content-length"]).toBe("7");
     expect(await res.text()).toBe('{"ok":true}');
 
     // O lookup entregue ao socket só conhece o endereço validado: um DNS que
