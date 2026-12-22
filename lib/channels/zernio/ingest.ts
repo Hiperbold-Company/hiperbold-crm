@@ -49,7 +49,9 @@ import { ehAvisoAoAtendente } from "@/lib/automacoes/aviso-na-ingestao";
 
 import { ehFalhaTransitoria, lancarFalhaDeIngestao } from "@/lib/waha/falha-transitoria";
 
+import { ehEntradaTardia, METADATA_DA_ENTRADA_TARDIA, type Reprocessamento } from "../entrada-reprocessada";
 import { aplicarEfeitosPosEntrada } from "../pos-entrada";
+import { aplicarEfeitosDaEntradaTardia, conferirEfeitosDaRepetida, marcarConversaTardia } from "../refazer-efeitos";
 
 import { completarLocalizacao, pedirNovaBuscaDoPino, pinoFicouSemCoordenadas } from "./localizacao";
 import { parseZernioInbound, type ZernioIdentity, type ZernioInboundMessage } from "./webhook";
@@ -110,6 +112,8 @@ export async function ingestZernioInbound(
      * quando o cliente escrever (`fn_service_inbound` reabre).
      */
     envioProprio?: { sentVia: "automation" | "system" };
+    /** Só o cron de reprocessamento passa isto. Ver `../entrada-reprocessada.ts`. */
+    reprocessamento?: Reprocessamento;
   },
 ): Promise<ZernioIngestResult> {
   const lida = input.socialMessage ?? parseZernioInbound(input.payload);
@@ -117,6 +121,8 @@ export async function ingestZernioInbound(
   // O pino do WhatsApp chega como "📍 Location", sem coordenadas: elas moram
   // só na API. Rede social não manda pino — a busca é só do WhatsApp.
   const msg = input.socialMessage ? lida : await completarLocalizacao(admin, input.organizationId, lida);
+
+  const tardia = ehEntradaTardia(input.reprocessamento, msg.sentAt);
 
   // Evento de DESFECHO: a mensagem já existe (ou nem é nossa). Só atualiza o
   // status — inserir aqui criaria uma segunda linha para a mesma mensagem, uma
@@ -235,6 +241,7 @@ export async function ingestZernioInbound(
       msg,
       sentVia: input.envioProprio?.sentVia,
       respostaAutomatica: respostaAutomaticaNaExistente,
+      tardia,
     });
     // O telefone pode chegar agora e faltar no contato — vale gravar.
     //
@@ -261,7 +268,7 @@ export async function ingestZernioInbound(
       }
     }
     if (inseridaNaExistente !== "duplicate") {
-      if (!input.envioProprio) await marcarConversa(admin, input.organizationId, existente.id, msg);
+      if (!input.envioProprio) await marcarConversa(admin, input, existente.id, msg, tardia);
       if (msg.attachments[0]?.url) {
         await pedirPersistenciaDaMidia(
           admin,
@@ -290,6 +297,7 @@ export async function ingestZernioInbound(
         });
       }
     }
+    if (inseridaNaExistente === "duplicate") await conferirRepetida(admin, input, msg);
     return inseridaNaExistente === "duplicate"
       ? { status: "duplicate", conversationId: existente.id }
       : { status: "ingested", conversationId: existente.id, messageId: inseridaNaExistente };
@@ -343,11 +351,15 @@ export async function ingestZernioInbound(
     msg,
     sentVia: input.envioProprio?.sentVia,
     respostaAutomatica,
+    tardia,
   });
 
-  if (inserted === "duplicate") return { status: "duplicate", conversationId };
+  if (inserted === "duplicate") {
+    await conferirRepetida(admin, input, msg);
+    return { status: "duplicate", conversationId };
+  }
 
-  if (!input.envioProprio) await marcarConversa(admin, input.organizationId, conversationId, msg);
+  if (!input.envioProprio) await marcarConversa(admin, input, conversationId, msg, tardia);
   if (msg.attachments[0]?.url) {
     await pedirPersistenciaDaMidia(admin, input.organizationId, conversationId, inserted);
   }
@@ -359,7 +371,7 @@ export async function ingestZernioInbound(
   // SAÍDA feita por fora do CRM = uma pessoa respondeu o cliente à mão (celular,
   // outra plataforma na mesma conta). A IA para nesta conversa. O eco do nosso
   // próprio envio já saiu como `"duplicate"` acima. NÃO mexe na origem do lead.
-  if (msg.direction === "outbound" && !input.envioProprio) {
+  if (msg.direction === "outbound" && !input.envioProprio && !tardia) {
     await pausarIaPorAtendimentoManual(admin, {
       organizationId: input.organizationId,
       conversationId,
@@ -394,6 +406,7 @@ async function efeitosDaEntrada(
     channelSessionId: string;
     requestId?: string;
     socialMessage?: Pick<SocialMessage, "platform">;
+    reprocessamento?: Reprocessamento;
   },
   msg: ZernioInboundMessage,
   contactId: string,
@@ -414,7 +427,7 @@ async function efeitosDaEntrada(
   // `lib/plataformas-de-anuncio/google/atribuicao.ts`. Best-effort, mesma postura.
   await extrairEEstamparAtribuicaoGoogle(admin, input.organizationId, contactId, msg.text);
 
-  await aplicarEfeitosPosEntrada(admin, {
+  const entrada = {
     organizationId: input.organizationId,
     contactId,
     conversationId,
@@ -428,6 +441,26 @@ async function efeitosDaEntrada(
     // A rede é o canal que os dois ramos acima já gravaram em
     // `conversations.channel`; sem ela o negócio nasce como WhatsApp.
     canal: input.socialMessage?.platform,
+  };
+  if (ehEntradaTardia(input.reprocessamento, msg.sentAt)) {
+    const carimbo = carimboDaConversa(input, conversationId, msg);
+    await aplicarEfeitosDaEntradaTardia(admin, { ...entrada, enviadaEm: carimbo.at, previa: carimbo.preview });
+    return;
+  }
+  await aplicarEfeitosPosEntrada(admin, entrada);
+}
+
+/** A reentrega de uma mensagem do cliente: os efeitos da primeira entrega rodaram? */
+async function conferirRepetida(
+  admin: SupabaseClient,
+  input: { organizationId: string; channelSessionId: string },
+  msg: ZernioInboundMessage,
+): Promise<void> {
+  if (msg.direction !== "inbound" || !msg.externalId) return;
+  await conferirEfeitosDaRepetida(admin, {
+    organizationId: input.organizationId,
+    channelSessionId: input.channelSessionId,
+    externalId: msg.externalId,
   });
 }
 
@@ -462,22 +495,33 @@ async function efeitosDaEntrada(
  */
 async function marcarConversa(
   admin: SupabaseClient,
-  organizationId: string,
+  input: { organizationId: string; reprocessamento?: Reprocessamento },
   conversationId: string,
   msg: ZernioInboundMessage,
+  tardia: boolean,
 ): Promise<void> {
-  await marcarConversaComMensagem(admin, {
-    organizationId,
+  const carimbo = carimboDaConversa(input, conversationId, msg);
+  // A entrada tardia é carimbada junto dos efeitos dela, só para a frente.
+  if (!tardia) await marcarConversaComMensagem(admin, carimbo);
+  else if (msg.direction === "outbound") await marcarConversaTardia(admin, carimbo);
+}
+
+function carimboDaConversa(
+  input: { organizationId: string; reprocessamento?: Reprocessamento },
+  conversationId: string,
+  msg: ZernioInboundMessage,
+): Parameters<typeof marcarConversaComMensagem>[1] {
+  return {
+    organizationId: input.organizationId,
     conversationId,
     direction: msg.direction,
     preview: (msg.text ?? "").slice(0, 200),
     // `sentAt` do provider quando existe: a ordem da lista e o cálculo da janela
     // têm que usar a hora em que o cliente ESCREVEU, não a hora em que o webhook
     // chegou — numa reentrega atrasada as duas diferem por horas.
-    at: msg.sentAt ?? new Date().toISOString(),
+    at: msg.sentAt ?? input.reprocessamento?.recebidaEm ?? new Date().toISOString(),
     canal: "zernio",
-  });
-
+  };
 }
 
 /**
@@ -704,6 +748,7 @@ async function insertMessage(
     sentVia?: "automation" | "system";
     /** A saída é a saudação automática do app (D-262): grava a marca. */
     respostaAutomatica?: boolean;
+    tardia?: boolean;
   },
 ): Promise<string | "duplicate"> {
   const { msg } = input;
@@ -766,6 +811,7 @@ async function insertMessage(
         ? { media_url: primeiro.url, media_mime: mimeDoAnexo(primeiro.type) }
         : {}),
       metadata: {
+        ...(input.tardia ? METADATA_DA_ENTRADA_TARDIA : {}),
         ...(msg.direction === "inbound" && msg.metadataExtra ? msg.metadataExtra : {}),
         ...(temAnexo
           ? { provider_attachments: msg.attachments }

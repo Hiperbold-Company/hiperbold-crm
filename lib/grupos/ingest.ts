@@ -154,13 +154,53 @@ export interface IngestDeGrupoDb {
   }): Promise<void>;
 }
 
-export async function gravarMensagemDeGrupo(
-  db: IngestDeGrupoDb,
-  e: EntradaDeGrupo,
-): Promise<"gravada" | "grupo_desligado" | "duplicada" | "vazia"> {
-  if (!e.body && !e.mediaUrl && !e.temMidia) return "vazia";
-  const grupo = await db.grupoLigado(e.organizationId, e.channelSessionId, e.groupChatId);
-  if (!grupo) return "grupo_desligado";
+/**
+ * #2103 — A CONVERSA DO GRUPO LIGADO existe ANTES da primeira mensagem.
+ *
+ * ─── O defeito que isto fecha ──────────────────────────────────────────────
+ *
+ * Ligar um grupo gravava só a linha de `channel_session_groups`: contato e
+ * conversa nasciam em `gravarMensagemDeGrupo`, na primeira mensagem. A aba
+ * Grupos do inbox lista CONVERSAS (`conversations.is_group = true`), então num
+ * grupo silencioso — ou cujo acervo o canal não devolveu — a aba ficava vazia
+ * com o grupo LIGADO, que é o relato da issue ("cliquei em Grupos e não
+ * aparece nada"). O vazio não era do filtro: era do dado que nunca existiu.
+ *
+ * A régua é a MESMA da primeira mensagem (contato `whatsapp_group` + conversa
+ * `is_group = true` com `group_chat_id` e `service_started_at`), porque quem
+ * liga o grupo já escolheu que ele entra na inbox: esperar a mensagem era o
+ * único motivo de ele não estar lá. O `quando` é o instante do gesto — o
+ * episódio de serviço começa quando o grupo entrou na fila.
+ *
+ * ─── Idempotência ─────────────────────────────────────────────────────────
+ *
+ * Chamar duas vezes (ligar de novo, ou a chave de grupos novos entregando o
+ * mesmo grupo em dois webhooks) NÃO cria segunda linha: `uq_contacts_grupo` e
+ * o unique de `conversations` recusam o segundo INSERT com `23505`, e as duas
+ * implementações releem a linha do vencedor (`criarContatoDoGrupo`,
+ * `criarConversaDoGrupo`). Grupo já vinculado nem passa por INSERT.
+ *
+ * Devolve os ids para quem chama usá-los; grupo desligado devolve `null` e
+ * nada é escrito (a régua de "só os escolhidos entram" continua valendo).
+ */
+export async function garantirConversaDoGrupo(
+  db: Pick<IngestDeGrupoDb, "grupoLigado" | "criarContatoDoGrupo" | "criarConversaDoGrupo" | "vincular">,
+  e: {
+    organizationId: string;
+    channelSessionId: string;
+    groupChatId: string;
+    quando: string;
+    /**
+     * A linha que o chamador JÁ leu (o ingest lê para decidir se grava a
+     * mensagem). Ausente = esta função lê, e só segue com grupo LIGADO.
+     */
+    grupo?: { id: string; subject: string | null; contactId: string | null; conversationId: string | null } | null;
+  },
+): Promise<{ contactId: string; conversationId: string } | null> {
+  const grupo = e.grupo === undefined
+    ? await db.grupoLigado(e.organizationId, e.channelSessionId, e.groupChatId)
+    : e.grupo;
+  if (!grupo) return null;
 
   let contactId = grupo.contactId;
   let conversationId = grupo.conversationId;
@@ -171,10 +211,30 @@ export async function gravarMensagemDeGrupo(
       e.channelSessionId,
       contactId,
       e.groupChatId,
-      e.sentAt,
+      e.quando,
     );
     await db.vincular(e.organizationId, grupo.id, contactId, conversationId);
   }
+  return { contactId, conversationId };
+}
+
+export async function gravarMensagemDeGrupo(
+  db: IngestDeGrupoDb,
+  e: EntradaDeGrupo,
+): Promise<"gravada" | "grupo_desligado" | "duplicada" | "vazia"> {
+  if (!e.body && !e.mediaUrl && !e.temMidia) return "vazia";
+  const grupo = await db.grupoLigado(e.organizationId, e.channelSessionId, e.groupChatId);
+  if (!grupo) return "grupo_desligado";
+
+  const ids = await garantirConversaDoGrupo(db, {
+    organizationId: e.organizationId,
+    channelSessionId: e.channelSessionId,
+    groupChatId: e.groupChatId,
+    quando: e.sentAt,
+    grupo,
+  });
+  if (!ids) return "grupo_desligado";
+  const { contactId, conversationId } = ids;
 
   // Remetente fora do formato NÃO derruba a mensagem: ela entra sem `group_sender`
   // e a tela mostra "Participante". Perder a mensagem por causa do rótulo seria pior.

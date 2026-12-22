@@ -40,7 +40,9 @@ import { logger } from "@/lib/logger";
 
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "../archived";
 import { extrairAtribuicaoMeta } from "../atribuicao-de-anuncio-oficial";
+import { ehEntradaTardia, METADATA_DA_ENTRADA_TARDIA, type Reprocessamento } from "../entrada-reprocessada";
 import { aplicarEfeitosPosEntrada } from "../pos-entrada";
+import { aplicarEfeitosDaEntradaTardia, conferirEfeitosDaRepetida } from "../refazer-efeitos";
 import { encontrarContatoPorTelefone } from "../contato-por-telefone";
 import { marcarConversaComMensagem } from "../marcar-conversa";
 import { gravarReacaoDeMensagem } from "../reacao";
@@ -245,8 +247,11 @@ export async function ingestMetaInbound(
      * nunca acharia a sessão. Quem passa isto já conferiu que o número é dela.
      */
     channelSessionId?: string;
+    /** Só o cron de reprocessamento passa isto. Ver `../entrada-reprocessada.ts`. */
+    reprocessamento?: Reprocessamento;
   },
 ): Promise<IngestOutcome> {
+  const tardia = ehEntradaTardia(dono.reprocessamento, e.sentAt.toISOString());
   let sessao: { id: string; organization_id: string } | null;
   if (dono.channelSessionId) {
     sessao = { id: dono.channelSessionId, organization_id: dono.organizationId };
@@ -361,6 +366,7 @@ export async function ingestMetaInbound(
       media_mime: e.media?.mime ?? null,
       sent_at: e.sentAt.toISOString(),
       metadata: {
+        ...(tardia ? METADATA_DA_ENTRADA_TARDIA : {}),
         ...ancoraCtwaDaMensagem(atribuicao),
         ...(e.media ? { meta_media_id: e.media.id, voice: e.media.voice } : {}),
         // Nome original do anexo (#2613) — o cartão do Inbox lê esta chave.
@@ -380,7 +386,14 @@ export async function ingestMetaInbound(
 
   // 23505 = a mesma `external_id` já entrou. Não é erro: é a Meta re-entregando.
   if (erroInsert) {
-    if (erroInsert.code === "23505") return { status: "duplicate" };
+    if (erroInsert.code === "23505") {
+      await conferirEfeitosDaRepetida(admin, {
+        organizationId: orgId,
+        channelSessionId: sessao.id,
+        externalId: e.externalId,
+      });
+      return { status: "duplicate" };
+    }
     return falhou("mensagem", erroInsert);
   }
 
@@ -396,14 +409,16 @@ export async function ingestMetaInbound(
   // fechar. Quem decide o que fazer com a falha agora é uma função só.
   avisarNaoSuportado(e, orgId, "inbound");
 
-  await marcarConversaComMensagem(admin, {
-    organizationId: orgId,
-    conversationId: conversationId as string,
-    direction: "inbound",
-    preview: previewOf(e),
-    at: e.sentAt.toISOString(),
-    canal: "meta",
-  });
+  if (!tardia) {
+    await marcarConversaComMensagem(admin, {
+      organizationId: orgId,
+      conversationId: conversationId as string,
+      direction: "inbound",
+      preview: previewOf(e),
+      at: e.sentAt.toISOString(),
+      canal: "meta",
+    });
+  }
 
   const messageId = (inserida as { id: string } | null)?.id ?? "";
   if (e.media && messageId) {
@@ -422,7 +437,7 @@ export async function ingestMetaInbound(
       );
     }
   }
-  await aplicarEfeitosPosEntrada(admin, {
+  const entrada = {
     organizationId: orgId,
     contactId: contactId as string,
     conversationId: conversationId as string,
@@ -433,7 +448,15 @@ export async function ingestMetaInbound(
     texto: e.naoSuportado ? null : (e.text ?? null),
     nomeDoContato: e.profileName ?? null,
     origem: "meta_webhook",
-  });
+  };
+  if (tardia && messageId) {
+    await aplicarEfeitosDaEntradaTardia(admin, {
+      ...entrada,
+      messageId,
+      enviadaEm: e.sentAt.toISOString(),
+      previa: previewOf(e),
+    });
+  } else await aplicarEfeitosPosEntrada(admin, entrada);
 
   return {
     status: "ingested",

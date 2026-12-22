@@ -19,6 +19,8 @@ import type { AuditAction } from "@/lib/audit/actions";
 import { capabilitiesOf, getAdapter } from "@/lib/channels";
 import { resolveSessionRef, CHANNEL_SESSION_REF_COLUMNS, type ChannelSessionRef } from "@/lib/channels/session-ref";
 import type { ChannelGroup, ChannelProvider } from "@/lib/channels/types";
+import { criarIngestDeGrupoDb, garantirConversaDoGrupo } from "@/lib/grupos/ingest";
+import { metadataComLeituraLiberada } from "@/lib/grupos/leitura-de-grupos";
 import { logger } from "@/lib/logger";
 
 export class GrupoError extends Error {
@@ -91,11 +93,28 @@ export interface GruposDb {
    * está na fila, e quem chama recusa com `grupo_desligado`.
    */
   definirIa(org: string, sessionId: string, groupChatId: string, valor: boolean): Promise<{ id: string } | null>;
+  /**
+   * #5365 — registra no CRM que o operador LIBEROU a leitura de grupos desta
+   * conexão. `false` = não deu para gravar (a liberação vale agora, mas a
+   * próxima (re)conexão pode fechá-la de novo).
+   */
+  registrarLeituraLiberada(org: string, sessionId: string): Promise<boolean>;
+  /** #5365 — desfaz o registro: desligar o ÚLTIMO grupo devolve o número a "ignorar grupos". */
+  limparLeituraLiberada(org: string, sessionId: string): Promise<boolean>;
 }
 
 export interface DepsDeGrupos {
   db: GruposDb;
   listGroups(provider: ChannelProvider, sessionRef: string): Promise<ChannelGroup[]>;
+  /**
+   * O filtro da sessão, só leitura (#5365). Opcional porque nem todo canal
+   * expõe config; ausente = "não sei", e "não sei" não vira causa declarada.
+   * Pode lançar/rejeitar: quem chama trata como `null`.
+   */
+  lerFiltroDeGrupos?(
+    provider: ChannelProvider,
+    sessionRef: string,
+  ): Promise<{ ignoreGroups: boolean; storeEnabled: boolean } | null>;
   /**
    * PODE LANÇAR (timeout/rede) mesmo declarando `Promise<boolean>` — o contrato
    * é "eu tento" e a exceção é um resultado, não um bug de tipo. Quem chama
@@ -109,6 +128,16 @@ export interface DepsDeGrupos {
     /** A linha da conexão: o transporte reaplica dela o webhook ao reescrever a sessão (D-240). */
     alvo?: { organizationId: string; channelSessionId: string },
   ): Promise<boolean>;
+  /**
+   * O grupo ligado ganha contato e conversa na inbox no ato de ligar, sem esperar a primeira
+   * mensagem (oficial #2103). Idempotente; `null` = nada foi criado.
+   */
+  garantirConversaDoGrupo(e: {
+    organizationId: string;
+    channelSessionId: string;
+    groupChatId: string;
+    quando: string;
+  }): Promise<{ contactId: string; conversationId: string } | null>;
   audit(entry: {
     action: string;
     organizationId: string;
@@ -127,11 +156,20 @@ async function sessaoComGrupos(deps: DepsDeGrupos, org: string, sessionId: strin
   return s;
 }
 
-export async function listarGruposDoNumero(
+/**
+ * A HIPÓTESE do vazio (oficial #5365). O gatilho é o filtro que ignora grupos ligado E o acervo
+ * ligado: só o filtro é o estado padrão de toda sessão, e declará-lo sozinho afirmaria o que
+ * ninguém mediu. O texto mora na tela, para ser traduzido.
+ */
+export interface CausaDoVazioDeGrupos {
+  codigo: "ignore_groups_ligado";
+}
+
+async function montarListaDeGrupos(
   deps: DepsDeGrupos,
   e: { organizationId: string; channelSessionId: string },
+  s: Awaited<ReturnType<typeof sessaoComGrupos>>,
 ): Promise<GrupoDoNumero[]> {
-  const s = await sessaoComGrupos(deps, e.organizationId, e.channelSessionId);
   const [doCanal, gravados] = await Promise.all([
     deps.listGroups(s.provider, s.sessionRef),
     deps.db.listarLinhas(e.organizationId, e.channelSessionId),
@@ -168,6 +206,102 @@ export async function listarGruposDoNumero(
       iaResponde: l.ia_responde === true,
     }));
   return [...daLista, ...orfaos];
+}
+
+export async function listarGruposDoNumero(
+  deps: DepsDeGrupos,
+  e: { organizationId: string; channelSessionId: string },
+): Promise<GrupoDoNumero[]> {
+  const s = await sessaoComGrupos(deps, e.organizationId, e.channelSessionId);
+  return montarListaDeGrupos(deps, e, s);
+}
+
+/**
+ * A lista + a CAUSA do vazio, quando a causa é conhecida.
+ *
+ * A tela não pode concluir "este número não está em grupo nenhum" a partir de
+ * uma lista vazia: com `ignore.groups` ligado o canal devolve vazio mesmo com o
+ * número em grupos (#5365). Aqui a causa é LIDA da sessão; se a leitura falhar
+ * (`null`), não se declara nada — o vazio continua vazio, sem culpado inventado.
+ *
+ * O gatilho exige os DOIS fatores (`ignoreGroups` **e** `storeEnabled`): só o
+ * filtro é o estado padrão de toda sessão, e declará-lo sozinho trocaria a
+ * afirmação falsa "não está em grupo nenhum" por outra igualmente sem medição.
+ */
+export async function listarGruposComCausa(
+  deps: DepsDeGrupos,
+  e: { organizationId: string; channelSessionId: string },
+): Promise<{ grupos: GrupoDoNumero[]; causa: CausaDoVazioDeGrupos | null }> {
+  const s = await sessaoComGrupos(deps, e.organizationId, e.channelSessionId);
+  const grupos = await montarListaDeGrupos(deps, e, s);
+  const lerFiltro = deps.lerFiltroDeGrupos;
+  if (grupos.length > 0 || !lerFiltro) return { grupos, causa: null };
+  const estado = await lerFiltro(s.provider, s.sessionRef).catch(() => null);
+  if (estado?.ignoreGroups !== true || estado.storeEnabled !== true) return { grupos, causa: null };
+  return { grupos, causa: { codigo: "ignore_groups_ligado" } };
+}
+
+/**
+ * #5365 — "Liberar a leitura de grupos": a AÇÃO da própria aba.
+ *
+ * Duas coisas, nesta ordem: (1) abrir o filtro no transporte e exigir
+ * confirmação — nada é registrado se o canal não confirmar, senão a tela diria
+ * "liberado" sem estar; (2) registrar a decisão no CRM (`channel_sessions`
+ * `metadata`, jsonb, sem migration), porque a (re)conexão ressincroniza o
+ * filtro a partir de `channel_session_groups` e, com zero grupos ligados, o
+ * voltaria para `true` — o passo "reinicie a sessão" desfaria o conserto.
+ *
+ * O registro falhando NÃO desfaz a liberação: ela vale agora, e o resultado diz
+ * que não ficou registrada para a tela avisar que a próxima conexão pode
+ * bloquear de novo.
+ */
+export async function liberarLeituraDeGrupos(
+  deps: DepsDeGrupos,
+  e: { organizationId: string; channelSessionId: string; actorUserId: string; requestId: string },
+): Promise<{ leitura_liberada: true; registrada_no_crm: boolean }> {
+  const s = await sessaoComGrupos(deps, e.organizationId, e.channelSessionId);
+  let confirmou: boolean;
+  try {
+    confirmou = await deps.setGroupIntake(s.provider, s.sessionRef, true, {
+      organizationId: e.organizationId,
+      channelSessionId: e.channelSessionId,
+    });
+  } catch {
+    confirmou = false;
+  }
+  if (!confirmou) throw new GrupoError("filtro_nao_confirmado");
+
+  let registradaNoCrm = false;
+  try {
+    registradaNoCrm = await deps.db.registrarLeituraLiberada(e.organizationId, e.channelSessionId);
+  } catch (err) {
+    registradaNoCrm = false;
+    logger.warn("grupos: não deu para registrar a liberação da leitura no CRM", {
+      organizationId: e.organizationId,
+      channelSessionId: e.channelSessionId,
+      causa: err instanceof Error ? err.message : String(err),
+    });
+  }
+  if (!registradaNoCrm) {
+    logger.warn("grupos: a liberação da leitura vale agora, mas não ficou registrada no CRM", {
+      organizationId: e.organizationId,
+      channelSessionId: e.channelSessionId,
+    });
+  }
+
+  await deps.audit({
+    action: "channel.groups_intake_released",
+    organizationId: e.organizationId,
+    actorUserId: e.actorUserId,
+    resourceId: e.channelSessionId,
+    requestId: e.requestId,
+    metadata: {
+      channel_session_id: e.channelSessionId,
+      filtro_confirmado: true,
+      registrada_no_crm: registradaNoCrm,
+    },
+  });
+  return { leitura_liberada: true, registrada_no_crm: registradaNoCrm };
 }
 
 /**
@@ -246,6 +380,21 @@ async function ligarGrupo(deps: DepsDeGrupos, s: SessaoComGrupos, e: AlternarInp
     requestId: e.requestId,
     metadata: { channel_session_id: e.channelSessionId, group_chat_id: e.groupChatId, filtro_confirmado: true },
   });
+  // Falha aqui não sobe: o grupo já está ligado, e a primeira mensagem ainda cria a conversa.
+  try {
+    await deps.garantirConversaDoGrupo({
+      organizationId: e.organizationId,
+      channelSessionId: e.channelSessionId,
+      groupChatId: e.groupChatId,
+      quando: agora,
+    });
+  } catch (err) {
+    logger.warn("grupos: o grupo ligou, mas a conversa dele não foi criada na inbox", {
+      organizationId: e.organizationId,
+      channelSessionId: e.channelSessionId,
+      causa: err instanceof Error ? err.message : String(err),
+    });
+  }
   return { enabled: true };
 }
 
@@ -302,6 +451,24 @@ async function desligarGrupo(deps: DepsDeGrupos, s: SessaoComGrupos, e: Alternar
       });
     }
   }
+  // #5365 — o último grupo desligado desfaz também a LIBERAÇÃO da leitura
+  // registrada pela aba: sem isso a liberação seria chave de mão única (o filtro
+  // fecha agora e a próxima (re)conexão o reabriria), sem caminho na tela para
+  // fechá-lo. Falhar aqui não sobe: a linha já está no estado correto e o pior
+  // efeito é o filtro continuar aberto, que é a direção segura.
+  let liberacaoLimpa: boolean | null = null;
+  if (precisaDesligarFiltro) {
+    try {
+      liberacaoLimpa = await deps.db.limparLeituraLiberada(e.organizationId, e.channelSessionId);
+    } catch (err) {
+      liberacaoLimpa = false;
+      logger.warn("grupos: não deu para desfazer a liberação da leitura depois de desligar o último grupo", {
+        organizationId: e.organizationId,
+        channelSessionId: e.channelSessionId,
+        causa: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
   await deps.audit({
     action: "channel.group_disabled",
     organizationId: e.organizationId,
@@ -314,6 +481,7 @@ async function desligarGrupo(deps: DepsDeGrupos, s: SessaoComGrupos, e: Alternar
       filtro_trocado: precisaDesligarFiltro,
       filtro_desligado: filtroDesligado,
       motivo_falha_do_filtro: motivoFalhaDoFiltro,
+      liberacao_da_leitura_limpa: liberacaoLimpa,
     },
   });
   return { enabled: false };
@@ -368,6 +536,38 @@ export async function definirIaDoGrupo(
     },
   });
   return { ia_responde: e.iaResponde };
+}
+
+/**
+ * #5365 — a liberação mora em `channel_sessions.metadata` (jsonb, JÁ existente:
+ * um booleano de tela não paga migration, mesma casa da opção da #999). A
+ * escrita é de UMA chave, com as outras relidas e devolvidas como estavam; sem
+ * RPC não há escrita atômica de chave em jsonb. `organization_id` no WHERE é a
+ * régua de tenancy de todo o serviço: id de conexão de outra empresa escrito no
+ * corpo da requisição não alcança linha nenhuma.
+ */
+async function trocarLiberacaoDaLeitura(
+  admin: SupabaseClient,
+  org: string,
+  sessionId: string,
+  liberada: boolean,
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from("channel_sessions")
+    .select("metadata")
+    .eq("organization_id", org)
+    .eq("id", sessionId)
+    .maybeSingle();
+  if (error || !data) return false;
+  const metadata = metadataComLeituraLiberada((data as { metadata?: unknown }).metadata, liberada);
+  const { error: erroAoGravar } = await admin
+    .from("channel_sessions")
+    .update({ metadata })
+    .eq("organization_id", org)
+    .eq("id", sessionId)
+    .select("id")
+    .maybeSingle();
+  return !erroAoGravar;
 }
 
 /** Dependências reais. `admin` é service role: TODA consulta filtra `organization_id`. */
@@ -429,6 +629,12 @@ export function criarDepsDeGrupos(admin: SupabaseClient): DepsDeGrupos {
         if (error) throw error;
         return data as { id: string } | null;
       },
+      async registrarLeituraLiberada(org, sessionId) {
+        return trocarLiberacaoDaLeitura(admin, org, sessionId, true);
+      },
+      async limparLeituraLiberada(org, sessionId) {
+        return trocarLiberacaoDaLeitura(admin, org, sessionId, false);
+      },
     },
     async listGroups(provider, sessionRef) {
       const adapter = getAdapter(provider);
@@ -438,6 +644,13 @@ export function criarDepsDeGrupos(admin: SupabaseClient): DepsDeGrupos {
     async setGroupIntake(provider, sessionRef, receive, alvo) {
       const adapter = getAdapter(provider);
       return adapter.setGroupIntake ? adapter.setGroupIntake({ sessionRef, receive, ...(alvo ?? {}) }) : false;
+    },
+    async lerFiltroDeGrupos(provider, sessionRef) {
+      const adapter = getAdapter(provider);
+      return adapter.lerFiltroDeGrupos ? adapter.lerFiltroDeGrupos({ sessionRef }) : null;
+    },
+    async garantirConversaDoGrupo(e) {
+      return garantirConversaDoGrupo(criarIngestDeGrupoDb(admin), e);
     },
     async audit(entry) {
       await auditReal({

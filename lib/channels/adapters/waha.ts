@@ -75,7 +75,11 @@ export function statusHttpDoErroWaha(msg: string): number | null {
 function enderecoDaMensagem(input: { recipient: string | null; externalId: string }) {
   const client = getWahaClient();
   if (!client) throw new Error("waha_not_configured");
-  const chatId = chatIdFromWaMessageId(input.externalId) ?? input.recipient;
+  // O id de GRUPO pode ter um 4º segmento, o participante
+  // (`true_<grupo>@g.us_<msg>_<participante>`), e `chatIdFromWaMessageId` devolve
+  // então `<grupo>@g.us_<msg>` colados. O chat é o primeiro trecho: nenhum chat
+  // tem `_` (ver `bareWaMessageId`).
+  const chatId = chatIdFromWaMessageId(input.externalId)?.split("_")[0] ?? input.recipient;
   if (!chatId) throw new Error("recipient_unavailable");
   return { client, chatId, messageId: idCompletoDaMensagem(input.externalId, chatId) };
 }
@@ -326,6 +330,12 @@ export const wahaAdapter: ChannelAdapter = {
       if (await temSegredoProprio(admin, alvo)) return false;
     }
     return client.definirRecebimentoDeGrupos(input.sessionRef, input.receive);
+  },
+
+  async lerFiltroDeGrupos(input: { sessionRef: string }) {
+    const client = getWahaClient();
+    if (!client) return null;
+    return client.lerFiltroDeGrupos(input.sessionRef);
   },
 
   /**

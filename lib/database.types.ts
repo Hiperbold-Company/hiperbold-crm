@@ -6994,6 +6994,10 @@ export type Database = {
       channel_session_health: {
         Row: {
           channel_session_id: string;
+          episode_drops: number;
+          episode_ended_at: string | null;
+          episode_item_id: string | null;
+          episode_started_at: string | null;
           escalated_status: string | null;
           health_held_at: string | null;
           health_hold_active: boolean;
@@ -7008,6 +7012,10 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           channel_session_id: string;
+          episode_drops?: number;
+          episode_ended_at?: string | null;
+          episode_item_id?: string | null;
+          episode_started_at?: string | null;
           escalated_status?: string | null;
           health_held_at?: string | null;
           health_hold_active?: boolean;
@@ -7021,6 +7029,10 @@ export type Database = {
         };
         Update: {
           channel_session_id?: string;
+          episode_drops?: number;
+          episode_ended_at?: string | null;
+          episode_item_id?: string | null;
+          episode_started_at?: string | null;
           escalated_status?: string | null;
           health_held_at?: string | null;
           health_hold_active?: boolean;
@@ -10169,6 +10181,49 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "disclosure_template_versions_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      efeitos_da_entrada: {
+        Row: {
+          concluido_em: string | null;
+          iniciado_em: string;
+          message_id: string;
+          organization_id: string;
+          pendentes: string[] | null;
+          tentativas: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          concluido_em?: string | null;
+          iniciado_em?: string;
+          message_id: string;
+          organization_id: string;
+          pendentes?: string[] | null;
+          tentativas?: number;
+        };
+        Update: {
+          concluido_em?: string | null;
+          iniciado_em?: string;
+          message_id?: string;
+          organization_id?: string;
+          pendentes?: string[] | null;
+          tentativas?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "efeitos_da_entrada_message_id_fkey";
+            columns: ["message_id"];
+            isOneToOne: true;
+            referencedRelation: "messages";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "efeitos_da_entrada_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
             referencedRelation: "organizations";

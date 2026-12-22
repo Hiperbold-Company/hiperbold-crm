@@ -34,6 +34,7 @@ import { sincronizarAvisoDePausa } from "@/lib/channels/central-de-pausa";
 import { desfazerWebhookDoNumero } from "@/lib/channels/meta/webhook-override";
 import { numeroObservadoDaSessao } from "@/lib/channels/numero-observado";
 import { apagarAssinaturaSocial } from "@/lib/channels/social/store";
+import { desfechoDoNumeroPareado, reiniciarAquecimentoNaTroca } from "@/lib/channels/troca-de-numero";
 import { isChannelStatus } from "@/lib/schemas/channels";
 import { donaSemPapelDeAdmin, numeroDiferenteDoGravado } from "@/lib/channels/dona-da-conexao";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -297,7 +298,18 @@ export async function GET(
     patch.status = liveStatus;
     patch.last_status_change_at = checkedAt;
   }
-  if (phoneNumber && phoneNumber !== session.phone_number) patch.phone_number = phoneNumber;
+  // Outro celular na MESMA conexão: o aquecimento do número que saiu não vale para o novo. O nono
+  // dígito não é troca, e o primeiro pareamento não reinicia nada (`lib/channels/troca-de-numero.ts`).
+  const desfechoDoNumero = desfechoDoNumeroPareado(session.phone_number, phoneNumber);
+  const trocouONumero = desfechoDoNumero === "numero_novo";
+  if (phoneNumber && (desfechoDoNumero === "primeiro_pareamento" || trocouONumero)) {
+    patch.phone_number = phoneNumber;
+  }
+  if (trocouONumero) {
+    // `is_warmup_complete` é gerada desta coluna: nunca atribuir a ela.
+    patch.warmup_started_at = checkedAt;
+    patch.warmup_completed_at = null;
+  }
 
   const gravar = (corpo: Record<string, unknown>) =>
     escritor
@@ -307,7 +319,11 @@ export async function GET(
       .eq("id", id);
 
   let phoneConflict = false;
-  const { error: syncErr } = await gravar(patch);
+  // A tela do QR pergunta a cada 3 s: só a requisição que de fato virou a linha anuncia a troca.
+  const { data: tocadas, error: syncErr } =
+    trocouONumero && session.phone_number
+      ? await gravar(patch).eq("phone_number", session.phone_number).select("id")
+      : await gravar(patch);
   if (syncErr) {
     // 23505 aqui só pode ser a trava de número único (0106): ESTE número já está
     // ligado em OUTRO canal ativo da org. Descartar o erro — o que esta rota
@@ -319,9 +335,25 @@ export async function GET(
     }
     phoneConflict = true;
     phoneNumber = session.phone_number as string | null;
-    const { phone_number: _descartado, ...semTelefone } = patch;
+    const {
+      phone_number: _descartado,
+      warmup_started_at: _inicioDescartado,
+      warmup_completed_at: _fimDescartado,
+      ...semTelefone
+    } = patch;
     const { error: retryErr } = await gravar(semTelefone);
     if (retryErr) return falhaInterna("internal_error", retryErr, { requestId });
+  }
+
+  if (trocouONumero && !phoneConflict && (tocadas?.length ?? 0) === 1) {
+    await reiniciarAquecimentoNaTroca(createAdminClient(), {
+      organizationId: activeOrg.orgId,
+      channelSessionId: session.id,
+      numeroAnterior: session.phone_number as string,
+      numeroNovo: phoneNumber as string,
+      agora: checkedAt,
+      apelido: session.display_name ?? (session.phone_number as string),
+    });
   }
 
   return ok(

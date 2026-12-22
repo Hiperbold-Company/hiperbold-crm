@@ -31,6 +31,7 @@ import {
   HEADER_TIMESTAMP,
   verifyGraphPartnerSignature,
 } from "./graph-parceiro/webhook";
+import { ehFalhaDefinitiva } from "./falha-da-ingestao";
 import { ehLeituraDePassagem, sincronizarSaudeDaConexao } from "./health";
 import { lerEnvelopeMeta } from "./meta/envelope";
 import { ingestMetaAppContactSync, ingestMetaEcho, ingestMetaInbound, type IngestOutcome } from "./meta/ingest";
@@ -52,6 +53,7 @@ import { aplicarEdicaoZernio, ingestZernioInbound } from "./zernio/ingest";
 import { lerEnvelopeZernio } from "./zernio/envelope";
 import { parseZernioEdicao, verifyZernioSignature } from "./zernio/webhook";
 import type { ChannelProvider } from "./types";
+import { PREFIXO_TRANSITORIA } from "@/lib/waha/falha-transitoria";
 
 /** Curto demais para ser segredo — placeholder ou lixo de decrypt. */
 const MIN_SECRET_LEN = 16;
@@ -299,7 +301,26 @@ function cabecalhoDoEventoZernio(rawBody: string): { evento: string | null; cont
   };
 }
 
+/**
+ * O motivo que sai daqui vai para `webhook_events_log.error_message`, e é o prefixo que o cron
+ * `webhook-replay` procura: sem ele, a mensagem que o banco recusou por um instante só voltava
+ * se o provedor ainda estivesse reentregando.
+ */
 export async function handleInboundWebhook(
+  admin: SupabaseClient,
+  input: InboundWebhookInput,
+): Promise<InboundWebhookOutcome> {
+  try {
+    const r = await despacharPorCanal(admin, input);
+    if (!r.ok && r.code === "tentar_de_novo") return { ...r, message: `${PREFIXO_TRANSITORIA} ${r.message}` };
+    return r;
+  } catch (err) {
+    if (ehFalhaDefinitiva(err)) throw err;
+    throw new Error(`${PREFIXO_TRANSITORIA} ${err instanceof Error ? err.message : "ingest_failed"}`, { cause: err });
+  }
+}
+
+async function despacharPorCanal(
   admin: SupabaseClient,
   input: InboundWebhookInput,
 ): Promise<InboundWebhookOutcome> {

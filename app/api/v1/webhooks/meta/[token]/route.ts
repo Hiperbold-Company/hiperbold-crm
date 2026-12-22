@@ -45,6 +45,7 @@ import {
 import { capturarLoteDoHistorico } from "@/lib/channels/meta/historico-captura";
 import { arquivarEntregaDaMeta } from "@/lib/channels/meta/recusa-do-webhook";
 import { metaSessionByWebhookToken, type MetaWebhookSession } from "@/lib/channels/meta/session";
+import { PREFIXO_TRANSITORIA } from "@/lib/channels/falha-da-ingestao";
 import { logger } from "@/lib/logger";
 import {
   emitirFalhaDeEntrega,
@@ -426,7 +427,16 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   }
 
   // Tentar de novo conserta: a Meta reentrega o que não recebe 2xx.
-  if (pedirReentrega) return pedirReentregaAMeta(requestId);
+  // A entrega fica guardada também: se ela parar de reentregar antes de o banco voltar, o
+  // cron `webhook-replay` a reprocessa. O que já entrou bate no unique.
+  if (pedirReentrega) {
+    await arquivarEntregaDaMeta(
+      admin,
+      { sessao: session, token, rawBody, headers: req.headers },
+      `${PREFIXO_TRANSITORIA} entrega com mensagem que o banco não gravou`,
+    );
+    return pedirReentregaAMeta(requestId);
+  }
 
   // Tentar de novo NÃO conserta: 200, e o corpo cru fica no arquivo com o motivo.
   if (falhasDefinitivas.length > 0) {

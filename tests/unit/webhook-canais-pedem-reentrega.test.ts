@@ -407,10 +407,10 @@ describe("entrada genérica", () => {
   it("exceção inesperada: 503 com texto fixo; o detalhe fica no arquivo e no log", async () => {
     vi.mocked(marcarConversaComMensagem).mockRejectedValueOnce(new Error(DETALHE));
     expect((await entregar(CHANNEL_PROVIDER_UAZAPI, uazapi())).status).toBe(503);
-    expect(arquivadas()[0]).toMatchObject({ status: "error", error_message: DETALHE });
+    expect(arquivadas()[0]).toMatchObject({ status: "error", error_message: `transitoria: ${DETALHE}` });
     expect(vi.mocked(logger.error)).toHaveBeenCalledWith(
       "[webhook-canal] entrega não processada",
-      expect.objectContaining({ detalhe: DETALHE }),
+      expect.objectContaining({ detalhe: `transitoria: ${DETALHE}` }),
     );
   });
 });

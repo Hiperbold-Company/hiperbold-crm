@@ -43,13 +43,14 @@ const FALHAS_SEGUIDAS_PARA_PARAR = 3;
 
 type Admin = ReturnType<typeof createAdminClient>;
 
-interface LinhaArquivada {
+export interface LinhaArquivada {
   id: string;
   organization_id: string;
   channel_session_id: string | null;
   payload_parsed: unknown;
   attempts: number;
   error_message: string | null;
+  received_at: string;
 }
 
 export interface ResultadoDoReplay {
@@ -59,7 +60,7 @@ export interface ResultadoDoReplay {
   desistidas: number;
 }
 
-async function marcarMorta(admin: Admin, linha: LinhaArquivada, motivo: string, tentativas: number): Promise<void> {
+export async function marcarMorta(admin: Admin, linha: LinhaArquivada, motivo: string, tentativas: number): Promise<void> {
   const { error } = await admin
     .from("webhook_events_log")
     .update({ status: "dead", attempts: tentativas, error_message: motivo.slice(0, 500) })
@@ -71,7 +72,7 @@ async function marcarMorta(admin: Admin, linha: LinhaArquivada, motivo: string, 
 }
 
 /** Um aviso aberto por organização enquanto durar — Central inundada ninguém lê. */
-async function avisarMensagemPerdida(admin: Admin, linha: LinhaArquivada, tentativas: number): Promise<void> {
+export async function avisarMensagemPerdida(admin: Admin, linha: LinhaArquivada, tentativas: number): Promise<void> {
   try {
     const { data: jaAberto } = await admin
       .from("agent_inbox_items")
@@ -120,7 +121,7 @@ export async function reprocessarArquivoDeWebhooks(
   const corte = new Date(now.getTime() - ESPERA_MS).toISOString();
   const { data, error } = await admin
     .from("webhook_events_log")
-    .select("id, organization_id, channel_session_id, payload_parsed, attempts, error_message")
+    .select("id, organization_id, channel_session_id, payload_parsed, attempts, error_message, received_at")
     .eq("provider", "waha")
     .eq("status", "error")
     .like("error_message", `${PREFIXO_TRANSITORIA}%`)
@@ -173,7 +174,9 @@ export async function reprocessarArquivoDeWebhooks(
       continue;
     }
 
-    const desfecho = await processarEventoWaha(admin, session, contrato.envelope, requestId, linha.id);
+    const desfecho = await processarEventoWaha(admin, session, contrato.envelope, requestId, linha.id, {
+      recebidaEm: linha.received_at,
+    });
     if (desfecho === "tentar_de_novo") {
       falhasSeguidas += 1;
       const tentativas = linha.attempts + 1;

@@ -64,7 +64,11 @@
 import type pg from "pg";
 
 import { getRequestPool } from "@/lib/agent-engine/db/request-pool";
+import { CANAIS_RETOMADOS_PELO_REPLAY, DEFAULT_CHANNEL_PROVIDER } from "@/lib/channels/capabilities";
 import { logger } from "@/lib/logger";
+
+/** Os canais que o cron `webhook-replay` relê, como lista de SQL (constantes do código, nunca entrada). */
+const CANAIS_DA_RETOMADA = [DEFAULT_CHANNEL_PROVIDER, ...CANAIS_RETOMADOS_PELO_REPLAY].map((c) => `'${c}'`).join(", ");
 
 /** Os recursos cujo cron pode ficar ocioso sem que a organização perca nada. */
 export const RECURSOS_DO_CRON = [
@@ -259,7 +263,12 @@ select
   ) as agenda_google_push,
   exists (
     select 1 from webhook_events_log
-     where status = 'error' and error_message like 'transitoria:%'
+     where (status = 'error' and error_message like 'transitoria:%')
+        -- A entrega que caiu no meio: a janela é a de IDADE_MAXIMA_DA_RETOMADA_MS.
+        or (status = 'received' and received_at > now() - interval '72 hours'
+            and provider in (${CANAIS_DA_RETOMADA}))
+  ) or exists (
+    select 1 from efeitos_da_entrada where concluido_em is null
   ) as webhook_replay,
   exists (
     select 1 from followup_enrollments e

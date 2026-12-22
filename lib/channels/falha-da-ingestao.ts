@@ -6,6 +6,9 @@
  */
 import { FalhaPermanenteDeIngestao } from "@/lib/waha/falha-transitoria";
 
+/** A marca que o arquivo do webhook leva para o cron de retomada achar a linha. */
+export { PREFIXO_TRANSITORIA } from "@/lib/waha/falha-transitoria";
+
 /**
  * O mesmo corpo falharia sempre: reentregar não adianta. Todo o resto, inclusive erro que
  * ninguém previu, é tratado como passageiro — reentregar custa um `duplicate`; desistir, a mensagem.

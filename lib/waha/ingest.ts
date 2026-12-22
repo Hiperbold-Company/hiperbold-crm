@@ -19,7 +19,9 @@ import { descartarSessaoQueNuncaPareou } from "@/lib/channels/descartar-sem-pare
 import { sincronizarSaudeDaConexao } from "@/lib/channels/health";
 import { marcarConversaComMensagem } from "@/lib/channels/marcar-conversa";
 import { gravarReacaoDeMensagem } from "@/lib/channels/reacao";
+import { ehEntradaTardia, METADATA_DA_ENTRADA_TARDIA, type Reprocessamento } from "@/lib/channels/entrada-reprocessada";
 import { aplicarEfeitosPosEntrada, conexaoCriaNegocio } from "@/lib/channels/pos-entrada";
+import { aplicarEfeitosDaEntradaTardia, conferirEfeitosDaRepetida } from "@/lib/channels/refazer-efeitos";
 import { ORIGEM_DO_WHATSAPP_OPERADOR } from "@/lib/channels/origem-do-negocio";
 import { garantirLeadDaConversa } from "@/lib/leads/nascimento-do-lead";
 import {
@@ -51,7 +53,7 @@ import { ackToStatus } from "@/lib/types/messaging";
 import { fraseDaFalhaDeCanal } from "@/lib/channels/frases-de-falha";
 import { emitirFalhaDeEntrega, telefoneDoEmbed, type EmbedDoContato } from "@/lib/messaging/falha-de-entrega";
 import type { WahaEnvelope, WahaPayload } from "@/lib/waha/envelope";
-import { bareWaMessageId, chatIdFromWaMessageId, wahaEchoExternalIds } from "@/lib/waha/message-id";
+import { bareWaMessageId, chatIdFromWaMessageId, partesDoIdDeMensagem, wahaEchoExternalIds } from "@/lib/waha/message-id";
 import { logger } from "@/lib/logger";
 import { interactiveSchema } from "@/lib/channels/opcoes-numeradas";
 import { externalIdDoVoto, lerVotoDaEnquete, opcaoDoVoto } from "@/lib/waha/enquete";
@@ -1160,6 +1162,8 @@ async function handleInbound(
   requestId: string,
   /** Só o voto de enquete (`handlePollVote`): a opção escolhida, em `metadata.reply`. */
   extras: { reply?: { id: string | null; title: string; kind: "poll_vote" } } = {},
+  /** Só o cron de reprocessamento passa isto. Ver `lib/channels/entrada-reprocessada.ts`. */
+  reprocessamento?: Reprocessamento,
 ): Promise<void> {
   // Reação não é mensagem: o ramo `message.reaction` do roteador grava a linha
   // LIGADA ao alvo (#2797). Ver `ehReacao` — sem este corte o `message.any`
@@ -1253,6 +1257,8 @@ async function handleInbound(
     : null;
 
   const now = new Date().toISOString();
+  const enviadaEm = dataDoTimestamp(p.timestamp, reprocessamento?.recebidaEm ?? now);
+  const tardia = ehEntradaTardia(reprocessamento, enviadaEm);
   const nomeDoArquivo = mediaFilenameOf(p);
   const { data: insertedMessage, error: insertErr } = await admin
     .from("messages")
@@ -1274,6 +1280,7 @@ async function handleInbound(
       delivered_at: now,
       reply_to_message_id: citadaId,
       metadata: {
+        ...(tardia ? METADATA_DA_ENTRADA_TARDIA : {}),
         raw_type: p.type,
         ack_name: p.ackName,
         // O pino em `metadata.location` é o que a tela desenha (`LocationCard`) e o
@@ -1340,10 +1347,18 @@ async function handleInbound(
         });
       }
     }
+    // O despacho, o opt-out e o negócio ficam com a retomada: ela sabe se já saíram.
+    await conferirEfeitosDaRepetida(admin as unknown as SupabaseClient, {
+      organizationId: session.organization_id,
+      channelSessionId: session.id,
+      externalId: externalIdDeEntrada(p) ?? p.id,
+    });
     return;
   }
 
-  await markConversation(admin, session.organization_id, conversationId, "inbound", previewFromMessage(p), dataDoTimestamp(p.timestamp, now));
+  if (!tardia) {
+    await markConversation(admin, session.organization_id, conversationId, "inbound", previewFromMessage(p), enviadaEm);
+  }
 
   await audit({
     action: "message.received",
@@ -1364,7 +1379,7 @@ async function handleInbound(
   // `lib/channels/pos-entrada.ts`, junto com o motivo de cada posição. O
   // comportamento aqui é o MESMO de antes, campo a campo — o que mudou é quem o
   // executa.
-  await aplicarEfeitosPosEntrada(admin, {
+  const entrada = {
     organizationId: session.organization_id,
     contactId,
     conversationId,
@@ -1374,7 +1389,15 @@ async function handleInbound(
     nomeDoContato: notifyNameOf(p),
     requestId,
     origem: "waha_webhook",
-  });
+  };
+  if (tardia && insertedMessage?.id) {
+    await aplicarEfeitosDaEntradaTardia(admin as unknown as SupabaseClient, {
+      ...entrada,
+      messageId: insertedMessage.id,
+      enviadaEm,
+      previa: previewFromMessage(p),
+    });
+  } else await aplicarEfeitosPosEntrada(admin, entrada);
 
   // ── POR QUE NÃO SE EMITE `message.received` AQUI ────────────────────────────
   //
@@ -1598,8 +1621,10 @@ async function handleOutboundFromUserPhone(
   // como `fromMe`, e só o dedup por `external_id` a reconhece como nossa.
   const grupo = grupoDoEnvio(p, chatId);
   if (!p.id) return;
-  // O pino não tem `body` nem mídia: sem a terceira condição ele era descartado aqui.
-  if (!p.body && !localizacaoDoPayload(p) && !mediaUrlOf(p) && !p.hasMedia) return;
+  // NOWEB may only include a contact card or location inside _data.message.
+  // The nested contact fields are untyped, so only accept a readable body.
+  const texto = bodyOf(p);
+  if ((typeof texto !== "string" || !texto) && !mediaUrlOf(p) && !p.hasMedia) return;
 
   // ── O CONVITE DE EQUIPE NÃO VIRA ATENDIMENTO ────────────────────────────
   //
@@ -1613,7 +1638,7 @@ async function handleOutboundFromUserPhone(
   // nada no schema guarda o id de um envio direto, e o link só existe num
   // convite. Vale também para o convite colado à mão no celular.
   // Sem telefone e sem corpo no log, pela mesma regra do corte do aviso.
-  if (levaLinkDeConvite(bodyOf(p))) {
+  if (levaLinkDeConvite(texto)) {
     logger.info("[ingest] eco de convite de equipe ignorado", {
       organizationId: session.organization_id,
       sessionId: session.id,
@@ -1662,7 +1687,7 @@ async function handleOutboundFromUserPhone(
     channelSessionId: session.id,
     direction: "outbound",
     externalId: p.id,
-    texto: bodyOf(p),
+    texto: texto,
     telefoneDoDestino: identidadeDoRemetente(p, parsed).phone,
   }))) {
     return;
@@ -1756,7 +1781,7 @@ async function handleOutboundFromUserPhone(
   // Comando de controle vindo do celular (`#on`/`#off`). Só a mensagem INTEIRA
   // conta (ver `lib/escalacao/comando-de-canal.ts`). Reconhecer não é aplicar:
   // quem decide se vale é o interruptor do agente, lá embaixo.
-  const comando = lerComandoDeControle(bodyOf(p));
+  const comando = lerComandoDeControle(texto);
 
   const now = new Date().toISOString();
   // O instante da linha, e o do carimbo da conversa: `fn_mark_conversation_message`
@@ -1785,7 +1810,7 @@ async function handleOutboundFromUserPhone(
       direction: "outbound",
       status: "sent",
       ack: p.ack ?? null,
-      body: bodyOf(p),
+      body: texto,
       media_url: mediaUrlOf(p),
       media_mime: mediaMimeOf(p),
       sent_via: "external_device",
@@ -2026,6 +2051,19 @@ async function handleAck(admin: Admin, session: Session, p: WahaPayload): Promis
     .in("status", antes);
   if (error) {
     logger.warn("waha.ingest: aviso de entrega não gravado", { detail: error.message });
+  }
+
+  // ACK 1 numa linha que já está `sent` (oficial #5405). Sem isto o aviso do servidor não entrava
+  // nela, e o vigia de número mudo contaria como presa uma mensagem que só espera o celular do
+  // cliente ligar. Grava só o `ack`: quem move o status continua sendo o ACK 2 e o 3.
+  if (status === "sent") {
+    const { error: erroDoAck } = await admin
+      .from("messages")
+      .update({ ack })
+      .eq("organization_id", session.organization_id)
+      .in("external_id", candidates)
+      .eq("status", "sent");
+    if (erroDoAck) logger.warn("waha.ingest: ack do servidor não gravado", { detail: erroDoAck.message });
   }
 
   // Ordem das horas: entregue antes de lido. "Lido sem entregue antes" carimba
@@ -2315,11 +2353,30 @@ async function handleMessageEdited(
   const corpo = typeof p.body === "string" ? p.body : null;
   if (corpo === null) return;
 
+  const formas = formasDaMensagemOriginal(p.editedMessageId, p.from ?? "", p.fromMe);
+  const editadaEm = new Date().toISOString();
   await admin
     .from("messages")
-    .update({ body: corpo, edited_at: new Date().toISOString() })
+    .update({ body: corpo, edited_at: editadaEm })
     .eq("organization_id", session.organization_id)
-    .in("external_id", formasDaMensagemOriginal(p.editedMessageId, p.from ?? "", p.fromMe));
+    .in("external_id", formas);
+  // O ECO DA EDIÇÃO ASSINADA. A mensagem que o CRM manda com assinatura sai como
+  // `*Nome*\ntexto` e é gravada só como `texto`; a rota de edição reaplica a
+  // assinatura, e o eco devolve o texto COM ela. Sem esta segunda escrita o
+  // balão passava a mostrar `*Nome*` depois de editar. Só nas origens que o
+  // envio assina (humano no CRM e IA) — o que alguém digitou no celular
+  // começando com negrito fica como veio.
+  if (p.fromMe === true) {
+    const semLinha = semAssinatura(corpo);
+    if (semLinha !== corpo) {
+      await admin
+        .from("messages")
+        .update({ body: semLinha, edited_at: editadaEm })
+        .eq("organization_id", session.organization_id)
+        .in("external_id", formas)
+        .in("sent_via", ["user", "ai"]);
+    }
+  }
 }
 
 /**
@@ -2456,16 +2513,27 @@ async function handleReaction(admin: Admin, session: Session, p: WahaPayload): P
   // composto, e o chat pode vir em outro formato (`@lid` × `@c.us`) — o mesmo
   // par de candidatos do `handleAck` e da citação, mais o sufixo `_<cauda>`.
   const chat = p.to ?? chatIdFromWaMessageId(externalId) ?? p.from ?? "";
-  const cauda = bareWaMessageId(alvoId);
+  // Em grupo o alvo traz o participante no 4.º segmento: a mensagem é o 2.º
+  // depois do chat (`partesDoIdDeMensagem`), nunca o JID de quem reagiu.
+  const alvoPartes = partesDoIdDeMensagem(alvoId);
+  const cauda = alvoPartes.mensagem;
+  const chatDoAlvo = alvoPartes.chat ?? chat;
+  // As formas de chat (`@lid` × `@c.us`) saem do mesmo helper do ack e da
+  // citação, com a cauda da MENSAGEM; o `alvoId` cobre o id como veio.
+  const candidatosDoAlvo = [
+    ...new Set([alvoId, ...wahaEchoExternalIds(cauda, chat), ...wahaEchoExternalIds(cauda, chatDoAlvo)]),
+  ];
   const desfecho = await gravarReacaoDeMensagem(admin as unknown as SupabaseClient, {
     organizationId: session.organization_id,
     channelSessionId: session.id,
     externalId,
     alvoExternalId: alvoId,
-    candidatosDoAlvo: wahaEchoExternalIds(alvoId, chat),
+    candidatosDoAlvo,
     // Mesmo teto da resolução da citada: abaixo de 16 caracteres o LIKE
-    // casaria outra mensagem por coincidência em vez de achar esta.
-    sufixoDoAlvo: cauda.length >= 16 ? `_${cauda}` : null,
+    // casaria outra mensagem por coincidência em vez de achar esta. Um JID na
+    // cauda (alvo sem id de mensagem) nunca vira sufixo: casaria o participante
+    // em todas as mensagens dele na sessão.
+    sufixoDoAlvo: cauda.length >= 16 && !cauda.includes("@") ? `_${cauda}` : null,
     // `text` vazio é a REMOÇÃO do gesto — o caso que apaga a linha anterior.
     emoji: typeof miolo?.text === "string" ? miolo.text.trim() : null,
     author: autor,
@@ -2500,7 +2568,13 @@ async function handleReaction(admin: Admin, session: Session, p: WahaPayload): P
  *   unique e não grava em dobro. Voto retirado (sem opção) e voto nosso são
  *   ignorados; voto trocado é resposta nova.
  */
-async function handlePollVote(admin: Admin, session: Session, payload: unknown, requestId: string): Promise<void> {
+async function handlePollVote(
+  admin: Admin,
+  session: Session,
+  payload: unknown,
+  requestId: string,
+  reprocessamento?: Reprocessamento,
+): Promise<void> {
   const voto = lerVotoDaEnquete(payload);
   if (!voto) return;
   const cauda = bareWaMessageId(voto.pollId);
@@ -2526,7 +2600,7 @@ async function handlePollVote(admin: Admin, session: Session, payload: unknown, 
   } as WahaPayload;
   await handleInbound(admin, session, sintetico, requestId, {
     reply: { id: escolhida?.id ?? null, title: escolhida?.label ?? voto.opcao, kind: "poll_vote" },
-  });
+  }, reprocessamento);
 }
 
 /**
@@ -2585,6 +2659,7 @@ export async function dispatchWahaEvent(
   session: SessionStatusRow,
   envelope: WahaEnvelope,
   requestId: string,
+  reprocessamento?: Reprocessamento,
 ): Promise<void> {
   const eventType = envelope.event ?? "unknown";
   const payload: WahaPayload = envelope.payload ?? {};
@@ -2593,7 +2668,7 @@ export async function dispatchWahaEvent(
     if (payload.fromMe) {
       await handleOutboundFromUserPhone(admin, session, payload, requestId);
     } else {
-      await handleInbound(admin, session, payload, requestId);
+      await handleInbound(admin, session, payload, requestId, {}, reprocessamento);
     }
   } else if (eventType === "message.ack") {
     await handleAck(admin, session, payload);
@@ -2606,7 +2681,7 @@ export async function dispatchWahaEvent(
   } else if (eventType === "call.received") {
     await handleCallReceived(admin, session, payload);
   } else if (eventType === "poll.vote") {
-    await handlePollVote(admin, session, envelope.payload, requestId);
+    await handlePollVote(admin, session, envelope.payload, requestId, reprocessamento);
   } else if (eventType === "session.status" || eventType === "state.change") {
     await handleSessionStatus(admin, session, payload);
   }

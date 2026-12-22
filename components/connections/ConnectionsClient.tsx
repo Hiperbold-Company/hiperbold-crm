@@ -23,6 +23,7 @@ import type { ChannelProvider } from "@/lib/channels/capabilities";
 import { usePacingKnobs } from "@/hooks/channels/usePacingKnobs";
 import { AntiBanSheet } from "./AntiBanSheet";
 import { GruposSheet } from "./GruposSheet";
+import { ConfirmarPausaDoCanal } from "./ConfirmarPausaDoCanal";
 import { QrDialog, mostrarErroDeConexao } from "./PareamentoPorSessao";
 import { ChannelAcervo } from "./ChannelAcervo";
 import { ProxyDoNumero } from "./ProxyDoNumero";
@@ -222,6 +223,8 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
   const [antiBanId, setAntiBanId] = useState<string | null>(null);
   const [gruposId, setGruposId] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<ChannelSession | null>(null);
+  /** Canal esperando a confirmação de pausa. Retomar não passa por aqui. */
+  const [pausaParaConfirmar, setPausaParaConfirmar] = useState<ChannelSession | null>(null);
   const pacingItems = usePacingKnobs().data?.items ?? [];
 
   // A mesma lista que a tela desenha é a que a ação em lote comanda: filtrar
@@ -644,7 +647,7 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
                         ? `${t("Retomar")} ${channelLabel(c, t)}`
                         : `${t("Pausar")} ${channelLabel(c, t)}`
                     }
-                    onClick={() => void handleToggleDisabled(c)}
+                    onClick={() => (pausado ? void handleToggleDisabled(c) : setPausaParaConfirmar(c))}
                   >
                     {busyId === c.id ? (
                       <CircleNotch size={14} className="animate-spin" aria-hidden />
@@ -699,6 +702,16 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
           rota `groups` também exige `manager+` do lado do servidor. */}
       {gruposId !== null && <GruposSheet channelId={gruposId} onClose={() => setGruposId(null)} />}
 
+      <ConfirmarPausaDoCanal
+        aberto={pausaParaConfirmar !== null}
+        nomeDoCanal={pausaParaConfirmar ? channelLabel(pausaParaConfirmar, t) : ""}
+        onCancelar={() => setPausaParaConfirmar(null)}
+        onConfirmar={() => {
+          const canal = pausaParaConfirmar;
+          setPausaParaConfirmar(null);
+          if (canal) void handleToggleDisabled(canal);
+        }}
+      />
       {toDelete && (
         <ExcluirCanalDialog
           canal={toDelete}

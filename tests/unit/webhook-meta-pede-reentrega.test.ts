@@ -269,10 +269,12 @@ describe("falha definitiva: 200, para a Meta não insistir, e o corpo fica guard
     expect(JSON.stringify(arquivadas())).not.toContain(TOKEN);
   });
 
-  it("lote com as duas falhas: a passageira manda (503), e nada é arquivado ainda", async () => {
+  it("lote com as duas falhas: a passageira manda (503), e a entrega fica guardada para o cron de retomada", async () => {
     recusaDaMensagem = { "wamid.A": "P0001", "wamid.B": "57014" };
     expect((await entregar(mensagens(texto("wamid.A"), texto("wamid.B")))).status).toBe(503);
-    expect(arquivadas()).toEqual([]);
+    expect(arquivadas()).toEqual([
+      expect.objectContaining({ status: "error", error_message: expect.stringMatching(/^transitoria: /) }),
+    ]);
   });
 
   it.each([
@@ -343,6 +345,7 @@ describe("eco e contato do app seguem a régua da mensagem; o histórico, a de a
     recusaDaRpc = { fn_upsert_wa_contact: "P0001" };
     expect(await entregar(corpo())).toEqual({ status: 200, outcomes: [`${tipo}:failed`] });
     expect(arquivadas()).toEqual([
+      expect.objectContaining({ status: "error", error_message: expect.stringMatching(/^transitoria: /) }),
       expect.objectContaining({ status: "error", error_message: expect.stringMatching(new RegExp(`^ingestao: ${tipo}: `)) }),
     ]);
   });

@@ -52,6 +52,7 @@ const CAPABILITIES = [
   "interactive",
   "phonebook",
   "saudeMedeONumero",
+  "confirmaAckPorMensagem",
 ] as const;
 
 describe("matriz capability × provider é exaustiva", () => {

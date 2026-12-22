@@ -42,6 +42,7 @@ describe("capabilities do canal intermediado", () => {
       // (#2736); o canal oficial não lê agenda nenhuma de celular.
       phonebook: false,
       saudeMedeONumero: false,
+      confirmaAckPorMensagem: false,
     });
   });
 

@@ -109,6 +109,7 @@ const PROVA_PROPRIA: readonly Excecao[] = [
   { tabela: "appointment_recovery_receipts", razao: "tests/invariants/agenda-presenca-acl.test.ts — leitura/escrita direta anon/authenticated negadas, escrita service_role negada e RPC service-only valida a tupla org/evento nos dois sentidos A/B" },
   { tabela: "meta_social_envios", razao: "tests/invariants/meta-social-envios-server-side.test.ts — deny-all (0987): RLS ligada, zero policies, grants revogados de anon/authenticated, permission denied sob set role; só o servidor grava e lê os mids do próprio envio, filtrando organization_id" },
   { tabela: "automacao_avisos_enviados", razao: "tests/invariants/automacao-avisos-enviados-server-side.test.ts — deny-all (1271, D-261): RLS ligada, zero policies, grants revogados de anon/authenticated, permission denied sob set role; só o servidor grava e lê as impressões dos avisos, filtrando organization_id" },
+  { tabela: "efeitos_da_entrada", razao: "tests/invariants/efeitos-da-entrada-server-side.test.ts — deny-all (1273): RLS ligada, zero policies, grants revogados de anon/authenticated, permission denied sob set role; só o servidor grava e lê as marcas, filtrando organization_id" },
   { tabela: "event_service_origins", razao: "tests/invariants/service-event-origin.test.ts — recibo server-only, authenticated sem leitura/escrita, RPC rejeita tenant B real" },
   { tabela: "platform_support_sessions", razao: "tests/invariants/suporte-temporario.test.ts — grant por sessão, readonly e nenhuma escrita direta authenticated" },
   {

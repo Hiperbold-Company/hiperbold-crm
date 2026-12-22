@@ -44,7 +44,9 @@ import { estamparAtribuicaoDoContato, metadataDoAnuncio } from "@/lib/leads/atri
 import { ancoraCtwaDaMensagem } from "@/lib/leads/prova-meta-lead-submitted";
 
 import { UAZAPI_REFERENCIA_DE_MIDIA } from "../adapters/uazapi";
+import { ehEntradaTardia, METADATA_DA_ENTRADA_TARDIA, type Reprocessamento } from "../entrada-reprocessada";
 import { aplicarEfeitosPosEntrada } from "../pos-entrada";
+import { aplicarEfeitosDaEntradaTardia, conferirEfeitosDaRepetida, marcarConversaTardia } from "../refazer-efeitos";
 
 import { ehFalhaTransitoria, lancarFalhaDeIngestao } from "@/lib/waha/falha-transitoria";
 
@@ -79,9 +81,12 @@ export async function ingestUazapiMensagem(
     channelSessionId: string;
     msg: UazapiMensagemLida;
     requestId?: string;
+    /** Só o cron de reprocessamento passa isto. Ver `../entrada-reprocessada.ts`. */
+    reprocessamento?: Reprocessamento;
   },
 ): Promise<UazapiIngestResult> {
   const { msg } = input;
+  const tardia = ehEntradaTardia(input.reprocessamento, msg.sentAt);
 
   // O aviso da automação ao atendente (D-261), nas duas pontas: o eco na conexão
   // que enviou e a entrada na conexão de quem recebe. Antes do contato.
@@ -134,27 +139,53 @@ export async function ingestUazapiMensagem(
     channelSessionId: input.channelSessionId,
     msg,
     respostaAutomatica,
+    tardia,
   });
-  if (inserted === "duplicate") return { status: "duplicate", conversationId };
+  if (inserted === "duplicate") {
+    await conferirEfeitosDaRepetida(admin, {
+      organizationId: input.organizationId,
+      channelSessionId: input.channelSessionId,
+      externalId: msg.externalId,
+    });
+    return { status: "duplicate", conversationId };
+  }
 
   // Não carimba no `duplicate`: a reentrega é a MESMA mensagem, e somar de novo
   // inflaria o contador de não lidas a cada retentativa do servidor.
-  await marcarConversaComMensagem(admin, {
+  const carimbo = {
     organizationId: input.organizationId,
     conversationId,
     direction: msg.direction,
     preview: (msg.text ?? (msg.tipo === "text" ? "" : ROTULO[msg.tipo])).slice(0, 200),
     // A hora em que a mensagem foi ESCRITA, não a da entrega do webhook: a ordem
     // da lista e a janela usam este campo, e numa reentrega atrasada divergem.
-    at: msg.sentAt ?? new Date().toISOString(),
+    at: msg.sentAt ?? input.reprocessamento?.recebidaEm ?? new Date().toISOString(),
     canal: CANAL,
-  });
+  } as const;
+  if (!tardia) await marcarConversaComMensagem(admin, carimbo);
 
   if (msg.tipo !== "text") {
     await pedirPersistenciaDaMidia(admin, input.organizationId, conversationId, inserted);
   }
 
-  if (msg.direction === "inbound") {
+  if (tardia) {
+    if (msg.direction === "outbound") await marcarConversaTardia(admin, carimbo);
+    else {
+      await aplicarEfeitosDaEntradaTardia(admin, {
+        organizationId: input.organizationId,
+        contactId,
+        conversationId,
+        messageId: inserted,
+        channelSessionId: input.channelSessionId,
+        texto: msg.text,
+        nomeDoContato: msg.displayName,
+        requestId: input.requestId,
+        origem: "uazapi_replay",
+        enviadaEm: carimbo.at,
+        previa: carimbo.preview,
+      });
+    }
+  } else if (msg.direction === "inbound") {
     // Opt-out, nascimento do lead e despacho do agente são regra do PRODUTO, não
     // deste transporte: o passo compartilhado decide, igual para todo canal.
     await aplicarEfeitosPosEntrada(admin, {
@@ -286,6 +317,7 @@ async function insertMessage(
     channelSessionId: string;
     msg: UazapiMensagemLida;
     respostaAutomatica: boolean;
+    tardia: boolean;
   },
 ): Promise<string | "duplicate"> {
   const { msg } = input;
@@ -316,6 +348,7 @@ async function insertMessage(
       // no aparelho: os dois são `external_device`, porque é esse o valor que o
       // envio procura para apagar o próprio eco.
       metadata: {
+        ...(input.tardia ? METADATA_DA_ENTRADA_TARDIA : {}),
         ...(msg.viaApi ? { via_api: true } : {}),
         ...(input.respostaAutomatica ? { [CHAVE_RESPOSTA_AUTOMATICA]: true } : {}),
         // O anúncio DESTA mensagem: o contato guarda só o primeiro.
