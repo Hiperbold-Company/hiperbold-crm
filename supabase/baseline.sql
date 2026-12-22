@@ -129154,9 +129154,10 @@ drop function if exists public.fn_valor_a_enviar_da_compra(uuid, uuid, uuid);
 drop function if exists public.fn_concluir_compra_meta(uuid, uuid, text, text, text, text, boolean, boolean);
 drop function if exists public.fn_reservar_compra_meta(uuid, uuid, uuid, boolean, bigint, text);
 
+drop index if exists public.ad_conversion_dispatches_sem_resposta_idx;
 create index if not exists ad_conversion_dispatches_sem_resposta_idx
   on public.ad_conversion_dispatches (envio_iniciado_em)
-  where envio_iniciado_em is not null and status <> 'sent';
+  where envio_iniciado_em is not null and status <> 'sent' and platform = 'meta_ads';
 
 -- O primeiro instante gravado vence (última definição: 0402), menos na compra da Meta sem reserva: ali nada
 -- saiu, e a data que vale é a do Ganho de agora.
@@ -129251,7 +129252,7 @@ begin
   for v_negocio in
     select d.organization_id, d.lead_id
       from public.ad_conversion_dispatches d
-     where d.envio_iniciado_em <= now() - interval '47 hours' and d.status <> 'sent'
+     where d.platform = 'meta_ads' and d.envio_iniciado_em <= now() - interval '47 hours' and d.status <> 'sent'
        and d.reason is distinct from 'envio_sem_confirmacao' and d.reason is distinct from 'venda_excluida_envio_incerto'
        and public.fn_org_operante(d.organization_id)
      group by d.organization_id, d.lead_id
@@ -129362,7 +129363,8 @@ create trigger trg_crm_lead_vendas_conversao_excluida
 -- parte aberta por vez.
 --
 -- Moeda trocada depois de um envio: valores em moedas diferentes não se somam, e mandar o total de novo contaria
--- em dobro. Nada sai sozinho (`moeda_trocada`). A venda registrada depois daquele envio é dinheiro novo, e vai.
+-- em dobro. Nada sai sozinho (`moeda_trocada`). Só vai a venda que é dinheiro novo: registrada depois daquele envio
+-- e do Ganho atual, sem venda excluída entre os envios na outra moeda (seria a mesma, registrada de novo).
 --
 -- `p_reservar` falso só confere (e grava o desfecho de quem não vai). Verdadeiro reserva: chamar logo antes de
 -- enviar. `p_valor_conversa` é o valor dito na conversa, e só vale se o negócio continuar sem valor aqui.
@@ -129469,7 +129471,13 @@ begin
 
   select coalesce(sum(d.value_cents) filter (where upper(coalesce(d.currency, 'BRL')) = v_moeda), 0),
          coalesce(bool_or(upper(coalesce(d.currency, 'BRL')) <> v_moeda
-                          and (p_venda is null or coalesce(d.envio_iniciado_em, d.attempted_at) >= v_venda.created_at)), false)
+                          and (p_venda is null
+                               or v_lead.status <> 'won' or v_lead.closed_at is null or v_lead.closed_at > v_venda.created_at
+                               or coalesce(d.envio_iniciado_em, d.attempted_at) >= v_venda.created_at
+                               or (d.event_name like 'Venda:%' and not exists (
+                                     select 1 from public.crm_lead_vendas v
+                                      where v.organization_id = p_org and v.lead_id = p_lead
+                                        and v.id = substr(d.event_name, 7)::uuid)))), false)
     into v_recebido, v_outra_moeda
     from public.ad_conversion_dispatches d
    where d.organization_id = p_org and d.lead_id = p_lead and d.platform = 'meta_ads'
@@ -129612,7 +129620,7 @@ begin
   if not found or v_linha.status = 'sent' then return false; end if;
   -- Sem resposta e sem poder repetir: este evento não volta. No negócio ganho, o que falta dele vai à fila.
   if v_linha.reason = 'envio_sem_confirmacao' then return false; end if;
-  if v_linha.envio_iniciado_em <= now() - interval '47 hours' then
+  if v_linha.platform = 'meta_ads' and v_linha.envio_iniciado_em <= now() - interval '47 hours' then
     return public.fn_encerrar_compra_meta(p_org, p_lead)
       and exists (select 1 from public.crm_leads where id = p_lead and organization_id = p_org and status = 'won');
   end if;

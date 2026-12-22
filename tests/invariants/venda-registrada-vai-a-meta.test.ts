@@ -191,6 +191,23 @@ describe("a conta do que falta enviar", () => {
     expect(caso(...emDolar, vender(V1, 300, -60), conferir(V1))).toBe(`moeda_trocada|Venda:${V1}|300`);
   });
 
+  const dolar = `update public.crm_leads set currency = 'USD' where id = '${GOV_LEAD}';`;
+  const barrada = `moeda_trocada|Venda:${V2}|`;
+
+  it("moeda corrigida: a venda já enviada, excluída e registrada de novo não vai outra vez", () => {
+    // A moeda só muda sem venda registrada: exclui, corrige e registra de novo.
+    const refeita = [vender(V1, 3000), enviar(V1), excluir(V1), dolar, vender(V2, 3000, 60), conferir(V2)];
+    expect(caso(negocio("open", null), ...refeita)).toBe(`${barrada}3000`);
+    expect(caso(negocio("won", 1000), ...refeita), "também com o negócio ganho").toBe(`${barrada}3000`);
+  });
+
+  it("moeda corrigida: o Ganho já enviado, reaberto e registrado como venda não vai outra vez", () => {
+    const reaberto = [negocio("won", 1000), enviar(), mudar("open"), dolar, vender(V2, 1000, 60)];
+    expect(caso(...reaberto, conferir(V2))).toBe(`${barrada}1000`);
+    const ganhoDepois = `update public.crm_leads set status = 'won', closed_at = now() + interval '90 seconds' where id = '${GOV_LEAD}';`;
+    expect(caso(...reaberto, conferir(V2), ganhoDepois, conferir(V2)), "ganho de novo depois da venda").toBe(`${barrada}1000`);
+  });
+
   it("outra empresa não lê nem reserva", () => {
     expect(
       caso(
@@ -295,6 +312,14 @@ describe("a reserva", () => {
     it("venda sem resposta em negócio ganho: o envio de outra venda, ao encerrá-la, chama o Ganho", () => {
       const comVendas = [negocio("won", 1000), enviar(), vender(V1, 300), semResposta(V1), vender(V2, 200, 2), esvaziar];
       expect(caso(...comVendas, envelhecer("48 hours"), conferir(V2), fila)).toBe("Purchase");
+    });
+
+    it("linha que passou a ser de outra plataforma não ocupa a varredura nem prende o botão", () => {
+      const google = "update public.ad_conversion_dispatches set platform = 'google_ads';";
+      const semEfeito = "create or replace function public.fn_encerrar_compra_meta(p_org uuid, p_lead uuid, p_destino text default null, p_atual text default null) returns boolean language sql as 'select true';";
+      expect(caso(...base, envelhecer("48 hours"), google, semEfeito, varrer), "nem é escolhida").toBe("0");
+      expect(caso(...base, envelhecer("48 hours"), google, pedir("Purchase"))).toBe("t");
+      expect(caso(...base, envelhecer("48 hours"), google, pedir("Purchase"), linhas)).toBe("Purchase error:reprocessamento_solicitado:1000");
     });
 
     it("empresa parada fica para quando voltar", () => {
