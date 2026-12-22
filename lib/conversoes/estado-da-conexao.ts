@@ -148,6 +148,8 @@ const EVENTOS_QUE_O_CANAL_REPASSA = EVENTOS_DE_ETAPA_NO_CANAL.map(
  * manda a pessoa procurar um defeito que não existe.
  */
 export const MOTIVO_LEGIVEL: Record<string, string> = {
+  google_sem_clique_sem_telefone:
+    "A origem é do Google, mas não há identificador de clique nem telefone para enviar. Ative o envio do telefone na conexão do Google, confira o telefone do contato e reprocesse.",
   aguardando_processamento:
     "A plataforma recebeu o envio. A confirmação será consultada automaticamente.",
   processamento_demorado:

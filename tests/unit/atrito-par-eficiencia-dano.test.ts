@@ -343,7 +343,8 @@ describe("cálculos derivados", () => {
 
 describe("formatação", () => {
   it("razão vira percentual", () => {
-    expect(formatarMedida({ chave: "x", rotulo: "x", valor: 0.25, unidade: "razao" })).toBe("25.0%");
+    expect(formatarMedida({ chave: "x", rotulo: "x", valor: 0.25, unidade: "razao" })).toBe("25,0%");
+    expect(formatarMedida({ chave: "x", rotulo: "x", valor: 0.25, unidade: "razao" }, "en")).toBe("25.0%");
   });
 
   it("contagem é inteira", () => {

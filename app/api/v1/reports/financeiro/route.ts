@@ -21,6 +21,8 @@ import { z } from "zod";
 import { ok, fail, falhaInterna } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { roleAtLeast } from "@/lib/auth/types";
+import { fusoDaOrganizacao } from "@/lib/propostas/data-no-fuso";
+import { mesAteHoje } from "@/lib/relatorios/mes-da-empresa";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -43,12 +45,16 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (!authz.ok) return authz.response;
 
   const url = new URL(req.url);
-  const hoje = new Date().toISOString().slice(0, 10);
-  const primeiroDoMes = `${hoje.slice(0, 7)}-01`;
+  const supabase = await createClient();
+  // Sem datas na chamada, o mês é o da empresa (o mesmo que a função do banco conta).
+  const padrao =
+    url.searchParams.get("de") && url.searchParams.get("ate")
+      ? null
+      : mesAteHoje(await fusoDaOrganizacao(supabase, authz.org.orgId));
 
   const lido = periodoSchema.safeParse({
-    de: url.searchParams.get("de") ?? primeiroDoMes,
-    ate: url.searchParams.get("ate") ?? hoje,
+    de: url.searchParams.get("de") ?? padrao?.de,
+    ate: url.searchParams.get("ate") ?? padrao?.ate,
     pipeline_id: url.searchParams.get("pipeline_id") ?? undefined,
     owner_user_id: url.searchParams.get("owner_user_id") ?? undefined,
   });
@@ -81,7 +87,6 @@ export async function GET(req: NextRequest): Promise<Response> {
     return fail("validation_failed", "O período não pode passar de 400 dias.", 422, { requestId });
   }
 
-  const supabase = await createClient();
   const { data, error } = await supabase.rpc("fn_relatorio_financeiro", {
     p_org: authz.org.orgId,
     p_de: lido.data.de,

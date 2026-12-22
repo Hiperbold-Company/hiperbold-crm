@@ -1991,6 +1991,10 @@ export const AUDIT_ACTIONS = [
   // Outro celular pareado na MESMA conexão: o aquecimento do número anterior deixou de valer.
   // Só os quatro últimos dígitos de cada número.
   "channel.numero_trocado",
+  // A mesma loja da Nuvemshop em duas organizações: o webhook foi recusado com 409.
+  "nuvemshop.webhook_store_in_multiple_orgs",
+  // A loja foi conectada em OUTRA organização e esta a perdeu (credenciais apagadas).
+  "nuvemshop.store_released_to_other_org",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

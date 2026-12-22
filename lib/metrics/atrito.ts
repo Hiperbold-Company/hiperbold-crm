@@ -16,6 +16,7 @@
  * tela mostra "—". Um zero aqui viraria "0% de contorno" numa org sem nenhum
  * envio — a frase tranquilizadora que a falta de medição não autoriza.
  */
+import { formatarPercentual } from "@/lib/metrics/formatar-percentual";
 
 /** Shape cru devolvido por `fn_atrito_metrics` (migrations 0133 + 0134). */
 export interface AtritoRaw {
@@ -412,11 +413,11 @@ export function montarPares(
 }
 
 /** Formatação para tela. `null` é "—" — nunca "0". */
-export function formatarMedida(m: Medida): string {
+export function formatarMedida(m: Medida, tag = "pt-BR"): string {
   if (m.valor === null || !Number.isFinite(m.valor)) return "—";
   switch (m.unidade) {
     case "razao":
-      return `${(m.valor * 100).toFixed(1)}%`;
+      return formatarPercentual(m.valor * 100, tag, { casasFixas: true });
     case "segundos":
       return formatarDuracao(m.valor);
     case "media":

@@ -26,7 +26,8 @@ describe("resumoDeOrigens", () => {
     expect(r.semOrigem).toBe(4);
     expect(r.ganhosRastreados).toBe(0);
     expect(r.taxaDeGanhoRastreada).toBeNull();
-    expect(formatarTaxa(r.taxaDeGanhoRastreada)).toBe("—");
+    expect(formatarTaxa(r.taxaDeGanhoRastreada, "pt-BR")).toBe("—");
+    expect(formatarTaxa(0.714, "pt-BR")).toBe("71,4%");
     expect(resumoDeOrigens([], 0, false).taxaDeGanhoRastreada).toBeNull();
   });
 
@@ -60,8 +61,9 @@ describe("resumoDeOrigens", () => {
   });
 
   it("formata a taxa com uma casa, como a aba Origens", () => {
-    expect(formatarTaxa(1 / 3)).toBe("33.3%");
-    expect(formatarTaxa(0)).toBe("0%");
-    expect(formatarTaxa(1)).toBe("100%");
+    expect(formatarTaxa(1 / 3, "pt-BR")).toBe("33,3%");
+    expect(formatarTaxa(1 / 3, "en")).toBe("33.3%");
+    expect(formatarTaxa(0, "pt-BR")).toBe("0%");
+    expect(formatarTaxa(1, "pt-BR")).toBe("100%");
   });
 });

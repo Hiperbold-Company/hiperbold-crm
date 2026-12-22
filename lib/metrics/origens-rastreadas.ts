@@ -7,6 +7,8 @@
  * inclusive a sem origem; aqui os ganhos são só os de origem rastreada, e a taxa divide por
  * criados com origem rastreada, para numerador e denominador serem do mesmo conjunto.
  */
+import { formatarPercentual } from "@/lib/metrics/formatar-percentual";
+
 export interface LinhaDeOrigemMinima {
   chave: string | null;
   total: number;
@@ -58,6 +60,6 @@ export function resumoDeOrigens(
 }
 
 /** "12,5%"-style: uma casa decimal como a aba Origens (`Math.round(x * 1000) / 10`), ou "—" sem divisor. */
-export function formatarTaxa(taxa: number | null): string {
-  return taxa === null ? "—" : `${Math.round(taxa * 1000) / 10}%`;
+export function formatarTaxa(taxa: number | null, tag: string): string {
+  return taxa === null ? "—" : formatarPercentual(taxa * 100, tag);
 }
