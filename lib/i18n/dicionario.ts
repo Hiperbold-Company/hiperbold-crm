@@ -32474,6 +32474,7 @@ export const DICIONARIO: Traducoes = {
   "cobrança: leitura falhou ({codigo})": { es: "cobro: la lectura falló ({codigo})", en: "billing: read failed ({codigo})" },
   "Última alteração em {data}.": { es: "Última modificación en {data}.", en: "Last changed on {data}." },
   "ID do contato": { es: "ID del contacto", en: "Contact ID" },
+  "(já cadastrada)": { es: "(ya registrada)", en: "(already saved)" },
   "ID externo do cliente": { es: "ID externo del cliente", en: "External customer ID" },
   "Já existe um bloqueio para este dia e horário.": { es: "Ya existe un bloqueo para este día y horario.", en: "There is already a block for this day and time." },
   "Você só pode alterar a sua própria agenda.": { es: "Solo puedes cambiar tu propia agenda.", en: "You can only change your own calendar." },

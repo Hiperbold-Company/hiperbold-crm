@@ -67,7 +67,7 @@ export function ListaDePedidosDeReembolso({ pedidos }: { pedidos: PedidoDeReembo
               {p.detalhe && <span className="block max-w-xs text-xs text-text-muted">{p.detalhe}</span>}
             </TableCell>
             <TableCell>
-              {formatCentsBRL(p.amountCents, tagDoIdioma)}
+              {formatCentsBRL(p.amountCents)}
               {p.pacote && (
                 <span className="block text-xs text-text-muted" data-testid={`reembolso-pacote-${p.id}`}>
                   {t("Pacote de tokens")}

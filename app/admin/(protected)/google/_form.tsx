@@ -107,7 +107,7 @@ export function FormularioDoGoogle({
             type="password"
             value={clientSecret}
             onChange={(e) => setClientSecret(e.target.value)}
-            placeholder={temSegredoSalvo ? "••••••••  (já cadastrada)" : "GOCSPX-…"}
+            placeholder={temSegredoSalvo ? `••••••••  ${t("(já cadastrada)")}` : "GOCSPX-…"}
           />
           {secretComFormatoRuim ? (
             <p data-testid="google-secret-formato-ruim" className="text-xs text-warning-fg">

@@ -3,6 +3,7 @@
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useMemo, useState } from "react";
 
+import { formatValorDoNegocio } from "@/lib/money";
 import {
   Table,
   TableBody,
@@ -137,7 +138,6 @@ interface Props {
 
 export function TabelaDeCampanhas({ linhas, moeda, avisos }: Props) {
   const t = useT();
-  const tagDoIdioma = useTagDeIdioma();
 
   /**
    * A ordenação é ESCOLHA DE LEITURA, não dado: mora no componente e não
@@ -160,18 +160,10 @@ export function TabelaDeCampanhas({ linhas, moeda, avisos }: Props) {
    */
   const ressalvaDoConnectRate = avisos?.length ? avisos.join(" ") : undefined;
 
-  const dinheiro = (valor: number | null, casas = 2) => {
+  // A moeda escolhe o formato; `valor` vem na moeda inteira, e o formatador lê ×100.
+  const dinheiro = (valor: number | null) => {
     if (valor === null) return <span className="text-muted-foreground">{TRACO}</span>;
-    return (
-      <>
-        {valor.toLocaleString(tagDoIdioma, {
-          style: "currency",
-          currency: moeda,
-          minimumFractionDigits: casas,
-          maximumFractionDigits: casas,
-        })}
-      </>
-    );
+    return <>{formatValorDoNegocio(Math.round(valor * 100), moeda)}</>;
   };
 
   const estado = (valor: string | null) => {

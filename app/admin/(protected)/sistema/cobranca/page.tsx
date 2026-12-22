@@ -279,12 +279,12 @@ export default async function CobrancaPage({ searchParams }: CobrancaPageProps) 
                         {p.forSale ? t("Sim") : t("Não")}
                       </Badge>
                     </TableCell>
-                    <TableCell>{formatCentsBRL(p.priceMonthlyCents, tagDoIdioma)}</TableCell>
+                    <TableCell>{formatCentsBRL(p.priceMonthlyCents)}</TableCell>
                     <TableCell>
-                      {p.priceSemiannualCents === null ? t("não definido") : formatCentsBRL(p.priceSemiannualCents, tagDoIdioma)}
+                      {p.priceSemiannualCents === null ? t("não definido") : formatCentsBRL(p.priceSemiannualCents)}
                     </TableCell>
                     <TableCell>
-                      {p.priceYearlyCents === null ? t("não definido") : formatCentsBRL(p.priceYearlyCents, tagDoIdioma)}
+                      {p.priceYearlyCents === null ? t("não definido") : formatCentsBRL(p.priceYearlyCents)}
                     </TableCell>
                     <TableCell className="space-y-1">
                       <p className="text-xs text-muted-foreground">
@@ -399,7 +399,7 @@ export default async function CobrancaPage({ searchParams }: CobrancaPageProps) 
                     </TableCell>
                     <TableCell>{p.tipo === "assinatura" ? t("Assinatura") : t("Pacote de tokens")}</TableCell>
                     <TableCell>{p.metodo}</TableCell>
-                    <TableCell>{formatCentsBRL(p.amountCents, tagDoIdioma)}</TableCell>
+                    <TableCell>{formatCentsBRL(p.amountCents)}</TableCell>
                     <TableCell>
                       <Badge variant="neutral">{p.status}</Badge>
                     </TableCell>

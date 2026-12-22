@@ -196,7 +196,7 @@ export function UsageTable({ tenants, range, todos, semEmpresaMb }: UsageTablePr
                   {fmtNum(row.ai_tokens_total, tagDoIdioma)}
                 </TableCell>
                 <TableCell className="text-right text-sm font-medium tabular-nums">
-                  {fmtUSD(row.ai_cost_cents, tagDoIdioma)}
+                  {fmtUSD(row.ai_cost_cents)}
                 </TableCell>
                 {ligado ? (
                   <TableCell className="text-right text-sm tabular-nums">

@@ -139,10 +139,8 @@ describe("número no formato do idioma da pessoa (F)", () => {
     expect(container.textContent).not.toContain("200.000");
   });
 
-  it("a moeda continua a do negócio e só o formato muda", () => {
-    const compra = {
-      id: "l1",
-      lead_id: "l1",
+  it.each(["pt-BR", "en", "es"])("o formato do dinheiro segue a moeda, não o idioma (%s)", (idioma) => {
+    const base = {
       venda_id: null,
       pipeline_id: "p1",
       title: "Pacote",
@@ -150,11 +148,19 @@ describe("número no formato do idioma da pessoa (F)", () => {
       recurring_value_cents: null,
       recurring_period: null,
       recurring_months: null,
-      currency: "BRL",
       closed_at: "2026-05-10T12:00:00Z",
       campos: [],
     };
-    const { container } = em("en", <UltimasCompras compras={[compra]} />);
-    expect(container.textContent).toContain("R$1,729.00");
+    const { getAllByTestId } = em(
+      idioma,
+      <UltimasCompras
+        compras={[
+          { ...base, id: "l1", lead_id: "l1", currency: "BRL" },
+          { ...base, id: "l2", lead_id: "l2", currency: "USD" },
+        ]}
+      />,
+    );
+    const valores = getAllByTestId("compra-valor").map((el) => el.textContent?.replace(/\s/g, " "));
+    expect(valores).toEqual(["R$ 1.729,00", "$1,729.00"]);
   });
 });

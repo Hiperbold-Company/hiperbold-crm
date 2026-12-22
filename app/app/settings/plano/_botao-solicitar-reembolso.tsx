@@ -95,7 +95,7 @@ export function BotaoSolicitarReembolso({ pagamento }: { pagamento: PagamentoPar
             <div className="rounded-md border border-border p-3" data-testid="reembolso-pagamento">
               <p className="font-medium">{descricao}</p>
               <p className="text-muted-foreground">
-                {formatCentsBRL(pagamento.amountCents, tagDoIdioma)} · {t("pago em")} {pagoEm}
+                {formatCentsBRL(pagamento.amountCents)} · {t("pago em")} {pagoEm}
               </p>
             </div>
             <div className="space-y-1.5">

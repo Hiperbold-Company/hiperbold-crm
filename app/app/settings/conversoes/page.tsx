@@ -50,7 +50,6 @@ import {
   montarCodigoDeOrigemDoSite,
   TAMANHO_MAXIMO_DO_CODIGO,
 } from "@/lib/leads/origem-do-site";
-import { tagDeIdioma } from "@/lib/i18n/datas";
 import { formatCentsBRL } from "@/lib/money";
 import {
   faltaParaConectarOGoogleAds,
@@ -509,7 +508,7 @@ export default async function ConversoesPage({
                         <td className="p-3 whitespace-nowrap">
                           {p.valorCentavos === null
                             ? "—"
-                            : formatCentsBRL(p.valorCentavos, tagDeIdioma(idioma))}
+                            : formatCentsBRL(p.valorCentavos)}
                         </td>
                         <td className="p-3">
                           <span>{t(MOTIVO_LEGIVEL[p.motivo ?? ""] ?? p.motivo ?? "—")}</span>

@@ -94,7 +94,7 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
   No aplicativo instalado, tocar e segurar o ícone mostra atalhos para Chat, Agenda e Pipeline.
 
-- **Telas e avisos no seu idioma** Quem usa o CRM em inglês passa a ver traduzidos avisos, mensagens de erro e textos que ainda apareciam em português. Números, valores e datas das telas seguem o formato do seu idioma, sem mudar a moeda.
+- **Telas e avisos no seu idioma** Quem usa o CRM em inglês passa a ver traduzidos avisos, mensagens de erro e textos que ainda apareciam em português. Números e datas das telas seguem o formato do seu idioma. Valores em dinheiro seguem o formato da moeda.
 
 ## [2.34.1] — 2026-12-22
 

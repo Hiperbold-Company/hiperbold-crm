@@ -91,10 +91,10 @@ export function HealthGrid({ health }: HealthGridProps) {
   const aiPrimary =
     ai.percent_used !== null ? `${ai.percent_used}% ${t("usado")}` : t("Sem orçamento");
   const aiDetails = [
-    { label: t("Consumido"), value: formatCentsUSD(ai.consumed_cents, tagDoIdioma) },
+    { label: t("Consumido"), value: formatCentsUSD(ai.consumed_cents) },
     {
       label: t("Orçamento"),
-      value: ai.budget_cents ? formatCentsUSD(ai.budget_cents, tagDoIdioma) : t("Ilimitado"),
+      value: ai.budget_cents ? formatCentsUSD(ai.budget_cents) : t("Ilimitado"),
     },
     { label: t("Limite"), value: t(MODO_LABEL[ai.enforcement_mode]) },
   ];

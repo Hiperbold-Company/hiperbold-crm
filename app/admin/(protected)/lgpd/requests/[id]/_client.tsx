@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
+import { padraoDataComMes } from "@/lib/i18n/datas";
 import Link from "next/link";
 import { format } from "date-fns";
 import { CaretLeft } from "@/lib/ui/icons";
@@ -104,7 +105,7 @@ function SlaTimelineInline({ received_at, due_at, request_type, encerrado }: Sla
                   D+{m.day} — {m.label}
                 </p>
                 <p className="text-xs text-muted-foreground opacity-70">
-                  {format(milestoneDate, "dd 'de' MMM yyyy", { locale: localeDaData })}
+                  {format(milestoneDate, padraoDataComMes(localeDaData), { locale: localeDaData })}
                 </p>
               </div>
             </li>

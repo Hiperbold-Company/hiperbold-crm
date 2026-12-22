@@ -4,10 +4,11 @@ import { format } from "date-fns";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
-import { useLocaleDeData, useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
+import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { useUltimasCompras } from "@/hooks/contacts/useUltimasCompras";
 import type { CompraDoContato } from "@/lib/leads/compras-do-contato";
+import { formatValorDoNegocio } from "@/lib/money";
 import { rotuloDaRecorrencia } from "@/lib/leads/valor-recorrente";
 import { ArrowRight } from "@/lib/ui/icons";
 
@@ -35,7 +36,6 @@ export function UltimasCompras({
   onTentarDeNovo?: () => void;
 }) {
   const t = useT();
-  const tagDoIdioma = useTagDeIdioma();
   const localeDaData = useLocaleDeData();
 
   // Leitura que FALHA não vira "sem compras" — é o defeito que o painel inteiro
@@ -85,7 +85,7 @@ export function UltimasCompras({
                 {compra.title}
               </span>
               <span className="shrink-0 tabular-nums text-muted-foreground" data-testid="compra-valor">
-                {formatMoney(compra.value_cents, compra.currency, tagDoIdioma)}
+                {formatMoney(compra.value_cents, compra.currency)}
                 {recorrente && (
                   <span data-testid="compra-recorrente" className="ml-1">
                     + {recorrente}
@@ -143,12 +143,7 @@ export function UltimasComprasDoContato({ contactId }: { contactId: string }) {
   );
 }
 
-function formatMoney(cents: number | null, currency: string | null, tag: string): string {
+function formatMoney(cents: number | null, currency: string | null): string {
   if (cents == null) return "—";
-  const cur = currency ?? "BRL";
-  try {
-    return new Intl.NumberFormat(tag, { style: "currency", currency: cur }).format(cents / 100);
-  } catch {
-    return `${(cents / 100).toFixed(2)} ${cur}`;
-  }
+  return formatValorDoNegocio(cents, currency ?? "BRL");
 }

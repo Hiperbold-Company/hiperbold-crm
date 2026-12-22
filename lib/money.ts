@@ -110,8 +110,8 @@ export function parseReaisToCents(input: string, moeda: string = MOEDA_PADRAO): 
 }
 
 /** Centavos → "R$ 249,90". Para eco na tela do que foi entendido. */
-export function formatCentsBRL(cents: number, tag = "pt-BR"): string {
-  return (cents / 100).toLocaleString(tag, { style: "currency", currency: "BRL" });
+export function formatCentsBRL(cents: number): string {
+  return (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
 /**
@@ -130,8 +130,8 @@ export function formatCentsBRL(cents: number, tag = "pt-BR"): string {
  * mesma escolha de `emDolares` em `lib/agent-engine/edge/llm/orcamento.ts` —
  * mas ali ela não pode importar daqui (o módulo é do engine e roda no worker).
  */
-export function formatCentsUSD(cents: number, tag = "pt-BR"): string {
-  return ((cents ?? 0) / 100).toLocaleString(tag, { style: "currency", currency: "USD" });
+export function formatCentsUSD(cents: number): string {
+  return ((cents ?? 0) / 100).toLocaleString("pt-BR", { style: "currency", currency: "USD" });
 }
 
 /**

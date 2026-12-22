@@ -283,7 +283,7 @@ export function AuditClient() {
               <TableHead>{t("Ação")}</TableHead>
               <TableHead>{t("Recurso")}</TableHead>
               <TableHead>{t("ID da solicitação")}</TableHead>
-              <TableHead>Metadata</TableHead>
+              <TableHead>{t("Metadados")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

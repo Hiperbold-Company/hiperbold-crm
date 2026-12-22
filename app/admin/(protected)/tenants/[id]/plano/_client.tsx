@@ -1287,7 +1287,7 @@ export function TenantPlanoClient({
                             {pedido.tipo === "assinatura" ? t("Assinatura") : t("Pacote de tokens")}
                           </TableCell>
                           <TableCell>{pedido.metodo}</TableCell>
-                          <TableCell>{formatCentsBRL(pedido.amountCents, tagDoIdioma)}</TableCell>
+                          <TableCell>{formatCentsBRL(pedido.amountCents)}</TableCell>
                           <TableCell>
                             <Badge variant="neutral">{pedido.status}</Badge>
                           </TableCell>
@@ -1328,7 +1328,7 @@ export function TenantPlanoClient({
                           <TableCell>
                             <Badge variant="neutral">{pagamento.status}</Badge>
                           </TableCell>
-                          <TableCell>{formatCentsBRL(pagamento.grossCents, tagDoIdioma)}</TableCell>
+                          <TableCell>{formatCentsBRL(pagamento.grossCents)}</TableCell>
                           <TableCell>
                             <Badge variant={pagamento.origem === "asaas" ? "info" : "neutral"}>
                               {pagamento.origem === "asaas" ? t("Asaas") : t("Manual")}
@@ -1426,7 +1426,7 @@ export function TenantPlanoClient({
                         {p.status === "REFUNDED" ? t("Estornado") : t("Recebido")}
                       </Badge>
                     </TableCell>
-                    <TableCell>{formatCentsBRL(p.grossCents, tagDoIdioma)}</TableCell>
+                    <TableCell>{formatCentsBRL(p.grossCents)}</TableCell>
                     <TableCell>
                       {new Date(p.billingPeriodStart).toLocaleDateString(tagDoIdioma, { timeZone: FUSO_SP })} -{" "}
                       {ultimoDiaDoPeriodo(p.billingPeriodEnd).toLocaleDateString(tagDoIdioma, { timeZone: FUSO_SP })}
@@ -1480,7 +1480,7 @@ export function TenantPlanoClient({
                         {pacotesAtivos.map((p) => (
                           <SelectItem key={p.id} value={p.id}>
                             {`${p.nome} · ${p.tokens.toLocaleString(tagDoIdioma)} tokens`}
-                            {p.preco_cents !== null && ` · ${formatCentsBRL(p.preco_cents, tagDoIdioma)}`}
+                            {p.preco_cents !== null && ` · ${formatCentsBRL(p.preco_cents)}`}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -1793,20 +1793,20 @@ export function TenantPlanoClient({
           ) : (
             <div className="space-y-2 text-sm">
               <p>
-                {t("Receita do ciclo")}: <span className="font-medium">{formatCentsBRL(margem.margem.receitaTotalCents, tagDoIdioma)}</span>{" "}
+                {t("Receita do ciclo")}: <span className="font-medium">{formatCentsBRL(margem.margem.receitaTotalCents)}</span>{" "}
                 <span className="text-text-muted">
-                  ({t("plano")} {formatCentsBRL(margem.margem.receitaPlanoCents, tagDoIdioma)} · {t("adicionais")}{" "}
-                  {formatCentsBRL(margem.margem.receitaAdicionaisCents, tagDoIdioma)} · {t("créditos avulsos")}{" "}
-                  {formatCentsBRL(margem.margem.receitaCreditosCents, tagDoIdioma)})
+                  ({t("plano")} {formatCentsBRL(margem.margem.receitaPlanoCents)} · {t("adicionais")}{" "}
+                  {formatCentsBRL(margem.margem.receitaAdicionaisCents)} · {t("créditos avulsos")}{" "}
+                  {formatCentsBRL(margem.margem.receitaCreditosCents)})
                 </span>
               </p>
               <p>
                 {t("Custo conhecido do ciclo (dólar)")}:{" "}
-                <span className="font-medium">{formatCentsUSD(margem.margem.custoConhecidoCentsUsd, tagDoIdioma)}</span>
+                <span className="font-medium">{formatCentsUSD(margem.margem.custoConhecidoCentsUsd)}</span>
               </p>
               <p>
                 {t("Custo estimado do ciclo (dólar, pelo catálogo)")}:{" "}
-                <span className="font-medium">{formatCentsUSD(margem.margem.custoEstimadoCentsUsd, tagDoIdioma)}</span>{" "}
+                <span className="font-medium">{formatCentsUSD(margem.margem.custoEstimadoCentsUsd)}</span>{" "}
                 <span className="text-text-muted">
                   ({margem.margem.chamadasEstimadas} {t("chamada(s) sem custo real, precificadas pelo catálogo")})
                 </span>
@@ -1847,7 +1847,7 @@ export function TenantPlanoClient({
                 {adicionaisAtivos.map((a) => (
                   <TableRow key={a.id}>
                     <TableCell className="tabular-nums">{a.tokens_por_ciclo.toLocaleString(tagDoIdioma)}</TableCell>
-                    <TableCell>{a.valor_cents !== null ? formatCentsBRL(a.valor_cents, tagDoIdioma) : "-"}</TableCell>
+                    <TableCell>{a.valor_cents !== null ? formatCentsBRL(a.valor_cents) : "-"}</TableCell>
                     <TableCell className="max-w-xs truncate">{a.nota ?? "-"}</TableCell>
                     <TableCell>{new Date(a.created_at).toLocaleDateString(tagDoIdioma)}</TableCell>
                     {podeEscrever && (
@@ -1911,7 +1911,7 @@ export function TenantPlanoClient({
                           {linha.linhas > 1 && <span className="text-text-muted"> ({linha.linhas})</span>}
                         </TableCell>
                         <TableCell className="tabular-nums">{linha.tokens.toLocaleString(tagDoIdioma)}</TableCell>
-                        <TableCell>{linha.valorCents !== null ? formatCentsBRL(linha.valorCents, tagDoIdioma) : "-"}</TableCell>
+                        <TableCell>{linha.valorCents !== null ? formatCentsBRL(linha.valorCents) : "-"}</TableCell>
                         <TableCell className="max-w-xs truncate">{linha.nota ?? "-"}</TableCell>
                         <TableCell>{linha.autorNome ?? linha.autorEmail ?? "-"}</TableCell>
                       </TableRow>

@@ -54,7 +54,7 @@ export function UsageClient() {
             ? [
                 { rotulo: t("Mensagens"), valor: soma((e) => e.messages_count).toLocaleString(tagDoIdioma) },
                 { rotulo: t("Conversas"), valor: soma((e) => e.conversations_count).toLocaleString(tagDoIdioma) },
-                { rotulo: t("Custo AI"), valor: formatCentsUSD(soma((e) => e.ai_cost_cents), tagDoIdioma) },
+                { rotulo: t("Custo AI"), valor: formatCentsUSD(soma((e) => e.ai_cost_cents)) },
               ]
             : []
         }

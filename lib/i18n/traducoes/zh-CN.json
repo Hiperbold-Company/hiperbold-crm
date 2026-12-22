@@ -8433,6 +8433,7 @@
   "cobrança: leitura falhou ({codigo})": "计费：读取失败（{codigo}）",
   "Última alteração em {data}.": "最后修改于 {data}。",
   "ID do contato": "联系人 ID",
+  "(já cadastrada)": "（已保存）",
   "ID externo do cliente": "外部客户 ID",
   "Já existe um bloqueio para este dia e horário.": "该日期和时间已有占用。",
   "Você só pode alterar a sua própria agenda.": "您只能修改自己的日程。",

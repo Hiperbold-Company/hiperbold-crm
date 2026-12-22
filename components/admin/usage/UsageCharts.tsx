@@ -146,12 +146,12 @@ export function UsageCharts({ series }: UsageChartsProps) {
                 tickLine={false}
                 axisLine={false}
                 tickFormatter={(v: number) =>
-                  formatCurrency(v, tagDoIdioma)
+                  formatCurrency(v)
                 }
                 width={70}
               />
               <Tooltip
-                formatter={(value) => [formatCurrency(Number(value), tagDoIdioma), t("Custo")]}
+                formatter={(value) => [formatCurrency(Number(value)), t("Custo")]}
                 labelFormatter={(label) => formatDateTick(String(label), tagDoIdioma)}
                 contentStyle={{
                   borderRadius: "8px",
