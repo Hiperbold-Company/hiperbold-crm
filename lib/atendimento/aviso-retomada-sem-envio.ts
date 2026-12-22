@@ -16,6 +16,8 @@ import { encerrarRetomadaSemNegocio } from "@/lib/atendimento/negocio-da-retomad
  * foi cancelado de vez (`failed`): reagendado volta sozinho, e o que esgota as
  * tentativas já abre `job_dead` na fila.
  *
+ * Contato anonimizado não gera aviso: o texto pede para escrever a quem foi apagado.
+ *
  * Nunca lança: o aviso não pode refazer um turno que já terminou. Não toca no
  * job: retomada recusada não é reenviada nem reaberta.
  */
@@ -57,6 +59,11 @@ export async function avisarRetomadaSemEnvio(
     if (rows[0]?.nao_saiu !== true) return;
     // Vale também para o turno recusado antes de começar (fronteira trocada).
     if (await encerrarRetomadaSemNegocio(pool, job, log)) return;
+    const { rows: apagado } = await pool.query(
+      `select 1 from contacts where organization_id = $1 and id = $2 and is_anonymized`,
+      [job.organization_id, job.contact_id],
+    );
+    if (apagado.length > 0) return;
     await insertInboxItem(
       pool,
       job.organization_id,

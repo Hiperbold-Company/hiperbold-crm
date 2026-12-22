@@ -44,7 +44,7 @@ const rpcs: Array<{ nome: string; args: Record<string, unknown> | undefined }> =
  * filtra `status = 'open'` — sem o filtro, o falso devolve também os encerrados
  * (`negociosEncerrados`), e o teste pega quem esqueceu o filtro.
  */
-function bancoFalso(opts: { negociosAbertos?: string[]; negociosEncerrados?: string[]; maxRows?: number } = {}) {
+function bancoFalso(opts: { fichasUnidasA?: string[]; negociosAbertos?: string[]; negociosEncerrados?: string[]; maxRows?: number } = {}) {
   const abertos = opts.negociosAbertos ?? [];
   const encerrados = opts.negociosEncerrados ?? [];
   return {
@@ -80,6 +80,15 @@ function bancoFalso(opts: { negociosAbertos?: string[]; negociosEncerrados?: str
         },
         then(resolve: (v: unknown) => unknown) {
           consultas.push({ tabela, filtros });
+          const daUniao = filtros.find(([, col]) => col === "is_merged_into");
+          if (tabela === "contacts" && daUniao) {
+            const linhas = (opts.fichasUnidasA ?? []).filter((c) => [daUniao[2]].flat().includes(c));
+            return resolve(
+              cadeia._contagem
+                ? { count: linhas.length, error: null }
+                : { data: linhas.map((c) => ({ is_merged_into: c })), error: null },
+            );
+          }
           if (tabela === "contacts") {
             const ids = (filtros.find(([op, col]) => op === "in" && col === "id")?.[2] as string[]) ?? [];
             return resolve({
@@ -219,6 +228,43 @@ describe("a exclusão em lote pula o contato com negócio em aberto", () => {
     );
     expect([...r.bloqueados].sort()).toEqual([CONTATO, OUTRO].sort());
     expect(rpcs.some((x) => x.nome === "fn_excluir_contatos_em_lote")).toBe(false);
+  });
+});
+
+describe("contato que reúne outras fichas (migration 1310)", () => {
+  it("a lixeira responde 409 com o motivo e não apaga nada", async () => {
+    const { deleteContactHandler } = await import("@/app/api/v1/contacts/_handler");
+    bancoDoAdmin = bancoFalso({ fichasUnidasA: [CONTATO] });
+    await expect(deleteContactHandler(bancoFalso() as never, ctx(), CONTATO)).rejects.toMatchObject({
+      status: 409,
+      details: { por_tabela: { contacts: 1 } },
+    });
+    expect(rpcs.map((r) => r.nome)).not.toContain("fn_apagar_contato_com_historico");
+  });
+
+  it("a recusa do gatilho por corrida também diz o motivo", async () => {
+    const { deleteContactHandler } = await import("@/app/api/v1/contacts/_handler");
+    const banco = bancoFalso();
+    banco.rpc = () => Promise.resolve({ data: null, error: { code: "HB409", message: "contato_com_fichas_unidas" } }) as never;
+    await expect(deleteContactHandler(banco as never, ctx(), CONTATO)).rejects.toMatchObject({
+      status: 409,
+      details: { por_tabela: { contacts: 1 } },
+    });
+  });
+
+  it("no lote volta como bloqueado, e os outros seguem", async () => {
+    const { excluirContatosEmLote } = await import("@/lib/contacts/excluir-em-lote");
+    const r = await excluirContatosEmLote(bancoFalso({ fichasUnidasA: [CONTATO] }) as never, [CONTATO, OUTRO], {
+      organizationId: ORG,
+      requestId: "req-1",
+      metadataDoAtor: {},
+    });
+    expect(r).toMatchObject({ bloqueados: [CONTATO], excluidos: [OUTRO] });
+  });
+
+  it("a tela indica Anonimizar contato", async () => {
+    const { mensagemDeBloqueioPorVinculo } = await import("@/hooks/contacts/useDeleteContact");
+    expect(mensagemDeBloqueioPorVinculo({ por_tabela: { contacts: 2 } }, (s) => s)).toMatch(/Anonimizar contato/);
   });
 });
 

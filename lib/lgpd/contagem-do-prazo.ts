@@ -74,7 +74,7 @@
 
 import type { AdminLgpdStatus } from "@/hooks/useAdminLGPDRequests";
 
-import { diasDeAtraso, horasAteOFimDoPrazo } from "./sla";
+import { diasAtePrazo, diasDeAtraso, horasAteOFimDoPrazo } from "./sla";
 import { STATUS_ENCERRADOS_SET } from "./status-encerrados";
 
 /**
@@ -159,14 +159,18 @@ export function contagemDoPrazo(
  * O fim do dia guardado é a âncora, e a virada do atraso é a **mesma do selo**
  * (`diasDeAtraso`), não `horas < 0` — no instante exato do fim os dois discordam
  * por um milissegundo, e é o mesmo motivo que a contagem da plataforma documenta
- * logo acima. A magnitude continua saindo das horas.
+ * logo acima.
+ *
+ * O NÚMERO de dias é o do detalhe do pedido: `diasDeAtraso` e `diasAtePrazo`, em dias de
+ * calendário. Enquanto a lista dividia as horas por 24, a mesma linha dizia "1d atrasado" na
+ * lista e "2d em atraso" no detalhe (prazo 20/12, lida em 22/12 à tarde). Só o dia do prazo
+ * ("vence hoje" no detalhe) sai em horas, até o fim dele.
  *
  * ## O vocabulário NÃO muda
  *
- * As cinco formas de antes continuam as cinco de agora, e nenhuma frase nova entra
- * no dicionário: `—`, `atrasado hoje`, `Nd atrasado`, `em Nh`, `em Nd`. Muda a
- * âncora e o que cada uma significa — "atrasado hoje" passa a querer dizer
- * "menos de 24 h de atraso", em vez de "depois do início do dia do prazo".
+ * Nenhuma frase nova entra no dicionário: `—`, `Nd atrasado`, `em Nh`, `em Nd`. A forma
+ * "atrasado hoje" deixou de ser usada: com um dia de atraso o prazo venceu ontem, e a frase
+ * certa é "1d atrasado", o mesmo número do detalhe.
  *
  * ## O `urgent` também muda de âncora
  *
@@ -193,18 +197,11 @@ export function distanciaDoPrazo(
   const horas = horasAteOFimDoPrazo(dueAt, agora);
   if (horas === null) return { label: dueAt, urgent: false };
 
-  if (diasDeAtraso(dueAt, agora) > 0) {
-    const horasDeAtraso = -horas;
-    return {
-      label:
-        horasDeAtraso < 24
-          ? t("atrasado hoje")
-          : `${Math.floor(horasDeAtraso / 24)}${t("d atrasado")}`,
-      urgent: true,
-    };
-  }
+  const atraso = diasDeAtraso(dueAt, agora);
+  if (atraso > 0) return { label: `${atraso}${t("d atrasado")}`, urgent: true };
 
   const urgent = horas < 48;
-  if (horas < 24) return { label: `${t("em")} ${Math.floor(horas)}h`, urgent };
-  return { label: `${t("em")} ${Math.floor(horas / 24)}d`, urgent };
+  const faltam = diasAtePrazo(dueAt, agora);
+  if (faltam === 0) return { label: `${t("em")} ${Math.floor(horas)}h`, urgent };
+  return { label: `${t("em")} ${faltam}d`, urgent };
 }

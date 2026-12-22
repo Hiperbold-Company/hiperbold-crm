@@ -17,6 +17,8 @@ interface AnonymizeResponse {
     action: "anonymized" | "resumed" | "already_anonymized";
     redacted_lead_ids: string[];
     redacted_activities: number;
+    /** Fichas unidas a esta por uma fusão e anonimizadas agora. */
+    fichas_unidas: number;
   };
 }
 
