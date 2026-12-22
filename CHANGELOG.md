@@ -26,6 +26,8 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 - **Conexão que cai e volta várias vezes vira um aviso só** Quando a conexão cai, volta e cai de novo em até 10 minutos, a Central reabre o mesmo aviso e mostra a contagem ("3 quedas desde 13:19") em vez de criar outro. O aviso por e-mail continua como estava.
 
+- **Listas mostram o total e têm páginas** Equipe, Tokens, Propostas e Importações agora mostram quantos itens existem e permitem passar de página.
+
 ### Corrigido
 
 - **Responder um caso pelo WhatsApp usa um código curto** O aviso de caso pedia para digitar o identificador inteiro, com 36 caracteres. Agora o aviso mostra um código curto, como #0B1F, e o comando é "RESPONDER #0B1F" ou "PERGUNTAR #0B1F" seguido da sua mensagem. Avisos antigos, com o identificador inteiro, continuam funcionando.
