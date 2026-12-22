@@ -8,6 +8,94 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.35.0] — 2026-12-22
+
+### Adicionado
+
+- **Aviso de risco opcional antes de conectar por QR Code** Quem administra a instalação pode exigir um "Li e aceito" antes de cada conexão nova por QR Code e escrever o texto do aviso, no painel, em Recursos opcionais. O aceite fica registrado com a pessoa, a data e a versão do texto. Vem desligado; reconectar um número não pede o aceite.
+
+- **A mensagem agendada mostra e envia o arquivo que vai com ela** O balão da mensagem agendada mostra o arquivo que vai sair: miniatura para imagem, cartão com nome e tamanho para documento. O texto vira legenda e pode ficar vazio. Para trocar o arquivo, cancele e agende de novo.
+
+  Se o arquivo for apagado antes da hora, nada é enviado e o balão diz o motivo. Na mensagem que se repete, o mesmo arquivo vai em cada envio. Com a janela de 24 horas fechada, sai o modelo aprovado, sem o anexo.
+
+  Quando um contato é anonimizado, os arquivos agendados para ele também são apagados.
+
+- **O agente pode passar para a equipe quando o cliente manda áudio** Na tela do agente, no modo avançado, em "Quando ele entra em ação", ligue "Passar para a equipe quando o cliente mandar áudio". Quando chega um áudio, a IA não responde: a conversa vai para a equipe e aparece o aviso "Cliente mandou áudio — ouvir e responder" na Central. Para a IA voltar, use "Devolver ao automático" na conversa. A opção vem desligada, e desligada nada muda.
+
+- **Automação que começa quando um caso da Central é encerrado** Nas automações, o bloco Início ganhou o gatilho "Caso encerrado na Central". Você escolhe o desfecho: Resolvido, Passou para atendimento humano ou Encerrado sem necessidade.
+
+  Serve, por exemplo, para mover o negócio de etapa sozinho quando a equipe resolve o caso. Há um modelo pronto para isso em "Usar um modelo". O desfecho também pode ser usado nas condições e nos textos com {{gatilho.desfecho}}.
+
+- **Aviso quando um número começa conversas demais** Em números conectados por QR code, o Chat avisa quando a equipe inicia muitas conversas novas em pouco tempo, o que pode levar o WhatsApp a restringir o número. É só um aviso: nenhuma mensagem é bloqueada.
+
+- **Ctrl+F procura dentro da conversa aberta** Com uma conversa aberta no Chat, Ctrl+F (⌘F no Mac) abre a busca daquela conversa. Aperte de novo com a busca aberta para voltar ao campo dela, e Esc para voltar ao campo de mensagem.
+
+- **Enviar uma mensagem sem assinatura** Quem usa o nome do atendente nas mensagens agora pode mandar uma mensagem sem ele: abra a seta ao lado de "Enviar" ou use Ctrl+Shift+Enter. Serve para cupom, código ou rastreio, que o cliente copia. A mensagem fica marcada na conversa como "sem assinatura".
+
+- **Etiquetar várias conversas de uma vez** No Chat, selecione as conversas e use o botão "Etiquetar" da barra para adicionar ou remover uma etiqueta em todos os contatos de uma vez. Duas conversas do mesmo contato contam uma vez só.
+
+- **A foto do perfil pode ser enviada do computador ou do celular** Em Configurações › Perfil dá para enviar, trocar e remover a foto (PNG, JPG ou WebP). Usar um link continua possível, recolhido em "Usar um link em vez disso".
+
+- **Horário do agente por dia da semana, inclusive passando da meia-noite** Em IA › Agente, no modo Avançado, a caixa "Só atender em horário de funcionamento" agora tem uma linha para cada dia da semana, de segunda a domingo, cada uma com o seu horário. Dá para o agente atender só à noite (das 18:00 às 08:00 do dia seguinte) e o fim de semana inteiro, por exemplo.
+
+  Quando o fim é antes do início, o horário termina no dia seguinte, e a linha mostra "termina terça, 08:00". Com início igual ao fim, o agente atende o dia inteiro. Um dia desligado aparece como "Fechado". Dois atalhos preenchem a grade: "Copiar segunda para os dias úteis" e "Mesmo horário todos os dias". Embaixo da grade, uma frase resume o horário.
+
+  Antes, um horário como 18:00 às 08:00 era aceito na tela, mas o agente passava a responder a qualquer hora. Se o seu agente está assim, a caixa mostra um aviso, e o horário só começa a valer depois de salvar e publicar o agente.
+
+  Quando o horário passa das 22:00 ou começa antes das 07:00, a tela lembra que a janela de resposta do número, em Conexões, também precisa cobrir esses horários.
+
+- **O agente de IA enxerga as outras pessoas ligadas ao negócio** Quando o negócio tem outras pessoas ligadas a ele na ficha (o cônjuge, quem paga, o responsável financeiro), o agente de IA passa a saber quem são ao abrir o negócio: recebe o nome e o papel de cada uma. Assim ele entende quando o cliente fala "minha esposa" ou "quem vai pagar é meu pai".
+
+  O agente só vê as pessoas do negócio do cliente com quem está conversando. Não recebe telefone nem conversa dessas pessoas, e contatos anonimizados ou marcados como pessoais ficam de fora.
+
+  O agente só lê: ligar ou desligar pessoas do negócio continua sendo feito pela equipe, na ficha do negócio.
+
+- **Escolha quem atende primeiro em cada serviço da agenda** Na configuração do serviço, a lista de quem atende agora tem ordem. Quando mais de um profissional estiver livre no horário, a reserva vai para o primeiro da lista. Arraste ou use os botões Subir e Descer.
+
+  Quem já tem serviços configurados não precisa fazer nada: a distribuição segue como antes até alguém mudar a ordem.
+
+- **A previsão de vendas mostra os negócios com a data prevista vencida** Em Desempenho, a previsão avisa quantos negócios em aberto já passaram da data prevista e quanto somam, com link para o funil já filtrado. O total dos meses não muda. O código da moeda só aparece quando há mais de uma.
+
+- **Registrar venda em qualquer negócio** A ficha do negócio ganhou a seção "Vendas", e o menu do cartão, o item "Registrar venda". A venda leva valor, data e observação, vale em qualquer etapa e o mesmo negócio aceita várias (recompra).
+
+  Enquanto houver venda registrada, o valor do negócio é a soma delas. Sem venda, continua a soma dos produtos ou o valor digitado. Ao excluir a última venda, o valor de antes volta.
+
+  A venda conta na meta, no Desempenho e nas Origens no dia informado, mesmo sem marcar o negócio como ganho, e nunca conta duas vezes se ele for ganho depois. Empresa que não registra vendas vê os mesmos números de sempre.
+
+  Num negócio que já estava ganho, o valor original continua no mês do fechamento e a venda nova soma no dia dela. Marcar como ganho avisa quando as vendas registradas e o valor do negócio são diferentes, e marcar como perdido avisa que as vendas continuam contando. Os dois avisos valem também para vários negócios de uma vez.
+
+  A venda é de quem era o responsável pelo negócio quando ela foi registrada: passar o negócio para outra pessoa não muda a meta de quem vendeu.
+
+  Atendente ou acima registra. Exclui a venda quem a registrou, ou um gerente. Negócio com venda registrada só um gerente exclui, e nem o valor nem a moeda dele se editam à mão.
+
+  Quem já envia compras à Meta passa a enviar cada venda registrada, mesmo com o negócio aberto, com o valor, a moeda e o dia dela. Vale para contatos que vieram de anúncio da Meta. A Meta nunca recebe mais que o valor do negócio: ao ganhar, ou quando o valor muda depois, só vai o que ainda não foi enviado. Venda com mais de 7 dias não é aceita pela Meta e aparece no histórico com esse motivo. Venda excluída depois do envio continua contada na Meta.
+
+- **Responder sem sair do funil** Clicar na última mensagem de um cartão do funil agora abre a conversa numa janela por cima do quadro, com o mesmo campo de mensagem do Chat. Dá para minimizar, trocar de conversa sem perder o que foi digitado e fechar com o quadro no mesmo lugar. Para abrir no Chat em outra aba, use Ctrl+clique (⌘ no Mac).
+
+- **Respostas rápidas prontas no fim do primeiro acesso** A última tela do primeiro acesso oferece um conjunto de respostas rápidas para o tipo de negócio, em português, inglês ou espanhol. A pessoa escolhe quais quer, edita antes de criar e pode dizer "Agora não". O mesmo convite aparece em Respostas rápidas enquanto a empresa não tem nenhuma, para gerentes e administradores.
+
+- **Testar o agente com um contato cadastrado** Na aba Teste do agente, agora dá para escolher entre "Contato de exemplo" (nome e telefone digitados, como antes) e "Contato cadastrado". No segundo modo, você busca o contato pelo nome ou pelo telefone e o agente responde usando o nome, o telefone, o e-mail e as etiquetas da ficha dele, que vão ao modelo de IA do agente para montar a resposta.
+
+  Nada é enviado ao contato e nada muda na ficha, no negócio ou na conversa: o teste continua só mostrando o que o agente responderia. Contatos bloqueados, anonimizados, pessoais e grupos não aparecem na busca. Só administradores usam o teste com contato cadastrado, e só pela tela (não por token de integração).
+
+- **Desempenho mostra as vendas por anúncio** Na aba de origens entrou a visão por anúncio: contatos, negócios, vendas e valor de cada um, com o nome do anúncio quando ele é conhecido. O que não tem anúncio identificado aparece em linha própria.
+
+### Alterado
+
+- **A busca do Chat mostra primeiro a pessoa** Ao buscar no Chat, os contatos com aquele nome ou telefone aparecem primeiro, com o trecho encontrado em destaque. As conversas em que o texto só aparece nas mensagens vêm depois, com a data.
+
+- **A IA responde a mensagem pendente ao receber a conversa de volta** Quando alguém da equipe devolve a conversa à IA (pelo botão, em lote, por "Liberar" ou pelo comando `#on` no celular), ela tenta responder a última mensagem do cliente, se essa mensagem tem até 10 minutos e ficou sem resposta. Se é mais antiga, a IA espera o cliente escrever de novo. A devolução automática por prazo continua como era.
+
+### Corrigido
+
+- **Avisos pequenos mais fáceis de ler** Textos pequenos em amarelo ou verde de aviso ficaram mais escuros e legíveis. No celular, o botão "Usar o recomendado" agora quebra a linha em vez de passar da tela.
+
+- **Avisos no aparelho não param mais quando o navegador renova a inscrição** De tempos em tempos o navegador troca, sozinho, o endereço por onde entrega os avisos. O sistema agora acompanha essa troca, e os avisos continuam chegando sem precisar ligar de novo.
+
+  No aplicativo instalado, tocar e segurar o ícone mostra atalhos para Chat, Agenda e Pipeline.
+
+- **Telas e avisos no seu idioma** Quem usa o CRM em inglês passa a ver traduzidos avisos, mensagens de erro e textos que ainda apareciam em português. Números, valores e datas das telas seguem o formato do seu idioma, sem mudar a moeda.
+
 ## [2.34.1] — 2026-12-22
 
 ### Corrigido
@@ -16192,7 +16280,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.34.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.0...HEAD
+[2.35.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.34.1...v2.35.0
 [2.34.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.34.0...v2.34.1
 [2.34.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.33.1...v2.34.0
 [2.33.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.33.0...v2.33.1
