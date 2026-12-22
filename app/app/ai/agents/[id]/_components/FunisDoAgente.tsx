@@ -17,6 +17,10 @@
  *     normalmente. "Atendido e não registrado" não existe hoje.
  *  3. **Não usa jargão.** Nada de "escopo" nem de nome de coluna: o dono do
  *     negócio lê "mexer em negócio", que é o que de fato acontece.
+ *  4. **Devolve à tela o funil marcado que saiu da lista.** A lista só traz
+ *     funis vivos. O EXCLUÍDO que ficou em `pipeline_ids` faz o salvar recusar a
+ *     versão; o ARQUIVADO passa na validação, mas sumia da tela. Os dois
+ *     aparecem, com o desmarcar a um clique, e nunca saem em silêncio.
  */
 import { Checkbox } from "@/components/ui/checkbox";
 import Link from "next/link";
@@ -39,12 +43,17 @@ interface Props {
    * calar do que exibir "0 de 5" para todo funil só porque o dado não chegou.
    */
   cobertura?: CoberturaPorFunil;
+  /**
+   * Funis ARQUIVADOS que estão marcados. Vêm à parte de `funis`, que é a régua
+   * do funil de entrada e da cobertura.
+   */
+  arquivados?: FunilDaResposta[];
   value: string[];
   onChange: (ids: string[]) => void;
   disabled?: boolean;
 }
 
-export function FunisDoAgente({ funis, value, onChange, cobertura, disabled = false }: Props) {
+export function FunisDoAgente({ funis, arquivados = [], value, onChange, cobertura, disabled = false }: Props) {
   const t = useT();
   const marcados = new Set(value);
 
@@ -68,6 +77,13 @@ export function FunisDoAgente({ funis, value, onChange, cobertura, disabled = fa
     .filter((f) => marcados.has(f.id) && cobertura?.[f.id]?.mudo)
     .map((f) => f.name);
 
+  // Marcado e fora da lista viva. O arquivado só volta quando está MARCADO; o
+  // que não está em lista nenhuma foi EXCLUÍDO, e é ele que faz o salvar recusar.
+  const vivos = new Set(funis.map((f) => f.id));
+  const arquivadosMarcados = arquivados.filter((f) => marcados.has(f.id) && !vivos.has(f.id));
+  const naTela = new Set([...vivos, ...arquivadosMarcados.map((f) => f.id)]);
+  const excluidos = value.filter((id) => !naTela.has(id));
+
   return (
     <Card className="space-y-3 p-4">
       <div>
@@ -83,9 +99,10 @@ export function FunisDoAgente({ funis, value, onChange, cobertura, disabled = fa
         <p className="text-xs text-muted-foreground">
           {t("Você ainda não tem nenhum funil. Crie um em Funis para poder liberar o assistente.")}
         </p>
-      ) : (
+      ) : null}
+      {funis.length > 0 || arquivadosMarcados.length > 0 ? (
         <div className="space-y-2" data-testid="agente-funis">
-          {funis.map((f) => (
+          {[...funis, ...arquivadosMarcados].map((f) => (
             <div key={f.id} className="flex items-center gap-2">
               {/* O mesmo `Checkbox` do ToolPicker e das outras seções desta página. */}
               <Checkbox
@@ -99,6 +116,14 @@ export function FunisDoAgente({ funis, value, onChange, cobertura, disabled = fa
               />
               <Label htmlFor={`funil-${f.id}`} className="text-sm font-normal">
                 {f.name}
+                {!vivos.has(f.id) ? (
+                  <span
+                    data-testid={`funil-${f.id}-arquivado`}
+                    className="ml-2 text-xs text-muted-foreground"
+                  >
+                    {t("(arquivado em Funis)")}
+                  </span>
+                ) : null}
                 {f.is_default ? (
                   <span className="ml-2 text-xs text-muted-foreground">
                     {t("(é para cá que vão as conversas novas)")}
@@ -119,7 +144,24 @@ export function FunisDoAgente({ funis, value, onChange, cobertura, disabled = fa
             </div>
           ))}
         </div>
-      )}
+      ) : null}
+
+      {excluidos.length > 0 ? (
+        <p data-testid="agente-funil-excluido" className="text-xs text-warning-fg">
+          {excluidos.length === 1
+            ? t("Um funil marcado aqui foi excluído e impede salvar o assistente.")
+            : t("Funis marcados aqui foram excluídos e impedem salvar o assistente.")}{" "}
+          <button
+            type="button"
+            data-testid="agente-funil-excluido-desmarcar"
+            className="font-medium text-foreground underline underline-offset-4"
+            onClick={() => onChange(value.filter((id) => !excluidos.includes(id)))}
+            disabled={disabled}
+          >
+            {t("Desmarque para voltar a salvar.")}
+          </button>
+        </p>
+      ) : null}
 
       {value.length === 0 ? (
         <p data-testid="agente-sem-funil" className="text-xs text-muted-foreground">

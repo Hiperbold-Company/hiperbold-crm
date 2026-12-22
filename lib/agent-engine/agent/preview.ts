@@ -198,6 +198,8 @@ export const SCENARIO_READS = new Set([
   // em "vou confirmar e te retorno". Dado de contato/lead continua fora daqui.
   'crm_search_products',
   'crm_search_knowledge',
+  // A memória (regras da casa) também é da organização, não de um contato.
+  'crm_get_org_memory',
 ]);
 /**
  * A cadeia do Testar (sandbox): a de produção, com DOIS vetos rebaixados a aviso.

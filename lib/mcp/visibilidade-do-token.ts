@@ -100,6 +100,8 @@ export const FERRAMENTAS_SEM_DONO: ReadonlySet<string> = new Set([
   "crm_set_custom_field",
   // Ficha do contato, como `crm_set_custom_field`; só no turno do agente.
   "crm_update_contact",
+  // Cadastro novo por integração (oficial #6080): contato não tem dono por atendente.
+  "crm_create_contact",
   "crm_describe_external_data",
   "crm_query_external_data",
   "crm_list_available_attendants",
