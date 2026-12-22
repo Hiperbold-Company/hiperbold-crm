@@ -278,3 +278,26 @@ describe("horário ligado sem nenhum dia ligado", () => {
     expect(parse(null).success).toBe(true);
   });
 });
+
+describe("fuso que não existe (auditoria do item 161)", () => {
+  // O motor lê fuso inexistente como "sem janela" (ver "fuso inválido com grade ⇒
+  // sem janela" acima): gravá-lo faria a IA responder a qualquer hora com a tela
+  // mostrando o horário salvo. O servidor recusa na entrada.
+  const parse = (timezone: string) =>
+    versionCreateSchema.shape.trigger_config.safeParse({
+      events: ["message"],
+      filters: { business_hours: { timezone, start: "08:00", end: "18:00", weekdays: [1] } },
+    });
+
+  it.each(["Lua/Base", "America/Sao_Paul", "", "   "])("recusa %j com a frase clara", (fuso) => {
+    const r = parse(fuso);
+    expect(r.success).toBe(false);
+    expect(JSON.stringify(r.error?.issues)).toContain(
+      "Fuso horário inválido. Escolha um fuso da lista, como America/Sao_Paulo.",
+    );
+  });
+
+  it.each([FUSO, "America/Manaus", "Europe/Lisbon", "UTC"])("aceita %s", (fuso) => {
+    expect(parse(fuso).success).toBe(true);
+  });
+});

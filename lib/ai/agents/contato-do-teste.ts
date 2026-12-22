@@ -17,8 +17,8 @@
  * campo restrito, e o que o teste não lê não tem como vazar ao modelo.
  *
  * A organização vem SEMPRE da sessão (ou do token) resolvida pela rota, nunca
- * do corpo. Contato de outra empresa, anonimizado, bloqueado, pessoal, grupo
- * ou lápide de fusão devolve `null` — a mesma resposta de "não existe", para
+ * do corpo. Contato de outra empresa, anonimizado, bloqueado, pessoal, grupo,
+ * "sempre atendimento humano" (`ai_opt_out`) ou lápide de fusão devolve `null` — a mesma resposta de "não existe", para
  * não revelar que o id existe em algum lugar.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -39,7 +39,7 @@ export interface ContatoCadastradoDoTeste {
 
 /** As colunas que o teste lê. Mudar esta lista muda o aviso da tela (`TestPanel`). */
 export const COLUNAS_DO_CONTATO_DO_TESTE =
-  "id, organization_id, name, display_name, phone_number, email, tags, kind, is_blocked, is_anonymized, is_personal, is_merged_into";
+  "id, organization_id, name, display_name, phone_number, email, tags, kind, is_blocked, is_anonymized, is_personal, is_merged_into, ai_opt_out";
 
 interface LinhaDoContato {
   id: string;
@@ -54,6 +54,7 @@ interface LinhaDoContato {
   is_anonymized: boolean | null;
   is_personal: boolean | null;
   is_merged_into: string | null;
+  ai_opt_out: boolean | null;
 }
 
 /** Fora do teste: o que não é pessoa operável da base. Repete o WHERE em memória (defesa dupla). */
@@ -64,7 +65,10 @@ function contatoUtilizavel(c: LinhaDoContato, organizationId: string): boolean {
     c.is_blocked !== true &&
     c.is_anonymized !== true &&
     c.is_personal !== true &&
-    c.is_merged_into === null
+    c.is_merged_into === null &&
+    // "Sempre atendimento humano": a IA não atende esta pessoa, então o teste
+    // do agente também não a usa como identidade (auditoria do item 99).
+    c.ai_opt_out !== true
   );
 }
 
@@ -83,6 +87,7 @@ export async function resolverContatoDoTeste(
     .eq("is_anonymized", false)
     .eq("is_personal", false)
     .is("is_merged_into", null)
+    .eq("ai_opt_out", false)
     .maybeSingle();
   if (error || !data) return null;
   const linha = data as unknown as LinhaDoContato;
@@ -134,8 +139,8 @@ export const LIMITE_DA_BUSCA_DO_TESTE = 8;
 /**
  * A busca do seletor. Reusa `consultaDeContatos` — a MESMA régua da lista de
  * contatos (busca sem acento, telefones extras, só `kind=person`, sem lápide
- * de fusão, pessoais fora) — e acrescenta o que o teste exige: sem bloqueado
- * e sem anonimizado. O telefone sai mascarado.
+ * de fusão, pessoais fora) — e acrescenta o que o teste exige: sem bloqueado,
+ * sem anonimizado e sem "sempre atendimento humano" (`ai_opt_out`). O telefone sai mascarado.
  */
 export async function buscarContatosParaOTeste(
   db: SupabaseClient,
@@ -154,7 +159,10 @@ export async function buscarContatosParaOTeste(
     requestId,
     somenteOperaveis: true,
   });
+  // Filtra no banco, antes do limite: só em memória, quem a IA não atende
+  // consumiria as vagas da lista.
   const { data, error } = await query
+    .eq("ai_opt_out", false)
     .order("last_activity_at", { ascending: false, nullsFirst: false })
     .order("id", { ascending: false })
     .limit(LIMITE_DA_BUSCA_DO_TESTE);

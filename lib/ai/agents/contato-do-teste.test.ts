@@ -37,6 +37,7 @@ function base(id: string, over: Linha = {}): Linha {
     is_anonymized: false,
     is_personal: false,
     is_merged_into: null,
+    ai_opt_out: false,
     ...over,
   };
 }
@@ -49,6 +50,8 @@ const LINHAS: Linha[] = [
   base("c-pessoal", { is_personal: true }),
   base("c-grupo", { kind: "whatsapp_group" }),
   base("c-fundido", { is_merged_into: "c-ok" }),
+  // "Sempre atendimento humano": a IA não atende, o teste não usa (auditoria do item 99).
+  base("c-humano", { ai_opt_out: true }),
 ];
 
 /** Dublê de PostgREST: `eq`/`is` filtram; o resto encadeia. `aplicaFiltros=false` simula WHERE perdido. */
@@ -95,14 +98,14 @@ describe("resolverContatoDoTeste", () => {
     expect(COLUNAS_DO_CONTATO_DO_TESTE).not.toContain("custom_fields");
   });
 
-  it.each(["c-outra", "c-bloq", "c-anon", "c-pessoal", "c-grupo", "c-fundido", "nao-existe"])(
+  it.each(["c-outra", "c-bloq", "c-anon", "c-pessoal", "c-grupo", "c-fundido", "c-humano", "nao-existe"])(
     "%s responde como não encontrado",
     async (id) => {
       expect(await resolverContatoDoTeste(banco(LINHAS, []) as never, ORG, id)).toBeNull();
     },
   );
 
-  it.each(["c-outra", "c-bloq", "c-anon", "c-pessoal", "c-grupo", "c-fundido"])(
+  it.each(["c-outra", "c-bloq", "c-anon", "c-pessoal", "c-grupo", "c-fundido", "c-humano"])(
     "%s fica fora mesmo se o WHERE se perder (regra repetida em memória)",
     async (id) => {
       const linhas = LINHAS.filter((l) => l.id === id);
@@ -154,5 +157,19 @@ describe("piso e máscara", () => {
     expect(mascararTelefoneDoMeio("98765-4321")).toBe("••••-4321");
     expect(mascararTelefoneDoMeio("12")).toBe("••••");
     expect(mascararTelefoneDoMeio(null)).toBeNull();
+  });
+});
+
+describe("contato com \"sempre atendimento humano\" (ai_opt_out)", () => {
+  it("fica fora da busca e o select lê a coluna", async () => {
+    const selects: string[] = [];
+    const r = await buscarContatosParaOTeste(banco(LINHAS, selects) as never, ORG, "req", "ana");
+    expect(r.map((c) => c.id)).toEqual(["c-ok"]);
+    expect(COLUNAS_DO_CONTATO_DO_TESTE).toContain("ai_opt_out");
+  });
+
+  it("fica fora da busca mesmo se o banco devolver (regra repetida em memória)", async () => {
+    const linhas = LINHAS.filter((l) => l.id === "c-humano");
+    expect(await buscarContatosParaOTeste(banco(linhas, [], false) as never, ORG, "req", "ana")).toEqual([]);
   });
 });

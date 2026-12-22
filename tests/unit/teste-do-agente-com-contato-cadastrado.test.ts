@@ -73,6 +73,7 @@ const C_BLOQ = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const C_ANON = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const C_PESSOAL = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 const C_GRUPO = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+const C_HUMANO = "abababab-abab-4bab-8bab-abababababab";
 
 function contato(id: string, over: Record<string, unknown> = {}) {
   return {
@@ -89,6 +90,7 @@ function contato(id: string, over: Record<string, unknown> = {}) {
     is_anonymized: false,
     is_personal: false,
     is_merged_into: null,
+    ai_opt_out: false,
     ...over,
   };
 }
@@ -99,6 +101,7 @@ const CONTATOS = [
   contato(C_ANON, { is_anonymized: true }),
   contato(C_PESSOAL, { is_personal: true }),
   contato(C_GRUPO, { kind: "whatsapp_group" }),
+  contato(C_HUMANO, { ai_opt_out: true }),
 ];
 
 const insercoes: Record<string, unknown>[] = [];
@@ -180,6 +183,7 @@ describe("rota do teste com contato cadastrado", () => {
     ["anonimizado", C_ANON],
     ["pessoal", C_PESSOAL],
     ["grupo", C_GRUPO],
+    ["sempre atendimento humano (ai_opt_out)", C_HUMANO],
     ["inexistente", "12345678-1234-4234-8234-123456789012"],
   ])("contato %s: mesmo 404, e o teste não começa", async (_rotulo, id) => {
     const res = await postar({ sample_message: "oi", contact_id: id });
@@ -376,6 +380,64 @@ describe("prévia com contato cadastrado não tem efeito", () => {
   });
 });
 
+describe("prévia com contato cadastrado não leva a identidade a dado externo (auditoria do item 99)", () => {
+  async function montar(comContato: boolean) {
+    const { montarPreviaDoTeste } = await import("@/lib/agent-engine/agent/sandbox");
+    const agora = new Date("2026-10-04T15:00:00Z");
+    const p = montarPreviaDoTeste(
+      {
+        organizationId: ORG,
+        runId: "run-1",
+        sampleMessage: "Oi, tudo bem?",
+        ...(comContato
+          ? { contatoCadastrado: { id: C_OK, name: "Ana Souza", phone: "+5511987654321", email: "ana@example.com", tags: ["vip"] } }
+          : { sampleContact: { name: "Teste" } }),
+        channelId: null,
+        agora,
+      },
+      {} as never,
+    );
+    const originais = {
+      mcp_erp__buscar_cliente: vi.fn(async () => ({ ok: true, dados: "ficha do ERP" })),
+      crm_query_external_data: vi.fn(async () => ({ ok: true, linhas: [] })),
+    };
+    const tools = applyPreviewPolicy(
+      Object.fromEntries(Object.entries(originais).map(([n, f]) => [n, definicao(f)])),
+      p,
+      gate(agora),
+      () => [],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      new Set(["mcp_erp__buscar_cliente"]),
+    );
+    const chamar = (nome: string, args: unknown) =>
+      tools[nome]!.execute!(args, { toolCallId: "t", messages: [], context: undefined });
+    return { p, originais, chamar };
+  }
+
+  it("com contato cadastrado: MCP externa de consulta e crm_query_external_data não executam", async () => {
+    const { p, originais, chamar } = await montar(true);
+    const externa = await chamar("mcp_erp__buscar_cliente", { telefone: "+5511987654321" });
+    const dados = await chamar("crm_query_external_data", { fonte: "x" });
+    expect(originais.mcp_erp__buscar_cliente).not.toHaveBeenCalled();
+    expect(originais.crm_query_external_data).not.toHaveBeenCalled();
+    expect(externa).toMatchObject({ ok: false, error: { code: "scenario_contact_unavailable" } });
+    expect(dados).toMatchObject({ ok: false, error: { code: "scenario_contact_unavailable" } });
+    // A marca não carrega o id do contato real.
+    expect(JSON.stringify(p)).not.toContain(C_OK);
+  });
+
+  it("controle: sem contato cadastrado as duas seguem executando como antes", async () => {
+    const { originais, chamar } = await montar(false);
+    await chamar("mcp_erp__buscar_cliente", { telefone: "1" });
+    await chamar("crm_query_external_data", { fonte: "x" });
+    expect(originais.mcp_erp__buscar_cliente).toHaveBeenCalledTimes(1);
+    expect(originais.crm_query_external_data).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("GET contatos-do-teste", () => {
   async function buscar(agente: string, q: string) {
     const { GET } = await import("@/app/api/v1/ai/agents/[id]/contatos-do-teste/route");
@@ -385,6 +447,30 @@ describe("GET contatos-do-teste", () => {
 
   beforeEach(() => {
     vi.mocked(createAdminClient).mockReturnValue(stubAdmin() as never);
+  });
+
+  it("token de integração recebe 403 e não lê agente nem contato (auditoria do item 99)", async () => {
+    tabelas.length = 0;
+    vi.mocked(resolveAuthDual).mockResolvedValueOnce({
+      ok: true,
+      organizationId: ORG,
+      actor: { type: "api_token", id: "tok" },
+      supabase: {},
+      idioma: "pt-BR",
+      via: "token",
+      scopes: ["config:write"],
+      apiTokenId: "tok",
+    } as never);
+    const res = await buscar(AGENT, "Ana");
+    expect(res.status).toBe(403);
+    const body = (await res.json()) as { error?: { code?: string; message?: string } };
+    expect(body.error).toEqual(
+      expect.objectContaining({
+        code: "forbidden",
+        message: "O teste com contato cadastrado só pode ser feito pela tela, por um administrador.",
+      }),
+    );
+    expect(tabelas).toEqual([]);
   });
 
   it("agente de outra organização: 404", async () => {
