@@ -126,6 +126,7 @@ function instalarServidor() {
     if (metodo === "GET" && url === "/instance/status") {
       return resposta(200, { instance: { id: "inst-1", ...servidor.estado } });
     }
+    if (metodo === "GET" && url === "/instance/proxy") return resposta(200, { mode: "internal", proxy_managed_country: "us" });
     if (metodo === "GET" && url === "/instance/all") return resposta(200, servidor.todas);
     if (metodo === "DELETE" && url === "/instance") return servidor.apagar();
     if (metodo === "POST" && url === "/instance/disconnect") return servidor.desconectar();

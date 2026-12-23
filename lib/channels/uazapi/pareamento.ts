@@ -12,11 +12,19 @@
  *
  *   POST   /instance/create   header `admintoken`, corpo { name }  -> { token, instance }
  *   GET    /instance/all      header `admintoken` (só para achar uma instância órfã pelo nome)
- *   POST   /instance/connect  header `token`, corpo {} (QR) ou { phone } (código de pareamento)
+ *   POST   /instance/connect  header `token`, corpo {} (QR) ou { phone } (código de pareamento), mais a
+ *                             região quando ela precisa mudar
+ *   GET    /instance/proxy    header `token`  -> mode, proxy_managed_country (por `./regiao`)
+ *   GET    /proxy-managed/cities  sem token, catálogo público de cidades (por `./regiao`)
  *   GET    /instance/status   header `token`  -> instance.status, qrcode, paircode, owner
  *   POST   /instance/disconnect header `token` (só para encerrar um fluxo de QR em `connecting`)
  *   DELETE /instance          header `token`  (200, ou 202 quando a exclusão é assíncrona)
  *   POST   /webhook           header `token`, action "add" (por `registrarWebhookUazapi`)
+ *
+ * "Região" são `proxy_managed_country`, `proxy_managed_state` e `proxy_managed_city`: de que país e
+ * cidade a sessão sai. Quem decide é `./regiao`. Ela vai só no `connect`, nunca no `create`: repetir
+ * um connect não duplica nada, repetir uma criação poderia. E ela nunca impede a conexão: se o pedido
+ * com região não der certo, ele é refeito UMA vez sem ela (`pedirConexao`).
  *
  * ─── A ordem, e por que a linha nasce PRIMEIRO ──────────────────────────────
  *
@@ -83,6 +91,7 @@ import {
   registrarWebhookUazapi,
 } from "./conexao";
 import { normalizarServidorUazapi } from "./credentials";
+import { camposDaRegiao, regiaoParaNumeroNovo, regiaoParaReconectar, type Regiao } from "./regiao";
 
 /**
  * No máximo este tanto de pareamentos em andamento por organização. O número que
@@ -103,6 +112,21 @@ const CARENCIA_DO_PRIMEIRO_ESTADO_MS = 20_000;
 /** Teto de pendências tratadas por rodada de limpeza. */
 const LOTE_DA_LIMPEZA = 25;
 const PRAZO_MS = 20_000;
+
+/** O navegador desiste do pedido em 30 s: o fluxo que muda a região termina antes. */
+export const PRAZO_DO_FLUXO_COM_REGIAO_MS = 26_000;
+/** Quanto a primeira tentativa, com região, pode demorar. */
+const PRAZO_DA_TENTATIVA_COM_REGIAO_MS = 8_000;
+/** O que tem de sobrar depois dela para reler o estado e repetir sem região. */
+const FOLGA_PARA_REPETIR_MS = 10_000;
+/** Recusas que não são da região (ou que repetir só pioraria): o pedido não é refeito. */
+const RECUSAS_ALHEIAS_A_REGIAO = [401, 403, 404, 409, 429];
+
+/** O prazo de uma chamada: o de sempre, ou o que resta do fluxo se for menos. */
+const prazoAte = (ate: number | undefined): number =>
+  ate === undefined ? PRAZO_MS : Math.min(PRAZO_MS, Math.max(1_000, ate - Date.now()));
+/** Ainda dá para tentar com região e, se falhar, repetir sem ela? */
+const cabeTentarComRegiao = (ate: number): boolean => ate - Date.now() >= FOLGA_PARA_REPETIR_MS + 3_000;
 
 /**
  * O que SOBRA no `metadata`: só texto de tela e o instante do último pedido de QR,
@@ -165,6 +189,7 @@ async function chamarServidor(
   metodo: "GET" | "POST" | "DELETE",
   caminho: string,
   corpo?: Record<string, unknown>,
+  prazoMs: number = PRAZO_MS,
 ): Promise<{ res: Response; json: unknown }> {
   // A mesma régua de destino das outras saídas para o servidor: o endereço da
   // instalação também não pode apontar para a rede interna nem seguir redirect
@@ -177,7 +202,7 @@ async function chamarServidor(
       ...cabecalhos,
     },
     ...(corpo ? { body: JSON.stringify(corpo) } : {}),
-    signal: AbortSignal.timeout(PRAZO_MS),
+    signal: AbortSignal.timeout(prazoMs),
   });
   return { res, json: await res.json().catch(() => null) };
 }
@@ -301,6 +326,8 @@ export type Conexao =
       codigo: string | null;
       /** O servidor respondeu 409: já havia um fluxo de conexão em andamento e nada novo foi gerado. */
       emAndamento?: boolean;
+      /** O pedido com região não deu certo: quem pedir de novo no mesmo fluxo vai sem ela. */
+      regiaoRecusada?: boolean;
     }
   | {
       ok: false;
@@ -312,38 +339,83 @@ export type Conexao =
 export const FRASE_CODIGO_NAO_SAIU =
   "Não foi possível gerar o código agora. Leia o QR Code ou tente de novo em instantes.";
 
-/** Exportada para a reconexão (`./reconexao`), que pede o QR na MESMA instância. */
+export interface OpcoesDaConexao {
+  /** Só quando a região da instância precisa mudar (`regiaoParaReconectar`). */
+  regiao?: Regiao | null;
+  /** Até quando (epoch ms) o fluxo inteiro tem de terminar. */
+  ate?: number;
+  /** Instância criada agora: ninguém leu QR nenhum, então ela não pode estar conectada. */
+  recemCriada?: boolean;
+}
+
+/**
+ * Exportada para a reconexão (`./reconexao`), que pede o QR na MESMA instância.
+ *
+ * Com região, a primeira tentativa é curta. Se falhar por algo que possa ser da região (ou não
+ * responder), o estado é relido antes de repetir sem ela: o pedido pode ter sido aceito, e uma
+ * instância conectada nunca é tocada.
+ */
 export async function pedirConexao(
   baseUrl: string,
   token: string,
   telefone: string | null,
+  { regiao = null, ate, recemCriada = false }: OpcoesDaConexao = {},
 ): Promise<Conexao> {
-  try {
-    const { res, json } = await chamarServidor(
-      baseUrl,
-      { token },
-      "POST",
-      "/instance/connect",
-      telefone ? { phone: telefone } : {},
+  const conectar = async (daRegiao: Regiao | null, prazoMs: number) => {
+    try {
+      return await chamarServidor(
+        baseUrl,
+        { token },
+        "POST",
+        "/instance/connect",
+        { ...(telefone ? { phone: telefone } : {}), ...camposDaRegiao(daRegiao) },
+        prazoMs,
+      );
+    } catch {
+      return null;
+    }
+  };
+
+  let marca: { regiaoRecusada?: boolean } = {};
+  if (regiao && (ate === undefined || cabeTentarComRegiao(ate))) {
+    const primeira = await conectar(
+      regiao,
+      Math.min(PRAZO_DA_TENTATIVA_COM_REGIAO_MS, prazoAte(ate) - (ate === undefined ? 0 : FOLGA_PARA_REPETIR_MS)),
     );
-    // 409: já existe um fluxo de conexão em andamento. O QR vigente sai do /status.
-    if (res.status === 409) return { ok: true, qr: null, codigo: null, emAndamento: true };
-    if (!res.ok) return { ok: false };
-    const instancia = ((json as Json)?.instance ?? null) as Json;
-    return {
-      ok: true,
-      qr: normalizarQr(instancia?.qrcode),
-      codigo: normalizarCodigo(instancia?.paircode),
-    };
-  } catch {
-    return { ok: false };
+    if (primeira && (primeira.res.ok || RECUSAS_ALHEIAS_A_REGIAO.includes(primeira.res.status))) {
+      return lerResposta(primeira);
+    }
+    logger.warn("[pareamento-qr] o pedido com região não deu certo; seguindo sem ela", {
+      status: primeira?.res.status ?? "sem_resposta",
+    });
+    marca = { regiaoRecusada: true };
+    const lida = await lerInstancia(baseUrl, token, Math.min(5_000, prazoAte(ate)));
+    if (!lida && !recemCriada) return { ok: false };
+    if (lida?.estado === "connected") return { ok: true, qr: null, codigo: null, ...marca };
+    if (lida?.estado === "connecting" && (telefone ? lida.codigo : lida.qr)) {
+      return { ok: true, qr: telefone ? null : lida.qr, codigo: telefone ? lida.codigo : null, ...marca };
+    }
   }
+  const resposta = await conectar(null, prazoAte(ate));
+  return resposta ? { ...lerResposta(resposta), ...marca } : { ok: false };
+}
+
+function lerResposta({ res, json }: { res: Response; json: unknown }): Conexao {
+  // 409: já existe um fluxo de conexão em andamento. O QR vigente sai do /status.
+  if (res.status === 409) return { ok: true, qr: null, codigo: null, emAndamento: true };
+  if (!res.ok) return { ok: false };
+  const instancia = ((json as Json)?.instance ?? null) as Json;
+  return {
+    ok: true,
+    qr: normalizarQr(instancia?.qrcode),
+    codigo: normalizarCodigo(instancia?.paircode),
+  };
 }
 
 /** Encerra o que a instância tiver (fluxo de QR ou aparelho conectado). Exportada para a reconexão. */
-export async function desconectarFluxo(baseUrl: string, token: string): Promise<boolean> {
+export async function desconectarFluxo(baseUrl: string, token: string, prazoMs?: number): Promise<boolean> {
   try {
-    const { res } = await chamarServidor(baseUrl, { token }, "POST", "/instance/disconnect");
+    const { res } = await chamarServidor(baseUrl, { token }, "POST", "/instance/disconnect", undefined, prazoMs);
     return res.ok;
   } catch {
     return false;
@@ -368,18 +440,23 @@ export async function pedirCodigoDePareamento(
   baseUrl: string,
   token: string,
   telefone: string,
+  opcoes: OpcoesDaConexao = {},
 ): Promise<Conexao> {
-  const primeira = await pedirConexao(baseUrl, token, telefone);
+  const { ate } = opcoes;
+  const primeira = await pedirConexao(baseUrl, token, telefone, opcoes);
   if (!primeira.ok || primeira.codigo || !primeira.emAndamento) return primeira;
 
-  const lida = await lerInstancia(baseUrl, token);
+  const lida = await lerInstancia(baseUrl, token, prazoAte(ate));
   if (!lida) return { ok: false };
   if (lida.codigo) return { ok: true, qr: null, codigo: lida.codigo };
   if (lida.estado === "connected") return primeira;
   if (lida.estado !== "connecting") return { ok: false, motivo: "sem_codigo" };
 
-  if (!(await desconectarFluxo(baseUrl, token))) return { ok: false, motivo: "sem_codigo" };
-  const segunda = await pedirConexao(baseUrl, token, telefone);
+  if (!(await desconectarFluxo(baseUrl, token, prazoAte(ate)))) return { ok: false, motivo: "sem_codigo" };
+  const segunda = await pedirConexao(baseUrl, token, telefone, {
+    ...opcoes,
+    ...(primeira.regiaoRecusada ? { regiao: null } : {}),
+  });
   if (!segunda.ok) return segunda;
   if (segunda.emAndamento && !segunda.codigo) return { ok: false, motivo: "sem_codigo" };
   return segunda;
@@ -396,9 +473,13 @@ export interface InstanciaLida {
 }
 
 /** Exportada para a reconexão (`./reconexao`). */
-export async function lerInstancia(baseUrl: string, token: string): Promise<InstanciaLida | null> {
+export async function lerInstancia(
+  baseUrl: string,
+  token: string,
+  prazoMs?: number,
+): Promise<InstanciaLida | null> {
   try {
-    const { res, json } = await chamarServidor(baseUrl, { token }, "GET", "/instance/status");
+    const { res, json } = await chamarServidor(baseUrl, { token }, "GET", "/instance/status", undefined, prazoMs);
     if (!res.ok) return null;
     const instancia = ((json as Json)?.instance ?? null) as Json;
     if (!instancia) return null;
@@ -759,6 +840,7 @@ export async function iniciarPareamento(
     idioma?: Idioma;
   },
 ): Promise<({ ok: true } & PareamentoEmAndamento) | FalhaDoPareamento> {
+  const ate = Date.now() + PRAZO_DO_FLUXO_COM_REGIAO_MS;
   const cfg = await configuracaoDoPareamento();
   if (!cfg) return falha(404, "not_found", "Recurso indisponível nesta instalação.");
 
@@ -846,7 +928,13 @@ export async function iniciarPareamento(
       instanceId,
     });
 
-  // 2) A instância no servidor.
+  // 2) A instância no servidor. A região é decidida enquanto isso (nunca lança), para não somar espera.
+  const decisaoDaRegiao = regiaoParaNumeroNovo(admin, {
+    organizationId: orgId,
+    sessaoId,
+    baseUrl: cfg.servidor,
+    telefoneDigitado: input.telefone ?? null,
+  });
   const criada = await criarInstanciaNoServidor(cfg, nome);
   if (!criada.ok) {
     if (criada.motivo === "incerta") await desistir(null, null);
@@ -919,8 +1007,15 @@ export async function iniciarPareamento(
     );
   }
 
-  // 4) Pedir o QR (ou o código de pareamento, com o número).
-  const conexao = await pedirConexao(cfg.servidor, criada.token, telefone);
+  // 4) Pedir o QR (ou o código de pareamento, com o número), já na região certa. Se a criação demorou
+  // demais para caber a tentativa com região, segue sem ela, como sempre foi; gerar outro QR a corrige.
+  const regiao = await decisaoDaRegiao;
+  const conexao = await pedirConexao(
+    cfg.servidor,
+    criada.token,
+    telefone,
+    regiao && cabeTentarComRegiao(ate) ? { regiao, ate, recemCriada: true } : {},
+  );
   if (!conexao.ok) {
     await desistir(criada.token, criada.instanceId);
     return falha(502, "upstream_unavailable", FRASE_SERVIDOR_FORA);
@@ -1023,6 +1118,7 @@ export async function renovarPareamento(
   admin: SupabaseClient,
   input: { organizationId: string; id: string; telefone?: string | null },
 ): Promise<PareamentoEmAndamento | FalhaDoPareamento> {
+  const ate = Date.now() + PRAZO_DO_FLUXO_COM_REGIAO_MS;
   const linha = await acharSessao(admin, input.organizationId, input.id);
   if (!linha) return falha(404, "not_found", "Conexão não encontrada.");
   if (!pareamentoEstaPendente(linha))
@@ -1048,9 +1144,26 @@ export async function renovarPareamento(
     if (limite) return limite;
   }
 
-  const conexao = telefone
-    ? await pedirCodigoDePareamento(linha.uazapi_base_url, token, telefone)
-    : await pedirConexao(linha.uazapi_base_url, token, null);
+  const regiao = await regiaoParaReconectar(admin, {
+    organizationId: input.organizationId,
+    sessaoId: linha.id,
+    baseUrl: linha.uazapi_base_url,
+    token,
+    telefoneDigitado: input.telefone ?? null,
+    numeroGravado: linha.phone_number,
+    pendente: true,
+  });
+  // O cliente pode ter lido o QR enquanto a região era decidida: instância conectada não é tocada, e a
+  // verificação da tela conclui. Estado ilegível NÃO recusa o pedido, ao contrário da reconexão: aqui
+  // nunca se leu o estado, e um número ainda não conectado não tem o que perder. Só a região não vai.
+  const lida = await lerInstancia(linha.uazapi_base_url, token, Math.min(5_000, prazoAte(ate)));
+  const opcoes: OpcoesDaConexao = regiao && lida ? { regiao, ate } : {};
+  const conexao: Conexao =
+    lida?.estado === "connected"
+      ? { ok: true, qr: null, codigo: null }
+      : telefone
+        ? await pedirCodigoDePareamento(linha.uazapi_base_url, token, telefone, opcoes)
+        : await pedirConexao(linha.uazapi_base_url, token, null, opcoes);
   if (!conexao.ok) {
     return conexao.motivo === "sem_codigo"
       ? falha(409, "state_conflict", FRASE_CODIGO_NAO_SAIU)

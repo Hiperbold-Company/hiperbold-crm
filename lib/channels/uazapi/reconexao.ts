@@ -51,8 +51,10 @@ import {
   lerInstancia,
   pedirCodigoDePareamento,
   pedirConexao,
+  PRAZO_DO_FLUXO_COM_REGIAO_MS,
   type InstanciaLida,
 } from "./pareamento";
+import { regiaoParaReconectar } from "./regiao";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -195,6 +197,7 @@ export async function iniciarReconexao(
     manterNumero?: boolean;
   },
 ): Promise<EstadoDaReconexao | FalhaDaReconexao> {
+  const ate = Date.now() + PRAZO_DO_FLUXO_COM_REGIAO_MS;
   const linha = await acharConexao(admin, input.organizationId, input.id);
   if (!linha) return falha(404, "not_found", "Conexão não encontrada.");
 
@@ -211,11 +214,30 @@ export async function iniciarReconexao(
     return concluir(admin, linha, acesso, antes, input.urlDoWebhook, input.manterNumero === true);
   }
 
+  // A região segue o número; `null` = deixar como está. Decidir pode levar alguns segundos, então o
+  // estado é SEMPRE relido, com ou sem região: instância que conectou nesse meio tempo não é tocada, e
+  // sem saber o estado não se pede conexão (falha fechado, como na primeira leitura).
+  const regiao = await regiaoParaReconectar(admin, {
+    organizationId: linha.organization_id,
+    sessaoId: linha.id,
+    baseUrl: acesso.baseUrl,
+    token: acesso.token,
+    telefoneDigitado: input.telefone ?? null,
+    numeroGravado: linha.phone_number ?? antes.telefone,
+    pendente: false,
+  });
+  const agora = await lerInstancia(acesso.baseUrl, acesso.token, Math.min(10_000, Math.max(1_000, ate - Date.now())));
+  if (!agora) return falha(502, "upstream_unavailable", FRASE_SERVIDOR_FORA_AGORA);
+  if (agora.estado === "connected") {
+    return concluir(admin, linha, acesso, agora, input.urlDoWebhook, input.manterNumero === true);
+  }
+  const opcoes = regiao ? { regiao, ate } : {};
+
   // Com o número, o pedido de código reinicia o fluxo de QR em andamento quando preciso (ver
   // `pedirCodigoDePareamento`); se ainda assim não vier código, a tela diz, em vez de ficar calada.
   const conexao = telefone
-    ? await pedirCodigoDePareamento(acesso.baseUrl, acesso.token, telefone)
-    : await pedirConexao(acesso.baseUrl, acesso.token, null);
+    ? await pedirCodigoDePareamento(acesso.baseUrl, acesso.token, telefone, opcoes)
+    : await pedirConexao(acesso.baseUrl, acesso.token, null, opcoes);
   if (!conexao.ok) {
     return conexao.motivo === "sem_codigo"
       ? falha(409, "state_conflict", FRASE_CODIGO_NAO_SAIU)

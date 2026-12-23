@@ -67,6 +67,7 @@ function instalarServidor() {
     const url = String(input).replace(SERVIDOR, "");
     const metodo = init?.method ?? "GET";
     if (metodo === "GET" && url === "/instance/status") return resposta(200, { instance: { id: "inst-1", ...estadoNoServidor } });
+    if (metodo === "GET" && url === "/instance/proxy") return resposta(200, { mode: "internal", proxy_managed_country: "br" });
     if (metodo === "POST" && url === "/instance/connect") return respostaDoConnect();
     if (url === "/webhook" && metodo === "GET") return resposta(200, []);
     if (url === "/webhook" && metodo === "POST") {
@@ -222,6 +223,8 @@ describe("código pelo número com um QR já em andamento (409 do servidor)", ()
             : { id: "inst-1", status: "disconnected", qrcode: "", owner: "" },
         });
       }
+      // A região já é a do número (+1 352, Flórida): nada a informar.
+      if (metodo === "GET" && url === "/instance/proxy") return resposta(200, { mode: "internal", proxy_managed_country: "us" });
       if (metodo === "POST" && url === "/instance/disconnect") {
         fluxoDeQr = false;
         return resposta(200, { response: "Disconnected" });
@@ -242,6 +245,8 @@ describe("código pelo número com um QR já em andamento (409 do servidor)", ()
 
     expect(r).toEqual({ id: ID, estado: "aguardando", qr: null, codigo: CODIGO });
     expect(chamadas().map((c) => `${c.metodo} ${c.url}`)).toEqual([
+      "GET /instance/status",
+      "GET /instance/proxy",
       "GET /instance/status",
       "POST /instance/connect",
       "GET /instance/status",
@@ -269,8 +274,9 @@ describe("código pelo número com um QR já em andamento (409 do servidor)", ()
   });
 
   it("o número conectou entre o pedido e a releitura: NÃO desconecta", async () => {
-    // 1ª leitura (antes do pedido): QR em andamento; 2ª (depois do 409): já conectado.
+    // 1ª e 2ª leituras (antes do pedido): QR em andamento; 3ª (depois do 409): já conectado.
     estados = [
+      { status: "connecting", qrcode: QR, owner: "" },
       { status: "connecting", qrcode: QR, owner: "" },
       { status: "connected", owner: "5511988887777", profileName: "Loja" },
     ];
@@ -283,6 +289,7 @@ describe("código pelo número com um QR já em andamento (409 do servidor)", ()
 
   it("o /status já traz o código depois do 409: usa-o, sem desconectar", async () => {
     estados = [
+      { status: "connecting", qrcode: QR, owner: "" },
       { status: "connecting", qrcode: QR, owner: "" },
       { status: "connecting", qrcode: "", paircode: CODIGO, owner: "" },
     ];
