@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.35.4] — 2026-12-23
+
+### Corrigido
+
+- **O WhatsApp conectado por QR Code sai para a internet na região do número** Todo número conectado por QR Code usava um endereço de internet do Brasil, mesmo quando era de outro país. Agora, ao conectar um número novo ou reconectar um que caiu, a região segue o número. Sem o número informado, vale o país cadastrado na empresa. Nos Estados Unidos, ela segue também o estado do código de área. Números do Brasil continuam como estavam, e uma região escolhida à mão no mesmo país é mantida. Quem já está conectado não é tocado: a região só muda na próxima reconexão. Se não houver região disponível para aquele país, a conexão é feita normalmente, como antes. Não é preciso mudar nada para atualizar.
+
 ## [2.35.3] — 2026-12-23
 
 ### Corrigido
@@ -16329,7 +16335,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.3...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.4...HEAD
+[2.35.4]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.3...v2.35.4
 [2.35.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.2...v2.35.3
 [2.35.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.1...v2.35.2
 [2.35.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.0...v2.35.1
