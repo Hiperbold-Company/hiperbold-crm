@@ -8,6 +8,19 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.35.3] — 2026-12-23
+
+### Corrigido
+
+- **Excluir negócio não consulta mais Propostas quando ela está desligada** Em empresas sem Propostas, abrir a confirmação de excluir um negócio fazia uma consulta que sempre falhava, sem ninguém ver. Agora ela nem é feita. Não é preciso mudar nada para atualizar.
+
+- **A IA pausada por uma pessoa não volta antes da hora** Quem usa a devolução automática por prazo pausava a IA numa conversa já parada e ela podia voltar na rodada seguinte. Agora o prazo conta a partir da pausa. E a resposta da IA que ainda esperava a conexão voltar não sai mais depois que alguém pausa. No rodízio, a conversa em que alguém pausou a IA depois da entrega fica com quem está, em vez de voltar à fila. Não é preciso mudar nada para atualizar.
+
+- **Sugestão de retomada não sai para negócio que já fechou** Quando a IA só sugere e a equipe aprova, a mensagem para retomar um contato agora confere o
+  negócio na hora da aprovação e de novo na hora do envio. Se ele foi ganho, perdido, excluído ou
+  trocou de contato, a mensagem não sai, quem aprovou vê o motivo na conversa e o histórico do
+  negócio registra o que houve. As outras sugestões continuam como antes.
+
 ## [2.35.2] — 2026-12-23
 
 ### Corrigido
@@ -16315,7 +16328,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.2...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.3...HEAD
+[2.35.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.2...v2.35.3
 [2.35.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.1...v2.35.2
 [2.35.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.0...v2.35.1
 [2.35.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.34.1...v2.35.0
