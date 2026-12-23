@@ -137,12 +137,21 @@ jobs:
       - name: Deploy de app, worker e scheduler
         run: |
           set -euo pipefail
+          # Um serviço que passa do tempo limite não pode deixar os seguintes na versão antiga.
+          falhou=""
           for servico in app worker scheduler; do
             echo "deploy: $servico"
-            curl -sS --fail-with-body -X POST "${{ secrets.EASYPANEL_URL }}/api/trpc/services.app.deployService" \
+            if ! curl -sS --fail-with-body -X POST "${{ secrets.EASYPANEL_URL }}/api/trpc/services.app.deployService" \
               -H "Authorization: Bearer ${{ secrets.EASYPANEL_API_KEY }}" \
               -H "Content-Type: application/json" \
               -d "{\"json\":{\"projectName\":\"${{ vars.EASYPANEL_PROJETO }}\",\"serviceName\":\"$servico\"}}" \
-              > /dev/null
+              > /dev/null; then
+              echo "::error::deploy de $servico não confirmado"
+              falhou="$falhou $servico"
+            fi
           done
+          if [ -n "$falhou" ]; then
+            echo "não confirmados:$falhou"
+            exit 1
+          fi
           echo "deploy pedido para os três serviços"
