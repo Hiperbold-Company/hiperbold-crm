@@ -96,7 +96,7 @@ export interface RecursoOpcional {
   /** O módulo da instalação — o próprio (nível instalação) ou o que o recurso exige. */
   modulo?: ModuloOpcional;
   capacidade?: CapacidadeDaOrganizacao;
-  /** Só `servidor`: o que fazer, em uma linha. */
+  /** Uma linha: em `servidor`, o que fazer para ligar; com `ligaAqui`, onde a função aparece depois de ligada. */
   comoLigar?: string;
   ler?: (f: FontesDeEstado) => EstadoDoRecurso;
 }

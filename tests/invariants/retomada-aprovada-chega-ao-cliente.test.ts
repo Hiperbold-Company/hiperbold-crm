@@ -207,10 +207,21 @@ const naoEnviadas = async (c: Caso) =>
   ).rows;
 
 /** O ciclo do worker: claim, trava, turno e, no erro, a disposição real. */
-async function rodarFila(contato: string): Promise<string> {
+async function rodarFila(
+  contato: string,
+  /** `enquantoEscreve`: o que muda no CRM com o modelo já trabalhando. `canalReal`: a borda de envio de verdade. */
+  o: {
+    enquantoEscreve?: () => Promise<unknown>;
+    canalReal?: boolean;
+    /** O que o modelo manda em cada passo, e o que muda antes dele. Sem isto, uma mensagem só. */
+    passos?: Array<{ antes?: (job: string) => Promise<unknown>; textos: string[] }>;
+    /** O turno termina em erro transitório: a fila tentaria de novo. */
+    podeFalhar?: boolean;
+  } = {},
+): Promise<string> {
   const [job] = await m.queue.claimJobs(pool, { workerId: "retomada", maxConcurrency: 1 });
   expect(job?.contact_id).toBe(contato);
-  let mandou = false;
+  let passo = 0;
   // Um texto por cliente: o antibanimento veta o terceiro idêntico no mesmo número.
   const texto = `Oi! Ainda posso ajudar com o pedido ${contato.slice(0, 8)}?`;
   const uso = {
@@ -219,7 +230,7 @@ async function rodarFila(contato: string): Promise<string> {
   };
   const log = m.logger.createLogger();
   const handler = m.followup.createFollowupTurnHandler({
-    crmCfg: { supabase: {} as never },
+    crmCfg: { supabase: (o.canalReal ? mocks.banco : {}) as never },
     llmCfg: { openrouterApiKey: "fake" },
     knobs: {
       historyLimit: 10,
@@ -238,12 +249,16 @@ async function rodarFila(contato: string): Promise<string> {
     },
     log,
     registry: m.providers.createFakeRegistry((async () => {
-      if (!mandou) {
-        mandou = true;
+      const atual = (o.passos ?? [{ antes: o.enquantoEscreve, textos: [texto] }])[passo++];
+      if (atual) {
+        await atual.antes?.(job!.id);
         return {
-          content: [
-            { type: "tool-call", toolCallId: "c1", toolName: "send_message", input: JSON.stringify({ body: texto }) },
-          ],
+          content: atual.textos.map((body, i) => ({
+            type: "tool-call",
+            toolCallId: `c${passo}-${i}`,
+            toolName: "send_message",
+            input: JSON.stringify({ body }),
+          })),
           finishReason: { unified: "tool-calls", raw: undefined },
           usage: uso,
           warnings: [],
@@ -258,7 +273,7 @@ async function rodarFila(contato: string): Promise<string> {
         warnings: [],
       };
     }) as never),
-    channel: () => ({
+    ...(o.canalReal ? {} : { channel: () => ({
       channel: "captura",
       send: async (i: { body: string }) => {
         enviados.push(i.body);
@@ -273,7 +288,7 @@ async function rodarFila(contato: string): Promise<string> {
       sessionHealth: async () => ({ healthy: true, status: "WORKING" }),
       capabilities: () => ({ freeform: true, media: true, audio: true }),
       costPerMessage: () => ({ currency: "BRL", cents: 0 }),
-    }),
+    }) }),
     clock: () => new Date("2026-09-04T17:30:00Z"),
     sleep: async () => {},
   } as never);
@@ -283,6 +298,7 @@ async function rodarFila(contato: string): Promise<string> {
   } catch (err) {
     // A régua de `terminal` do worker: fronteira velha ou veto permanente.
     const terminal = (err as Error).message === "service_boundary_stale" || (err as { terminal?: unknown }).terminal === true;
+    if (!terminal && o.podeFalhar) return job!.id;
     if (!terminal) throw err;
     await m.dispor.disporJobAposFalha(pool, job!, "retomada", err, true, log);
   }
@@ -295,6 +311,8 @@ const disparar = () =>
     { batchSize: 10, staggerWindowMs: 0, retryBaseMs: 1000, now: () => Date.now() + 1000 },
     m.logger.createLogger(),
   );
+const recibos = async (job: string) =>
+  (await pool.query(`select 1 from send_ledger where organization_id = $1 and job_id = $2`, [ORG, job])).rows.length;
 const statusDo = async (job: string) =>
   (await pool.query<{ status: string }>(`select status from job_queue where id = $1`, [job])).rows[0]!.status;
 
@@ -491,6 +509,16 @@ describe("a retomada aprovada sai, com a fronteira do atendimento capturada na a
     expect((await decidir(outro)).envio_agendado).toBe(true);
   });
 
+  it("recibo aberto que nunca virou mensagem não conta nas 24 h", async () => {
+    const c = await novoCaso();
+    const outro = await outroNegocio(c);
+    await decidir(c);
+    await disparar();
+    const job = await rodarFila(c.contato);
+    await pool.query(`update send_ledger set status = 'requested' where job_id = $1`, [job]);
+    expect((await decidir(outro)).envio_agendado).toBe(true);
+  });
+
   it("a retomada que falhou não impede a próxima", async () => {
     const c = await novoCaso();
     const outro = await outroNegocio(c);
@@ -499,6 +527,120 @@ describe("a retomada aprovada sai, com a fronteira do atendimento capturada na a
     const job = await rodarFila(c.contato);
     await pool.query(`update send_ledger set status = 'failed' where job_id = $1`, [job]);
     expect((await decidir(outro)).envio_agendado).toBe(true);
+  });
+
+  /** A pessoa aprova a sugestão pendente da conversa, como a tela faz. Devolve o job do envio. */
+  async function aprovarSugestao(c: Caso): Promise<string> {
+    const { rows } = await pool.query<{ id: string; revision: string; edited_body: string }>(
+      `select id, revision::text, edited_body from ai_reply_drafts
+        where organization_id = $1 and conversation_id = $2 and status = 'pending'`,
+      [ORG, c.conversa],
+    );
+    expect(rows).toHaveLength(1);
+    const tx = await pool.connect();
+    try {
+      await tx.query("begin");
+      await tx.query("set local role authenticated");
+      await tx.query("select set_config('request.jwt.claims', $1, true)", [
+        JSON.stringify({ sub: USUARIO, role: "authenticated", aal: "aal1" }),
+      ]);
+      const aprovada = await tx.query<{ job: string }>("select fn_reply_action($1,$2,$3,'approve',$4,null) as job", [
+        ORG,
+        rows[0]!.id,
+        rows[0]!.revision,
+        rows[0]!.edited_body,
+      ]);
+      await tx.query("commit");
+      return aprovada.rows[0]!.job;
+    } finally {
+      tx.release();
+    }
+  }
+  /** O desfecho do envio aprovado: o recibo aceito e o trabalho concluído. */
+  async function sugestaoSaiu(c: Caso, job: string) {
+    await pool.query(
+      `insert into send_ledger (organization_id, contact_id, job_id, seq, body_hash, status) values ($1,$2,$3,1,'h','accepted')`,
+      [ORG, c.contato, job],
+    );
+    await pool.query(`update job_queue set status = 'done' where id = $1`, [job]);
+  }
+
+  it("agente assistido: a sugestão aprovada conta nas 24 h como o envio automático", async () => {
+    await pool.query(`update ai_agents set operation_mode = 'assisted' where id = $1`, [AGENTE]);
+    const c = await novoCaso();
+    const outro = await outroNegocio(c);
+    await decidir(c);
+    await disparar();
+    await rodarFila(c.contato);
+    expect(enviados).toEqual([]);
+
+    const job = await aprovarSugestao(c);
+    // Aprovada e ainda na fila: vale como a retomada automática que ainda não saiu.
+    expect(await decidir(outro)).toMatchObject({ status: "pending", envio_agendado: false, motivo: "retorno_ja_agendado" });
+    await sugestaoSaiu(c, job);
+    expect(await decidir(outro)).toMatchObject({ status: "pending", envio_agendado: false, motivo: "retomada_recente" });
+
+    await pool.query(`update send_ledger set updated_at = now() - interval '25 hours' where job_id = $1`, [job]);
+    expect((await decidir(outro)).envio_agendado).toBe(true);
+  });
+
+  it("agente assistido: resposta aprovada que não veio de uma retomada não conta", async () => {
+    await pool.query(`update ai_agents set operation_mode = 'assisted' where id = $1`, [AGENTE]);
+    const c = await novoCaso();
+    await pool.query(`select fn_service_begin($1,$2)`, [ORG, c.contato]);
+    const { rows } = await pool.query<{ id: string }>(`select id from fn_reply_begin($1,$2,$3,$4,$5)`, [
+      ORG,
+      c.conversa,
+      AGENTE,
+      VERSAO,
+      crypto.randomUUID(),
+    ]);
+    await pool.query(`update ai_reply_drafts set status = 'pending', original_body = 'Oi', edited_body = 'Oi' where id = $1`, [rows[0]!.id]);
+    await sugestaoSaiu(c, await aprovarSugestao(c));
+    expect((await decidir(c)).envio_agendado).toBe(true);
+  });
+
+  const vinculo = async (job: string) =>
+    (await pool.query<{ v: string | null }>(`select payload->>'reply_draft_id' as v from job_queue where id = $1`, [job])).rows[0]!.v;
+
+  it("agente assistido: a retomada que encontra uma resposta comum já aprovada não a conta como sua", async () => {
+    await pool.query(`update ai_agents set operation_mode = 'assisted' where id = $1`, [AGENTE]);
+    const c = await novoCaso();
+    const outro = await outroNegocio(c);
+    await decidir(c);
+    await disparar();
+    const { rows } = await pool.query<{ id: string }>(`select id from fn_reply_begin($1,$2,$3,$4,$5)`, [
+      ORG,
+      c.conversa,
+      AGENTE,
+      VERSAO,
+      crypto.randomUUID(),
+    ]);
+    await pool.query(`update ai_reply_drafts set status = 'pending', original_body = 'Oi', edited_body = 'Oi' where id = $1`, [rows[0]!.id]);
+    const aprovada = await aprovarSugestao(c);
+    await sugestaoSaiu(c, aprovada);
+
+    const job = await rodarFila(c.contato);
+    expect((await pool.query(`select id from ai_reply_drafts where conversation_id = $1`, [c.conversa])).rows).toEqual([{ id: rows[0]!.id }]);
+    expect(await vinculo(job)).toBeNull();
+    expect((await decidir(outro)).envio_agendado).toBe(true);
+  });
+
+  it("agente assistido: a nova tentativa do mesmo trabalho não perde o vínculo da sugestão já aprovada", async () => {
+    await pool.query(`update ai_agents set operation_mode = 'assisted' where id = $1`, [AGENTE]);
+    const c = await novoCaso();
+    const outro = await outroNegocio(c);
+    await decidir(c);
+    await disparar();
+    const job = await rodarFila(c.contato);
+    const primeiro = await vinculo(job);
+    expect(primeiro).not.toBeNull();
+    await sugestaoSaiu(c, await aprovarSugestao(c));
+
+    await pool.query(`update job_queue set status = 'pending', run_after = now(), attempts = 0 where id = $1`, [job]);
+    expect(await rodarFila(c.contato)).toBe(job);
+    expect(await vinculo(job)).toBe(primeiro);
+    expect(await decidir(outro)).toMatchObject({ envio_agendado: false, motivo: "retomada_recente" });
   });
 
   it("o aceite só existe junto com o agendamento: interrompido no meio, a proposta segue esperando", async () => {
@@ -787,6 +929,114 @@ describe("a falha depois da aprovação aparece na Central", () => {
     expect(await avisos(c.contato)).toEqual([]);
     // O negócio conta o que houve; o excluído não tem onde.
     expect(await naoEnviadas(c)).toEqual(nome === "foi excluído" ? [] : [NAO_ENVIADA]);
+  });
+
+  it("controle: com o negócio aberto, a borda de envio real registra a mensagem", async () => {
+    const c = await novoCaso();
+    await decidir(c);
+    await disparar();
+    const job = await rodarFila(c.contato, { canalReal: true });
+    expect(await recibos(job)).toBe(1);
+    expect(await naoEnviadas(c)).toEqual([]);
+  });
+
+  it.each<[string, (c: Caso) => Promise<unknown>]>([
+    ["é ganho", (c) => pool.query(`update crm_leads set status = 'won', closed_at = now() where id = $1`, [c.negocio])],
+    ["é perdido", (c) => pool.query(`update crm_leads set status = 'lost', lost_reason = 'price', closed_at = now() where id = $1`, [c.negocio])],
+    [
+      "muda de contato",
+      async (c) => pool.query(`update crm_leads set contact_id = $2 where id = $1`, [c.negocio, (await novoCaso()).contato]),
+    ],
+  ])("o negócio %s ENQUANTO a IA escreve: nada sai, e o negócio conta o motivo uma vez", async (_nome, mudar) => {
+    const c = await novoCaso();
+    await decidir(c);
+    await disparar();
+    const job = await rodarFila(c.contato, { canalReal: true, enquantoEscreve: () => mudar(c) });
+    // Nem recibo: um 'requested' ainda sairia depois e contaria como retomada.
+    expect(await recibos(job)).toBe(0);
+    expect(await statusDo(job)).toBe("done");
+    expect(await avisos(c.contato)).toEqual([]);
+    expect(await naoEnviadas(c)).toEqual([NAO_ENVIADA]);
+  });
+
+  const ganhar = (c: Caso) => pool.query(`update crm_leads set status = 'won', closed_at = now() where id = $1`, [c.negocio]);
+  const saidas = async (c: Caso) =>
+    (await pool.query(`select 1 from messages where organization_id = $1 and conversation_id = $2 and direction = 'outbound'`, [ORG, c.conversa])).rows.length;
+  const A = (c: Caso) => `Oi! O pedido ${c.contato.slice(0, 8)} ainda está de pé?`;
+  const B = (c: Caso) => `Separei três horários para a visita ${c.negocio.slice(0, 8)}, qual prefere?`;
+
+  it("duas mensagens no MESMO passo com o negócio já ganho: nenhuma sai, e o motivo entra uma vez", async () => {
+    const c = await novoCaso();
+    await decidir(c);
+    await disparar();
+    const job = await rodarFila(c.contato, { canalReal: true, passos: [{ antes: () => ganhar(c), textos: [A(c), B(c)] }] });
+    expect(await saidas(c)).toBe(0);
+    expect(await recibos(job)).toBe(0);
+    expect(await statusDo(job)).toBe("done");
+    expect(await naoEnviadas(c)).toEqual([NAO_ENVIADA]);
+  });
+
+  it("a primeira falhou sem sair e o negócio fechou: a nova tentativa do mesmo turno também não sai", async () => {
+    const c = await novoCaso();
+    await decidir(c);
+    await disparar();
+    await pool.query(
+      `create or replace function public.t1310_sem_saida() returns trigger language plpgsql as $$ begin raise exception 'falha de teste'; end $$`,
+    );
+    await pool.query(`create trigger t1310_sem_saida before insert on public.messages for each row execute function public.t1310_sem_saida()`);
+    const soltar = () => pool.query(`drop trigger if exists t1310_sem_saida on public.messages`);
+    try {
+      await rodarFila(c.contato, {
+        canalReal: true,
+        podeFalhar: true,
+        passos: [
+          { textos: [A(c)] },
+          { antes: async () => { await soltar(); await ganhar(c); }, textos: [B(c)] },
+        ],
+      });
+    } finally {
+      await soltar();
+      await pool.query(`drop function public.t1310_sem_saida()`);
+    }
+    expect(await saidas(c)).toBe(0);
+    expect(await naoEnviadas(c)).toEqual([NAO_ENVIADA]);
+  });
+
+  it("controle: a conversa já começou e o negócio fecha no meio: a segunda mensagem não é cortada", async () => {
+    const c = await novoCaso();
+    await decidir(c);
+    await disparar();
+    await rodarFila(c.contato, {
+      canalReal: true,
+      podeFalhar: true,
+      passos: [{ textos: [A(c)] }, { antes: () => ganhar(c), textos: [B(c)] }],
+    });
+    expect(await saidas(c)).toBe(2);
+    expect(await naoEnviadas(c)).toEqual([]);
+  });
+
+  it("recibo aberto sem mensagem (a voz foi gerada antes): não vale como retomada enviada", async () => {
+    const c = await novoCaso();
+    await decidir(c);
+    await disparar();
+    const job = await rodarFila(c.contato, {
+      canalReal: true,
+      passos: [
+        {
+          antes: async (id) => {
+            await ganhar(c);
+            await pool.query(
+              `insert into send_ledger (organization_id, contact_id, job_id, seq, body_hash, status) values ($1,$2,$3,1,'h','requested')`,
+              [ORG, c.contato, id],
+            );
+          },
+          textos: [A(c)],
+        },
+      ],
+    });
+    expect(await saidas(c)).toBe(0);
+    expect((await pool.query(`select status from send_ledger where job_id = $1`, [job])).rows).toEqual([{ status: "failed" }]);
+    expect(await naoEnviadas(c)).toEqual([NAO_ENVIADA]);
   });
 
   it("o negócio fechou e uma pessoa mudou o atendimento: a recusa da trava também não alarma", async () => {

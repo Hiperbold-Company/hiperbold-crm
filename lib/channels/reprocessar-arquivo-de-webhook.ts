@@ -32,7 +32,7 @@ import { logger } from "@/lib/logger";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import { processarEventoWaha } from "@/lib/waha/desfecho-do-webhook";
 import { conferirContratoWaha, type WahaRoteamento } from "@/lib/waha/envelope";
-import { PREFIXO_TRANSITORIA } from "@/lib/waha/falha-transitoria";
+import { ETAPA_LEITURA_DO_GRUPO, PREFIXO_TRANSITORIA } from "@/lib/waha/falha-transitoria";
 
 /** Deixa a reentrega do próprio transporte acontecer antes (ela vem em segundos). */
 export const ESPERA_MS = 2 * 60 * 1000;
@@ -69,6 +69,20 @@ export async function marcarMorta(admin: Admin, linha: LinhaArquivada, motivo: s
   if (error) {
     logger.error("[webhook-replay] não marcou a linha como morta", { log_id: linha.id, detail: error.message });
   }
+}
+
+/**
+ * A última falha foi ao ler se o grupo está ligado? Relê a linha: o motivo que a rodada
+ * trouxe é o da tentativa anterior. Na dúvida, `false`: o aviso sai.
+ */
+async function parouNaLeituraDoGrupo(admin: Admin, linha: LinhaArquivada): Promise<boolean> {
+  const { data } = await admin
+    .from("webhook_events_log")
+    .select("error_message")
+    .eq("id", linha.id)
+    .eq("organization_id", linha.organization_id)
+    .maybeSingle();
+  return !!data?.error_message?.startsWith(`${PREFIXO_TRANSITORIA} ${ETAPA_LEITURA_DO_GRUPO}:`);
 }
 
 /** Um aviso aberto por organização enquanto durar — Central inundada ninguém lê. */
@@ -191,8 +205,9 @@ export async function reprocessarArquivoDeWebhooks(
       falhasSeguidas += 1;
       const tentativas = linha.attempts + 1;
       if (tentativas >= MAX_TENTATIVAS) {
+        const semAviso = await parouNaLeituraDoGrupo(admin, linha);
         await marcarMorta(admin, linha, linha.error_message ?? "transitoria", tentativas);
-        await avisarMensagemPerdida(admin, linha, tentativas);
+        if (!semAviso) await avisarMensagemPerdida(admin, linha, tentativas);
         r.desistidas += 1;
       } else {
         await admin

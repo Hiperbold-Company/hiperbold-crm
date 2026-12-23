@@ -24,8 +24,9 @@ import type {
 import { sinalizarDigitando } from '@/lib/messaging/presenca';
 
 import { CrmTransportError, type CrmEdgeConfig } from '../crm/mcp-client';
-import { PessoaAssumiuNoEnvioError, sendTurnMessage, SendToolError } from '../crm/send-message';
+import { PessoaAssumiuNoEnvioError, RetomadaSemNegocioError, sendTurnMessage, SendToolError } from '../crm/send-message';
 import { MOTIVO_PESSOA_ASSUMIU_A_CONVERSA } from '../../agent/motivo-pessoa-assumiu';
+import { MOTIVO_RETOMADA_SEM_NEGOCIO } from '@/lib/atendimento/negocio-da-retomada';
 import { SESSION_HEALTHY_STATUS } from '../crm/session-watchdog';
 
 /** id do canal da v1 — o único adapter (WAHA através do sink do CRM). */
@@ -63,6 +64,10 @@ export class WahaChannelAdapter implements ChannelAdapter {
       // `blocked` (opt-out, cancela follow-ups) nem transiente (re-tentaria).
       if (err instanceof PessoaAssumiuNoEnvioError) {
         return { kind: 'unavailable', reason: MOTIVO_PESSOA_ASSUMIU_A_CONVERSA };
+      }
+      // O negócio da retomada fechou enquanto a IA escrevia: desfecho, não falha.
+      if (err instanceof RetomadaSemNegocioError) {
+        return { kind: 'unavailable', reason: MOTIVO_RETOMADA_SEM_NEGOCIO };
       }
       // Transporte/tool do CRM é transiente por contrato do sink (o ledger fica
       // 'requested' e o replay com a MESMA key dedupa — F2-06) → vira

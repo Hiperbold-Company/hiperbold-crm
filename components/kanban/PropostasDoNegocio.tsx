@@ -2,6 +2,7 @@
 "use client";
 import Link from "next/link";
 
+import { useActiveOrg } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { usePropostasDoLead } from "@/hooks/kanban/usePropostasDoLead";
 import { formatCents } from "@/lib/money";
@@ -21,15 +22,16 @@ interface Props {
 /**
  * N1 — seção "Propostas" do dossiê, depois de "Dados do negócio".
  *
- * Erro de leitura (inclusive o 404 de capacidade desligada, `sePropostasDesligadas`):
- * a seção some em vez de quebrar o dossiê — a página dedicada de Propostas é
+ * Propostas desligada (instalação ou empresa): a seção não aparece e a rota nem é
+ * chamada. Erro de leitura: a seção some em vez de quebrar o dossiê — a página dedicada de Propostas é
  * quem mostra erro, aqui é só um resumo agregado.
  */
 export function PropostasDoNegocio({ leadId, podeCriar = false }: Props): React.ReactElement | null {
   const t = useT();
-  const { data: propostas, isLoading, isError } = usePropostasDoLead(leadId);
+  const ligadas = useActiveOrg()?.capacidades_ligadas?.includes("propostas") === true;
+  const { data: propostas, isLoading, isError } = usePropostasDoLead(leadId, ligadas);
 
-  if (isError) return null;
+  if (!ligadas || isError) return null;
 
   return (
     <div className="border-t border-border pt-3">

@@ -102,13 +102,15 @@ function makeAdmin(
         linhas.push(nova);
         return { data: { id: nova.id, slug: nova.slug }, error: null };
       }
+      const casadas = () =>
+        linhas.filter((l) => Object.entries(filtros).every(([k, v]) => (l as Record<string, unknown>)[k] === v));
+      // Sem `insert`/`update` é leitura: a rota lê o tipo gravado para completar o lembrete.
+      if (op === null) return { data: casadas()[0] ?? null, error: null };
       // O update APLICA os filtros — é o que faz o caso de isolamento medir a
       // rota. E a escrita é registrada de qualquer jeito: uma tentativa que não
       // casou linha nenhuma é informação, não silêncio.
       escritas.push({ op: "update", campos, filtros });
-      const alvo = linhas.filter((l) =>
-        Object.entries(filtros).every(([k, v]) => (l as Record<string, unknown>)[k] === v),
-      );
+      const alvo = casadas();
       for (const l of alvo) Object.assign(l, campos);
       return { data: alvo[0] ? { id: alvo[0].id } : null, error: null };
     }

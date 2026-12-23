@@ -6,6 +6,8 @@ import { PropostasDoNegocio } from "./PropostasDoNegocio";
 import { apiClient } from "@/lib/api/client";
 
 vi.mock("@/lib/api/client");
+const sessao = vi.hoisted(() => ({ capacidades: ["propostas"] as string[] }));
+vi.mock("@/hooks/auth/AuthProvider", () => ({ useActiveOrg: () => ({ capacidades_ligadas: sessao.capacidades }) }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 
 function renderComQuery(ui: React.ReactElement) {
@@ -14,7 +16,17 @@ function renderComQuery(ui: React.ReactElement) {
 }
 
 describe("PropostasDoNegocio", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sessao.capacidades = ["propostas"];
+  });
+
+  it("Propostas desligada: não aparece e a rota não é chamada", () => {
+    sessao.capacidades = [];
+    const { container } = renderComQuery(<PropostasDoNegocio leadId="lead-1" pipelineId="pipe-1" podeCriar />);
+    expect(container).toBeEmptyDOMElement();
+    expect(apiClient.get).not.toHaveBeenCalled();
+  });
 
   it("lista as propostas com número/versão/status/total/validade", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({

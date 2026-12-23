@@ -8,6 +8,25 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.35.2] — 2026-12-23
+
+### Corrigido
+
+- **Avisos de venda e lembrete da agenda mais certos** Com "Registrar venda" desligada, os avisos do negócio que já tem venda não pedem
+  mais para registrar outra.
+
+  Na agenda, trocar só o número ou só o modelo do lembrete agora confere se os dois
+  combinam antes de salvar.
+
+  Com Propostas desligada, abrir a ficha do negócio não tenta mais buscar propostas.
+
+- **Retomada não sai para negócio fechado, e mensagem de grupo não se perde** Ao retomar um contato, se o negócio for ganho, perdido ou trocar de contato enquanto a IA
+  escreve, a mensagem não sai mais e o motivo aparece no histórico do negócio. Quando a IA só
+  sugere e a equipe aprova, essa mensagem também conta no limite de uma retomada a cada 24 horas.
+
+  Nos grupos ligados do WhatsApp conectado pelo WAHA, se o sistema falhar por um instante ao
+  guardar uma mensagem, ela agora é recebida de novo, sem repetir, em vez de sumir.
+
 ## [2.35.1] — 2026-12-22
 
 ### Corrigido
@@ -16296,7 +16315,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.2...HEAD
+[2.35.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.1...v2.35.2
 [2.35.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.0...v2.35.1
 [2.35.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.34.1...v2.35.0
 [2.34.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.34.0...v2.34.1
