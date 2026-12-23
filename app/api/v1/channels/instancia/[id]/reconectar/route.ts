@@ -96,7 +96,8 @@ export async function POST(req: NextRequest, { params }: Contexto): Promise<Next
   const r = await iniciarReconexao(createAdminClient(), {
     organizationId: authz.org.orgId,
     id: sessaoId,
-    telefone,
+    // O `+` digitado vai junto: é ele que diz que o número está completo, com o código do país.
+    telefone: telefone && corpo.data.telefone?.startsWith("+") ? `+${telefone}` : telefone,
     urlDoWebhook: urlDoWebhookDeCanal(),
     // A dona não troca o número da conexão (admin e gerente trocam).
     manterNumero: authz.via === "dona",

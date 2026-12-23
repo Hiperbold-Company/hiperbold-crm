@@ -142,9 +142,9 @@ describe("resposta e audit", () => {
     expect((h.audit.mock.calls[0]![0] as { metadata: unknown }).metadata).toEqual({ via: "reconexao", acesso: "papel", com_codigo: false });
   });
 
-  it("telefone com máscara vira só dígitos e conta como código", async () => {
+  it("telefone com máscara perde a máscara, mantém o + e conta como código", async () => {
     await chamar(reconectar.POST, req({ telefone: "+55 (11) 98888-7777" }), ctx());
-    expect(h.iniciar).toHaveBeenCalledWith({ marca: "admin" }, expect.objectContaining({ telefone: "5511988887777" }));
+    expect(h.iniciar).toHaveBeenCalledWith({ marca: "admin" }, expect.objectContaining({ telefone: "+5511988887777" }));
     expect((h.audit.mock.calls[0]![0] as { metadata: unknown }).metadata).toEqual({ via: "reconexao", acesso: "papel", com_codigo: true });
   });
 
