@@ -2,6 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { NextRequest } from "next/server";
 import pg from "pg";
 
+import type * as RotaDeRespostas from "@/app/api/v1/ai/replies/[id]/route";
+import type * as ApprovedReply from "@/lib/agent-engine/agent/approved-reply";
 import type * as FollowupTurn from "@/lib/agent-engine/agent/followup-turn";
 import type * as Scheduler from "@/lib/agent-engine/cron/scheduler";
 import type * as Providers from "@/lib/agent-engine/edge/llm/providers";
@@ -1070,5 +1072,235 @@ describe("a falha depois da aprovação aparece na Central", () => {
     expect(await statusDo(job)).toBe("failed");
     const { rows } = await pool.query(`select id from job_queue where contact_id = $1`, [c.contato]);
     expect(rows).toHaveLength(1);
+  });
+});
+
+/**
+ * AGENTE ASSISTIDO: a retomada vira uma sugestão, e entre escrevê-la, aprová-la e enviá-la
+ * passa tempo. A rota de aprovação roda com o papel e a RLS de quem clica; o envio, com o
+ * handler e a borda reais.
+ */
+describe("a sugestão de uma retomada confere o negócio na aprovação e no envio", () => {
+  let respostas: typeof RotaDeRespostas;
+  let aprovada: typeof ApprovedReply;
+  let comSessao: unknown;
+
+  beforeAll(async () => {
+    respostas = await import("@/app/api/v1/ai/replies/[id]/route");
+    aprovada = await import("@/lib/agent-engine/agent/approved-reply");
+    // Cada consulta como o PostgREST a faria: papel restrito e a identidade de quem clica.
+    comSessao = pgComoSupabase({
+      query: async (texto: string, valores: unknown[]) => {
+        const tx = await pool.connect();
+        try {
+          await tx.query("begin");
+          await tx.query("set local role authenticated");
+          await tx.query("select set_config('request.jwt.claims', $1, true)", [
+            JSON.stringify({ sub: USUARIO, role: "authenticated", aal: "aal1" }),
+          ]);
+          const r = await tx.query(texto, valores);
+          await tx.query("commit");
+          return r;
+        } catch (err) {
+          await tx.query("rollback");
+          throw err;
+        } finally {
+          tx.release();
+        }
+      },
+    } as unknown as pg.Pool);
+    // O envio usa a hora de verdade: sem isto, o teste dependeria do relógio.
+    await pool.query(
+      `insert into channel_knobs (channel_session_id, organization_id, timezone, window_start_hour, window_end_hour)
+       values ($1,$2,'UTC',0,24)`,
+      [CANAL, ORG],
+    );
+  });
+  afterAll(() => pool.query(`delete from channel_knobs where channel_session_id = $1`, [CANAL]));
+  beforeEach(() => pool.query(`update ai_agents set operation_mode = 'assisted' where id = $1`, [AGENTE]));
+
+  const TEXTO_DO_MOTIVO =
+    "A retomada não foi enviada: o negócio foi fechado, excluído ou mudou de contato. Se ainda quiser falar com o cliente, escreva você na conversa.";
+  const ganhar = (c: Caso) => pool.query(`update crm_leads set status = 'won', closed_at = now() where id = $1`, [c.negocio]);
+  const FECHAMENTOS: Array<[string, (c: Caso) => Promise<unknown>]> = [
+    ["ganho", ganhar],
+    ["perdido", (c) => pool.query(`update crm_leads set status = 'lost', lost_reason = 'price', closed_at = now() where id = $1`, [c.negocio])],
+    ["excluído", (c) => pool.query(`delete from crm_leads where id = $1`, [c.negocio])],
+  ];
+
+  interface Sugestao {
+    id: string;
+    revision: string;
+    status: string;
+    error_code: string | null;
+    original_body: string;
+  }
+  const sugestao = async (c: Caso) =>
+    (
+      await pool.query<Sugestao>(
+        `select id, revision::text, status, error_code, original_body from ai_reply_drafts where organization_id = $1 and conversation_id = $2`,
+        [ORG, c.conversa],
+      )
+    ).rows[0]!;
+  const trabalhosDeEnvio = async (c: Caso) =>
+    (
+      await pool.query<{ status: string; last_error: string | null }>(
+        `select status, last_error from job_queue where organization_id = $1 and contact_id = $2 and kind = 'approved_reply'`,
+        [ORG, c.contato],
+      )
+    ).rows;
+  const mensagens = async (c: Caso) =>
+    (
+      await pool.query<{ body: string }>(
+        `select body from messages where organization_id = $1 and conversation_id = $2 and direction = 'outbound'`,
+        [ORG, c.conversa],
+      )
+    ).rows.map((r) => r.body);
+
+  /** A retomada aprovada que virou sugestão, à espera da equipe. */
+  async function sugestaoDeRetomada(o: { enquantoEscreve?: (c: Caso) => Promise<unknown> } = {}): Promise<Caso> {
+    const c = await novoCaso();
+    await decidir(c);
+    await disparar();
+    await rodarFila(c.contato, { enquantoEscreve: () => o.enquantoEscreve?.(c) ?? Promise.resolve() });
+    expect((await sugestao(c)).status).toBe("pending");
+    return c;
+  }
+  /** A resposta comum, que ninguém pediu como retomada. */
+  async function sugestaoComum(c: Caso): Promise<void> {
+    await pool.query(`select fn_service_begin($1,$2)`, [ORG, c.contato]);
+    const { rows } = await pool.query<{ id: string }>(`select id from fn_reply_begin($1,$2,$3,$4,$5)`, [
+      ORG, c.conversa, AGENTE, VERSAO, crypto.randomUUID(),
+    ]);
+    const corpo = `Olá! Respondendo à sua dúvida ${c.contato.slice(0, 8)}.`;
+    await pool.query(`update ai_reply_drafts set status = 'pending', original_body = $2, edited_body = $2 where id = $1`, [rows[0]!.id, corpo]);
+  }
+
+  async function aprovar(c: Caso, body?: string) {
+    const s = await sugestao(c);
+    const antes = mocks.banco;
+    mocks.banco = comSessao;
+    try {
+      const res = await respostas.POST(
+        new NextRequest("http://local/x", {
+          method: "POST",
+          body: JSON.stringify({ action: "approve", revision: s.revision, body: body ?? s.original_body }),
+        }),
+        { params: Promise.resolve({ id: s.id }) },
+      );
+      const corpo = (await res.json()) as { error?: { code: string; message: string } };
+      return { status: res.status, erro: corpo.error };
+    } finally {
+      mocks.banco = antes;
+    }
+  }
+  async function enviar(c: Caso) {
+    const [job] = await m.queue.claimJobs(pool, { workerId: "retomada", maxConcurrency: 1 });
+    expect(job).toMatchObject({ kind: "approved_reply", contact_id: c.contato });
+    await aprovada.createApprovedReplyHandler({
+      crmCfg: { supabase: mocks.banco } as never,
+      log: m.logger.createLogger(),
+      sleep: async () => {},
+    })(job!, pool);
+    return job!.id;
+  }
+
+  it.each(FECHAMENTOS)("negócio %s antes da aprovação: não sai, e quem aprova lê o motivo", async (nome, fechar) => {
+    const c = await sugestaoDeRetomada();
+    await fechar(c);
+    expect(await aprovar(c)).toEqual({ status: 409, erro: { code: "retomada_sem_negocio", message: TEXTO_DO_MOTIVO } });
+    expect(await sugestao(c)).toMatchObject({ status: "failed", error_code: "retomada_sem_negocio" });
+    expect(await trabalhosDeEnvio(c)).toEqual([]);
+    expect(await naoEnviadas(c)).toEqual(nome === "excluído" ? [] : [NAO_ENVIADA]);
+  });
+
+  it("negócio ganho ENQUANTO a IA escreve a sugestão, e a pessoa edita o texto: também não sai", async () => {
+    const c = await sugestaoDeRetomada({ enquantoEscreve: ganhar });
+    expect((await aprovar(c, "Texto que eu mesma escrevi")).status).toBe(409);
+    expect(await trabalhosDeEnvio(c)).toEqual([]);
+  });
+
+  it.each(FECHAMENTOS)("negócio %s ENTRE a aprovação e o envio: não sai, sem nova tentativa", async (nome, fechar) => {
+    const c = await sugestaoDeRetomada();
+    expect((await aprovar(c)).status).toBe(200);
+    await fechar(c);
+    const job = await enviar(c);
+    expect(await mensagens(c)).toEqual([]);
+    expect(await recibos(job)).toBe(0);
+    expect(await trabalhosDeEnvio(c)).toEqual([{ status: "failed", last_error: "retomada_sem_negocio" }]);
+    expect(await sugestao(c)).toMatchObject({ status: "failed", error_code: "retomada_sem_negocio" });
+    expect(await avisos(c.contato)).toEqual([]);
+    expect(await naoEnviadas(c)).toEqual(nome === "excluído" ? [] : [NAO_ENVIADA]);
+  });
+
+  it("negócio aberto: a sugestão, com o texto editado, sai", async () => {
+    const c = await sugestaoDeRetomada();
+    const texto = `Oi! Texto editado ${c.contato.slice(0, 8)}`;
+    expect((await aprovar(c, texto)).status).toBe(200);
+    const job = await enviar(c);
+    expect(await mensagens(c)).toEqual([texto]);
+    expect(await recibos(job)).toBe(1);
+    expect(await naoEnviadas(c)).toEqual([]);
+  });
+
+  it("sugestão comum, com o negócio do contato já ganho: aprova e sai como sempre", async () => {
+    const c = await novoCaso();
+    await sugestaoComum(c);
+    await ganhar(c);
+    expect((await aprovar(c)).status).toBe(200);
+    await enviar(c);
+    expect(await mensagens(c)).toHaveLength(1);
+  });
+
+  it("a retomada encontrou uma resposta comum já à espera: ela continua comum", async () => {
+    const c = await novoCaso();
+    await decidir(c);
+    await sugestaoComum(c);
+    await disparar();
+    const job = await rodarFila(c.contato);
+    // A premissa: o vínculo das 24 h existe, e mesmo assim não é a retomada que a escreveu.
+    const { rows } = await pool.query(`select payload->>'reply_draft_id' as v from job_queue where id = $1`, [job]);
+    expect(rows[0].v).toBe((await sugestao(c)).id);
+    await ganhar(c);
+    expect((await aprovar(c)).status).toBe(200);
+    await enviar(c);
+    expect(await mensagens(c)).toHaveLength(1);
+  });
+
+  it("a sugestão serve a dois negócios: um aberto basta para aprovar; com os dois fechados, não sai", async () => {
+    const c = await sugestaoDeRetomada();
+    const outro = await outroNegocio(c);
+    expect((await decidir(outro)).envio_agendado).toBe(true);
+    await disparar();
+    await rodarFila(c.contato);
+    await ganhar(c);
+    expect((await aprovar(c)).status).toBe(200);
+    await ganhar(outro);
+    await enviar(c);
+    expect(await mensagens(c)).toEqual([]);
+  });
+
+  it("isolamento: a sugestão e a retomada só são lidas dentro da própria empresa", async () => {
+    const { retomadasEncerradasDaSugestao } = await import("@/lib/atendimento/negocio-da-retomada");
+    const c = await sugestaoDeRetomada();
+    await ganhar(c);
+    const { id } = await sugestao(c);
+    expect(await retomadasEncerradasDaSugestao(pool, { organizationId: ORG, draftId: id })).toHaveLength(1);
+    expect(await retomadasEncerradasDaSugestao(pool, { organizationId: OUTRA_ORG, draftId: id })).toEqual([]);
+
+    // Um trabalho de OUTRA empresa apontando para a sugestão comum não a transforma em retomada.
+    const comum = await novoCaso();
+    await sugestaoComum(comum);
+    const s = await sugestao(comum);
+    const contatoAlheio = crypto.randomUUID();
+    await pool.query(`insert into contacts (id, organization_id, name, phone_number) values ($1,$2,'Alheio','+5511988887777')`, [contatoAlheio, OUTRA_ORG]);
+    const { rows } = await pool.query<{ generation_token: string }>(`select generation_token from ai_reply_drafts where id = $1`, [s.id]);
+    await pool.query(
+      `insert into job_queue (id, organization_id, contact_id, kind, status, payload)
+       values ($1,$2,$3,'followup_turn','done', jsonb_build_object('source','reactivation','proposal_id',gen_random_uuid(),'reply_draft_id',$4::text))`,
+      [rows[0]!.generation_token, OUTRA_ORG, contatoAlheio, s.id],
+    );
+    expect(await retomadasEncerradasDaSugestao(pool, { organizationId: ORG, draftId: s.id })).toEqual([]);
+    expect((await aprovar(comum)).status).toBe(200);
   });
 });

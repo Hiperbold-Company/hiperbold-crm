@@ -145,6 +145,9 @@ const COPY: Record<string, { variant: Variant; msg?: string }> = {
   // Rota que escreve na conta oficial chamada SEM o id da conexão, numa organização com mais de uma
   // (o onboarding, que não sabe qual): recusa rotineira, e a rota diz o que fazer.
   conexao_oficial_ambigua: { variant: "warning" },
+
+  // A sugestão aprovada era de uma retomada cujo negócio fechou: recusa esperada, e a rota explica.
+  retomada_sem_negocio: { variant: "warning" },
 };
 
 /**

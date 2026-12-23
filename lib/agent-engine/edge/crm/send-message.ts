@@ -42,7 +42,7 @@ import { cancelJob, rescheduleJob, type JobRow } from '../../queue/queue';
 import { cancelPendingCronsForLead } from '../../cron/scheduler';
 import { CrmTransportError, type CrmEdgeConfig } from './mcp-client';
 import { iaVetadaNoEnvio, isLeadInHandoff } from '../../agent/human-handoff';
-import { retomadaSemNegocio } from '@/lib/atendimento/negocio-da-retomada';
+import { retomadasEncerradasDaSugestao, retomadaSemNegocio } from '@/lib/atendimento/negocio-da-retomada';
 import type { TipoDeMidiaComLegenda } from '@/lib/messaging/media/midia-com-legenda';
 import type { OutboundInteractive } from '@/lib/channels/types';
 
@@ -133,6 +133,7 @@ async function retomadaJaFalou(db: Queryable, input: SendMessageInput): Promise<
 /**
  * Só enquanto nada saiu: cortar no meio deixaria a conversa pela metade. O recibo que a
  * síntese de voz abriu vira `failed`, senão contaria como retomada enviada.
+ * A sugestão aprovada responde pela retomada que a escreveu, com a mesma régua.
  */
 async function vetarRetomadaSemNegocio(
   db: Queryable,
@@ -140,13 +141,18 @@ async function vetarRetomadaSemNegocio(
   job: Pick<JobRow, 'kind' | 'payload'> | undefined,
 ): Promise<void> {
   if (job === undefined) return;
-  const semNegocio = await retomadaSemNegocio(db, {
-    kind: job.kind,
-    payload: job.payload,
-    organization_id: input.tenantId,
-    contact_id: input.leadId,
-  });
-  if (semNegocio === null || (await retomadaJaFalou(db, input))) return;
+  const encerrada =
+    job.kind === 'approved_reply'
+      ? typeof job.payload.draft_id === 'string' &&
+        (await retomadasEncerradasDaSugestao(db, { organizationId: input.tenantId, draftId: job.payload.draft_id }))
+          .length > 0
+      : (await retomadaSemNegocio(db, {
+          kind: job.kind,
+          payload: job.payload,
+          organization_id: input.tenantId,
+          contact_id: input.leadId,
+        })) !== null;
+  if (!encerrada || (await retomadaJaFalou(db, input))) return;
   await db.query(
     `update send_ledger set status = 'failed', last_error = 'negócio da retomada encerrado', updated_at = now()
       where organization_id = $1 and job_id = $2 and seq = $3 and status = 'requested'`,
