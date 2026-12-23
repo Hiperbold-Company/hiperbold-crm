@@ -91,9 +91,10 @@ export function BulkActionBar({
   // 50 negócios (o mesmo teto que a rota em lote já aplica por chamada) — um
   // aviso agregado, sem citar cada número, porque consultar um a um aqui
   // custaria uma chamada por card selecionado.
+  const propostasLigadas = activeOrg?.capacidades_ligadas?.includes("propostas") === true;
   const [algumTemProposta, setAlgumTemProposta] = useState(false);
   useEffect(() => {
-    if (!confirmDelete || selectedIds.length === 0) {
+    if (!confirmDelete || !propostasLigadas || selectedIds.length === 0) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setAlgumTemProposta(false);
       return;
@@ -116,7 +117,7 @@ export function BulkActionBar({
     return () => {
       cancelado = true;
     };
-  }, [confirmDelete, selectedIds]);
+  }, [confirmDelete, propostasLigadas, selectedIds]);
 
   // Reatribuir dono em lote é ≥manager NA ROTA (spec 04 §6.5). Sem este gate a
   // barra oferecia "Atribuir a…" para um `agent`, que clicava e recebia 403 —

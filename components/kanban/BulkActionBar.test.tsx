@@ -20,10 +20,11 @@ vi.mock("@/hooks/i18n/useT", async () => {
 vi.mock("sonner", () => ({ toast: { success: toastSuccess, warning: vi.fn(), error: vi.fn() } }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   useUser: () => ({ id: "u1", is_platform_admin: false }),
-  useActiveOrg: () => ({ role: "manager" }),
+  useActiveOrg: () => ({ role: "manager", capacidades_ligadas: capacidades.atuais }),
   // Gerente move negócio (régua `negocios.mover` do papel manager).
   usePermission: () => permissao.mover,
 }));
+const capacidades = vi.hoisted(() => ({ atuais: ["propostas"] as string[] }));
 const permissao = vi.hoisted(() => ({ mover: true }));
 // O diálogo do lote entre funis tem teste próprio; aqui só importa se a barra o abre.
 vi.mock("./LevarLoteParaOutroFunilDialog", () => ({
@@ -59,6 +60,18 @@ describe("BulkActionBar — D10, aviso agregado ao excluir em lote", () => {
     get.mockReset();
     get.mockResolvedValue({ data: [] });
     bulkMutate.mockReset();
+    capacidades.atuais = ["propostas"];
+  });
+
+  it("Propostas desligada na empresa: a confirmação abre sem consultar proposta nenhuma", async () => {
+    capacidades.atuais = [];
+    const user = userEvent.setup();
+    render(
+      <BulkActionBar selectedIds={["lead-1"]} stages={STAGES} pipelineId="p-1" tagsExistentes={[]} leadDe={SEM_NEGOCIO} onClear={vi.fn()} />,
+    );
+    await user.click(screen.getByRole("button", { name: "Excluir" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(get.mock.calls.filter(([url]) => String(url).includes("/proposals"))).toEqual([]);
   });
 
   it("algum dos negocios selecionados tem proposta enviada: avisa na confirmacao", async () => {

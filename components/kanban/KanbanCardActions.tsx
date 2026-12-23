@@ -57,7 +57,10 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
   const [vendaOpen, setVendaOpen] = useState(false);
   const [ganhoOpen, setGanhoOpen] = useState(false);
   // Função opcional da empresa: desligada, a rota recusa e o item não aparece.
-  const registroDeVendaLigado = useActiveOrg()?.registrar_venda === true;
+  const empresa = useActiveOrg();
+  const registroDeVendaLigado = empresa?.registrar_venda === true;
+  // Propostas desligada: a rota responde 404, então nem é chamada.
+  const propostasLigadas = empresa?.capacidades_ligadas?.includes("propostas") === true;
   const podeRegistrarVenda = usePermission("lead.items.edit") && registroDeVendaLigado;
   const winMutation = useWinLead(pipelineId);
   const editMutation = useEditLead(pipelineId);
@@ -66,7 +69,7 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
   const bulk = useBulkAction(pipelineId);
   // D10: só consulta quando o diálogo de excluir abre — não é gasto em toda
   // renderização do card.
-  const { data: propostaEnviada } = usePropostaEnviadaDoLead(lead.id, deleteOpen);
+  const { data: propostaEnviada } = usePropostaEnviadaDoLead(lead.id, deleteOpen && propostasLigadas);
   // spec 13 §4: escrita no funil é agent+ — viewer não reatribui (a rota
   // PATCH também recusa; aqui é só não oferecer o que seria negado).
   const canAssign = usePermission("pipeline.move_card");
