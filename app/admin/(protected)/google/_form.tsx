@@ -107,10 +107,10 @@ export function FormularioDoGoogle({
             type="password"
             value={clientSecret}
             onChange={(e) => setClientSecret(e.target.value)}
-            placeholder={temSegredoSalvo ? "••••••••  (já cadastrada)" : "GOCSPX-…"}
+            placeholder={temSegredoSalvo ? `••••••••  ${t("(já cadastrada)")}` : "GOCSPX-…"}
           />
           {secretComFormatoRuim ? (
-            <p data-testid="google-secret-formato-ruim" className="text-xs text-warning">
+            <p data-testid="google-secret-formato-ruim" className="text-xs text-warning-fg">
               {t("Essa chave tem aspas, vírgula ou espaço — sinal de que veio colada junto com o resto do arquivo. Copie só o valor que começa com GOCSPX-, sem nada colado depois.")}
             </p>
           ) : (
@@ -151,7 +151,7 @@ export function FormularioDoGoogle({
 
         <div className="flex items-center justify-between gap-3">
           <span className="text-xs text-muted-foreground">
-            {atualizadoEm ? `Última alteração em ${atualizadoEm}.` : t("Nunca configurado por aqui.")}
+            {atualizadoEm ? t("Última alteração em {data}.").replace("{data}", () => atualizadoEm) : t("Nunca configurado por aqui.")}
           </span>
           <Button
             data-testid="google-salvar"

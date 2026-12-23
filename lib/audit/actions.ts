@@ -205,6 +205,9 @@ export const AUDIT_ACTIONS = [
   // Uma rodada do cron `recover-stuck-calls` que de fato encerrou ligação presa
   // em toque (rodada vazia não vira linha).
   "voice.recover_stuck_run",
+  // Uma rodada do cron `event-log-drain` que encerrou envio de compra à Meta sem resposta há mais de 47 horas
+  // (rodada vazia não vira linha).
+  "ad_conversion.unconfirmed_closed_run",
   "contact.blocked",
   "phone_number.created",
   "phone_number.updated",
@@ -348,6 +351,10 @@ export const AUDIT_ACTIONS = [
   // criou a instância no servidor. O desfecho vem em `channel.connected` (leu) ou
   // `channel.archived` (cancelou ou expirou), sempre com `via: "qr"`.
   "channel.qr_pairing_started",
+  // O "Li e aceito" do risco de conectar por QR Code, antes de a conexão nova nascer (só quando a
+  // instalação exige). Metadata: `texto_hash`, a versão do aviso aceito. O `request_id` é o mesmo da
+  // linha da conexão criada em seguida.
+  "channel.qr_risk_accepted",
   // O cliente pediu um QR novo para RECONECTAR uma conexão que já existe (o aparelho saiu).
   // Nada é criado nem apagado; o desfecho vem em `channel.connected` com `via: "reconexao"`.
   "channel.reconnect_started",
@@ -718,6 +725,8 @@ export const AUDIT_ACTIONS = [
   // O passo de ver o funcionário responder antes de terminar o wizard.
   "onboarding.agente_testado",
   "onboarding.agente_teste_pulado",
+  "onboarding.respostas_prontas_criadas",
+  "onboarding.respostas_prontas_dispensadas",
   "security.mfa_exigida",
   "security.mfa_dispensada",
   "security.mfa_desativada",
@@ -1069,6 +1078,9 @@ export const AUDIT_ACTIONS = [
   // janela de pós-venda junto. Muda em que funil nasce o negócio de quem já é
   // cliente, e se ele nasce: é decisão de configuração, não operação de tela.
   "crm.cliente_pela_venda_alterado",
+  // Função opcional da empresa ligada ou desligada em Configurações › Recursos
+  // opcionais; metadata leva { funcao, ligado }.
+  "crm.funcao_opcional_alterada",
   // A lista de etiquetas de contato INTERNO (#2353) mudou. Decisão de
   // configuração da organização que muda o que vira card no funil e o que a IA
   // responde: "desde quando a equipe parou de virar lead?" só tem resposta aqui.
@@ -1100,6 +1112,11 @@ export const AUDIT_ACTIONS = [
   "lead.product_added",
   "lead.product_updated",
   "lead.product_removed",
+  // As vendas registradas no negócio (migration 1305). O metadata leva o id, o valor e o dia, nunca a observação.
+  "lead.sale_registered",
+  "lead.sale_removed",
+  // Gravada pelo BANCO (gatilho da 1305), uma por negócio excluído que tinha vendas: o que foi embora com ele.
+  "lead.deleted_with_sales",
   // Uma pessoa mudou a etapa de um negócio sem responsável e passou a ser a responsável
   // (regra opt-in da organização, `assign_owner_on_move`). Uma linha por negócio assumido.
   "lead.owner_assumed_on_move",

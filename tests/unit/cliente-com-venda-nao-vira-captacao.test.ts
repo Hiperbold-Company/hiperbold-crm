@@ -160,12 +160,15 @@ function adminFake(c: Cena) {
       if (nome === "crm_leads") {
         if (filtros.status === "open")
           return Promise.resolve({ data: c.leadAberto ? { id: "lead-aberto" } : null, error: null });
-        if (filtros.status === "won") {
-          const v = c.venda;
-          return Promise.resolve({
-            data: v
+        return Promise.resolve({ data: null, error: null });
+      }
+      if (nome === "crm_ganhos") {
+        const v = c.venda;
+        return Promise.resolve({
+          data:
+            v && filtros.conta_venda === true
               ? {
-                  id: v.id,
+                  lead_id: v.id,
                   pipeline_id: v.pipeline_id,
                   closed_at: v.closed_at,
                   updated_at: v.closed_at,
@@ -173,10 +176,8 @@ function adminFake(c: Cena) {
                   currency: v.currency,
                 }
               : null,
-            error: null,
-          });
-        }
-        return Promise.resolve({ data: null, error: null });
+          error: null,
+        });
       }
       if (nome === "crm_pipelines") {
         // O nome do funil da venda — leitura de texto, não de roteamento.
@@ -400,7 +401,7 @@ describe("#3644 · o caminho real (garantirLeadDaConversa)", () => {
   });
 
   it("CONTROLE · só negócio PERDIDO não vira cliente (nenhuma venda ganha)", async () => {
-    // A recusa do banco é `status = 'won'`: o dublê devolve `null` para a leitura
+    // A recusa do banco é a `crm_ganhos`: o dublê devolve `null` para a leitura
     // de ganho, que é o que o Postgres faria com um lead `lost`.
     const c = novaCena({ venda: null });
     const r = await garantirLeadDaConversa(adminFake(c), DADOS);
@@ -493,7 +494,7 @@ describe("#3644 · o custo por mensagem recebida", () => {
       "contacts",
       "crm_leads", // negócio aberto
       "organizations", // as três chaves de settings.crm, numa leitura
-      "crm_leads", // a venda ganha
+      "crm_ganhos", // a venda ganha
       "crm_pipelines", // nome do funil da venda (só para o texto)
       "crm_pipelines", // funil de clientes
       "crm_stages",

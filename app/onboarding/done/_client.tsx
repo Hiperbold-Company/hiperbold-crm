@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useTransition } from "react";
 import { toast } from "sonner";
 import { useT } from "@/hooks/i18n/useT";
 
+import { ConviteDeRespostas } from "@/components/respostas/ConviteDeRespostas";
 import { Button } from "@/components/ui/button";
 import { finishOnboarding } from "@/app/actions/onboarding/finishOnboarding";
 import type { ItemDoResumo } from "@/lib/onboarding/passos";
@@ -13,6 +15,7 @@ export function DoneClient({
   itens,
   pecas,
   noAr,
+  convite = false,
 }: {
   itens: ItemDoResumo[];
   pecas: PecaDoSistema[];
@@ -22,6 +25,8 @@ export function DoneClient({
    * é cliente e não tem como perguntar sem um fetch que faria a tela piscar.
    */
   noAr: boolean;
+  /** Oferecer as respostas rápidas prontas (ainda não aplicou nem dispensou). */
+  convite?: boolean;
 }) {
   const t = useT();
   const [pending, startTransition] = useTransition();
@@ -142,6 +147,16 @@ export function DoneClient({
           ))}
         </ul>
       </section>
+
+      {convite ? (
+        <ConviteDeRespostas
+          acao={
+            <Button asChild variant="outline" size="sm" className="max-md:min-h-11 max-md:w-full">
+              <Link href="/onboarding/respostas">{t("Ver as respostas")}</Link>
+            </Button>
+          }
+        />
+      ) : null}
 
       <div className="flex justify-center">
         <Button

@@ -157,7 +157,7 @@ function NextFireCell({ iso }: { iso: string | null }) {
   if (!iso) return <span className="text-text-muted">—</span>;
   const d = new Date(iso);
   const relative = formatDistanceToNowStrict(d, { addSuffix: true, locale: localeDaData });
-  const absolute = format(d, "dd/MM/yyyy HH:mm", { locale: localeDaData });
+  const absolute = format(d, "P HH:mm", { locale: localeDaData });
   return (
     <div title={absolute} className="flex flex-col">
       <span className="text-sm">{relative}</span>

@@ -97,7 +97,7 @@ function dayLabel(
 ): string {
   if (isToday(d)) return t("Hoje");
   if (isYesterday(d)) return t("Ontem");
-  return format(d, "dd/MM/yyyy", { locale: locale });
+  return format(d, "P", { locale: locale });
 }
 
 export function ChatThread({
@@ -344,7 +344,7 @@ export function ChatThread({
               >
                 <span
                   data-rd-chat={rd("dia")}
-                  className="rounded-full bg-background/80 px-2.5 py-0.5 text-2xs font-medium text-muted-foreground backdrop-blur"
+                  className="rounded-full bg-background/80 px-2.5 py-0.5 text-xs font-medium text-muted-foreground backdrop-blur"
                 >
                   {dayLabel(g.date, t, localeDaData)}
                 </span>

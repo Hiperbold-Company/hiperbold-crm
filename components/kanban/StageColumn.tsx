@@ -117,7 +117,10 @@ export function StageColumn({
   // `currency` NULL conta como `MOEDA_PADRAO`, porque é o que o card mostra
   // (`KanbanCard`): o total não pode discordar do card que está logo abaixo.
   const moedaDoLead = (l: Lead) => l.currency ?? MOEDA_PADRAO;
-  const totais = somaPorMoeda(leads, (l) => l.value_cents, moedaDoLead);
+  // Aberto com venda registrada: o valor dele já é receita, não carteira (a mesma régua do Desempenho).
+  const valorNaColuna = (l: Lead) =>
+    l.valor_pelas_vendas && l.status === "open" ? null : l.value_cents;
+  const totais = somaPorMoeda(leads, valorNaColuna, moedaDoLead);
   // A ordem: primeiro a moeda com MAIS NEGÓCIOS COM VALOR na coluna (empate em
   // ordem alfabética), depois as demais em ordem alfabética. Conta negócios, não
   // soma valores — "mais valor" compararia centavos de moedas diferentes, o
@@ -132,7 +135,7 @@ export function StageColumn({
   // em `ActiveOrg`, e daí page → `PipelinePageClient` → `KanbanBoard` → uma prop
   // aqui que substitui `primeira`.
   const primeira = [
-    ...somaPorMoeda(leads, (l) => (l.value_cents == null ? null : 1), moedaDoLead),
+    ...somaPorMoeda(leads, (l) => (valorNaColuna(l) == null ? null : 1), moedaDoLead),
   ].sort(([ma, na], [mb, nb]) => nb - na || ma.localeCompare(mb))[0]?.[0];
   // A faixa aparece quando alguma moeda soma mais de zero — o `total > 0` de
   // antes, por moeda. Coluna sem valor nenhum não mostra "R$ 0,00".
@@ -152,7 +155,10 @@ export function StageColumn({
       ? null
       : somaPorMoeda(
           leads,
-          (l) => (l.value_cents == null ? null : Math.round((l.value_cents * probDaColuna) / 100)),
+          (l) => {
+            const valor = valorNaColuna(l);
+            return valor == null ? null : Math.round((valor * probDaColuna) / 100);
+          },
           moedaDoLead,
         );
 

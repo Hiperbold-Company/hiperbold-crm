@@ -259,7 +259,7 @@ export function ConnectWhatsappClient({ sessionName, oficialPodeReceber, pareame
           aqui criaria uma segunda cópia de um formulário que valida credencial
           contra o outro lado ANTES de gravar — e duas cópias divergem. */}
       {forma === "qr" ? (
-        <PareamentoQrClient />
+        <PareamentoQrClient aoPreferirOficial={() => setForma("oficial")} />
       ) : forma === "instancia" ? (
         <CanalInstanciaClient />
       ) : forma === "oficial" ? (

@@ -30,6 +30,7 @@ export const MOTIVOS_AGUARDANDO = [
   "aguardando_processamento",
   "nova_tentativa_agendada",
   "reprocessamento_solicitado",
+  "na_fila",
 ] as const;
 
 export interface FiltrosDoHistorico {
@@ -138,7 +139,11 @@ export async function lerHistorico(
     filtros.periodo === "hoje" ? await fusoDaOrganizacao(admin, organizationId) : undefined;
   const inicio = inicioDoPeriodo(filtros.periodo, agora, fuso);
   if (inicio) q = q.gte("attempted_at", inicio);
-  if (filtros.evento) q = q.eq("event_name", filtros.evento);
+  // "Compra" é o Ganho, em uma ou mais partes, e cada venda registrada (1311). O valor vai sem aspas: com elas,
+  // o `*` já deixou de ser curinga numa medição (`app/api/v1/conversations/_handler.ts`).
+  if (filtros.evento === "Purchase")
+    q = q.or("event_name.like.Purchase*,event_name.like.Venda*");
+  else if (filtros.evento) q = q.eq("event_name", filtros.evento);
   if (filtros.plataforma) q = q.eq("platform", filtros.plataforma);
   if (filtros.busca) q = q.ilike("crm_leads.title", `%${filtros.busca}%`);
   switch (filtros.situacao) {
@@ -209,7 +214,8 @@ export function rotuloDoEvento(
   evento: string,
   regras: Pick<RegraDeConversaoGoogle, "eventName" | "label">[],
 ): string {
-  if (evento === "Purchase") return "Compra";
+  if (evento === "Purchase" || evento.startsWith("Purchase:")) return "Compra";
+  if (evento.startsWith("Venda:")) return "Venda registrada";
   if (evento === "LeadSubmitted") return "Nascimento por anúncio";
   const regra = regras.find((r) => r.eventName === evento);
   if (regra) return regra.label;

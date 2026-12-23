@@ -272,4 +272,15 @@ describe("POST /api/v1/messages/{id}/retry — quem escreve em messages (migrati
     expect(escrita).toBeDefined();
     expect(escrita).not.toBe(lido);
   });
+
+  it("a mensagem que saiu sem assinatura é reenviada sem assinatura", async () => {
+    state.linha!.metadata = { sem_assinatura: true };
+    await POST(req(), ctx());
+    expect(state.handler.mock.calls[0]![2]).toMatchObject({ sem_assinatura: true });
+  });
+
+  it("a mensagem comum é reenviada sem o campo", async () => {
+    await POST(req(), ctx());
+    expect(state.handler.mock.calls[0]![2]).not.toHaveProperty("sem_assinatura");
+  });
 });

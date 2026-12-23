@@ -8,6 +8,7 @@ import { MODULOS_OPCIONAIS } from "@/lib/instalacao/modulos";
 import { NAV_CATALOG, type NavMetadata } from "@/lib/navigation/catalogo";
 import { CAPACIDADES_DA_ORGANIZACAO } from "@/lib/organizacao/capacidades";
 import {
+  FUNCOES_OPCIONAIS,
   MODULOS_DA_EMPRESA,
   RECURSOS_OPCIONAIS,
   ROTULO_DE_QUEM_DECIDE,
@@ -16,6 +17,7 @@ import {
   estadoDoRecurso,
   type FontesDeEstado,
 } from "@/lib/recursos-opcionais/catalogo";
+import { aplicarSetting } from "@/tests/helpers/setting-da-organizacao";
 
 /**
  * A área "Recursos opcionais" só serve enquanto for COMPLETA (pedido do
@@ -109,6 +111,22 @@ describe("o catálogo de recursos opcionais não deixa recurso de fora", () => {
       },
     );
     expect(mortos, `Link morto no catálogo:\n  ${[...new Set(mortos)].join("\n  ")}`).toEqual([]);
+  });
+
+  it("função que liga na própria lista: uma linha por função, sem outra tela, e a linha lê a chave que a action grava", () => {
+    const daLista = RECURSOS_OPCIONAIS.filter((r) => r.ligaAqui);
+    expect(daLista.map((r) => r.ligaAqui).sort()).toEqual(Object.keys(FUNCOES_OPCIONAIS).sort());
+    for (const r of daLista) {
+      expect(r).toMatchObject({ id: r.ligaAqui, nivel: "organizacao", quemDecide: "admin", href: null });
+      const com = (valor: unknown): FontesDeEstado => ({
+        modulos: [],
+        settings: aplicarSetting({}, [...FUNCOES_OPCIONAIS[r.ligaAqui!]], valor),
+        servidor: {},
+        telefonia: null,
+      });
+      expect(estadoDoRecurso(r, com(true))).toBe("ligado");
+      expect(estadoDoRecurso(r, com(false))).toBe("desligado");
+    }
   });
 
   it("todo texto do catálogo tem espanhol", () => {

@@ -71,6 +71,20 @@ export async function lerEstadoDaConexao(
   };
 }
 
+/** Desfechos em que nada falta enviar: ficam no histórico, não na lista de pendências (1311). */
+export const SEM_NADA_A_ENVIAR = [
+  "venda_excluida",
+  "venda_excluida_envio_incerto",
+  "ja_contada_no_ganho",
+  "ja_enviado_nas_vendas",
+  "sem_atribuicao",
+] as const;
+
+/** Venda que não existe mais, ou envio que não pode se repetir: aparece, mas sem botão. */
+export function semReenvio(motivo: string | null): boolean {
+  return motivo === "envio_sem_confirmacao" || (motivo ?? "").startsWith("venda_excluida");
+}
+
 /**
  * As vendas de anúncio que NÃO foram reportadas, mais recentes primeiro.
  *
@@ -91,6 +105,7 @@ export async function lerPendencias(
     )
     .eq("organization_id", organizationId)
     .neq("status", "sent")
+    .or(`reason.is.null,reason.not.in.(${SEM_NADA_A_ENVIAR.join(",")})`)
     .order("attempted_at", { ascending: false })
     .limit(limite);
 
@@ -170,5 +185,22 @@ export const MOTIVO_LEGIVEL: Record<string, string> = {
     "Esta instalação está sem a chave mestra de criptografia — quem instalou o sistema precisa configurá-la. Reconectar pela tela não resolve.",
   plataforma_sem_transporte:
     "O lead veio de uma plataforma para a qual ainda não sabemos reportar conversão.",
+  venda_antiga:
+    "A Meta só aceita compras dos últimos 7 dias. Esta venda tem data mais antiga e não foi enviada. Se o negócio ainda for ganho, o valor dela vai junto.",
+  venda_excluida: "A venda foi excluída antes do envio. Nada foi enviado.",
+  venda_excluida_envio_incerto:
+    "A venda foi excluída durante o envio e a Meta não confirmou se recebeu. O valor continua contado como enviado, para não ir em dobro.",
+  envio_sem_confirmacao:
+    "A Meta não confirmou se recebeu este envio, e o prazo para repetir sem contar em dobro acabou. O valor fica contado como enviado. O que ainda faltar do negócio vai em outro envio.",
+  moeda_trocada:
+    "A moeda deste negócio mudou depois de um envio à Meta. Para não contar em dobro, o valor na moeda nova não é enviado sozinho. Se a moeda estiver errada, corrija no negócio e use o botão de reprocessamento.",
+  na_fila: "Aguardando o envio automático. Se a empresa estava parada, use o botão de reprocessamento.",
+  fila_indisponivel:
+    "A venda foi registrada, mas o envio automático não entrou na fila. Use o botão de reprocessamento.",
+  sem_atribuicao: "O contato não tem mais a origem do anúncio. Nada foi enviado.",
+  venda_excluida_apos_envio:
+    "A venda foi excluída depois do envio. A Meta não desfaz a compra: ela continua contada lá.",
+  ja_contada_no_ganho: "O valor desta venda já tinha sido enviado à Meta neste negócio.",
+  ja_enviado_nas_vendas: "O valor deste negócio já foi enviado à Meta pelas vendas registradas nele.",
   recusado_pela_plataforma: "A plataforma recusou o envio. O detalhe ao lado é a resposta dela.",
 };

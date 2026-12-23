@@ -69,6 +69,15 @@ describe("StageColumn com a cor da etapa", () => {
     expect(desligada.className).toContain("text-text-muted");
   });
 
+  it("o total da etapa não soma o já vendido em negócio aberto; no ganho, soma", () => {
+    const negocio = (status: string, vendas: boolean, valor: number) =>
+      ({ id: `${status}-${vendas}`, title: "x", status, value_cents: valor, currency: "BRL", valor_pelas_vendas: vendas }) as unknown as Lead;
+    const { container } = montar(null, false, [
+      negocio("open", false, 100_000), negocio("open", true, 70_000), negocio("won", true, 20_000),
+    ]);
+    expect(container.querySelector("[data-cabecalho-da-etapa]")!.textContent).toContain("1.200,00");
+  });
+
   it("cor inválida no dado não vira CSS", () => {
     const { container } = montar("#ab4aba; background: url(x)");
     const coluna = container.querySelector<HTMLElement>("[data-etapa-do-quadro]")!;

@@ -374,6 +374,13 @@ beforeAll(() => {
                     'Item de invariante', 1, 100);
         end if;
 
+        -- crm_lead_vendas (migration 1305): as vendas registradas de um negócio.
+        if not exists (select 1 from public.crm_lead_vendas where organization_id = v_org) then
+          insert into public.crm_lead_vendas (organization_id, lead_id, valor_cents, data)
+            values (v_org, (select id from public.crm_leads where organization_id = v_org limit 1),
+                    100, date '2026-01-01');
+        end if;
+
         -- crm_tasks (migration 0210): o que o time combinou fazer, com prazo.
         -- Entra COM o vínculo de lead porque a tarefa presa a um negócio é o
         -- caso que cruza duas tabelas tenant-aware — se a policy vazasse, o
@@ -768,6 +775,9 @@ export const TABLES = [
   // negócio, viewer, gatilho de vínculo) são medidos em
   // `tests/invariants/produtos-no-negocio.test.ts`, não aqui.
   "crm_lead_itens",
+  // migration 1305 — as vendas registradas de um negócio. Leitura herda a visibilidade do
+  // negócio-pai; a escrita é só do servidor. Os dois eixos: vendas-do-negocio.test.ts.
+  "crm_lead_vendas",
   // migration 0210 — as tarefas do CRM. A leitura é org-scoped sem gate de papel
   // (o `viewer` precisa ver o que o time combinou); a ESCRITA exige `agent`, e
   // esse segundo eixo NÃO é medido aqui — o usuário semeado é `agent`, então o

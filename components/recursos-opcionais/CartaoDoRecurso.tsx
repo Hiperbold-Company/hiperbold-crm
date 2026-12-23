@@ -12,13 +12,16 @@ import {
 import { caminhoNoMenu } from "@/lib/recursos-opcionais/caminho-no-menu";
 import { Gear } from "@/lib/ui/icons";
 
+import { InterruptorDaFuncao } from "./InterruptorDaFuncao";
+
 /**
  * O cartão do recurso no redesign (RecursosOpcionais.dc.html): ícone, nome, o
  * que faz, interruptor e rodapé. Só é montado com a chave ligada; a tela de
  * sempre usa `LinhaDoRecurso`.
  *
- * O interruptor aqui é só LEITURA (aria-disabled): a tela segue sem escrever,
- * quem liga é a tela do assunto (botão "Ajustar" no rodapé). Estados que não
+ * O interruptor aqui é só LEITURA (aria-disabled): quem liga é a tela do assunto
+ * (botão "Ajustar" no rodapé). A exceção é o recurso com `ligaAqui`, que não tem
+ * tela própria: para quem pode mudar, o interruptor liga de verdade. Estados que não
  * são ligado/desligado (varia, não verificado, não lido) não têm interruptor,
  * ficam com a etiqueta do estado.
  */
@@ -27,12 +30,15 @@ export function CartaoDoRecurso({
   estado,
   rotuloDoEstado,
   ajustar,
+  podeLigarAqui = false,
   idioma,
 }: {
   recurso: RecursoOpcional;
   estado: EstadoDoRecurso;
   rotuloDoEstado: string;
   ajustar: string | null;
+  /** Quem vê pode ligar os recursos com `ligaAqui`? */
+  podeLigarAqui?: boolean;
   idioma: Idioma;
 }) {
   const nome = traduzir(recurso.nome, idioma);
@@ -48,13 +54,24 @@ export function CartaoDoRecurso({
           <h3>{nome}</h3>
           <p>{traduzir(recurso.oQueFaz, idioma)}</p>
           {recurso.comoLigar && <p>{traduzir(recurso.comoLigar, idioma)}</p>}
-          <p data-recurso-menu>
-            {noMenu.length > 0
-              ? `${traduzir("Onde aparece no menu", idioma)}: ${noMenu.map((c) => c.texto).join(" · ")}`
-              : traduzir("Não aparece no menu", idioma)}
-          </p>
+          {/* Função que se liga aqui vive dentro de outra tela: quem diz onde é o catálogo (`comoLigar`). */}
+          {!recurso.ligaAqui && (
+            <p data-recurso-menu>
+              {noMenu.length > 0
+                ? `${traduzir("Onde aparece no menu", idioma)}: ${noMenu.map((c) => c.texto).join(" · ")}`
+                : traduzir("Não aparece no menu", idioma)}
+            </p>
+          )}
         </div>
-        {temInterruptor ? (
+        {temInterruptor && recurso.ligaAqui && podeLigarAqui ? (
+          <InterruptorDaFuncao
+            funcao={recurso.ligaAqui}
+            nome={nome}
+            ligado={estado === "ligado"}
+            idioma={idioma}
+            redesign
+          />
+        ) : temInterruptor ? (
           <button
             type="button"
             role="switch"

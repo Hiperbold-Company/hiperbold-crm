@@ -141,7 +141,7 @@ describe("faixa de abas — uma linha no celular (#5465)", () => {
     expect(classes).toContain("max-md:text-2xs");
     // No computador o número de sempre: o selo não vaza para fora do celular.
     expect(classes).not.toContain("rounded-full");
-    expect(classes).toContain("text-[11px]");
+    expect(classes).toContain("text-xs");
     expect(contador.textContent).toBe("12");
   });
 

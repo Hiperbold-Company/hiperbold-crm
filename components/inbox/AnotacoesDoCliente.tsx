@@ -144,7 +144,7 @@ export function AnotacoesDoCliente({ contactId, podeEditar, contexto = "chat" }:
               className="text-xs"
             />
             <div className="flex items-center justify-between gap-2">
-              <span className="text-2xs text-text-muted">
+              <span className="text-xs text-text-muted">
                 {texto.length}/{TETO_DA_ANOTACAO}
               </span>
               <div className="flex gap-1">

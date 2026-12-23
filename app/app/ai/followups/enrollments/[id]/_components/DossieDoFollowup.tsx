@@ -62,7 +62,7 @@ const PAUSAVEL = new Set(["active", "waiting_reply"]);
 function absoluta(iso: string | null, locale: Locale): string {
   if (!iso) return "—";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "—" : format(d, "dd/MM/yyyy HH:mm", { locale: locale });
+  return Number.isNaN(d.getTime()) ? "—" : format(d, "P HH:mm", { locale: locale });
 }
 
 function relativa(iso: string | null, locale: Locale): string | null {

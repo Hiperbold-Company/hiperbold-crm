@@ -9,6 +9,7 @@ import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import type { CartaoDaPassagem } from "@/lib/escalacao/cartao-da-passagem";
 import { Robot, Warning } from "@/lib/ui/icons";
+import { padraoDiaEMes } from "@/lib/i18n/datas";
 
 interface Props {
   cartao: CartaoDaPassagem;
@@ -67,7 +68,7 @@ export function PassagemCard({ cartao, contatoId, onAssumir, assumindo }: Props)
   const t = useT();
   const localeDaData = useLocaleDeData();
   const tituloId = useId();
-  const hora = format(new Date(cartao.criadoEm), "dd/MM HH:mm", { locale: localeDaData });
+  const hora = format(new Date(cartao.criadoEm), `${padraoDiaEMes(localeDaData)} HH:mm`, { locale: localeDaData });
 
   if (cartao.recolhido) {
     return (
@@ -108,7 +109,7 @@ export function PassagemCard({ cartao, contatoId, onAssumir, assumindo }: Props)
             <Robot size={14} weight="fill" aria-hidden />
             {t(cartao.titulo)}
           </h3>
-          <span className="shrink-0 text-2xs text-muted-foreground">{hora}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{hora}</span>
         </div>
 
         <Corpo cartao={cartao} tituloId={tituloId} />
@@ -221,7 +222,7 @@ function Corpo({ cartao, tituloId }: { cartao: CartaoDaPassagem; tituloId: strin
 function Secao({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
   return (
     <div className="mt-2">
-      <p className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {rotulo}
       </p>
       <div className="mt-0.5">{children}</div>
@@ -249,7 +250,7 @@ function Rodape({
 
   if (cartao.estado === "reconhecida") {
     return (
-      <p className="mt-2 text-2xs text-muted-foreground">
+      <p className="mt-2 text-xs text-muted-foreground">
         {cartao.assumidaPor === null
           ? t("Alguém da equipe já assumiu este atendimento.")
           : `${t("Assumida por")} ${cartao.assumidaPor}`}
@@ -259,7 +260,7 @@ function Rodape({
 
   if (cartao.estado === "devolvida") {
     return (
-      <p className="mt-2 text-2xs text-muted-foreground">
+      <p className="mt-2 text-xs text-muted-foreground">
         {t("Atendimento devolvido ao automático — ninguém assumiu.")}
       </p>
     );
@@ -287,7 +288,7 @@ function Rodape({
               </Link>
             </Button>
           ) : (
-            <p className="text-2xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {t("Confirme na ficha do contato se ele pediu para não receber mais mensagens.")}
             </p>
           )}
@@ -298,7 +299,7 @@ function Rodape({
       // aqui seria dois botões para um ato; ficar mudo deixaria o cartão mais
       // caro da entrega sem nada a dizer para metade dos leitores.
       return (
-        <p className="mt-2 text-2xs text-muted-foreground">
+        <p className="mt-2 text-xs text-muted-foreground">
           {cartao.acao.donoNome === null
             ? t("Outra pessoa está atendendo. Se precisar assumir, use Transferir no topo da conversa.")
             : `${cartao.acao.donoNome} ${t("está atendendo. Se precisar assumir, use Transferir no topo da conversa.")}`}

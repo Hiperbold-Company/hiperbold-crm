@@ -28,6 +28,7 @@ import {
 import { urlDoWebhookDeCanal } from "@/lib/channels/url-do-webhook";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
+import { cobrarAceiteDoRisco } from "@/lib/instalacao/aceite-do-risco-no-qr-servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +38,8 @@ const conectarSchema = z.object({
   servidor: z.string().trim().min(4).max(300),
   token: z.string().trim().min(8).max(500),
   nome: z.string().trim().max(80).nullish(),
+  /** O "Li e aceito" do risco do QR Code, quando a instalação exige. */
+  aceite_do_risco: z.boolean().optional(),
 });
 
 const idSchema = z.string().uuid();
@@ -103,6 +106,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     );
   }
 
+  const recusa: { resposta: NextResponse | null } = { resposta: null };
   const r = await conectarPorInstancia(createAdminClient(), {
     organizationId: orgId,
     servidor: parsed.data.servidor,
@@ -110,13 +114,27 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     nome: parsed.data.nome ?? null,
     urlDoWebhook,
     idioma: authz.user.idioma,
+    // Instância ainda sem número: o QR dela sai no cartão da conexão, então o aceite do risco vale aqui.
+    antesDeParearNumeroNovo: async () => {
+      const aceite = await cobrarAceiteDoRisco(createAdminClient(), {
+        aceitou: parsed.data.aceite_do_risco === true,
+        organizationId: orgId,
+        user: authz.user,
+        requestId,
+        headers: req.headers,
+        t,
+      });
+      if (!aceite.ok) recusa.resposta = aceite.response;
+      return aceite.ok;
+    },
   });
+  if (recusa.resposta) return recusa.resposta;
   if (!r.ok) {
     // Fase F3, decisão 9: código próprio para a recusa do plano — a tela
     // precisa distinguir "chegou ao teto" de "credencial inválida".
     const codigo =
       r.status === 402 ? "plano_limite_atingido" : r.status === 422 ? "invalid_request" : "internal_error";
-    return fail(codigo, r.reason, r.status, { requestId });
+    return fail(codigo, r.reason, r.status === "recusada" ? 422 : r.status, { requestId });
   }
 
   void audit({

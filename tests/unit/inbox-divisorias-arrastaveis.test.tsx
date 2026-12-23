@@ -34,6 +34,7 @@ const get = vi.fn(async (url?: string): Promise<unknown> => {
 
 vi.mock("@/lib/api/client", () => ({ apiClient: { get: (url: string) => get(url) } }));
 vi.mock("@/hooks/inbox/useConversationsRealtime", () => ({
+  useContatosDaBusca: () => ({}),
   useConversationsRealtime: () => ({
     data: { pages: [{ data: [] }] },
     realtimeStatus: "ok",

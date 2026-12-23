@@ -27,7 +27,10 @@ export type PecaDasConfiguracoes =
   | "barra-de-salvar"
   | "nova-etiqueta"
   | "barra-de-busca"
-  | "nota";
+  | "nota"
+  | "foto"
+  | "foto-avatar"
+  | "foto-acoes";
 
 export type MarcaDasConfiguracoes = (
   peca: PecaDasConfiguracoes,

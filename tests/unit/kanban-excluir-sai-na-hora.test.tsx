@@ -32,7 +32,7 @@ vi.mock("@/hooks/realtime/useRealtimeChannel", () => ({
 vi.mock("@/hooks/realtime/useRefetchDeSeguranca", () => ({
   useRefetchDeSeguranca: () => undefined,
 }));
-vi.mock("@/hooks/auth/AuthProvider", () => ({ usePermission: () => true }));
+vi.mock("@/hooks/auth/AuthProvider", () => ({ useActiveOrg: () => null, usePermission: () => true }));
 vi.mock("@/hooks/kanban/useUpdateLead", () => ({
   useWinLead: () => ({ mutate: vi.fn(), isPending: false }),
   useEditLead: () => ({ mutate: vi.fn(), isPending: false }),

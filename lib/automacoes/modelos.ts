@@ -233,6 +233,46 @@ export const MODELOS_DE_AUTOMACAO: readonly ModeloDeAutomacao[] = [
       ],
     }),
   },
+  {
+    id: "caso_resolvido",
+    nome: "Caso resolvido: mover o negócio",
+    resumo: "Quando a equipe resolve um caso da Central, move o negócio para a etapa escolhida.",
+    pede: "etapa",
+    grafo: (e) => ({
+      nodes: [
+        {
+          id: "n1",
+          type: "trigger",
+          label: "Início",
+          position: pos(0),
+          config: { triggers: [{ kind: "case_closed", outcomes: ["resolved"] }], reentry: REENTRADA },
+        },
+        {
+          id: "n2",
+          type: "crm_action",
+          label: "Mover negócio",
+          position: pos(200),
+          config: {
+            actions: [
+              { type: "move_deal", pipeline_id: e.pipelineId ?? "", stage_id: e.stageId ?? "" },
+            ],
+            on_error: "continue",
+          },
+        },
+        {
+          id: "n3",
+          type: "end",
+          label: "Fim",
+          position: pos(400),
+          config: { outcome: "converted" },
+        },
+      ],
+      edges: [
+        { id: "e1", source: "n1", target: "n2", priority: 0, condition: sempre },
+        { id: "e2", source: "n2", target: "n3", priority: 0, condition: sempre },
+      ],
+    }),
+  },
 ];
 
 export function modeloDeAutomacaoPorId(id: string): ModeloDeAutomacao | undefined {

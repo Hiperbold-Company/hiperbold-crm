@@ -38,6 +38,7 @@ import type { Lead } from "@/lib/types/leads";
  * recorte "no máximo três entradas" fica observável no DOM.
  */
 
+const empresa = vi.hoisted(() => ({ registrarVenda: true }));
 const linhaDoTempo = vi.hoisted(() => ({ itens: [] as Array<{ id: string; type: string }> }));
 
 // O bloco das Anotações do cliente (oficial #5760) tem teste próprio; aqui só a casca.
@@ -50,7 +51,7 @@ vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 vi.mock("@/hooks/i18n/useLocaleDeData", () => ({ useTagDeIdioma: () => "pt-BR" }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   useUser: () => ({ id: "u1", is_platform_admin: false, support: false }),
-  useActiveOrg: () => ({ role: "agent" }),
+  useActiveOrg: () => ({ role: "agent", registrar_venda: empresa.registrarVenda }),
   // O seletor de etapa do cabeçalho (#3272) lê a régua de mover card.
   usePermission: () => false,
   useFusoDaOrganizacao: () => null,
@@ -76,6 +77,9 @@ vi.mock("@/hooks/leads/useContatosRelacionados", () => ({
 
 vi.mock("./ContatoDoNegocio", () => ({ ContatoDoNegocio: () => <div data-peca="contato" /> }));
 vi.mock("./LeadFieldsForm", () => ({ LeadFieldsForm: () => <div data-peca="campos" /> }));
+vi.mock("./VendasDoNegocio", () => ({
+  VendasDoNegocio: (p: { registroLigado: boolean }) => <div data-peca="vendas" data-registro={String(p.registroLigado)} />,
+}));
 vi.mock("./TarefasDoNegocio", () => ({ TarefasDoNegocio: () => <div data-peca="tarefas" /> }));
 vi.mock("./PropostasDoNegocio", () => ({ PropostasDoNegocio: () => null }));
 vi.mock("./ConversaNoDossie", () => ({ ConversaNoDossie: () => null }));
@@ -111,12 +115,12 @@ const LEAD = {
   created_at: "2026-10-01T12:00:00.000Z",
 } as unknown as Lead;
 
-function montarDossie() {
+function montarDossie(extra: Partial<Lead> = {}) {
   return render(
     <LeadDossier
       open
       onOpenChange={() => undefined}
-      lead={LEAD}
+      lead={{ ...LEAD, ...extra }}
       pipelineId="funil-1"
       fieldDefs={[]}
       stageName="Novo"
@@ -155,14 +159,15 @@ describe("a ordem das seções do dossiê (#3181)", () => {
     montarDossie();
 
     // "Origem" (só leitura) entre o Histórico e os campos: contexto antes do que se preenche.
-    expect(ordemDasSecoes()).toEqual(["contato", "linha-do-tempo", "origem", "dados-do-negocio"]);
+    // "Vendas" logo antes dos campos: com venda, é ela que diz o Valor do negócio.
+    expect(ordemDasSecoes()).toEqual(["contato", "linha-do-tempo", "origem", "vendas", "dados-do-negocio"]);
 
     // A mesma ordem pelo TEXTO que o atendente lê, e não só pelos ids: o id
     // poderia estar certo com o título trocado de lugar. O seletor pega o
     // primeiro `<span>` do cabeçalho — o segundo é o sinal `+`/`−`, que é
     // `aria-hidden` mas continua no `textContent` do `<h3>`.
     const titulos = ordemDasSecoes().map((id) => secao(id).querySelector("h3 button span")?.textContent);
-    expect(titulos).toEqual(["Contato", "Histórico", "Origem", "Dados do negócio"]);
+    expect(titulos).toEqual(["Contato", "Histórico", "Origem", "Vendas", "Dados do negócio"]);
 
     // E a linha do tempo vem ANTES dos campos do negócio: o fork desfez a
     // inversão do #3181 a pedido do Filipe (09/11/2026).
@@ -336,5 +341,32 @@ describe("os campos do negócio continuam alcançáveis (#3181)", () => {
 
     expect(secao("dados-do-negocio").getAttribute("data-recolhida")).toBe("nao");
     expect(within(secao("dados-do-negocio")).getByRole("button", { expanded: true })).toBeInTheDocument();
+  });
+});
+
+describe("a seção Vendas segue a função opcional da empresa", () => {
+  const registro = () => document.querySelector('[data-secao="vendas"] [data-peca="vendas"]')?.getAttribute("data-registro");
+  beforeEach(() => {
+    window.localStorage.clear();
+    return () => {
+      empresa.registrarVenda = true;
+    };
+  });
+
+  it("ligada: aparece mesmo sem venda, com o registro", () => {
+    montarDossie();
+    expect(registro()).toBe("true");
+  });
+
+  it("desligada: some do negócio sem venda", () => {
+    empresa.registrarVenda = false;
+    montarDossie();
+    expect(document.querySelector('[data-secao="vendas"]')).toBeNull();
+  });
+
+  it("desligada: fica no negócio que já tem venda, sem o registro", () => {
+    empresa.registrarVenda = false;
+    montarDossie({ valor_pelas_vendas: true });
+    expect(registro()).toBe("false");
   });
 });

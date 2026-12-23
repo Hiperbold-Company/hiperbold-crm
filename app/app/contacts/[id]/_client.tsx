@@ -356,10 +356,12 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
         >
           <ShieldCheck size={18} weight="duotone" aria-hidden />
           <span>
-            {t("Contato anonimizado (LGPD)")}
-            {contact.anonymized_at &&
-              ` em ${format(new Date(contact.anonymized_at), "dd/MM/yyyy", { locale: localeDaData })}`}
-            {t(" — edição bloqueada.")}
+            {contact.anonymized_at
+              ? t("Contato anonimizado (LGPD) em {data} — edição bloqueada.").replace(
+                  "{data}",
+                  format(new Date(contact.anonymized_at), "P", { locale: localeDaData }),
+                )
+              : `${t("Contato anonimizado (LGPD)")}${t(" — edição bloqueada.")}`}
           </span>
         </div>
       )}
@@ -981,7 +983,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                   <dt className="text-xs uppercase text-muted-foreground">{t("Última atividade")}</dt>
                   <dd className="mt-1">
                     {contact.last_activity_at
-                      ? format(new Date(contact.last_activity_at), "dd/MM/yyyy HH:mm", {
+                      ? format(new Date(contact.last_activity_at), "P HH:mm", {
                           locale: localeDaData,
                         })
                       : "—"}
@@ -990,7 +992,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                 <div>
                   <dt className="text-xs uppercase text-muted-foreground">{t("Criado em")}</dt>
                   <dd className="mt-1">
-                    {format(new Date(contact.created_at), "dd/MM/yyyy", { locale: localeDaData })}
+                    {format(new Date(contact.created_at), "P", { locale: localeDaData })}
                   </dd>
                 </div>
                 {/*
@@ -1005,7 +1007,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                       {t("Cliente desde")}
                     </dt>
                     <dd className="mt-1">
-                      {format(new Date(contact.first_service_at), "dd/MM/yyyy", {
+                      {format(new Date(contact.first_service_at), "P", {
                         locale: localeDaData,
                       })}
                     </dd>
@@ -1129,10 +1131,12 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
               </div>
               {contact.is_anonymized ? (
                 <p className="text-sm text-muted-foreground">
-                  {t("Este contato já foi anonimizado")}
-                  {contact.anonymized_at &&
-                    ` em ${format(new Date(contact.anonymized_at), "dd/MM/yyyy HH:mm", { locale: localeDaData })}`}
-                  .
+                  {contact.anonymized_at
+                    ? t("Este contato já foi anonimizado em {data}.").replace(
+                        "{data}",
+                        format(new Date(contact.anonymized_at), "P HH:mm", { locale: localeDaData }),
+                      )
+                    : `${t("Este contato já foi anonimizado")}.`}
                 </p>
               ) : (
                 <Button variant="destructive" onClick={() => setAnonOpen(true)}>

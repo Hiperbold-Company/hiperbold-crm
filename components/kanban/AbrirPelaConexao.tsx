@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useT } from "@/hooks/i18n/useT";
+import { useChatFlutuante } from "./chat-flutuante/contexto";
 import { useMinhasConexoes } from "@/hooks/inbox/useMinhasConexoes";
 import {
   decidirAbertura,
@@ -76,6 +77,8 @@ export function useAbrirPelaConexao(alvo: AlvoDaAbertura): {
   const t = useT();
   const router = useRouter();
   const qc = useQueryClient();
+  // Na tela do funil, "nesta aba" é a janela por cima do quadro, não o Chat.
+  const chat = useChatFlutuante();
   // O que a pessoa tem, lido uma vez para a tela toda: decide o que fazer
   // quando a leitura da hora do clique falha.
   const minhas = useMinhasConexoes();
@@ -111,6 +114,8 @@ export function useAbrirPelaConexao(alvo: AlvoDaAbertura): {
     } else if (novaAba) {
       // Pop-up bloqueado: abre aqui, para o clique não ficar mudo.
       window.location.assign(destino);
+    } else if (chat) {
+      chat.abrir(conversationId);
     } else {
       router.push(destino);
     }

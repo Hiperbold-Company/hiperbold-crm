@@ -72,6 +72,7 @@ const INVENTARIO: readonly Declarada[] = [
   { funcao: "atualizarInterfaceDaOrganizacao", origem: "lib/organizacao/configuracao.ts", classe: "admin" },
   { funcao: "atualizarPerfilDaOrganizacao", origem: "lib/organizacao/configuracao.ts", classe: "admin" },
   { funcao: "buildExternalMcpTools", origem: "lib/agent-engine/edge/crm/mcp-externo-tools.ts", classe: "dual" },
+  { funcao: "pessoasDoNegocioParaIa", origem: "lib/leads/contatos-relacionados.ts", classe: "dual" },
   { funcao: "chavesForaDaIaDaOrganizacao", origem: "lib/campos/chaves-restritas.ts", classe: "dual" },
   { funcao: "chavesRestritasDaOrganizacao", origem: "lib/campos/chaves-restritas.ts", classe: "dual" },
   { funcao: "conferirRecibosDeAgendamento", origem: "lib/ai/runtime/recibos-de-agendamento.ts", classe: "dual" },
@@ -85,6 +86,8 @@ const INVENTARIO: readonly Declarada[] = [
   { funcao: "lerFerramentasDesligadas", origem: "lib/ai/ferramentas/desligadas.ts", classe: "dual" },
   { funcao: "listarConexoesDeMensagem", origem: "lib/channels/listar-conexoes.ts", classe: "dual" },
   { funcao: "listarCredenciaisDeIA", origem: "lib/ai/credenciais/listar.ts", classe: "dual" },
+  // Item 422: `crm_get_lead` devolve as outras pessoas do negócio (só nome e papel).
+  { funcao: "pessoasDoNegocioParaIa", origem: "lib/leads/contatos-relacionados.ts", classe: "dual" },
   { funcao: "recusaPessoalNaEscrita", origem: "app/api/v1/leads/_handler.ts", classe: "dual" },
   { funcao: "registrarConfirmacaoPendente", origem: "lib/ai/confirmacao/pendentes.ts", classe: "dual" },
   { funcao: "resolveUserNames", origem: "lib/mcp/tools/_users.ts", classe: "dual" },

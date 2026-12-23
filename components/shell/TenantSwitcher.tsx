@@ -87,7 +87,7 @@ export function TenantSwitcher() {
           // mesmo teto medido do ícone que ele substitui (16px + `px-3`).
           className="gap-2 px-2.5"
           aria-label={`${t("Organização")}: ${active?.name ?? t("Selecionar org")}`}
-          title={user.support ? "Saia do acompanhamento para trocar de organização" : undefined}
+          title={user.support ? t("Saia do acompanhamento para trocar de organização") : undefined}
           data-testid="tenant-switcher"
         >
           <AvatarDaEmpresa
@@ -96,7 +96,7 @@ export function TenantSwitcher() {
             tamanho={20}
           />
           <span className="hidden max-w-[160px] truncate md:inline">
-            {active?.name ?? "Selecionar org"}
+            {active?.name ?? t("Selecionar org")}
           </span>
           <CaretDown size={12} aria-hidden className="hidden md:inline" />
         </Button>

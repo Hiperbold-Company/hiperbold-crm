@@ -31,6 +31,6 @@ export function percentualDoLimite(usoMb: number, limiteMb: number | null): numb
 }
 
 /** Texto do uso: "12,5 MB" (pt-BR). */
-export function formatarMb(mb: number): string {
-  return `${mb.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} MB`;
+export function formatarMb(mb: number, tag = "pt-BR"): string {
+  return `${mb.toLocaleString(tag, { maximumFractionDigits: 2 })} MB`;
 }

@@ -627,6 +627,7 @@ export async function executarOperacoes(c: Contexto, ops: FieldOp[], literal = f
   const contato = c.fatos?.contato ?? null;
   const defs = lead ? await camposDoFunil(c, lead.pipeline_id) : new Map<string, CustomFieldDef>();
   const feitos: string[] = [];
+  const pulados: string[] = [];
   // O rótulo do campo vai no evento (é configuração do funil, não dado do
   // contato): o histórico mostra "Origem do contato", não `origem_do_contato`.
   const rotulos: string[] = [];
@@ -701,10 +702,20 @@ export async function executarOperacoes(c: Contexto, ops: FieldOp[], literal = f
   }
 
   if (lead && (Object.keys(patchLead).length > 0 || Object.keys(customLead).length > 0)) {
-    await updateLeadHandler(c.admin, c.handler, lead.id, {
-      ...patchLead,
-      ...(Object.keys(customLead).length > 0 ? { custom_fields: customLead } : {}),
-    } as Parameters<typeof updateLeadHandler>[3]);
+    const gravado = await updateLeadHandler(
+      c.admin,
+      c.handler,
+      lead.id,
+      {
+        ...patchLead,
+        ...(Object.keys(customLead).length > 0 ? { custom_fields: customLead } : {}),
+      } as Parameters<typeof updateLeadHandler>[3],
+      { pularValorComVendas: true },
+    );
+    // Negócio com vendas registradas: o valor é a soma delas, e o histórico diz que esse campo não mudou.
+    if ("value_cents" in patchLead && (gravado as { valor_pelas_vendas?: boolean } | null)?.valor_pelas_vendas) {
+      pulados.push("value_cents");
+    }
   }
   if (contato && (Object.keys(patchContato).length > 0 || Object.keys(customContato).length > 0)) {
     await patchContactHandler(c.admin, c.handler, contato.id, {
@@ -713,7 +724,10 @@ export async function executarOperacoes(c: Contexto, ops: FieldOp[], literal = f
       ...(Object.keys(customContato).length > 0 ? { custom_fields: { ...contato.custom_fields, ...customContato } } : {}),
     } as Parameters<typeof patchContactHandler>[3]);
   }
-  return { ok: true, detalhe: { tipo: "field_op", campos: feitos, rotulos } };
+  return {
+    ok: true,
+    detalhe: { tipo: "field_op", campos: feitos, rotulos, ...(pulados.length > 0 ? { pulados } : {}) },
+  };
 }
 
 function contextoDe(admin: SupabaseClient, pedido: PedidoDeEfeito, agora: Date): Contexto {

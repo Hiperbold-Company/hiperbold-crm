@@ -480,7 +480,7 @@ function CartaoDoRadar({
         <div className="col-start-4 row-span-2 row-start-1 max-lg:col-start-3 max-lg:row-span-1">
           <span
             className={`inline-flex h-[26px] items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold ${
-              grave ? "bg-error-bg text-error" : "bg-warning-bg text-warning"
+              grave ? "bg-error-bg text-error" : "bg-warning-bg text-warning-fg"
             }`}
           >
             {tempo}

@@ -16,14 +16,21 @@ const h = vi.hoisted(() => ({
   estado: vi.fn(),
   disponivel: vi.fn(),
   pendente: vi.fn(),
+  auditConfirmado: vi.fn(),
+  /** As linhas de `platform_config`; `null` = o dublê de sempre, que não é um banco. */
+  config: null as Array<{ chave: string; valor: string }> | null,
 }));
 
 vi.mock("@/lib/env", () => ({ env: {} }));
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() } }));
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: h.role }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: h.support }));
-vi.mock("@/lib/audit", () => ({ audit: h.audit }));
-vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ marca: "admin" }) }));
+vi.mock("@/lib/audit", () => ({ audit: h.audit, auditConfirmado: h.auditConfirmado }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () =>
+    h.config
+      ? { from: () => ({ select: () => ({ in: async () => ({ data: h.config, error: null }) }) }) }
+      : { marca: "admin" },
+}));
 vi.mock("@/lib/channels/pareamento-qr", () => ({
   iniciarPareamentoQr: h.iniciar,
   renovarPareamentoQr: h.renovar,
@@ -50,6 +57,8 @@ const chamar = <T,>(f: (...a: never[]) => T, ...a: unknown[]) => (f as unknown a
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.config = null;
+  h.auditConfirmado.mockResolvedValue(true);
   org = `org-${++contador}-${Math.random().toString(16).slice(2)}`;
   h.role.mockResolvedValue({ ok: true, org: { orgId: org }, user: { id: "u1", idioma: "pt-BR" } });
   h.support.mockResolvedValue(null);
@@ -228,5 +237,33 @@ describe("M3: audit do pedido de código de pareamento", () => {
     expect(r.status).toBe(429);
     expect(r.headers.get("retry-after")).toBe("30");
     expect(h.audit).not.toHaveBeenCalled();
+  });
+});
+
+describe("aceite do risco antes do QR Code", () => {
+  const LIGADO = [{ chave: "EXIGIR_ACEITE_DO_RISCO_NO_QR", valor: "ligado" }];
+
+  it("exigido e sem aceite: 422 e nenhuma conexão nasce", async () => {
+    h.config = LIGADO;
+    const r = (await chamar(colecao.POST, req())) as Response;
+    expect(r.status).toBe(422);
+    expect((await r.json()).error.code).toBe("aceite_do_risco_obrigatorio");
+    expect(h.iniciar).not.toHaveBeenCalled();
+  });
+
+  it("aceito: registra ANTES de criar e devolve quem aceitou", async () => {
+    h.config = LIGADO;
+    const r = (await chamar(colecao.POST, req({ aceite_do_risco: true }))) as Response;
+    expect(r.status).toBe(201);
+    expect((await r.json()).data.aceite).toMatchObject({ em: expect.any(String) });
+    expect(h.auditConfirmado.mock.invocationCallOrder[0]!).toBeLessThan(h.iniciar.mock.invocationCallOrder[0]!);
+  });
+
+  it("registro que não gravou: 503 e nenhuma conexão nasce", async () => {
+    h.config = LIGADO;
+    h.auditConfirmado.mockResolvedValue(false);
+    const r = (await chamar(colecao.POST, req({ aceite_do_risco: true }))) as Response;
+    expect(r.status).toBe(503);
+    expect(h.iniciar).not.toHaveBeenCalled();
   });
 });

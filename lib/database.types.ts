@@ -50,6 +50,9 @@ export type Database = {
           created_at: string;
           currency: string | null;
           detail: string | null;
+          envio_destino: string | null;
+          envio_iniciado_em: string | null;
+          envio_token: string | null;
           event_id: string | null;
           event_name: string;
           event_occurred_at: string | null;
@@ -74,6 +77,9 @@ export type Database = {
           created_at?: string;
           currency?: string | null;
           detail?: string | null;
+          envio_destino?: string | null;
+          envio_iniciado_em?: string | null;
+          envio_token?: string | null;
           event_id?: string | null;
           event_name: string;
           event_occurred_at?: string | null;
@@ -97,6 +103,9 @@ export type Database = {
           created_at?: string;
           currency?: string | null;
           detail?: string | null;
+          envio_destino?: string | null;
+          envio_iniciado_em?: string | null;
+          envio_token?: string | null;
           event_id?: string | null;
           event_name?: string;
           event_occurred_at?: string | null;
@@ -5841,17 +5850,20 @@ export type Database = {
         Row: {
           event_type_id: string;
           organization_id: string;
+          position: number | null;
           user_id: string;
         };
         ComputedFields: never;
         Insert: {
           event_type_id: string;
           organization_id: string;
+          position?: number | null;
           user_id: string;
         };
         Update: {
           event_type_id?: string;
           organization_id?: string;
+          position?: number | null;
           user_id?: string;
         };
         Relationships: [
@@ -9156,6 +9168,67 @@ export type Database = {
           },
         ];
       };
+      crm_lead_vendas: {
+        Row: {
+          created_at: string;
+          chave_idempotencia: string | null;
+          created_by: string | null;
+          data: string;
+          do_fechamento: boolean;
+          id: string;
+          lead_id: string;
+          observacao: string | null;
+          organization_id: string;
+          owner_user_id: string | null;
+          valor_cents: number;
+          vendida_em: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          chave_idempotencia?: string | null;
+          created_by?: string | null;
+          data: string;
+          do_fechamento?: boolean;
+          id?: string;
+          lead_id: string;
+          observacao?: string | null;
+          organization_id: string;
+          owner_user_id?: string | null;
+          valor_cents: number;
+          vendida_em?: string;
+        };
+        Update: {
+          created_at?: string;
+          chave_idempotencia?: string | null;
+          created_by?: string | null;
+          data?: string;
+          do_fechamento?: boolean;
+          id?: string;
+          lead_id?: string;
+          observacao?: string | null;
+          organization_id?: string;
+          owner_user_id?: string | null;
+          valor_cents?: number;
+          vendida_em?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "crm_lead_vendas_lead_id_fkey";
+            columns: ["lead_id"];
+            isOneToOne: false;
+            referencedRelation: "crm_leads";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "crm_lead_vendas_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       crm_leads: {
         Row: {
           assigned_at: string | null;
@@ -9190,6 +9263,8 @@ export type Database = {
           tags: string[];
           title: string;
           updated_at: string;
+          valor_digitado_cents: number | null;
+          valor_pelas_vendas: boolean;
           value_cents: number | null;
           webhook_source_id: string | null;
           won_reason: string | null;
@@ -9230,6 +9305,8 @@ export type Database = {
           tags?: string[];
           title: string;
           updated_at?: string;
+          valor_digitado_cents?: number | null;
+          valor_pelas_vendas?: boolean;
           value_cents?: number | null;
           webhook_source_id?: string | null;
           won_reason?: string | null;
@@ -9267,6 +9344,8 @@ export type Database = {
           tags?: string[];
           title?: string;
           updated_at?: string;
+          valor_digitado_cents?: number | null;
+          valor_pelas_vendas?: boolean;
           value_cents?: number | null;
           webhook_source_id?: string | null;
           won_reason?: string | null;
@@ -13172,6 +13251,7 @@ export type Database = {
       };
       messages: {
         Row: {
+          abre_conversa: boolean;
           ack: number | null;
           activity_id: string | null;
           body: string | null;
@@ -13212,6 +13292,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          abre_conversa?: boolean;
           ack?: number | null;
           activity_id?: string | null;
           body?: string | null;
@@ -13251,6 +13332,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          abre_conversa?: boolean;
           ack?: number | null;
           activity_id?: string | null;
           body?: string | null;
@@ -17579,6 +17661,32 @@ export type Database = {
           },
         ];
       };
+      crm_ganhos: {
+        Row: {
+          closed_at: string | null;
+          contact_id: string | null;
+          conta_venda: boolean | null;
+          currency: string | null;
+          id: string | null;
+          lead_id: string | null;
+          organization_id: string | null;
+          owner_user_id: string | null;
+          pipeline_id: string | null;
+          recurring_months: number | null;
+          recurring_period: string | null;
+          recurring_value_cents: number | null;
+          stage_id: string | null;
+          status: string | null;
+          status_do_negocio: string | null;
+          tags_efetivas: string[] | null;
+          title: string | null;
+          updated_at: string | null;
+          value_cents: number | null;
+          venda_id: string | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
       external_db_connections_safe: {
         Row: {
           created_at: string;
@@ -20116,6 +20224,41 @@ export type Database = {
       fn_solicitar_reenvio_conversao:
         | { Args: { p_lead: string; p_org: string }; Returns: boolean }
         | { Args: { p_event: string; p_lead: string; p_org: string }; Returns: boolean };
+      fn_concluir_compra_meta: {
+        Args: {
+          p_detalhe: string;
+          p_evento: string;
+          p_lead: string;
+          p_motivo: string;
+          p_org: string;
+          p_repetido: boolean;
+          p_soltar: boolean;
+          p_status: string;
+          p_token: string;
+        };
+        Returns: undefined;
+      };
+      fn_encerrar_compra_meta: {
+        Args: { p_atual?: string; p_destino?: string; p_lead: string; p_org: string };
+        Returns: boolean;
+      };
+      fn_enfileirar_compra_meta: {
+        Args: { p_evento: string; p_lead: string; p_org: string };
+        Returns: undefined;
+      };
+      fn_reservar_compra_meta: {
+        Args: {
+          p_destino?: string;
+          p_lead: string;
+          p_moeda_conversa?: string;
+          p_org: string;
+          p_reservar?: boolean;
+          p_valor_conversa?: number;
+          p_venda?: string;
+        };
+        Returns: Json;
+      };
+      fn_varrer_compras_meta_sem_resposta: { Args: { p_limite?: number }; Returns: number };
       fn_solicitar_reenvio_meta_ctwa_click: {
         Args: { p_click: string; p_org: string };
         Returns: boolean;

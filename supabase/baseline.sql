@@ -96694,36 +96694,9 @@ create trigger trg_crm_lead_itens_recalcula_valor
 -- Só dispara quando `value_cents` MUDA. A escrita do gatilho 3b cai aqui também
 -- e calcula o mesmo número, então é idempotente.
 
-create or replace function public.fn_crm_leads_valor_pelos_itens()
-returns trigger
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-  v_soma bigint;
-  v_itens bigint;
-begin
-  select count(*), coalesce(sum(round(i.quantidade * i.valor_unitario_cents)), 0)::bigint
-    into v_itens, v_soma
-    from public.crm_lead_itens i
-   where i.lead_id = new.id;
-
-  if v_itens > 0 then
-    new.value_cents := v_soma;
-  end if;
-  return new;
-end;
-$$;
-
-revoke execute on function public.fn_crm_leads_valor_pelos_itens() from public, anon, authenticated;
-
-drop trigger if exists trg_crm_leads_valor_pelos_itens on public.crm_leads;
-create trigger trg_crm_leads_valor_pelos_itens
-  before update of value_cents on public.crm_leads
-  for each row
-  when (new.value_cents is distinct from old.value_cents)
-  execute function public.fn_crm_leads_valor_pelos_itens();
+-- A função `fn_crm_leads_valor_pelos_itens` e o gatilho dela moram no bloco da migration 1305 (vendas registradas),
+-- que os redefine por inteiro. Reinstalar aqui a versão antiga deixaria, durante a atualização, o valor dos negócios
+-- com venda sem a soma delas.
 
 -- ---- padrão de IA da organização nova: OpenRouter + Luna (migration 0973, fork Hiperbold) ----
 -- 0973 — organização nova nasce com a IA da instalação: OpenRouter + Luna (decisão do dono, 20/10/2026)
@@ -127278,6 +127251,1852 @@ comment on column public.channel_session_health.episode_ended_at is
 comment on column public.channel_session_health.episode_drops is
   'Quedas contadas neste tropeço.';
 
+-- ---- vendas registradas no negócio (migration 1305) ----
+-- Espelho de supabase/migrations/20261222123200_1305_vendas_do_negocio.sql.
+
+-- manifest: Registrar venda em qualquer negócio: tabela crm_lead_vendas (valor, dia, observação; visibilidade do negócio-pai, escrita só pela rota), o valor do negócio vira a soma das vendas enquanto houver venda (colunas valor_pelas_vendas e valor_digitado_cents em crm_leads, por gatilho) e a anonimização do contato apaga a observação das vendas preservando valor e data.
+--
+-- Decisões do dono do produto (21/12/2026):
+--  1. O valor do negócio é a soma das VENDAS quando houver venda; sem venda, continua a soma dos
+--     PRODUTOS (0972) ou o valor digitado.
+--  2. A venda conta na meta no mês da venda, mesmo sem o negócio estar Ganho, e o mesmo negócio nunca
+--     conta duas vezes (a leitura única é a view crm_ganhos, migration 1306).
+--  3. O mesmo negócio aceita várias vendas (recompra).
+--  4. A primeira venda num negócio já Ganho e com valor não apaga a receita que ele já contava: o banco
+--     grava junto o VALOR DO FECHAMENTO, como venda, no instante do fechamento (`do_fechamento`). Quando
+--     só ela sobra, sai também, e o negócio volta ao que era.
+--  5. Negócio com venda registrada só o gerente para cima exclui (gatilho, além da rota), e o gatilho
+--     guarda as vendas apagadas na auditoria.
+--  6. A venda é de quem era dono do negócio quando ela foi registrada (`owner_user_id`, só o gatilho
+--     escreve). O negócio troca de mãos; o que já foi vendido, não.
+--
+-- Por que a soma mora em gatilho: o valor do negócio tem muitos escritores (ficha, importação,
+-- automação, MCP, lote, proposta). A regra num lugar só vale para todos, como na 0972.
+--
+-- `valor_pelas_vendas` diz de onde vem o valor, e só o gatilho a escreve: quem mandar outro número é
+-- ignorado enquanto houver venda. `valor_digitado_cents` guarda o valor de ANTES da primeira venda,
+-- para devolvê-lo quando a última venda for apagada (se o negócio tiver produtos, volta a soma deles).
+-- Negócio sem venda não muda em nada: a flag é falsa, a coluna é nula, e o gatilho segue a 0972.
+--
+-- Sem contato, moeda nem etiquetas na venda: os três são do negócio. Assim a fusão de contatos e a
+-- LGPD alcançam a venda pelo negócio, e não há segunda cópia para divergir. Por isso a moeda do negócio
+-- não muda enquanto houver venda: R$ 500 já vendidos virariam US$ 500 nos relatórios.
+--
+-- Escrita só pelo servidor (a rota confere permissão e visibilidade): `authenticated` tem SELECT.
+-- Nenhum gatilho faz HTTP. Idempotente.
+
+-- Tabelas quentes: se o lock não vier em 3 s, desiste em vez de enfileirar o atendimento atrás dele.
+do $hb_1305$
+begin
+  perform set_config('lock_timeout', '3s', true);
+  create table if not exists public.crm_lead_vendas (
+    id uuid primary key default gen_random_uuid(),
+    organization_id uuid not null references public.organizations(id) on delete cascade,
+    lead_id uuid not null references public.crm_leads(id) on delete cascade,
+    valor_cents bigint not null,
+    data date not null,
+    -- O instante que os relatórios comparam: meio-dia do dia da venda no fuso da empresa. O gatilho preenche.
+    vendida_em timestamptz not null,
+    observacao text,
+    -- O valor que o negócio já tinha quando recebeu a primeira venda depois de Ganho. Só o gatilho grava.
+    do_fechamento boolean not null default false,
+    -- O dono do negócio no momento do registro. Nulo = sem dono; nunca se lê o dono atual no lugar.
+    owner_user_id uuid references auth.users(id) on delete set null,
+    created_by uuid references auth.users(id) on delete set null,
+    -- A `Idempotency-Key` do registro: gravou e a resposta se perdeu, a nova tentativa acha a venda.
+    chave_idempotencia uuid,
+    created_at timestamptz not null default now(),
+    -- Teto igual ao da tela (R$ 100 milhões): com 200 vendas a soma cabe no inteiro seguro do JavaScript.
+    constraint crm_lead_vendas_valor_valido check (valor_cents > 0 and (do_fechamento or valor_cents <= 10000000000)),
+    constraint crm_lead_vendas_data_valida check (do_fechamento or data >= date '2000-01-01'),
+    constraint crm_lead_vendas_observacao_curta check (observacao is null or length(observacao) <= 500)
+  );
+  alter table public.crm_leads
+    add column if not exists valor_pelas_vendas boolean not null default false,
+    add column if not exists valor_digitado_cents bigint;
+end
+$hb_1305$;
+
+create index if not exists crm_lead_vendas_org_vendida_em_idx
+  on public.crm_lead_vendas (organization_id, vendida_em);
+create index if not exists crm_lead_vendas_lead_idx
+  on public.crm_lead_vendas (lead_id, data);
+create unique index if not exists crm_lead_vendas_um_fechamento_uidx
+  on public.crm_lead_vendas (lead_id) where do_fechamento;
+create unique index if not exists crm_lead_vendas_chave_uidx
+  on public.crm_lead_vendas (organization_id, chave_idempotencia) where chave_idempotencia is not null;
+-- Para o `set null` da exclusão de um usuário não varrer a tabela.
+create index if not exists crm_lead_vendas_owner_idx
+  on public.crm_lead_vendas (owner_user_id) where owner_user_id is not null;
+create index if not exists crm_lead_vendas_created_by_idx
+  on public.crm_lead_vendas (created_by) where created_by is not null;
+
+alter table public.crm_lead_vendas enable row level security;
+
+-- LEITURA: a mesma visibilidade do negócio-pai (molde de crm_lead_itens na 0976).
+drop policy if exists tenant_isolation_crm_lead_vendas_select on public.crm_lead_vendas;
+create policy tenant_isolation_crm_lead_vendas_select on public.crm_lead_vendas
+  for select using (
+    public.fn_is_platform_admin()
+    or (
+      organization_id in (select public.fn_user_org_ids())
+      and exists (
+        select 1 from public.crm_leads l
+         where l.id = crm_lead_vendas.lead_id
+           and l.organization_id = crm_lead_vendas.organization_id
+           and (l.organization_id in (select public.fn_orgs_com_visao_total())
+                or public.fn_can_view_lead(l.organization_id, l.owner_user_id))
+      )
+    )
+  );
+
+-- A sessão sem o segundo fator também não lê (1006); no baseline a varredura da 1006 a encontra pronta.
+do $hb_1305_mfa$
+begin
+  if to_regprocedure('public.fn_session_mfa_proven_rls()') is not null
+     and not exists (select 1 from pg_policy
+                      where polrelid = 'public.crm_lead_vendas'::regclass
+                        and polname = 'sessao_com_prova_de_mfa') then
+    execute 'create policy sessao_com_prova_de_mfa on public.crm_lead_vendas as restrictive for all to authenticated '
+            'using ((select public.fn_session_mfa_proven_rls())) with check ((select public.fn_session_mfa_proven_rls()))';
+  end if;
+end
+$hb_1305_mfa$;
+
+revoke all on public.crm_lead_vendas from public, anon, authenticated;
+grant select on public.crm_lead_vendas to authenticated;
+grant all on public.crm_lead_vendas to service_role;
+
+comment on table public.crm_lead_vendas is
+  'Vendas registradas em UM negócio, em qualquer etapa (recompra permitida). Enquanto houver venda, crm_leads.value_cents é a soma delas (gatilho, 1305). Contato e moeda são os do negócio.';
+comment on column public.crm_lead_vendas.vendida_em is
+  'Meio-dia de `data` no fuso da empresa, preenchido pelo gatilho: é o que os relatórios comparam com a janela.';
+comment on column public.crm_lead_vendas.do_fechamento is
+  'O valor que o negócio já Ganho tinha antes da primeira venda, no instante do fechamento. Gravada e removida pelo gatilho (1305).';
+comment on column public.crm_lead_vendas.owner_user_id is
+  'O dono do negócio quando a venda foi registrada, gravado pelo gatilho (1305). É a ele que os relatórios atribuem a venda.';
+comment on column public.crm_lead_vendas.chave_idempotencia is
+  'A Idempotency-Key do registro, única por empresa: repetir a tentativa devolve esta venda em vez de gravar outra (1305).';
+comment on column public.crm_lead_vendas.observacao is
+  'Texto livre da equipe. Apagado quando o contato do negócio é anonimizado; valor e data ficam.';
+
+comment on column public.crm_leads.valor_pelas_vendas is
+  'Verdadeiro enquanto o negócio tem venda registrada: value_cents é a soma das vendas. Só o gatilho escreve (1305).';
+comment on column public.crm_leads.valor_digitado_cents is
+  'O valor que o negócio tinha antes da primeira venda, devolvido quando a última é apagada. Nulo sem vendas (1305).';
+
+-- ---- a venda entra: do negócio certo, com teto, com o instante no fuso da empresa ----
+create or replace function public.fn_crm_lead_vendas_antes()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_org uuid;
+  v_contato uuid;
+  v_dono uuid;
+  v_fuso text;
+  v_status text;
+  v_valor bigint;
+  v_fechado timestamptz;
+  v_vendas bigint;
+begin
+  if tg_op = 'UPDATE' then
+    -- O dono da venda não se edita. Mais fundo que 1 é o `set null` da exclusão do usuário.
+    if pg_trigger_depth() = 1 then
+      new.owner_user_id := old.owner_user_id;
+    end if;
+    if (new.lead_id, new.organization_id, new.data, new.valor_cents, new.observacao)
+       is not distinct from (old.lead_id, old.organization_id, old.data, old.valor_cents, old.observacao) then
+      return new;
+    end if;
+  end if;
+
+  -- O lock do negócio faz duas vendas simultâneas passarem uma de cada vez pela contagem e pela soma.
+  select l.organization_id, l.contact_id, l.owner_user_id, l.status, l.value_cents, l.closed_at
+    into v_org, v_contato, v_dono, v_status, v_valor, v_fechado
+    from public.crm_leads l where l.id = new.lead_id for no key update;
+  if v_org is null or v_org is distinct from new.organization_id then
+    raise exception 'Registro vinculado não encontrado.' using errcode = '23503';
+  end if;
+
+  select coalesce(
+    (select o.timezone from public.organizations o
+      where o.id = new.organization_id
+        and exists (select 1 from pg_timezone_names z where z.name = o.timezone)),
+    'America/Sao_Paulo') into v_fuso;
+
+  -- O dono é o do negócio agora, venha o que vier de fora. Vale também para a venda do fechamento.
+  if tg_op = 'INSERT' then
+    new.owner_user_id := v_dono;
+  end if;
+
+  -- Só este gatilho declara a venda do fechamento: de fora, é venda comum.
+  if tg_op = 'INSERT' and pg_trigger_depth() = 1 then
+    new.do_fechamento := false;
+  end if;
+
+  if tg_op = 'INSERT' and not new.do_fechamento then
+    select count(*) into v_vendas from public.crm_lead_vendas v where v.lead_id = new.lead_id;
+    if v_vendas >= 200 then
+      raise exception 'Esse negócio já tem o máximo de vendas.' using errcode = 'PT422';
+    end if;
+    -- Já Ganho e com valor: aquele dinheiro é receita do dia do fechamento e continua lá. Entra antes
+    -- desta venda, na mesma transação.
+    if v_vendas = 0 and v_status = 'won' and v_valor > 0 and v_fechado is not null then
+      insert into public.crm_lead_vendas
+        (organization_id, lead_id, valor_cents, data, vendida_em, do_fechamento, created_by)
+      values
+        (new.organization_id, new.lead_id, v_valor, (v_fechado at time zone v_fuso)::date, v_fechado, true, new.created_by);
+    end if;
+  end if;
+
+  -- A do fechamento guarda o instante exato do fechamento: nenhuma janela de relatório a move de dia.
+  if not new.do_fechamento then
+    new.vendida_em := (new.data + time '12:00') at time zone v_fuso;
+  end if;
+
+  -- Contato já anonimizado, o do negócio ou um vinculado, não volta a ganhar texto livre.
+  if new.observacao is not null and exists (
+    select 1 from public.contacts c
+     where c.organization_id = new.organization_id and c.is_anonymized
+       and (c.id = v_contato or c.id in (
+             select k.target_id from public.crm_lead_links k
+              where k.organization_id = new.organization_id
+                and k.lead_id = new.lead_id and k.target_kind = 'contact'))
+  ) then
+    new.observacao := null;
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function public.fn_crm_lead_vendas_antes() from public, anon, authenticated;
+
+drop trigger if exists trg_crm_lead_vendas_antes on public.crm_lead_vendas;
+create trigger trg_crm_lead_vendas_antes
+  before insert or update of lead_id, organization_id, data, valor_cents, observacao, owner_user_id on public.crm_lead_vendas
+  for each row execute function public.fn_crm_lead_vendas_antes();
+
+-- ---- a venda mudou: o valor do negócio se refaz ----
+create or replace function public.fn_crm_lead_vendas_recalcula_valor()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_lead uuid;
+  v_soma bigint;
+  v_vendas bigint;
+begin
+  -- A empresa inteira está sendo apagada: não há valor a refazer, e mexer no negócio emitiria evento
+  -- de uma organização que já não existe.
+  if tg_op = 'DELETE' and not exists (select 1 from public.organizations o where o.id = old.organization_id) then
+    return null;
+  end if;
+
+  for v_lead in
+    select distinct x from unnest(array[
+      case when tg_op in ('UPDATE', 'DELETE') then old.lead_id end,
+      case when tg_op in ('INSERT', 'UPDATE') then new.lead_id end
+    ]) as x where x is not null
+    order by 1
+  loop
+    -- Trava ANTES de somar: a soma lida depois do lock já enxerga a venda concorrente confirmada.
+    perform 1 from public.crm_leads l where l.id = v_lead for no key update;
+    select count(*), coalesce(sum(v.valor_cents), 0)::bigint into v_vendas, v_soma
+      from public.crm_lead_vendas v where v.lead_id = v_lead;
+
+    -- Sobrou só o valor do fechamento: ele sai, e o negócio volta ao que era. A exclusão dispara este
+    -- mesmo gatilho, que refaz o valor.
+    if tg_op = 'DELETE' and v_vendas = 1 then
+      delete from public.crm_lead_vendas v where v.lead_id = v_lead and v.do_fechamento;
+      if found then
+        continue;
+      end if;
+    end if;
+
+    update public.crm_leads l
+       set valor_pelas_vendas = (v_vendas > 0),
+           value_cents = case when v_vendas > 0 then v_soma else l.value_cents end
+     where l.id = v_lead
+       and (l.valor_pelas_vendas is distinct from (v_vendas > 0)
+            or (v_vendas > 0 and l.value_cents is distinct from v_soma));
+  end loop;
+  return null;
+end;
+$$;
+
+revoke execute on function public.fn_crm_lead_vendas_recalcula_valor() from public, anon, authenticated;
+
+drop trigger if exists trg_crm_lead_vendas_recalcula_valor on public.crm_lead_vendas;
+create trigger trg_crm_lead_vendas_recalcula_valor
+  after insert or delete or update of lead_id, valor_cents on public.crm_lead_vendas
+  for each row execute function public.fn_crm_lead_vendas_recalcula_valor();
+
+-- ---- o dono do valor do negócio: vendas, depois produtos, depois o digitado ----
+-- Mesma função e mesmo gatilho da 0972, com as vendas na frente. Sem venda, o corpo é o de antes.
+create or replace function public.fn_crm_leads_valor_pelos_itens()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_soma bigint;
+  v_itens bigint;
+  v_vendido bigint;
+  v_vendas bigint;
+begin
+  if tg_op = 'INSERT' then
+    -- Negócio novo não tem venda: a origem do valor não se declara de fora.
+    new.valor_pelas_vendas := false;
+    new.valor_digitado_cents := null;
+    return new;
+  end if;
+
+  select count(*), coalesce(sum(v.valor_cents), 0)::bigint into v_vendas, v_vendido
+    from public.crm_lead_vendas v where v.lead_id = new.id;
+
+  if v_vendas > 0 then
+    new.valor_digitado_cents := case when old.valor_pelas_vendas then old.valor_digitado_cents else old.value_cents end;
+    new.valor_pelas_vendas := true;
+    new.value_cents := v_vendido;
+    return new;
+  end if;
+
+  new.valor_pelas_vendas := false;
+  new.valor_digitado_cents := null;
+  if old.valor_pelas_vendas then
+    new.value_cents := old.valor_digitado_cents;
+  end if;
+
+  select count(*), coalesce(sum(round(i.quantidade * i.valor_unitario_cents)), 0)::bigint
+    into v_itens, v_soma
+    from public.crm_lead_itens i
+   where i.lead_id = new.id;
+
+  if v_itens > 0 then
+    new.value_cents := v_soma;
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function public.fn_crm_leads_valor_pelos_itens() from public, anon, authenticated;
+
+-- ---- a moeda do negócio não muda enquanto houver venda ----
+-- A rota já recusa; aqui fica a garantia para quem escreve pela REST. Declarar a moeda que faltava pode.
+create or replace function public.fn_crm_leads_moeda_com_venda()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  raise exception 'A moeda não muda enquanto o negócio tem venda registrada.' using errcode = 'PT422';
+end;
+$$;
+
+revoke execute on function public.fn_crm_leads_moeda_com_venda() from public, anon, authenticated;
+
+-- ---- excluir negócio que tem venda: gerente para cima, com as vendas na auditoria ----
+-- A rota já recusa; aqui fica a garantia para quem apaga pela REST com a própria sessão. O servidor
+-- (sem usuário na sessão) passa: a permissão dele é conferida na rota. O que se apagou é registrado
+-- só aqui, uma linha por negócio, para a rota e a REST deixarem o mesmo rastro sem repetir.
+create or replace function public.fn_crm_leads_excluir_com_venda()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_vendas bigint;
+  v_detalhe jsonb;
+begin
+  if auth.uid() is null then
+    return old;
+  end if;
+  select count(*), jsonb_agg(jsonb_build_object(
+           'venda_id', v.id, 'valor_cents', v.valor_cents, 'data', v.data,
+           'owner_user_id', v.owner_user_id, 'do_fechamento', v.do_fechamento) order by v.data, v.id)
+    into v_vendas, v_detalhe
+    from public.crm_lead_vendas v where v.lead_id = old.id;
+  if v_vendas = 0 then
+    return old;
+  end if;
+  if not public.fn_is_platform_admin()
+     and not coalesce(public.fn_role_at_least(old.organization_id, 'manager'), false) then
+    raise exception 'Negócio com venda registrada só pode ser excluído por um gerente.' using errcode = '42501';
+  end if;
+  -- A empresa sendo apagada inteira não tem onde guardar; e auditoria que falha não segura a exclusão.
+  if exists (select 1 from public.organizations o where o.id = old.organization_id) then
+    begin
+      insert into public.api_audit_log
+        (organization_id, actor_user_id, acting_as_platform_admin, action, resource_type, resource_id, metadata)
+      values
+        (old.organization_id, auth.uid(), public.fn_is_platform_admin(), 'lead.deleted_with_sales', 'crm_lead', old.id,
+         jsonb_build_object('quantidade', v_vendas, 'valor_cents', old.value_cents, 'currency', old.currency,
+                            'vendas', v_detalhe));
+    exception when others then
+      raise warning 'auditoria da exclusão do negócio % não gravada: %', old.id, sqlerrm;
+    end;
+  end if;
+  return old;
+end;
+$$;
+
+revoke execute on function public.fn_crm_leads_excluir_com_venda() from public, anon, authenticated;
+
+-- ---- LGPD: o contato anonimizado leva embora o texto livre da venda ----
+-- Valor e data ficam: são da receita da empresa e não identificam ninguém. Cobre toda porta de
+-- anonimização, porque todas ligam contacts.is_anonymized.
+create or replace function public.fn_crm_lead_vendas_contato_anonimizado()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  update public.crm_lead_vendas v
+     set observacao = null
+   where v.organization_id = new.organization_id
+     and v.observacao is not null
+     and v.lead_id in (
+       select l.id from public.crm_leads l
+        where l.organization_id = new.organization_id and l.contact_id = new.id
+       union
+       select k.lead_id from public.crm_lead_links k
+        where k.organization_id = new.organization_id
+          and k.target_kind = 'contact' and k.target_id = new.id
+     );
+  return null;
+end;
+$$;
+
+revoke execute on function public.fn_crm_lead_vendas_contato_anonimizado() from public, anon, authenticated;
+
+-- Os gatilhos das tabelas quentes, num bloco só, com o mesmo limite de espera.
+do $hb_1305_gatilhos$
+begin
+  perform set_config('lock_timeout', '3s', true);
+  create or replace trigger trg_crm_leads_valor_pelos_itens
+    before update of value_cents, valor_pelas_vendas, valor_digitado_cents on public.crm_leads
+    for each row
+    when (new.value_cents is distinct from old.value_cents
+          or new.valor_pelas_vendas is distinct from old.valor_pelas_vendas
+          or new.valor_digitado_cents is distinct from old.valor_digitado_cents)
+    execute function public.fn_crm_leads_valor_pelos_itens();
+  create or replace trigger trg_crm_leads_valor_ao_nascer
+    before insert on public.crm_leads
+    for each row
+    when (new.valor_pelas_vendas or new.valor_digitado_cents is not null)
+    execute function public.fn_crm_leads_valor_pelos_itens();
+  create or replace trigger trg_crm_leads_moeda_com_venda
+    before update of currency on public.crm_leads
+    for each row
+    when (old.valor_pelas_vendas and old.currency is not null and new.currency is distinct from old.currency)
+    execute function public.fn_crm_leads_moeda_com_venda();
+  create or replace trigger trg_crm_leads_excluir_com_venda
+    before delete on public.crm_leads
+    for each row execute function public.fn_crm_leads_excluir_com_venda();
+  create or replace trigger trg_crm_lead_vendas_contato_anonimizado
+    after update of is_anonymized on public.contacts
+    for each row
+    when (new.is_anonymized and old.is_anonymized is distinct from true)
+    execute function public.fn_crm_lead_vendas_contato_anonimizado();
+end
+$hb_1305_gatilhos$;
+
+notify pgrst, 'reload schema';
+
+-- ---- crm_ganhos: a leitura única do que foi ganho (migration 1306) ----
+-- Espelho de supabase/migrations/20261222123300_1306_ganhos_com_vendas.sql.
+
+-- manifest: View crm_ganhos, a leitura única do que foi ganho (negócio Ganho sem venda registrada, pela data do fechamento, mais cada venda registrada, pela data dela), e a receita ganha por mês passa a ler dela; empresa sem venda registrada recebe os mesmos números.
+--
+-- Uma linha por GANHO, com os nomes de coluna de crm_leads para as leituras trocarem só a tabela:
+--  a) negócio Ganho SEM venda registrada: o próprio negócio, na data do fechamento (como sempre foi);
+--  b) cada venda registrada, em qualquer etapa do negócio: closed_at é o dia da venda e o dono é o da
+--     VENDA (quem tinha o negócio quando ela foi registrada), não o de hoje;
+--  c) negócio Ganho COM venda e COM mensalidade: só a mensalidade, na data do fechamento. O valor
+--     único dele já entrou por (b). conta_venda = falso: não é mais uma venda.
+-- `status` é o do GANHO (sempre 'won'); o do negócio está em `status_do_negocio`.
+-- security_invoker: a RLS de crm_leads e de crm_lead_vendas escopa quem lê. Idempotente.
+
+create or replace view public.crm_ganhos with (security_invoker = true) as
+select l.id, l.id as lead_id, null::uuid as venda_id, l.organization_id,
+       'won'::text as status, l.status as status_do_negocio,
+       l.title, l.pipeline_id, l.stage_id, l.contact_id, l.owner_user_id,
+       l.value_cents, l.currency, l.recurring_value_cents, l.recurring_period, l.recurring_months,
+       l.closed_at, l.updated_at, true as conta_venda, public.tags_efetivas(l) as tags_efetivas
+  from public.crm_leads l
+ where l.status = 'won' and not l.valor_pelas_vendas
+union all
+select v.id, l.id, v.id, l.organization_id,
+       'won'::text, l.status,
+       l.title, l.pipeline_id, l.stage_id, l.contact_id, v.owner_user_id,
+       v.valor_cents, l.currency, null, null, null,
+       v.vendida_em, l.updated_at, true, public.tags_efetivas(l)
+  from public.crm_lead_vendas v
+  join public.crm_leads l on l.id = v.lead_id and l.organization_id = v.organization_id
+union all
+select l.id, l.id, null::uuid, l.organization_id,
+       'won'::text, l.status,
+       l.title, l.pipeline_id, l.stage_id, l.contact_id, l.owner_user_id,
+       null, l.currency, l.recurring_value_cents, l.recurring_period, l.recurring_months,
+       l.closed_at, l.updated_at, false, public.tags_efetivas(l)
+  from public.crm_leads l
+ where l.status = 'won' and l.valor_pelas_vendas and l.recurring_value_cents is not null;
+
+revoke all on public.crm_ganhos from public, anon, authenticated;
+grant select on public.crm_ganhos to authenticated, service_role;
+
+comment on view public.crm_ganhos is
+  'Um ganho por linha: negócio Ganho sem venda registrada (closed_at do negócio) + cada venda registrada (closed_at = dia da venda, owner_user_id = dono da venda) + a mensalidade do Ganho que tem vendas (conta_venda falso). Fonte única de meta, receita e desempenho (1306).';
+
+create or replace function public.fn_receita_ganha_mensal(
+  p_org uuid,
+  p_mes_fim date,
+  p_meses int default 12,
+  p_tz text default 'America/Sao_Paulo',
+  p_pipeline uuid default null,
+  p_owner uuid default null
+)
+returns table (mes date, receita_cents bigint, meta_cents bigint, currency text)
+language sql
+stable
+set search_path = public
+as $fn$
+  with org as (
+    select coalesce(nullif(o.currency, ''), 'BRL') as moeda
+      from public.organizations o
+     where o.id = p_org
+  ),
+  meses as (
+    select (date_trunc('month', p_mes_fim::timestamp)
+            - make_interval(months => g.i))::date as mes
+      from generate_series(0, greatest(1, least(p_meses, 36)) - 1) as g(i)
+  ),
+  ganhos as (
+    select date_trunc('month', l.closed_at at time zone p_tz)::date as mes,
+           sum(l.value_cents) as cents
+      from public.crm_ganhos l
+      cross join org
+     where l.organization_id = p_org
+       and l.conta_venda
+       and l.closed_at is not null
+       and l.closed_at >= ((select min(mes) from meses)::timestamp at time zone p_tz)
+       and l.closed_at <  (((select max(mes) from meses) + interval '1 month')::timestamp at time zone p_tz)
+       and coalesce(l.currency, org.moeda) = org.moeda
+       and (p_pipeline is null or l.pipeline_id = p_pipeline)
+       and (p_owner is null or l.owner_user_id = p_owner)
+     group by 1
+  )
+  select m.mes,
+         coalesce(g.cents, 0)::bigint as receita_cents,
+         case when p_pipeline is null and p_owner is null then mt.alvo_cents end as meta_cents,
+         org.moeda as currency
+    from meses m
+    cross join org
+    left join ganhos g on g.mes = m.mes
+    left join public.crm_metas mt
+      on mt.organization_id = p_org
+     and mt.periodo = m.mes
+     and mt.indicador = 'receita_ganha'
+     and mt.pipeline_id is null
+     and mt.vendedor_id is null
+   order by m.mes
+$fn$;
+
+revoke execute on function public.fn_receita_ganha_mensal(uuid, date, int, text, uuid, uuid) from public, anon;
+grant  execute on function public.fn_receita_ganha_mensal(uuid, date, int, text, uuid, uuid) to authenticated, service_role;
+
+notify pgrst, 'reload schema';
+
+-- ---- o Desempenho por negócio conta a venda registrada (migration 1307) ----
+-- Espelho de supabase/migrations/20261222123400_1307_desempenho_negocios_com_vendas.sql.
+
+-- manifest: Desempenho, aba Negócios, conta a venda registrada: ganhos passam a ser os negócios Ganhos sem venda registrada mais cada venda, pela data dela; perdido, aberto e carteira com venda registrada contam o negócio sem repetir o valor já vendido. Mesma assinatura e mesmos grants.
+--
+-- Parte da definição da 1180. Empresa sem venda registrada recebe o mesmo resultado, número a número
+-- (provado em tests/invariants/vendas-do-negocio.test.ts, contra o corpo antigo). Idempotente.
+--
+-- Por atendente: criado, perdido, aberto e movimentação seguem o dono do NEGÓCIO; o ganho que vem de uma
+-- venda segue o dono da VENDA (1305). Assim o filtro por dono não a perde nem a conta duas vezes quando
+-- o negócio troca de mãos.
+
+create or replace function public.fn_desempenho_negocios(
+  p_org uuid,
+  p_from timestamptz,
+  p_to timestamptz,
+  p_pipeline uuid default null,
+  p_owner uuid default null,
+  p_tag text default null
+) returns jsonb
+language sql stable
+security invoker
+set search_path = public
+as $$
+  with
+  cfg as (
+    select coalesce(
+      (select o.timezone from public.organizations o
+        where o.id = p_org
+          and exists (select 1 from pg_timezone_names z where z.name = o.timezone)),
+      'America/Sao_Paulo'
+    ) as tz
+  ),
+  alvo as (
+    -- A régua da tag: left(lower(btrim(...)), 40), a MESMA de tags_efetivas e
+    -- de normalizarTag (TS). Vazia ou só espaço = sem filtro.
+    select nullif(left(lower(btrim(coalesce(p_tag, ''))), 40), '') as tag
+  ),
+  base as (
+    select l.id, l.status, l.value_cents, l.currency, l.owner_user_id, l.created_at,
+           l.closed_at, l.stage_id, l.pipeline_id, l.lost_reason, l.valor_pelas_vendas,
+           -- 1180: as etiquetas EFETIVAS do negócio = as do negócio somadas às do
+           -- contato dele (mesma organização). Grafia crua, para o rótulo da
+           -- opção; a régua de comparação é aplicada abaixo.
+           coalesce(l.tags, '{}'::text[]) || coalesce(c.tags, '{}'::text[]) as tags,
+           (p_owner is null or l.owner_user_id is not distinct from p_owner) as do_dono
+    from public.crm_leads l
+    left join public.contacts c
+      on c.id = l.contact_id and c.organization_id = l.organization_id
+    where l.organization_id = p_org
+      and (p_pipeline is null or l.pipeline_id = p_pipeline)
+      and (p_owner is null or l.owner_user_id = p_owner
+           -- 1307: o negócio que já mudou de dono entra só pelas vendas deste atendente.
+           or (l.valor_pelas_vendas and exists (
+                 select 1 from public.crm_lead_vendas v
+                  where v.lead_id = l.id and v.organization_id = p_org and v.owner_user_id = p_owner)))
+  ),
+  recorte as (
+    select b.id, b.status, b.value_cents, b.currency, b.owner_user_id, b.created_at,
+           b.closed_at, b.stage_id, b.pipeline_id, b.lost_reason, b.valor_pelas_vendas, b.do_dono
+    from base b cross join alvo
+    where alvo.tag is null
+       or exists (select 1 from unnest(b.tags) t where left(lower(btrim(t)), 40) = alvo.tag)
+  ),
+  escopo as (
+    select * from recorte r where r.do_dono
+  ),
+  -- 1307: cada venda registrada do recorte, pela data e pelo dono DELA. A moeda é a do negócio.
+  vendas as (
+    select v.lead_id, v.vendida_em, v.valor_cents, e.currency, v.owner_user_id
+    from public.crm_lead_vendas v
+    join recorte e on e.id = v.lead_id
+    where v.organization_id = p_org
+      and (p_owner is null or v.owner_user_id = p_owner)
+      and v.vendida_em >= p_from and v.vendida_em < p_to
+  ),
+  opcoes_de_tag as (
+    -- As tags em uso nos negócios do recorte de funil e atendente (sem o
+    -- filtro de tag, para a lista não encolher ao escolher uma), já sob a RLS.
+    select left(lower(btrim(t)), 40) as chave, min(btrim(t) collate "C") as rotulo, count(distinct b.id) as q
+    from base b cross join lateral unnest(b.tags) t
+    where btrim(t) <> ''
+    group by 1
+    order by count(distinct b.id) desc, 1
+    limit 200
+  ),
+  moeda as (
+    select coalesce((
+      select e.currency from recorte e
+      where e.value_cents is not null and e.currency is not null
+        and ((e.do_dono and ((e.created_at >= p_from and e.created_at < p_to)
+          or (e.closed_at >= p_from and e.closed_at < p_to)
+          or e.status = 'open'))
+          or (e.valor_pelas_vendas and exists (select 1 from vendas v where v.lead_id = e.id)))
+      group by e.currency
+      order by count(*) desc, e.currency
+      limit 1
+    ), 'BRL') as currency
+  ),
+  fatos as (
+    select 'criados'::text as tipo, e.created_at as instante, e.value_cents, e.currency, e.owner_user_id
+      from escopo e where e.created_at >= p_from and e.created_at < p_to
+    union all
+    select 'ganhos', e.closed_at, e.value_cents, e.currency, e.owner_user_id
+      from escopo e where e.status = 'won' and not e.valor_pelas_vendas
+       and e.closed_at >= p_from and e.closed_at < p_to
+    union all
+    -- O negócio com venda registrada entra por ELAS, nunca também pelo fechamento.
+    select 'ganhos', v.vendida_em, v.valor_cents, v.currency, v.owner_user_id
+      from vendas v
+    union all
+    -- O que já foi vendido não se perdeu nem está em aberto: conta o negócio, sem valor.
+    select 'perdidos', e.closed_at, case when e.valor_pelas_vendas then null else e.value_cents end, e.currency, e.owner_user_id
+      from escopo e
+     where e.status = 'lost'
+       and coalesce(e.lost_reason, '') <> 'moved_to_another_pipeline'
+       and e.closed_at >= p_from and e.closed_at < p_to
+    union all
+    select 'em_aberto', e.created_at, case when e.valor_pelas_vendas then null else e.value_cents end, e.currency, e.owner_user_id
+      from escopo e where e.status = 'open' and e.created_at >= p_from and e.created_at < p_to
+  ),
+  fatos_m as (
+    select f.tipo, f.instante, f.owner_user_id,
+           (f.value_cents is not null and f.currency = m.currency) as na_moeda,
+           (f.value_cents is not null and f.currency is distinct from m.currency) as outra_moeda,
+           case when f.currency = m.currency then coalesce(f.value_cents, 0) else 0 end as valor
+    from fatos f cross join moeda m
+  ),
+  dias as (
+    select d::date as dia
+    from cfg, generate_series(
+      (p_from at time zone cfg.tz)::date,
+      ((p_to - interval '1 microsecond') at time zone cfg.tz)::date,
+      interval '1 day'
+    ) d
+  ),
+  fd as (
+    select f.tipo, (f.instante at time zone cfg.tz)::date as dia, count(*) as q, sum(f.valor) as v
+    from fatos_m f cross join cfg
+    group by 1, 2
+  ),
+  mov as (
+    select a.performed_at,
+           nullif(coalesce(a.payload->>'to_stage_id', a.payload->>'para'), '') as destino
+    from public.crm_lead_activities a
+    join escopo e on e.id = a.lead_id
+    where a.organization_id = p_org
+      and a.type = 'stage_changed'
+      and a.performed_at >= p_from and a.performed_at < p_to
+  ),
+  mov_dia as (
+    select (m.performed_at at time zone cfg.tz)::date as dia, count(*) as q
+    from mov m cross join cfg
+    group by 1
+  ),
+  abertos as (
+    select e.stage_id, e.pipeline_id, count(*) as q,
+           sum(case when e.currency = m.currency and not e.valor_pelas_vendas then coalesce(e.value_cents, 0) else 0 end) as v
+    from escopo e cross join moeda m
+    where e.status = 'open'
+    group by e.stage_id, e.pipeline_id
+  ),
+  por_dono as (
+    select f.owner_user_id,
+           count(*) filter (where f.tipo = 'criados') as criados,
+           count(*) filter (where f.tipo = 'ganhos') as ganhos,
+           count(*) filter (where f.tipo = 'perdidos') as perdidos,
+           coalesce(sum(f.valor) filter (where f.tipo = 'ganhos'), 0) as valor_ganho,
+           count(*) filter (where f.tipo = 'ganhos' and f.na_moeda) as ganhos_na_moeda
+    from fatos_m f
+    group by f.owner_user_id
+  )
+  select jsonb_build_object(
+    'moeda', (select currency from moeda),
+    'fuso', (select tz from cfg),
+    'fora_da_moeda', (select count(*) from fatos_m where outra_moeda),
+    'tag', (select tag from alvo),
+    'tags', coalesce((
+      select jsonb_agg(jsonb_build_object('chave', o.chave, 'rotulo', o.rotulo, 'quantidade', o.q)
+             order by o.q desc, o.chave)
+      from opcoes_de_tag o
+    ), '[]'::jsonb),
+    'cartoes', jsonb_build_object(
+      'criados', (select jsonb_build_object('quantidade', count(*), 'valor_cents', coalesce(sum(valor), 0)) from fatos_m where tipo = 'criados'),
+      'ganhos', (select jsonb_build_object('quantidade', count(*), 'valor_cents', coalesce(sum(valor), 0)) from fatos_m where tipo = 'ganhos'),
+      'perdidos', (select jsonb_build_object('quantidade', count(*), 'valor_cents', coalesce(sum(valor), 0)) from fatos_m where tipo = 'perdidos'),
+      'em_aberto', (select jsonb_build_object('quantidade', count(*), 'valor_cents', coalesce(sum(valor), 0)) from fatos_m where tipo = 'em_aberto'),
+      'carteira', (select jsonb_build_object('quantidade', coalesce(sum(q), 0), 'valor_cents', coalesce(sum(v), 0)) from abertos)
+    ),
+    'diario', coalesce((
+      select jsonb_agg(x.obj order by x.dia) from (
+        select d.dia, jsonb_build_object(
+          'dia', to_char(d.dia, 'YYYY-MM-DD'),
+          'criados', coalesce(sum(fd.q) filter (where fd.tipo = 'criados'), 0),
+          'criados_valor_cents', coalesce(sum(fd.v) filter (where fd.tipo = 'criados'), 0),
+          'ganhos', coalesce(sum(fd.q) filter (where fd.tipo = 'ganhos'), 0),
+          'ganhos_valor_cents', coalesce(sum(fd.v) filter (where fd.tipo = 'ganhos'), 0),
+          'perdidos', coalesce(sum(fd.q) filter (where fd.tipo = 'perdidos'), 0),
+          'perdidos_valor_cents', coalesce(sum(fd.v) filter (where fd.tipo = 'perdidos'), 0),
+          'em_aberto', coalesce(sum(fd.q) filter (where fd.tipo = 'em_aberto'), 0),
+          'em_aberto_valor_cents', coalesce(sum(fd.v) filter (where fd.tipo = 'em_aberto'), 0),
+          'movimentacoes', coalesce((select md.q from mov_dia md where md.dia = d.dia), 0)
+        ) as obj
+        from dias d left join fd on fd.dia = d.dia
+        group by d.dia
+      ) x
+    ), '[]'::jsonb),
+    'etapas', case when p_pipeline is null then '[]'::jsonb else coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'stage_id', s.id, 'nome', s.name, 'posicao', s.position,
+        'quantidade', coalesce(a.q, 0), 'valor_cents', coalesce(a.v, 0)
+      ) order by s.position, s.name)
+      from public.crm_stages s
+      left join abertos a on a.stage_id = s.id
+      where s.organization_id = p_org and s.pipeline_id = p_pipeline and s.is_archived = false
+    ), '[]'::jsonb) end,
+    'funis', case when p_pipeline is not null then '[]'::jsonb else coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'pipeline_id', p.id, 'nome', p.name,
+        'quantidade', coalesce(x.q, 0), 'valor_cents', coalesce(x.v, 0)
+      ) order by p.position, p.name)
+      from public.crm_pipelines p
+      left join (select pipeline_id, sum(q) as q, sum(v) as v from abertos group by pipeline_id) x
+        on x.pipeline_id = p.id
+      where p.organization_id = p_org and p.is_archived = false
+    ), '[]'::jsonb) end,
+    'movimentacoes', jsonb_build_object(
+      'total', (select count(*) from mov),
+      'por_etapa', coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'stage_id', s.id, 'nome', s.name, 'funil', p.name, 'quantidade', x.q
+        ) order by x.q desc, p.position, s.position)
+        from (select destino, count(*) as q from mov where destino is not null group by destino) x
+        join public.crm_stages s on s.id::text = x.destino and s.organization_id = p_org
+        join public.crm_pipelines p on p.id = s.pipeline_id
+      ), '[]'::jsonb)
+    ),
+    'atendentes', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'user_id', d.owner_user_id,
+        'criados', d.criados,
+        'ganhos', d.ganhos,
+        'perdidos', d.perdidos,
+        'valor_ganho_cents', d.valor_ganho,
+        'ticket_medio_cents', case when d.ganhos_na_moeda > 0
+          then round(d.valor_ganho::numeric / d.ganhos_na_moeda) else null end
+      ) order by d.valor_ganho desc, d.ganhos desc, d.criados desc, d.owner_user_id nulls last)
+      from por_dono d
+    ), '[]'::jsonb)
+  );
+$$;
+
+revoke execute on function public.fn_desempenho_negocios(uuid, timestamptz, timestamptz, uuid, uuid, text) from public, anon;
+grant execute on function public.fn_desempenho_negocios(uuid, timestamptz, timestamptz, uuid, uuid, text) to authenticated, service_role;
+
+comment on function public.fn_desempenho_negocios(uuid, timestamptz, timestamptz, uuid, uuid, text) is
+  'Migrations 0981, 1057, 1180 e 1307: ganhos = negócios Ganhos sem venda registrada (closed_at) mais cada venda registrada (vendida_em, pelo dono da venda); agregações da aba Negócios de Desempenho (cartões, série diária no fuso da organização, abertos por etapa ou funil, movimentações de etapa, ranking por responsável), com filtro opcional pela tag EFETIVA do negócio (as do negócio somadas às do contato, comparadas por left(lower(btrim), 40)) e as tags em uso. SECURITY INVOKER: a RLS de crm_leads e contacts escopa o atendente.';
+
+notify pgrst, 'reload schema';
+
+-- ---- mensagem agendada com anexo (migration 1302) ----
+-- Espelho de supabase/migrations/20261222122900_1302_mensagem_agendada_com_anexo.sql.
+-- Redefine função: entra ANTES da VARREDURA anon.
+alter table public.scheduled_messages
+  add column if not exists media_storage_path text,
+  add column if not exists media_filename text,
+  add column if not exists media_mime text,
+  add column if not exists media_size_bytes bigint;
+
+do $hb_1302_anexo_agendado$
+begin
+  -- Com anexo o texto é legenda, e legenda pode ficar vazia.
+  alter table public.scheduled_messages drop constraint if exists scheduled_messages_body_check;
+  alter table public.scheduled_messages
+    add constraint scheduled_messages_body_check check (
+      char_length(body) <= 4096
+      and (char_length(body) >= 1 or media_storage_path is not null)
+    );
+
+  -- Os campos do anexo andam juntos (o nome é o único opcional), e o caminho fica
+  -- preso à pasta DESTA organização: a conversa é conferida pela rota e pelo envio.
+  alter table public.scheduled_messages drop constraint if exists scheduled_messages_media_check;
+  alter table public.scheduled_messages
+    add constraint scheduled_messages_media_check check (
+      (media_storage_path is null and media_filename is null
+       and media_mime is null and media_size_bytes is null)
+      or (media_storage_path is not null and media_mime is not null
+          and media_size_bytes is not null and media_size_bytes > 0
+          and starts_with(media_storage_path, organization_id::text || '/')
+          and position('..' in media_storage_path) = 0)
+    );
+end
+$hb_1302_anexo_agendado$;
+
+-- A poda pergunta por caminho, uma vez por arquivo do bucket.
+create index if not exists scheduled_messages_media_idx
+  on public.scheduled_messages (media_storage_path)
+  where media_storage_path is not null;
+
+comment on column public.scheduled_messages.media_storage_path is
+  'Anexo da mensagem agendada, no bucket whatsapp-media, em {org}/{conversa}/{arquivo}. Com ele, `body` é a legenda e pode ser vazio. Migration 1302.';
+comment on column public.scheduled_messages.media_mime is
+  'Tipo do arquivo, lido do Storage na hora de agendar (nunca do que o navegador declara). Migration 1302.';
+
+create or replace function public.fn_enfileirar_midia_vencida(p_limite integer default 500)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, storage, pg_temp
+as $$
+declare
+  v_lim integer := greatest(1, least(coalesce(p_limite, 500), 5000));
+  v_vencidas integer := 0;
+  v_orfas integer := 0;
+  -- Órfãos do bucket PRÓPRIO da nota interna (0483). Contam em `v_orfas`:
+  -- é a mesma categoria — arquivo sem ponteiro — e a chave de retorno não
+  -- muda (o `toEqual` congelado de `poda-de-midia.test.ts` mede as três).
+  v_orfas_nota integer := 0;
+  -- Anexo de nota VIVO que já passou da retenção (#1887). Conta em
+  -- `v_vencidas`: é a MESMA categoria — arquivo vencido por idade — e a chave
+  -- congelada do retorno (0435) não muda de nome nem de número.
+  v_vencidas_nota integer := 0;
+  -- O que o expurgo apagou NESTA chamada (#1765). Começa em 0 para que a
+  -- rodada sem nada a expurgar devolva 0 — e não null, que o cron somaria
+  -- como se fosse apagado.
+  v_expurgadas integer := 0;
+  -- Janela do expurgo, em UM lugar só: é a constante que se muda amanhã.
+  v_janela_deleted interval := interval '90 days';
+begin
+  -- 0. EXPURGO: a linha `deleted` da RETENÇÃO já cumpriu o papel (o arquivo
+  --    saiu do bucket) e nada mais precisa dela — sem isto a fila cresce sem
+  --    teto (#1739, item 2). Só `deleted`: `skipped` é «o objeto já não
+  --    existe», `failed` é a prova de uma remoção que nunca passou das 3
+  --    tentativas, e a issue manda não mexer em nenhuma das duas.
+  --    E só a de retenção (`request_id is null`): a linha de pedido LGPD é o
+  --    ÚNICO registro por objeto de que a mídia do titular saiu do bucket — o
+  --    worker só troca o `status` e nada audita a remoção física. Ela sai
+  --    sozinha se o pedido for apagado (FK `on delete set null`).
+  --    O `GET DIAGNOSTICS` conta o que o DELETE apagou NESTA chamada (#1765):
+  --    sem ele a rodada que só expurgou é indistinguível, na trilha, da rodada
+  --    que não tinha o que fazer.
+  delete from public.storage_redaction_queue
+   where status = 'deleted'
+     and request_id is null
+     and coalesce(processed_at, enqueued_at) < now() - v_janela_deleted;
+  get diagnostics v_expurgadas = row_count;
+
+  -- 0b. ANEXO AGENDADO DE CONTATO ANONIMIZADO (1302). O app apaga o anexo na hora
+  --     da anonimização (`lib/lgpd/anexo-agendado.ts`). Isto é a rede: se ele caiu
+  --     no meio, os ponteiros (o nome do arquivo é dado da pessoa) saem aqui, com
+  --     a mesma redação do passo 6z da cascata, e o arquivo vira órfão para o
+  --     passo 2 desta mesma rodada.
+  update public.scheduled_messages s
+     set media_storage_path = null,
+         media_filename = null,
+         media_mime = null,
+         media_size_bytes = null,
+         body = '[mensagem anonimizada]',
+         template = null,
+         motivo = case when s.status = 'agendada'
+                       then 'Cancelada: o contato foi anonimizado (LGPD).' else s.motivo end,
+         concluida_em = case when s.status = 'agendada' then now() else s.concluida_em end,
+         status = case when s.status = 'agendada' then 'cancelada' else s.status end,
+         updated_at = now()
+   where s.media_storage_path is not null
+     and (
+       s.body = '[mensagem anonimizada]'
+       or exists (
+         select 1 from public.contacts c
+          where c.organization_id = s.organization_id
+            and c.is_anonymized
+            and (c.id = s.contact_id
+                 or c.id = (select cv.contact_id from public.conversations cv where cv.id = s.conversation_id))
+       )
+     );
+
+  -- 1. VENCIDAS: arquivo de mensagem mais velho que a retenção da organização —
+  --    SÓ de organização com o interruptor LIGADO (`media_retention_enforced`,
+  --    0557/#1534) e que NÃO está com pedido LGPD em andamento: um pedido de
+  --    acesso/eliminação em curso (`lgpd_requests` em `received`/`processing`)
+  --    não pode ter o objeto destruído no meio do atendimento — a suspensão é
+  --    da ORGANIZAÇÃO INTEIRA, o lado conservador de um prazo legal. O índice
+  --    `lgpd_requests_org_status_idx` (organization_id, status) cobre a
+  --    anti-join. A mensagem fica (texto, status, horário); o arquivo sai, a
+  --    `media_url` também (a rota não busca de novo do provedor), a transcrição
+  --    some junto (`media_derived_text`) e a tela mostra o aviso via
+  --    `metadata.media_status='expired'`. O piso de 30 dias é o mesmo do
+  --    formulário, mesmo com valor menor gravado no banco.
+  with alvo as (
+    select m.id, m.organization_id, m.media_storage_path as caminho,
+           greatest(coalesce(o.media_retention_days, 365), 30) as retencao_dias
+      from public.messages m
+      join public.organizations o on o.id = m.organization_id
+     where m.media_storage_path is not null
+       and o.media_retention_enforced
+       and m.created_at < now() - make_interval(days => greatest(coalesce(o.media_retention_days, 365), 30))
+       and not exists (
+         select 1 from public.lgpd_requests r
+          where r.organization_id = m.organization_id
+            and r.status in ('received', 'processing')
+       )
+     order by m.created_at
+     limit v_lim
+     for update of m skip locked
+  ), fila as (
+    -- O arquivo só vai para a fila quando nenhuma OUTRA mensagem o usa: a foto
+    -- de catálogo tem caminho fixo por conversa e é reaproveitada a cada
+    -- reenvio (`fotos-do-produto.ts`), então a mensagem de ontem pode apontar
+    -- para o mesmo arquivo da vencida. A vencida perde o caminho do mesmo
+    -- jeito; o arquivo sai quando a última referência vencer (aqui) ou no
+    -- passo 2, como órfão.
+    --
+    -- O `do update` é o conserto do #1739: se aquele caminho já saiu da fila
+    -- (`deleted`) ou o objeto já nem existia (`skipped`), um arquivo NOVO pode
+    -- estar gravado ali agora — e o `do nothing` da 0432 engolia este pedido
+    -- silenciosamente, deixando o arquivo novo fora da retenção PARA SEMPRE.
+    -- O `where` é a outra metade do conserto: `pending`/`failed` em curso não
+    -- são interrompidos (uma remoção em andamento não perde a tentativa).
+    insert into public.storage_redaction_queue (organization_id, bucket, object_path)
+    select distinct a.organization_id, 'whatsapp-media', a.caminho
+      from alvo a
+     where not exists (
+       select 1 from public.messages m2
+        where m2.media_storage_path = a.caminho
+          and m2.id not in (select id from alvo)
+     )
+       -- Nem quando uma mensagem agendada ainda vai enviá-lo (1302): na repetição
+       -- o mesmo arquivo sai por meses, mais que a retenção da primeira vez.
+       and not exists (
+         select 1 from public.scheduled_messages s
+          where s.media_storage_path = a.caminho
+            and s.status in ('agendada', 'enviando')
+       )
+    on conflict (bucket, object_path) do update
+      set status = 'pending',
+          attempts = 0,
+          enqueued_at = now(),
+          processed_at = null,
+          error_message = null
+      where storage_redaction_queue.status in ('deleted', 'skipped')
+    returning 1
+  ), limpas as (
+    update public.messages m
+       set media_storage_path = null,
+           media_url = null,
+           media_derived_text = null,
+           metadata = coalesce(m.metadata, '{}'::jsonb)
+             || jsonb_build_object(
+                  'media_status', 'expired',
+                  'media_expired_at', to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+                  'media_retention_days', alvo.retencao_dias
+                ),
+           updated_at = now()
+      from alvo
+     where m.id = alvo.id
+    returning 1
+  )
+  select count(*) into v_vencidas from limpas;
+
+  -- 2. ÓRFÃOS: arquivo que nada no banco aponta — o rastro de conversa apagada.
+  --    Só as duas pastas que o CRM grava por mensagem e por contato:
+  --    `org/<conversa>/…` e `org/avatars/…`. `org/templates/…` (cabeçalho de
+  --    modelo) NUNCA entra: quem o usa guarda o link, não o caminho. Um dia de
+  --    carência cobre o envio que sobe o arquivo antes de gravar a mensagem.
+  with orfaos as (
+    select o.name as caminho, split_part(o.name, '/', 1)::uuid as org
+      from storage.objects o
+     where o.bucket_id = 'whatsapp-media'
+       and o.created_at < now() - interval '1 day'
+       and split_part(o.name, '/', 1) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+       and exists (select 1 from public.organizations g where g.id::text = split_part(o.name, '/', 1))
+       and (
+         split_part(o.name, '/', 2) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+         or split_part(o.name, '/', 2) = 'avatars'
+       )
+       and not exists (select 1 from public.messages m where m.media_storage_path = o.name)
+       and not exists (select 1 from public.contacts c where c.avatar_storage_path = o.name)
+       -- O anexo que uma agendada ainda vai enviar (1302): sem isto ele sumia um
+       -- dia depois de agendado. Enviada, cancelada ou com falha, a agendada solta.
+       and not exists (
+         select 1 from public.scheduled_messages s
+          where s.media_storage_path = o.name
+            and s.status in ('agendada', 'enviando')
+       )
+       -- Só linha EM CURSO segura o caminho (`pending`, ou `failed` que ainda
+       -- é o registro de uma remoção não feita). Linha `deleted`/`skipped`
+       -- NÃO bloqueia mais: é justamente o caso do avatar reaproveitado
+       -- (#1739) — o objeto novo no caminho antigo tinha de chegar no conflito
+       -- lá embaixo para ser reaberto, e este `not exists` o engolia antes.
+       and not exists (
+         select 1 from public.storage_redaction_queue q
+          where q.bucket = 'whatsapp-media' and q.object_path = o.name
+            and q.status not in ('deleted', 'skipped')
+       )
+     limit v_lim
+  ), fila as (
+    insert into public.storage_redaction_queue (organization_id, bucket, object_path)
+    select org, 'whatsapp-media', caminho from orfaos
+    on conflict (bucket, object_path) do update
+      set status = 'pending',
+          attempts = 0,
+          enqueued_at = now(),
+          processed_at = null,
+          error_message = null
+      where storage_redaction_queue.status in ('deleted', 'skipped')
+    returning 1
+  )
+  select count(*) into v_orfas from fila;
+
+
+  -- 2b. ÓRFÃOS DA NOTA INTERNA (migration 0483): o passo 2 varre SÓ o bucket
+  --     `whatsapp-media` (filtro `bucket_id`), então um anexo de nota nunca
+  --     entraria na conta — e a nota que o atendente apagou deixaria o arquivo
+  --     para sempre no `internal-media`, custo que só cresce. Mesmo desenho do
+  --     passo 2, com as duas pontas certas: bucket `internal-media` e
+  --     `conversation_notes.media_storage_path` como a referência que segura o
+  --     caminho. Um dia de carência cobre o upload que sobe ANTES de a nota ser
+  --     gravada (é a ordem do composer), como o passo 2 cobre o envio.
+  --     Uma linha `pending`/`failed` em curso segura o caminho; `deleted`/
+  --     `skipped` não, pelo mesmo motivo escrito no passo 2 (caminho reuso).
+  --     Anexo de negócio (#3229) mora no MESMO bucket, sob `{org}/leads/...`,
+  --     e quem segura o caminho é `crm_lead_attachments.storage_path`: sem o
+  --     `not exists` dele o anexo vivo viraria órfão; sem o `'leads'` o arquivo
+  --     do negócio apagado (a linha cai em cascata) ficaria para sempre.
+  with orfaos_da_nota as (
+    select o.name as caminho, split_part(o.name, '/', 1)::uuid as org
+      from storage.objects o
+     where o.bucket_id = 'internal-media'
+       and o.created_at < now() - interval '1 day'
+       and split_part(o.name, '/', 1) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+       and exists (select 1 from public.organizations g where g.id::text = split_part(o.name, '/', 1))
+       and (
+         split_part(o.name, '/', 2) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+         or split_part(o.name, '/', 2) = 'leads'
+       )
+       and not exists (
+         select 1 from public.conversation_notes n where n.media_storage_path = o.name
+       )
+       and not exists (
+         select 1 from public.crm_lead_attachments a where a.storage_path = o.name
+       )
+       and not exists (
+         select 1 from public.storage_redaction_queue q
+          where q.bucket = 'internal-media' and q.object_path = o.name
+            and q.status not in ('deleted', 'skipped')
+       )
+     limit v_lim
+  ), fila_da_nota as (
+    insert into public.storage_redaction_queue (organization_id, bucket, object_path)
+    select org, 'internal-media', caminho from orfaos_da_nota
+    on conflict (bucket, object_path) do update
+      set status = 'pending',
+          attempts = 0,
+          enqueued_at = now(),
+          processed_at = null,
+          error_message = null
+      where storage_redaction_queue.status in ('deleted', 'skipped')
+    returning 1
+  )
+  select count(*) into v_orfas_nota from fila_da_nota;
+  v_orfas := v_orfas + v_orfas_nota;
+
+  -- 2c. RETENÇÃO POR IDADE DO ANEXO DA NOTA VIVA (#1887). Até aqui o bucket
+  --     `internal-media` só era alcançado quando a nota SUMIA (passo 2b) ou
+  --     sob pedido LGPD (passo 6d da 0483): uma nota que CONTINUA EXISTINDO
+  --     segurava o anexo para sempre, e numa cota de 1 GB dividida com
+  --     `whatsapp-media` o bucket crescia sem teto — anexos de até 50 MB
+  --     (issue #1887; opção A, decisão do mantenedor no PR #2309).
+  --     O anexo interno passa a seguir a MESMA regra da mídia de conversa:
+  --     mesmo knob (`organizations.media_retention_days`, piso de 30 dias),
+  --     MESMO interruptor (`media_retention_enforced`, 0557) e MESMA pausa
+  --     enquanto a organização tem pedido LGPD em andamento — sem os dois, o
+  --     anexo de nota seria a ÚNICA coisa apagada numa organização que
+  --     desligou a limpeza, ou no meio de um atendimento LGPD. Mesmo desenho
+  --     do passo 1 — a idade é a da NOTA, a mesma
+  --     medida que a da mensagem, e o arquivo só sai DEPOIS do knob. Nota
+  --     viva dentro da retenção não é tocada; é esta linha que o teste de
+  --     #1887 cobra (e que reprova se a condição de idade sumir).
+  --     Os três ponteiros são zerados como no passo 6d da 0483: a nota fica
+  --     com o texto e sem card apontando para arquivo que já saiu do bucket.
+  --     E, junto deles, o RASTRO que a tela lê (#3756): `media_expired_at` e
+  --     `media_retention_days`, o MESMO par que a 0557 grava na `metadata` da
+  --     mensagem. Os três ponteiros zerados não dizem POR QUÊ: sem a marca, a
+  --     nota que perdeu o anexo fica idêntica a uma nota que nunca teve — e o
+  --     operador lê o texto sem saber que ali havia um arquivo. Gravar os dias
+  --     segue a régua do passo 1: "por política", sem o número, é promessa sem
+  --     medida.
+  --     Arquivo já removido à mão não quebra a rodada: a linha entra como
+  --     `pending` e o worker a fecha como `skipped`, como no passo 1.
+  --     Aqui não existe o "nenhuma OUTRA mensagem usa" do passo 1: o caminho
+  --     de anexo é único por upload (`note-<uuid>.<ext>`). A rota de nota só
+  --     confere que o caminho é da mesma conversa, então duas notas PODEM
+  --     apontar para o mesmo arquivo por chamada direta à API (pela tela não
+  --     acontece); nesse caso a mais nova perde o anexo quando a mais velha
+  --     vence — caso raro, aceito na decisão.
+  with vencidas_da_nota as (
+    select n.id, n.organization_id, n.media_storage_path as caminho,
+           greatest(coalesce(o.media_retention_days, 365), 30) as retencao_dias
+      from public.conversation_notes n
+      join public.organizations o on o.id = n.organization_id
+     where n.media_storage_path is not null
+       and o.media_retention_enforced
+       and n.created_at < now() - make_interval(days => greatest(coalesce(o.media_retention_days, 365), 30))
+       and not exists (
+         select 1 from public.lgpd_requests r
+          where r.organization_id = n.organization_id
+            and r.status in ('received', 'processing')
+       )
+     order by n.created_at
+     limit v_lim
+     for update of n skip locked
+  ), fila_da_retencao as (
+    insert into public.storage_redaction_queue (organization_id, bucket, object_path)
+    select distinct v.organization_id, 'internal-media', v.caminho
+      from vencidas_da_nota v
+    on conflict (bucket, object_path) do update
+      set status = 'pending',
+          attempts = 0,
+          enqueued_at = now(),
+          processed_at = null,
+          error_message = null
+      where storage_redaction_queue.status in ('deleted', 'skipped')
+    returning 1
+  ), limpas_da_nota as (
+    update public.conversation_notes n
+       set media_storage_path = null,
+           media_mime = null,
+           media_size_bytes = null,
+           media_expired_at = now(),
+           media_retention_days = v.retencao_dias
+      from vencidas_da_nota v
+     where n.id = v.id
+    returning 1
+  )
+  select count(*) into v_vencidas_nota from limpas_da_nota;
+  v_vencidas := v_vencidas + v_vencidas_nota;
+  return jsonb_build_object('vencidas', v_vencidas, 'orfas', v_orfas, 'expurgadas', v_expurgadas);
+end;
+$$;
+
+revoke execute on function public.fn_enfileirar_midia_vencida(integer) from public, anon, authenticated;
+grant execute on function public.fn_enfileirar_midia_vencida(integer) to service_role;
+
+-- ---- ordem de preferência entre profissionais (migration 1303) ----
+-- Espelho de supabase/migrations/20261222123000_1303_ordem_de_preferencia_entre_profissionais.sql.
+-- Cria função: entra ANTES da VARREDURA anon.
+alter table public.calendar_service_professionals add column if not exists position integer;
+
+alter table public.calendar_service_professionals drop constraint if exists calendar_service_professionals_position_check;
+alter table public.calendar_service_professionals add constraint calendar_service_professionals_position_check
+  check (position is null or position >= 0);
+
+comment on column public.calendar_service_professionals.position is
+  'Ordem de preferência entre os profissionais livres (0 = primeiro), gravada pela ordem da lista em Configurações › Agenda. Nula = sem preferência: entra depois dos que têm, por user_id. Migration 1303.';
+
+create or replace function public.fn_calendar_service_read(p_org uuid,p_type uuid)
+returns jsonb language plpgsql stable security definer set search_path=public, pg_temp as $$
+declare t public.calendar_event_types; result jsonb;
+begin
+  if auth.uid() is not null and not public.fn_role_at_least(p_org,'viewer') then raise exception 'service_forbidden' using errcode='42501';end if;
+  if auth.uid() is null and current_setting('role',true)='authenticated' then raise exception 'service_forbidden' using errcode='42501';end if;
+  select * into t from public.calendar_event_types where organization_id=p_org and id=p_type;
+  if not found then return null;end if;
+  result:=jsonb_build_object('event_type_id',t.id,'name',t.name,'slug',t.slug,'is_active',t.is_active,
+    'service_enabled',t.service_enabled,'booking_mode',t.booking_mode,'service_capacity',t.service_capacity,'service_timezone',t.service_timezone,
+    'duration_minutes',t.duration_minutes,'slot_interval_minutes',t.slot_interval_minutes,'minimum_notice_minutes',t.minimum_notice_minutes,
+    'booking_window_days',t.booking_window_days,'buffer_before_minutes',t.buffer_before_minutes,'buffer_after_minutes',t.buffer_after_minutes,
+    'requires_confirmation',t.requires_confirmation,'destination_calendar_id',t.destination_calendar_id,'service_revision',t.service_revision,'service_publication_mode',t.service_publication_mode,
+    'schedule',coalesce((select jsonb_agg(jsonb_build_object('id',s.id,'weekday',s.weekday,'on_date',s.on_date,'timing_kind',s.timing_kind,
+      'start_minute',s.start_minute,'end_minute',s.end_minute,'duration_minutes',s.duration_minutes,'capacity_rule',s.capacity_rule,'capacity_limit',s.capacity_limit)
+      order by s.on_date,s.weekday,s.start_minute) from public.calendar_service_schedule s where s.organization_id=p_org and s.event_type_id=p_type),'[]'::jsonb),
+    'professionals',coalesce((select jsonb_agg(s.user_id order by s.position nulls last,s.user_id) from public.calendar_service_professionals s where s.organization_id=p_org and s.event_type_id=p_type),'[]'::jsonb),
+    'resources',coalesce((select jsonb_agg(jsonb_build_object('resource_id',s.resource_id,'units',s.units)) from public.calendar_service_resources s where s.organization_id=p_org and s.event_type_id=p_type),'[]'::jsonb),
+    'calendar_sources',coalesce((select jsonb_agg(s.calendar_id order by s.calendar_id) from public.calendar_service_calendar_sources s where s.organization_id=p_org and s.event_type_id=p_type),'[]'::jsonb));
+  return result;
+end $$;
+revoke all on function public.fn_calendar_service_read(uuid,uuid) from public,anon;
+grant execute on function public.fn_calendar_service_read(uuid,uuid) to authenticated,service_role;
+
+create or replace function public.fn_calendar_service_configure(p_org uuid,p_actor jsonb,p_config jsonb)
+returns jsonb language plpgsql security definer set search_path=public, pg_temp as $$
+declare t public.calendar_event_types; item jsonb;type_id uuid:=(p_config->>'event_type_id')::uuid; cal uuid;
+begin
+  perform public.fn_calendar_service_assert_actor(p_org,p_actor,'manager');
+  perform public.fn_calendar_service_lock(p_org);
+  select * into t from public.calendar_event_types where organization_id=p_org and id=type_id for update;
+  if not found then raise exception 'service_not_found' using errcode='P0002';end if;
+  if t.service_revision is distinct from (p_config->>'expected_revision')::bigint then raise exception 'service_stale' using errcode='PT409';end if;
+  if not exists(select 1 from pg_timezone_names where name=p_config->>'service_timezone') then raise exception 'service_timezone_invalid' using errcode='22023';end if;
+  if jsonb_array_length(p_config->'schedule')>256 or jsonb_array_length(p_config->'professionals')>100
+    or jsonb_array_length(p_config->'resources')>50 or jsonb_array_length(p_config->'calendar_sources')>100 then raise exception 'service_configuration_too_large' using errcode='22023';end if;
+  if p_config->>'booking_mode' not in ('individual','collective_limited','collective_unlimited')
+    or (p_config->>'booking_mode'='collective_limited' and not coalesce((p_config->>'service_capacity')::integer between 1 and 100000,false))
+    or (coalesce((p_config->>'service_enabled')::boolean,false) and coalesce((p_config->>'is_active')::boolean,t.is_active) and (jsonb_array_length(p_config->'schedule')=0
+      or (p_config->>'booking_mode'='individual' and jsonb_array_length(p_config->'professionals')=0)))
+    then raise exception 'service_configuration_invalid' using errcode='22023';end if;
+  if coalesce(p_config->>'service_publication_mode','none') not in ('none','service','professional')
+    or (p_config->>'service_publication_mode'='service' and p_config->>'destination_calendar_id' is null)
+    or (p_config->>'service_publication_mode'='professional' and jsonb_array_length(p_config->'professionals')=0)
+    then raise exception 'service_publication_invalid' using errcode='22023';end if;
+  for item in select value from jsonb_array_elements(p_config->'professionals') loop
+    if not exists(select 1 from public.user_organizations where organization_id=p_org and user_id=(item#>>'{}')::uuid and revoked_at is null)
+      then raise exception 'service_professional_unavailable' using errcode='42501';end if;
+  end loop;
+  for item in select value from jsonb_array_elements(p_config->'resources') loop
+    if not exists(select 1 from public.calendar_resources where organization_id=p_org and id=(item->>'resource_id')::uuid and is_active
+      and (item->>'units')::integer between 1 and capacity) then raise exception 'service_resource_unavailable' using errcode='22023';end if;
+  end loop;
+  for cal in select (value#>>'{}')::uuid from jsonb_array_elements(p_config->'calendar_sources')
+    union select (p_config->>'destination_calendar_id')::uuid where p_config->>'destination_calendar_id' is not null loop
+    if not exists(select 1 from public.calendar_connection_calendars k join public.calendar_connections c on c.organization_id=k.organization_id and c.id=k.connection_id
+      join public.user_organizations m on m.organization_id=c.organization_id and m.user_id=c.user_id and m.revoked_at is null
+      where k.organization_id=p_org and k.id=cal and k.available and c.status='healthy' and k.access_role in ('owner','writer','reader','writerWithoutPrivateAccess')
+        and (cal is distinct from (p_config->>'destination_calendar_id')::uuid or k.access_role in ('owner','writer')))
+      then raise exception 'service_calendar_unavailable' using errcode='42501';end if;
+  end loop;
+  delete from public.calendar_service_schedule where organization_id=p_org and event_type_id=type_id;
+  delete from public.calendar_service_professionals where organization_id=p_org and event_type_id=type_id;
+  delete from public.calendar_service_resources where organization_id=p_org and event_type_id=type_id;
+  delete from public.calendar_service_calendar_sources where organization_id=p_org and event_type_id=type_id;
+  for item in select value from jsonb_array_elements(p_config->'schedule') loop
+    if p_config->>'booking_mode'='individual' and coalesce(item->>'capacity_rule','inherit')<>'inherit' then raise exception 'service_individual_capacity_invalid' using errcode='22023';end if;
+    insert into public.calendar_service_schedule(organization_id,event_type_id,weekday,on_date,timing_kind,start_minute,end_minute,duration_minutes,capacity_rule,capacity_limit)
+      values(p_org,type_id,(item->>'weekday')::integer,(item->>'on_date')::date,item->>'timing_kind',(item->>'start_minute')::integer,
+        (item->>'end_minute')::integer,(item->>'duration_minutes')::integer,coalesce(item->>'capacity_rule','inherit'),(item->>'capacity_limit')::integer);
+  end loop;
+  insert into public.calendar_service_professionals(organization_id,event_type_id,user_id,position)
+    select p_org,type_id,(p.value#>>'{}')::uuid,(p.ordem-1)::integer from jsonb_array_elements(p_config->'professionals') with ordinality as p(value,ordem);
+  if exists(select 1 from public.calendar_service_schedule a join public.calendar_service_schedule b on b.organization_id=a.organization_id and b.event_type_id=a.event_type_id and a.id<b.id
+    where a.organization_id=p_org and a.event_type_id=type_id and ((a.on_date is not null and a.on_date=b.on_date) or (a.on_date is null and b.on_date is null and a.weekday=b.weekday))
+      and ((a.timing_kind='fixed' and b.timing_kind='fixed' and a.start_minute=b.start_minute)
+        or (a.timing_kind='window' and b.timing_kind='window' and a.start_minute<b.end_minute and b.start_minute<a.end_minute)))
+    then raise exception 'schedule_ambiguous' using errcode='22023';end if;
+  insert into public.calendar_service_resources select p_org,type_id,(value->>'resource_id')::uuid,(value->>'units')::integer from jsonb_array_elements(p_config->'resources');
+  insert into public.calendar_service_calendar_sources select p_org,type_id,(value#>>'{}')::uuid from jsonb_array_elements(p_config->'calendar_sources');
+  update public.calendar_event_types set service_enabled=(p_config->>'service_enabled')::boolean,
+    is_active=case when (p_config->>'service_enabled')::boolean then coalesce((p_config->>'is_active')::boolean,is_active) else is_active end,booking_mode=p_config->>'booking_mode',
+    requires_confirmation=coalesce((p_config->>'requires_confirmation')::boolean,requires_confirmation),
+    service_capacity=(p_config->>'service_capacity')::integer,service_timezone=p_config->>'service_timezone',
+    destination_calendar_id=case when p_config->>'service_publication_mode'='service' then (p_config->>'destination_calendar_id')::uuid else null end,
+    service_publication_mode=coalesce(p_config->>'service_publication_mode','none'),service_revision=service_revision+1,updated_at=now()
+    where organization_id=p_org and id=type_id;
+  return public.fn_calendar_service_read(p_org,type_id)||jsonb_build_object('existing_reservations_preserved',true,
+    'future_reservations',(select count(*) from public.calendar_appointments where organization_id=p_org and event_type_id=type_id and starts_at>now() and status in ('pending','confirmed')));
+end $$;
+revoke all on function public.fn_calendar_service_configure(uuid,jsonb,jsonb) from public,anon,authenticated;
+grant execute on function public.fn_calendar_service_configure(uuid,jsonb,jsonb) to service_role;
+
+create or replace function public.fn_calendar_service_check(p_org uuid,p_type uuid,p_start timestamptz,p_owner uuid default null,p_ignore uuid default null,p_now timestamptz default now())
+returns jsonb language plpgsql stable security definer set search_path=public, pg_temp as $$
+declare t public.calendar_event_types;s public.calendar_service_schedule;local_start timestamp;minute integer;priority_date boolean;priority_fixed boolean;
+  rule_count integer;duration integer;end_at timestamptz;start_inflated timestamptz;end_inflated timestamptz;limit_value integer;occupied integer;
+  person record;resource record;google jsonb;selected_owner uuid;available_owners uuid[]:='{}';own_occ uuid;held integer;consumed integer;coverage_failed boolean:=false;destination uuid;
+begin
+  select * into t from public.calendar_event_types where organization_id=p_org and id=p_type;
+  if not found then return jsonb_build_object('available',false,'reason','service_not_found');end if;
+  if not t.is_active or not t.service_enabled then return jsonb_build_object('available',false,'reason','service_inactive');end if;
+  if t.destination_calendar_id is not null and not exists(select 1 from public.calendar_connection_calendars k
+    join public.calendar_connections c on c.organization_id=k.organization_id and c.id=k.connection_id
+    join public.user_organizations m on m.organization_id=c.organization_id and m.user_id=c.user_id and m.revoked_at is null
+    where k.organization_id=p_org and k.id=t.destination_calendar_id and k.available and c.status='healthy' and k.access_role in ('owner','writer'))
+    then return jsonb_build_object('available',false,'reason','publication_unavailable');end if;
+  local_start:=p_start at time zone t.service_timezone;minute:=extract(hour from local_start)::int*60+extract(minute from local_start)::int;
+  if extract(second from local_start)<>0 then return jsonb_build_object('available',false,'reason','outside_schedule');end if;
+  select exists(select 1 from public.calendar_service_schedule where organization_id=p_org and event_type_id=p_type and on_date=local_start::date
+    and ((timing_kind='fixed' and start_minute=minute) or (timing_kind='window' and start_minute<=minute and end_minute>minute))) into priority_date;
+  select exists(select 1 from public.calendar_service_schedule where organization_id=p_org and event_type_id=p_type
+    and case when priority_date then on_date=local_start::date else on_date is null and weekday=extract(dow from local_start)::int end
+    and timing_kind='fixed' and start_minute=minute) into priority_fixed;
+  select count(*) into rule_count from public.calendar_service_schedule where organization_id=p_org and event_type_id=p_type
+    and case when priority_date then on_date=local_start::date else on_date is null and weekday=extract(dow from local_start)::int end
+    and case when priority_fixed then timing_kind='fixed' and start_minute=minute else timing_kind='window' and start_minute<=minute and end_minute>minute end;
+  if rule_count<>1 then return jsonb_build_object('available',false,'reason',case when rule_count=0 then 'outside_schedule' else 'schedule_ambiguous' end);end if;
+  select * into s from public.calendar_service_schedule where organization_id=p_org and event_type_id=p_type
+    and case when priority_date then on_date=local_start::date else on_date is null and weekday=extract(dow from local_start)::int end
+    and case when priority_fixed then timing_kind='fixed' and start_minute=minute else timing_kind='window' and start_minute<=minute and end_minute>minute end;
+  duration:=coalesce(s.duration_minutes,t.duration_minutes);end_at:=p_start+make_interval(mins=>duration);
+  if s.timing_kind='window' and (minute+duration>s.end_minute or (minute-s.start_minute)%coalesce(t.slot_interval_minutes,duration)<>0)
+    then return jsonb_build_object('available',false,'reason','outside_schedule');end if;
+  if p_start<p_now+make_interval(mins=>t.minimum_notice_minutes) or p_start>p_now+make_interval(days=>t.booking_window_days)
+    then return jsonb_build_object('available',false,'reason','outside_booking_window');end if;
+  start_inflated:=p_start-make_interval(mins=>t.buffer_before_minutes);end_inflated:=end_at+make_interval(mins=>t.buffer_after_minutes);
+  google:=public.fn_calendar_service_google_state(p_org,p_type,null,start_inflated,end_inflated);
+  if not (google->>'coverage_verified')::boolean then return jsonb_build_object('available',false,'reason','availability_unverified');end if;
+  if (google->>'busy')::boolean or exists(select 1 from public.calendar_service_blocks where organization_id=p_org and scope_kind='service'
+    and event_type_id=p_type and archived_at is null and starts_at<end_inflated and ends_at>start_inflated)
+    then return jsonb_build_object('available',false,'reason','blocked');end if;
+  if p_owner is not null and not exists(select 1 from public.calendar_service_professionals where organization_id=p_org and event_type_id=p_type and user_id=p_owner)
+    then return jsonb_build_object('available',false,'reason','professional_not_eligible');end if;
+  for person in select user_id from public.calendar_service_professionals where organization_id=p_org and event_type_id=p_type
+    and (p_owner is null or user_id=p_owner) order by position nulls last,user_id loop
+    google:=public.fn_calendar_service_google_state(p_org,p_type,person.user_id,start_inflated,end_inflated);
+    if not (google->>'coverage_verified')::boolean then coverage_failed:=true;continue;end if;
+    if not (google->>'busy')::boolean and public.fn_calendar_service_person_available(p_org,person.user_id,start_inflated,end_inflated,p_ignore,case when t.booking_mode<>'individual' then p_type else null end)
+      then available_owners:=array_append(available_owners,person.user_id);end if;
+  end loop;
+  if (t.booking_mode='individual' or exists(select 1 from public.calendar_service_professionals where organization_id=p_org and event_type_id=p_type))
+    and cardinality(available_owners)=0 then return jsonb_build_object('available',false,'reason',case when coverage_failed then 'availability_unverified' else 'professional_unavailable' end);end if;
+  selected_owner:=available_owners[1];
+  destination:=case when t.service_publication_mode='service' then t.destination_calendar_id else null end;
+  if t.service_publication_mode='professional' then
+    select k.id into destination from public.calendar_connection_calendars k join public.calendar_connections c on c.organization_id=k.organization_id and c.id=k.connection_id
+      where k.organization_id=p_org and c.user_id=selected_owner and k.is_destination and k.available and c.status='healthy' and k.access_role in ('owner','writer');
+    if destination is null then return jsonb_build_object('available',false,'reason','publication_unavailable');end if;
+  end if;
+  -- O máximo simultâneo mede toda a duração; consultas disjuntas não se somam como se fossem simultâneas.
+  with intervals as (
+    select greatest(starts_at,p_start) s,least(ends_at,end_at) e from public.calendar_appointments
+      where organization_id=p_org and event_type_id=p_type and id is distinct from p_ignore and not service_block and status in ('pending','confirmed') and starts_at<end_at and ends_at>p_start
+  ),changes as (select i.s at,1 delta from intervals i union all select i.e,-1 from intervals i),totals as (select at,sum(delta) delta from changes group by at),running as (
+    select sum(delta) over(order by at rows unbounded preceding) count from totals)
+  select coalesce(max(count),0)::integer into occupied from running;
+  limit_value:=case when t.booking_mode='individual' then null when s.capacity_rule='unlimited' then null when s.capacity_rule='limited' then s.capacity_limit
+    when t.booking_mode='collective_limited' then t.service_capacity else null end;
+  if limit_value is not null and occupied>=limit_value then return jsonb_build_object('available',false,'reason','capacity_reached','occupied',occupied,'capacity_limit',limit_value);end if;
+  select id into own_occ from public.calendar_service_occurrences where organization_id=p_org and event_type_id=p_type and starts_at=p_start and ends_at=end_at
+    and allocation_key=case when t.booking_mode='individual' then selected_owner else '00000000-0000-0000-0000-000000000000'::uuid end;
+  for resource in select r.id,r.capacity,r.is_active,sr.units from public.calendar_service_resources sr join public.calendar_resources r on r.organization_id=sr.organization_id and r.id=sr.resource_id
+    where sr.organization_id=p_org and sr.event_type_id=p_type order by r.id loop
+    if not resource.is_active or exists(select 1 from public.calendar_service_blocks where organization_id=p_org and scope_kind='resource' and resource_id=resource.id
+      and archived_at is null and starts_at<end_inflated and ends_at>start_inflated) then return jsonb_build_object('available',false,'reason','resource_unavailable');end if;
+    select coalesce(max(units),0) into held from public.calendar_service_occurrence_resources where organization_id=p_org and occurrence_id=own_occ and resource_id=resource.id;
+    with intervals as (
+      select greatest(o.starts_at,start_inflated) s,least(o.ends_at,end_inflated) e,rr.units from public.calendar_service_occurrence_resources rr
+        join public.calendar_service_occurrences o on o.organization_id=rr.organization_id and o.id=rr.occurrence_id
+        where rr.organization_id=p_org and rr.resource_id=resource.id and rr.occurrence_id is distinct from own_occ
+          and o.starts_at<end_inflated and o.ends_at>start_inflated
+          and exists(select 1 from public.calendar_appointments a where a.organization_id=p_org and a.service_occurrence_id=o.id and a.id is distinct from p_ignore and a.status in ('pending','confirmed'))
+    ),changes as(select i.s at,i.units delta from intervals i union all select i.e,-i.units from intervals i),totals as(select at,sum(delta) delta from changes group by at),running as(
+      select sum(delta) over(order by at rows unbounded preceding) count from totals)
+    select coalesce(max(count),0)::integer into consumed from running;
+    if consumed+greatest(held,resource.units)>resource.capacity then return jsonb_build_object('available',false,'reason','resource_unavailable');end if;
+  end loop;
+  return jsonb_build_object('available',true,'reason',null,'starts_at',p_start,'ends_at',end_at,'duration_minutes',duration,'time_zone',t.service_timezone,
+    'owner_user_id',selected_owner,'available_professionals',cardinality(available_owners),'booking_mode',t.booking_mode,'capacity_rule',s.capacity_rule,
+    'capacity_limit',limit_value,'occupied',occupied,'remaining_capacity',case when cardinality(available_owners)>0 then
+      case when limit_value is null then cardinality(available_owners) else least(limit_value-occupied,cardinality(available_owners)) end
+      when limit_value is null then null else limit_value-occupied end,
+    'service_revision',t.service_revision,'coverage_verified',true,'destination_calendar_id',destination,'service_publication_mode',t.service_publication_mode,'requires_confirmation',t.requires_confirmation);
+end $$;
+revoke all on function public.fn_calendar_service_check(uuid,uuid,timestamptz,uuid,uuid,timestamptz) from public,anon,authenticated;
+grant execute on function public.fn_calendar_service_check(uuid,uuid,timestamptz,uuid,uuid,timestamptz) to service_role;
+
+-- ---- vendas por anúncio na aba Origens (migration 1300) ----
+-- Espelho de supabase/migrations/20261222122700_1300_vendas_por_anuncio_e_foto_do_perfil.sql.
+
+create or replace function public.fn_desempenho_origens(
+  p_org uuid,
+  p_from timestamptz,
+  p_to timestamptz,
+  p_pipeline uuid default null,
+  p_owner uuid default null
+) returns jsonb
+language sql stable
+security invoker
+set search_path = public
+as $$
+  with
+  escopo as (
+    select l.status, l.value_cents, l.currency, l.lost_reason,
+           (l.created_at >= p_from and l.created_at < p_to) as criado,
+           (l.status = 'won' and l.closed_at >= p_from and l.closed_at < p_to) as ganho_no_periodo,
+           (l.status = 'lost' and coalesce(l.lost_reason, '') <> 'moved_to_another_pipeline'
+              and l.closed_at >= p_from and l.closed_at < p_to) as perdido_no_periodo,
+           nullif(lower(btrim(t.utm->>'utm_source')), '') as src,
+           nullif(lower(btrim(t.utm->>'utm_medium')), '') as med,
+           nullif(lower(btrim(t.utm->>'utm_campaign')), '') as camp,
+           -- A CHAVE do anúncio é o id quando há id; senão o nome. O NOME é o que a tela mostra, e
+           -- pode faltar (só id): a rota completa pelo cache de nomes da plataforma.
+           lower(coalesce(a.ad->>'id', a.ad->>'nome')) as anuncio,
+           a.ad->>'id' as anuncio_id, a.ad->>'nome' as anuncio_nome, a.ad->>'campanha' as anuncio_campanha
+    from public.crm_leads l
+    left join public.contacts c on c.id = l.contact_id and c.organization_id = l.organization_id
+    -- O ÚLTIMO TOQUE (migration 1262): o retrato inteiro do último recadastro quando ele traz
+    -- alguma UTM; senão os campos do negócio (o primeiro toque). Nunca chave a chave: misturar o
+    -- utm_source de um envio com o utm_campaign de outro inventaria uma origem.
+    cross join lateral (
+      select case
+               when (l.source_metadata->'ultimo_toque')
+                    ?| array['utm_source','utm_medium','utm_campaign','utm_content','utm_term']
+               then l.source_metadata->'ultimo_toque'
+               else l.custom_fields
+             end as utm,
+             (l.source_metadata->'ultimo_toque')
+               ?| array['utm_source','utm_medium','utm_campaign','utm_content','utm_term'] as por_ultimo_toque
+    ) t
+    -- O ANÚNCIO DA MENSAGEM QUE ABRIU O NEGÓCIO (migration 1300), a mesma ordem do bloco "Origem"
+    -- da ficha (`app/api/v1/leads/[id]/origem/route.ts`): a mensagem da prova de nascimento; senão,
+    -- na conversa do registro de nascimento, a última entrada com anúncio até 10 min antes. O
+    -- recorte por `sent_at` só existe para usar o índice (conversation_id, sent_at).
+    left join lateral (
+      select m.metadata->'anuncio' as anuncio
+      from public.messages m
+      where m.id = case
+              when l.source_metadata #>> '{meta_capi_lead_birth_v1,message_id}'
+                   ~* '^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$'
+              then (l.source_metadata #>> '{meta_capi_lead_birth_v1,message_id}')::uuid
+            end
+        and m.organization_id = l.organization_id
+        and jsonb_typeof(m.metadata->'anuncio') = 'object'
+        and not coalesce(t.por_ultimo_toque, false)
+        and not coalesce(c.is_anonymized, false)
+    ) prova on true
+    left join lateral (
+      select m.metadata->'anuncio' as anuncio
+      from (
+        select ativ.source_id
+        from public.crm_lead_activities ativ
+        where ativ.organization_id = l.organization_id and ativ.lead_id = l.id
+          and ativ.type = 'lead_created' and ativ.source_module = 'canal.ingest'
+        order by ativ.performed_at
+        limit 1
+      ) nasc
+      join public.messages m on m.conversation_id = nasc.source_id
+      where prova.anuncio is null
+        and not coalesce(t.por_ultimo_toque, false)
+        and not coalesce(c.is_anonymized, false)
+        and m.organization_id = l.organization_id
+        and m.direction = 'inbound'
+        and m.sent_at >= l.created_at - interval '1 day' and m.sent_at <= l.created_at + interval '1 day'
+        and m.created_at >= l.created_at - interval '10 minutes' and m.created_at <= l.created_at
+        and jsonb_typeof(m.metadata->'anuncio') = 'object'
+      order by m.created_at desc
+      limit 1
+    ) conversa on true
+    -- De onde sai o anúncio, sempre de UMA fonte inteira (nunca o nome de uma com a campanha de outra):
+    -- último toque com UTM > mensagem de abertura > envio do formulário > campos do negócio > contato.
+    -- O contato (primeiro toque da pessoa) só responde pelo negócio que não tem rastreio próprio.
+    cross join lateral (
+      select coalesce(
+        case when t.por_ultimo_toque then jsonb_build_object(
+          'nome', nullif(btrim(t.utm->>'utm_content'), ''), 'campanha', nullif(btrim(t.utm->>'utm_campaign'), '')) end,
+        (select jsonb_build_object('id', nullif(btrim(x.anuncio->>'ad_id'), ''), 'nome', nullif(btrim(x.anuncio->>'titulo'), ''))
+           from (select coalesce(prova.anuncio, conversa.anuncio) as anuncio) x
+          where nullif(btrim(x.anuncio->>'ad_id'), '') is not null or nullif(btrim(x.anuncio->>'titulo'), '') is not null),
+        case when nullif(btrim(l.source_metadata->>'webhook_source_id'), '') is not null
+              and (nullif(btrim(l.source_metadata->>'ad_id'), '') is not null or nullif(btrim(l.source_metadata->>'ad_name'), '') is not null)
+             then jsonb_build_object(
+               'id', nullif(btrim(l.source_metadata->>'ad_id'), ''),
+               'nome', coalesce(nullif(btrim(l.source_metadata->>'ad_name'), ''), nullif(btrim(l.custom_fields->>'utm_content'), '')),
+               'campanha', coalesce(nullif(btrim(l.source_metadata->>'campaign_name'), ''), nullif(btrim(l.custom_fields->>'utm_campaign'), ''))) end,
+        case when l.custom_fields ?| array['utm_source','utm_medium','utm_campaign','utm_content','utm_term']
+             then jsonb_build_object(
+               'nome', nullif(btrim(l.custom_fields->>'utm_content'), ''), 'campanha', nullif(btrim(l.custom_fields->>'utm_campaign'), '')) end,
+        case when not coalesce(c.is_anonymized, false) and coalesce(nullif(btrim(c.source_metadata->>'ad_platform'), ''), 'site') <> 'site'
+             then jsonb_build_object(
+               'id', nullif(btrim(c.source_metadata->>'ad_id'), ''),
+               'nome', coalesce(nullif(btrim(c.source_metadata->>'ad_name'), ''), nullif(btrim(c.source_metadata->>'ad_title'), '')),
+               'campanha', nullif(btrim(c.source_metadata->>'campaign_name'), '')) end
+      ) as ad
+    ) a
+    where l.organization_id = p_org
+      and (p_pipeline is null or l.pipeline_id = p_pipeline)
+      and (p_owner is null or l.owner_user_id = p_owner)
+      and ((l.created_at >= p_from and l.created_at < p_to)
+        or (l.status in ('won', 'lost') and l.closed_at >= p_from and l.closed_at < p_to))
+  ),
+  moeda as (
+    select coalesce((
+      select e.currency from escopo e
+      where e.value_cents is not null and e.currency is not null
+      group by e.currency order by count(*) desc, e.currency limit 1
+    ), 'BRL') as currency
+  ),
+  -- A SOMA DE VENDAS MORA AQUI, e só aqui: `ganho_no_periodo` (escopo) e `valor` alimentam as quatro
+  -- dimensões. Quem trocar a fonte da venda (venda registrada) troca estes dois campos.
+  base as (
+    select e.src, e.med, e.camp, e.anuncio, e.criado, e.ganho_no_periodo, e.perdido_no_periodo,
+           (e.criado and e.status = 'open') as aberto,
+           case when e.currency = m.currency then coalesce(e.value_cents, 0) else 0 end as valor
+    from escopo e cross join moeda m
+  ),
+  linhas as (
+    select 'source'::text as dim, src as chave, criado, ganho_no_periodo, perdido_no_periodo, aberto, valor from base
+    union all select 'medium', med, criado, ganho_no_periodo, perdido_no_periodo, aberto, valor from base
+    union all select 'campaign', camp, criado, ganho_no_periodo, perdido_no_periodo, aberto, valor from base
+    union all select 'ad', anuncio, criado, ganho_no_periodo, perdido_no_periodo, aberto, valor from base
+  ),
+  agg as (
+    select dim, chave,
+           count(*) filter (where criado) as total,
+           count(*) filter (where ganho_no_periodo) as ganhos,
+           count(*) filter (where perdido_no_periodo) as perdidos,
+           count(*) filter (where aberto) as abertos,
+           coalesce(sum(valor) filter (where ganho_no_periodo), 0) as valor_ganho
+    from linhas
+    group by dim, chave
+  ),
+  ordenado as (
+    select a.*, row_number() over (partition by a.dim order by a.total desc, a.ganhos desc, a.chave nulls last) as rn
+    from agg a
+    where a.dim <> 'ad'
+  ),
+  -- Anúncio ordena pelo que VENDEU, e "(sem anúncio)" fica no fim sem gastar vaga das 50.
+  nomes as (
+    select e.anuncio as chave, max(e.anuncio_id) as anuncio_id, max(e.anuncio_nome) as nome,
+           max(e.anuncio_campanha) as campanha
+    from escopo e where e.anuncio is not null group by e.anuncio
+  ),
+  anuncios as (
+    select a.*, n.anuncio_id, n.nome, n.campanha,
+           row_number() over (order by (a.chave is null), a.valor_ganho desc, a.total desc, a.ganhos desc, a.chave) as rn
+    from agg a left join nomes n on n.chave = a.chave
+    where a.dim = 'ad'
+  )
+  select jsonb_build_object(
+    'moeda', (select currency from moeda),
+    'total', (select count(*) from escopo where criado),
+    'limite', 50,
+    'por_source', coalesce((select jsonb_agg(jsonb_build_object(
+        'chave', o.chave, 'total', o.total, 'ganhos', o.ganhos, 'perdidos', o.perdidos,
+        'abertos', o.abertos, 'valor_ganho_cents', o.valor_ganho,
+        'taxa_de_ganho', case when o.total > 0 then round(o.ganhos::numeric / o.total, 4) else 0 end
+      ) order by o.rn) from ordenado o where o.dim = 'source' and o.rn <= 50), '[]'::jsonb),
+    'por_medium', coalesce((select jsonb_agg(jsonb_build_object(
+        'chave', o.chave, 'total', o.total, 'ganhos', o.ganhos, 'perdidos', o.perdidos,
+        'abertos', o.abertos, 'valor_ganho_cents', o.valor_ganho,
+        'taxa_de_ganho', case when o.total > 0 then round(o.ganhos::numeric / o.total, 4) else 0 end
+      ) order by o.rn) from ordenado o where o.dim = 'medium' and o.rn <= 50), '[]'::jsonb),
+    'por_campaign', coalesce((select jsonb_agg(jsonb_build_object(
+        'chave', o.chave, 'total', o.total, 'ganhos', o.ganhos, 'perdidos', o.perdidos,
+        'abertos', o.abertos, 'valor_ganho_cents', o.valor_ganho,
+        'taxa_de_ganho', case when o.total > 0 then round(o.ganhos::numeric / o.total, 4) else 0 end
+      ) order by o.rn) from ordenado o where o.dim = 'campaign' and o.rn <= 50), '[]'::jsonb),
+    'por_anuncio', coalesce((select jsonb_agg(jsonb_build_object(
+        'chave', o.chave, 'total', o.total, 'ganhos', o.ganhos, 'perdidos', o.perdidos,
+        'abertos', o.abertos, 'valor_ganho_cents', o.valor_ganho,
+        'taxa_de_ganho', case when o.total > 0 then round(o.ganhos::numeric / o.total, 4) else 0 end,
+        'anuncio_id', o.anuncio_id, 'nome', o.nome, 'campanha', o.campanha
+      ) order by o.rn) from anuncios o where o.rn <= 50 or o.chave is null), '[]'::jsonb),
+    'cortado', jsonb_build_object(
+      'source', (select count(*) > 50 from agg where dim = 'source'),
+      'medium', (select count(*) > 50 from agg where dim = 'medium'),
+      'campaign', (select count(*) > 50 from agg where dim = 'campaign'),
+      'ad', (select count(*) > 50 from agg where dim = 'ad' and chave is not null)
+    )
+  );
+$$;
+
+revoke execute on function public.fn_desempenho_origens(uuid, timestamptz, timestamptz, uuid, uuid) from public, anon;
+grant execute on function public.fn_desempenho_origens(uuid, timestamptz, timestamptz, uuid, uuid) to authenticated, service_role;
+
+comment on function public.fn_desempenho_origens(uuid, timestamptz, timestamptz, uuid, uuid) is
+  'Migrations 0981, 1099, 1262 e 1300: negócios criados no período por utm_source, utm_medium e utm_campaign do ÚLTIMO toque (source_metadata.ultimo_toque quando traz UTM; senão custom_fields, o primeiro toque); e por ANÚNCIO (por_anuncio: último toque com UTM; senão a mensagem que abriu o negócio, o formulário, os campos do negócio e, por fim, o contato); ganhos, perdidos e valor ganho pela data de fechamento (closed_at) no período. SECURITY INVOKER: a RLS de crm_leads escopa o atendente.';
+
+-- ---- bucket privado da foto do perfil (migration 1300) ----
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('profile-avatars', 'profile-avatars', false, 2097152, array['image/png', 'image/jpeg', 'image/webp'])
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+-- ---- as Origens contam a venda registrada (migration 1308) ----
+-- Espelho de supabase/migrations/20261222123500_1308_desempenho_origens_com_vendas.sql.
+
+-- manifest: Desempenho, aba Origens, conta a venda registrada: ganhos e valor pela data de cada venda quando o negócio tem vendas, senão pelo fechamento como antes; a taxa de ganho segue por negócio. Mesma assinatura e mesmos grants.
+--
+-- Parte da definição da 1300 (último toque e anúncio). Empresa sem venda registrada recebe o mesmo resultado
+-- (provado em tests/invariants/vendas-do-negocio.test.ts, contra o corpo antigo). Idempotente.
+--
+-- Com filtro de atendente: criado, aberto e perdido seguem o dono do NEGÓCIO; a venda segue o dono DELA (1305).
+
+create or replace function public.fn_desempenho_origens(
+  p_org uuid,
+  p_from timestamptz,
+  p_to timestamptz,
+  p_pipeline uuid default null,
+  p_owner uuid default null
+) returns jsonb
+language sql stable
+security invoker
+set search_path = public
+as $$
+  with
+  escopo as (
+    select l.status, l.value_cents, l.currency, l.lost_reason,
+           (d.meu and l.created_at >= p_from and l.created_at < p_to) as criado,
+           -- 1308: negócio com venda registrada é ganho pela data das vendas; os demais, pelo fechamento.
+           case when l.valor_pelas_vendas then vd.q
+                when l.status = 'won' and l.closed_at >= p_from and l.closed_at < p_to then 1
+                else 0 end as ganhos_no_periodo,
+           case when l.valor_pelas_vendas then vd.v else l.value_cents end as valor_ganho_cents,
+           (d.meu and l.status = 'lost' and coalesce(l.lost_reason, '') <> 'moved_to_another_pipeline'
+              and l.closed_at >= p_from and l.closed_at < p_to) as perdido_no_periodo,
+           nullif(lower(btrim(t.utm->>'utm_source')), '') as src,
+           nullif(lower(btrim(t.utm->>'utm_medium')), '') as med,
+           nullif(lower(btrim(t.utm->>'utm_campaign')), '') as camp,
+           -- A CHAVE do anúncio é o id quando há id; senão o nome. O NOME é o que a tela mostra, e
+           -- pode faltar (só id): a rota completa pelo cache de nomes da plataforma.
+           lower(coalesce(a.ad->>'id', a.ad->>'nome')) as anuncio,
+           a.ad->>'id' as anuncio_id, a.ad->>'nome' as anuncio_nome, a.ad->>'campanha' as anuncio_campanha
+    from public.crm_leads l
+    cross join lateral (select (p_owner is null or l.owner_user_id is not distinct from p_owner) as meu) d
+    left join public.contacts c on c.id = l.contact_id and c.organization_id = l.organization_id
+    -- O ÚLTIMO TOQUE (migration 1262): o retrato inteiro do último recadastro quando ele traz
+    -- alguma UTM; senão os campos do negócio (o primeiro toque). Nunca chave a chave: misturar o
+    -- utm_source de um envio com o utm_campaign de outro inventaria uma origem.
+    cross join lateral (
+      select case
+               when (l.source_metadata->'ultimo_toque')
+                    ?| array['utm_source','utm_medium','utm_campaign','utm_content','utm_term']
+               then l.source_metadata->'ultimo_toque'
+               else l.custom_fields
+             end as utm,
+             (l.source_metadata->'ultimo_toque')
+               ?| array['utm_source','utm_medium','utm_campaign','utm_content','utm_term'] as por_ultimo_toque
+    ) t
+    -- O ANÚNCIO DA MENSAGEM QUE ABRIU O NEGÓCIO (migration 1300), a mesma ordem do bloco "Origem"
+    -- da ficha (`app/api/v1/leads/[id]/origem/route.ts`): a mensagem da prova de nascimento; senão,
+    -- na conversa do registro de nascimento, a última entrada com anúncio até 10 min antes. O
+    -- recorte por `sent_at` só existe para usar o índice (conversation_id, sent_at).
+    left join lateral (
+      select m.metadata->'anuncio' as anuncio
+      from public.messages m
+      where m.id = case
+              when l.source_metadata #>> '{meta_capi_lead_birth_v1,message_id}'
+                   ~* '^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$'
+              then (l.source_metadata #>> '{meta_capi_lead_birth_v1,message_id}')::uuid
+            end
+        and m.organization_id = l.organization_id
+        and jsonb_typeof(m.metadata->'anuncio') = 'object'
+        and not coalesce(t.por_ultimo_toque, false)
+        and not coalesce(c.is_anonymized, false)
+    ) prova on true
+    left join lateral (
+      select m.metadata->'anuncio' as anuncio
+      from (
+        select ativ.source_id
+        from public.crm_lead_activities ativ
+        where ativ.organization_id = l.organization_id and ativ.lead_id = l.id
+          and ativ.type = 'lead_created' and ativ.source_module = 'canal.ingest'
+        order by ativ.performed_at
+        limit 1
+      ) nasc
+      join public.messages m on m.conversation_id = nasc.source_id
+      where prova.anuncio is null
+        and not coalesce(t.por_ultimo_toque, false)
+        and not coalesce(c.is_anonymized, false)
+        and m.organization_id = l.organization_id
+        and m.direction = 'inbound'
+        and m.sent_at >= l.created_at - interval '1 day' and m.sent_at <= l.created_at + interval '1 day'
+        and m.created_at >= l.created_at - interval '10 minutes' and m.created_at <= l.created_at
+        and jsonb_typeof(m.metadata->'anuncio') = 'object'
+      order by m.created_at desc
+      limit 1
+    ) conversa on true
+    -- De onde sai o anúncio, sempre de UMA fonte inteira (nunca o nome de uma com a campanha de outra):
+    -- último toque com UTM > mensagem de abertura > envio do formulário > campos do negócio > contato.
+    -- O contato (primeiro toque da pessoa) só responde pelo negócio que não tem rastreio próprio.
+    cross join lateral (
+      select coalesce(
+        case when t.por_ultimo_toque then jsonb_build_object(
+          'nome', nullif(btrim(t.utm->>'utm_content'), ''), 'campanha', nullif(btrim(t.utm->>'utm_campaign'), '')) end,
+        (select jsonb_build_object('id', nullif(btrim(x.anuncio->>'ad_id'), ''), 'nome', nullif(btrim(x.anuncio->>'titulo'), ''))
+           from (select coalesce(prova.anuncio, conversa.anuncio) as anuncio) x
+          where nullif(btrim(x.anuncio->>'ad_id'), '') is not null or nullif(btrim(x.anuncio->>'titulo'), '') is not null),
+        case when nullif(btrim(l.source_metadata->>'webhook_source_id'), '') is not null
+              and (nullif(btrim(l.source_metadata->>'ad_id'), '') is not null or nullif(btrim(l.source_metadata->>'ad_name'), '') is not null)
+             then jsonb_build_object(
+               'id', nullif(btrim(l.source_metadata->>'ad_id'), ''),
+               'nome', coalesce(nullif(btrim(l.source_metadata->>'ad_name'), ''), nullif(btrim(l.custom_fields->>'utm_content'), '')),
+               'campanha', coalesce(nullif(btrim(l.source_metadata->>'campaign_name'), ''), nullif(btrim(l.custom_fields->>'utm_campaign'), ''))) end,
+        case when l.custom_fields ?| array['utm_source','utm_medium','utm_campaign','utm_content','utm_term']
+             then jsonb_build_object(
+               'nome', nullif(btrim(l.custom_fields->>'utm_content'), ''), 'campanha', nullif(btrim(l.custom_fields->>'utm_campaign'), '')) end,
+        case when not coalesce(c.is_anonymized, false) and coalesce(nullif(btrim(c.source_metadata->>'ad_platform'), ''), 'site') <> 'site'
+             then jsonb_build_object(
+               'id', nullif(btrim(c.source_metadata->>'ad_id'), ''),
+               'nome', coalesce(nullif(btrim(c.source_metadata->>'ad_name'), ''), nullif(btrim(c.source_metadata->>'ad_title'), '')),
+               'campanha', nullif(btrim(c.source_metadata->>'campaign_name'), '')) end
+      ) as ad
+    ) a
+    cross join lateral (
+      select count(*)::int as q, sum(v.valor_cents)::bigint as v
+        from public.crm_lead_vendas v
+       where l.valor_pelas_vendas
+         and v.lead_id = l.id and v.organization_id = l.organization_id
+         and (p_owner is null or v.owner_user_id = p_owner)
+         and v.vendida_em >= p_from and v.vendida_em < p_to
+    ) vd
+    where l.organization_id = p_org
+      and (p_pipeline is null or l.pipeline_id = p_pipeline)
+      -- O negócio com vendas entra mesmo de outro dono: quem decide é o dono de cada venda.
+      and (p_owner is null or l.owner_user_id = p_owner or l.valor_pelas_vendas)
+      and ((d.meu and l.created_at >= p_from and l.created_at < p_to)
+        or (d.meu and l.status in ('won', 'lost') and l.closed_at >= p_from and l.closed_at < p_to)
+        or vd.q > 0)
+  ),
+  moeda as (
+    select coalesce((
+      select e.currency from escopo e
+      where e.value_cents is not null and e.currency is not null
+      group by e.currency order by count(*) desc, e.currency limit 1
+    ), 'BRL') as currency
+  ),
+  -- A SOMA DE VENDAS MORA AQUI, e só aqui: `ganhos_no_periodo` (escopo) e `valor` alimentam as quatro
+  -- dimensões.
+  base as (
+    select e.src, e.med, e.camp, e.anuncio, e.criado, e.ganhos_no_periodo, e.perdido_no_periodo,
+           (e.criado and e.status = 'open') as aberto,
+           case when e.currency = m.currency then coalesce(e.valor_ganho_cents, 0) else 0 end as valor
+    from escopo e cross join moeda m
+  ),
+  linhas as (
+    select 'source'::text as dim, src as chave, criado, ganhos_no_periodo, perdido_no_periodo, aberto, valor from base
+    union all select 'medium', med, criado, ganhos_no_periodo, perdido_no_periodo, aberto, valor from base
+    union all select 'campaign', camp, criado, ganhos_no_periodo, perdido_no_periodo, aberto, valor from base
+    union all select 'ad', anuncio, criado, ganhos_no_periodo, perdido_no_periodo, aberto, valor from base
+  ),
+  agg as (
+    select dim, chave,
+           count(*) filter (where criado) as total,
+           coalesce(sum(ganhos_no_periodo), 0) as ganhos,
+           -- A taxa é por NEGÓCIO: três recompras do mesmo negócio não passam de 100%.
+           count(*) filter (where ganhos_no_periodo > 0) as negocios_ganhos,
+           count(*) filter (where perdido_no_periodo) as perdidos,
+           count(*) filter (where aberto) as abertos,
+           coalesce(sum(valor) filter (where ganhos_no_periodo > 0), 0) as valor_ganho
+    from linhas
+    group by dim, chave
+  ),
+  ordenado as (
+    select a.*, row_number() over (partition by a.dim order by a.total desc, a.ganhos desc, a.chave nulls last) as rn
+    from agg a
+    where a.dim <> 'ad'
+  ),
+  -- Anúncio ordena pelo que VENDEU, e "(sem anúncio)" fica no fim sem gastar vaga das 50.
+  nomes as (
+    select e.anuncio as chave, max(e.anuncio_id) as anuncio_id, max(e.anuncio_nome) as nome,
+           max(e.anuncio_campanha) as campanha
+    from escopo e where e.anuncio is not null group by e.anuncio
+  ),
+  anuncios as (
+    select a.*, n.anuncio_id, n.nome, n.campanha,
+           row_number() over (order by (a.chave is null), a.valor_ganho desc, a.total desc, a.ganhos desc, a.chave) as rn
+    from agg a left join nomes n on n.chave = a.chave
+    where a.dim = 'ad'
+  )
+  select jsonb_build_object(
+    'moeda', (select currency from moeda),
+    'total', (select count(*) from escopo where criado),
+    'limite', 50,
+    'por_source', coalesce((select jsonb_agg(jsonb_build_object(
+        'chave', o.chave, 'total', o.total, 'ganhos', o.ganhos, 'perdidos', o.perdidos,
+        'abertos', o.abertos, 'valor_ganho_cents', o.valor_ganho,
+        'taxa_de_ganho', case when o.total > 0 then round(o.negocios_ganhos::numeric / o.total, 4) else 0 end
+      ) order by o.rn) from ordenado o where o.dim = 'source' and o.rn <= 50), '[]'::jsonb),
+    'por_medium', coalesce((select jsonb_agg(jsonb_build_object(
+        'chave', o.chave, 'total', o.total, 'ganhos', o.ganhos, 'perdidos', o.perdidos,
+        'abertos', o.abertos, 'valor_ganho_cents', o.valor_ganho,
+        'taxa_de_ganho', case when o.total > 0 then round(o.negocios_ganhos::numeric / o.total, 4) else 0 end
+      ) order by o.rn) from ordenado o where o.dim = 'medium' and o.rn <= 50), '[]'::jsonb),
+    'por_campaign', coalesce((select jsonb_agg(jsonb_build_object(
+        'chave', o.chave, 'total', o.total, 'ganhos', o.ganhos, 'perdidos', o.perdidos,
+        'abertos', o.abertos, 'valor_ganho_cents', o.valor_ganho,
+        'taxa_de_ganho', case when o.total > 0 then round(o.negocios_ganhos::numeric / o.total, 4) else 0 end
+      ) order by o.rn) from ordenado o where o.dim = 'campaign' and o.rn <= 50), '[]'::jsonb),
+    'por_anuncio', coalesce((select jsonb_agg(jsonb_build_object(
+        'chave', o.chave, 'total', o.total, 'ganhos', o.ganhos, 'perdidos', o.perdidos,
+        'abertos', o.abertos, 'valor_ganho_cents', o.valor_ganho,
+        'taxa_de_ganho', case when o.total > 0 then round(o.negocios_ganhos::numeric / o.total, 4) else 0 end,
+        'anuncio_id', o.anuncio_id, 'nome', o.nome, 'campanha', o.campanha
+      ) order by o.rn) from anuncios o where o.rn <= 50 or o.chave is null), '[]'::jsonb),
+    'cortado', jsonb_build_object(
+      'source', (select count(*) > 50 from agg where dim = 'source'),
+      'medium', (select count(*) > 50 from agg where dim = 'medium'),
+      'campaign', (select count(*) > 50 from agg where dim = 'campaign'),
+      'ad', (select count(*) > 50 from agg where dim = 'ad' and chave is not null)
+    )
+  );
+$$;
+
+revoke execute on function public.fn_desempenho_origens(uuid, timestamptz, timestamptz, uuid, uuid) from public, anon;
+grant execute on function public.fn_desempenho_origens(uuid, timestamptz, timestamptz, uuid, uuid) to authenticated, service_role;
+
+comment on function public.fn_desempenho_origens(uuid, timestamptz, timestamptz, uuid, uuid) is
+  'Migrations 0981, 1099, 1262, 1300 e 1308: negócios criados no período por utm_source, utm_medium, utm_campaign e anúncio do ÚLTIMO toque (source_metadata.ultimo_toque quando traz UTM; senão custom_fields, o primeiro toque); ganhos, perdidos e valor ganho pela data de fechamento (closed_at) no período, ou pela data de cada venda registrada quando o negócio tem vendas (a taxa conta negócios). SECURITY INVOKER: a RLS de crm_leads escopa o atendente.';
+
+notify pgrst, 'reload schema';
+
 -- ---- o passo do follow-up grava o próprio instante (migration 1284) ----
 -- Espelho da migration 20261222121100_1284_followup_grava_o_instante_do_passo.sql. O porquê inteiro está no cabeçalho dela.
 -- Antes da VARREDURA anon: redefine função.
@@ -127303,6 +129122,547 @@ begin
 end; $$;
 revoke all on function public.fn_followup_patch(uuid,uuid,bigint,jsonb) from public,anon,authenticated;
 grant execute on function public.fn_followup_patch(uuid,uuid,bigint,jsonb) to service_role;
+
+-- ---- a venda registrada vai à Meta como compra (migration 1311) ----
+-- Espelho de supabase/migrations/20261222123800_1311_venda_registrada_vai_a_meta.sql. Cria função: antes da VARREDURA anon.
+-- A venda registrada vai à Meta como compra (decisão do dono do produto, 22/12/2026), mesmo com o negócio
+-- aberto. Tudo passa pelo caminho que já existe: o evento reservado `ad_conversion.retry_requested`, o
+-- consumidor `conversoes.venda` e o livro-razão `ad_conversion_dispatches`, com uma linha por venda
+-- (`event_name = 'Venda:<id>'`, único por negócio). Nenhum gatilho faz HTTP.
+--
+-- Quem já tinha venda, negócio ganho ou envio não é tocado: nada aqui lê nem reenvia linha existente.
+-- O evento é da conversão, não do negócio: não acorda automação, aviso, comanda nem webhook de "ganho".
+-- Idempotente.
+
+-- ---- a reserva: quando este envio começou a sair ----
+-- Preenchida logo antes de o evento sair; apagada quando se sabe que ele não chegou (recusa, teste, limite de
+-- chamadas). Enquanto estiver aqui, ou com `status = 'sent'`, o valor conta como recebido pela Meta. Resposta
+-- incerta (rede, tempo esgotado, 5xx) mantém a reserva: a repetição leva o mesmo id, valor, moeda e data.
+-- A repetição tem prazo: a Meta só reconhece o mesmo id por 48 horas, e depois disso contaria de novo. Passadas
+-- 47, a parte é encerrada (`envio_sem_confirmacao`): conta como recebida e não se repete, nem pelo botão.
+-- `envio_token` muda a cada tentativa: só quem fez a última pode soltar a reserva.
+-- `envio_destino` é o identificador do conjunto de dados, ou do canal, que levou o evento (nunca o token): a Meta
+-- só reconhece a repetição no mesmo conjunto. Mudou o destino, a parte também é encerrada em vez de repetir.
+alter table public.ad_conversion_dispatches
+  add column if not exists envio_iniciado_em timestamptz,
+  add column if not exists envio_token uuid,
+  add column if not exists envio_destino text;
+comment on column public.ad_conversion_dispatches.envio_iniciado_em is
+  'Compra da Meta que saiu e ainda não tem resposta certa: conta como recebida (1311). Nulo = nada saiu, ou não chegou.';
+
+drop function if exists public.fn_valor_a_enviar_da_compra(uuid, uuid, uuid);
+drop function if exists public.fn_concluir_compra_meta(uuid, uuid, text, text, text, text, boolean, boolean);
+drop function if exists public.fn_reservar_compra_meta(uuid, uuid, uuid, boolean, bigint, text);
+
+drop index if exists public.ad_conversion_dispatches_sem_resposta_idx;
+create index if not exists ad_conversion_dispatches_sem_resposta_idx
+  on public.ad_conversion_dispatches (envio_iniciado_em)
+  where envio_iniciado_em is not null and status <> 'sent' and platform = 'meta_ads';
+
+-- O primeiro instante gravado vence (última definição: 0402), menos na compra da Meta sem reserva: ali nada
+-- saiu, e a data que vale é a do Ganho de agora.
+create or replace function public.fn_preservar_conversao_enviada()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if old.status = 'sent' and new.status <> 'sent' then return old; end if;
+  if not (new.platform = 'meta_ads' and new.event_name ~ '^Purchase(:[0-9]+)?$' and old.envio_iniciado_em is null) then
+    new.event_occurred_at := coalesce(old.event_occurred_at, new.event_occurred_at);
+  end if;
+  new.google_action_id := coalesce(old.google_action_id, new.google_action_id);
+  return new;
+end;
+$$;
+revoke execute on function public.fn_preservar_conversao_enviada() from public, anon, authenticated;
+grant execute on function public.fn_preservar_conversao_enviada() to service_role;
+
+-- ---- o pedido na fila ----
+-- O pedido da venda aponta para a VENDA, não para o negócio: o worker de uma versão anterior a esta procura
+-- um negócio com aquele id, não acha e sai sem enviar. Pedido igual ainda não lido não se repete.
+create or replace function public.fn_enfileirar_compra_meta(p_org uuid, p_lead uuid, p_evento text)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_venda uuid := case when p_evento like 'Venda:%' then substr(p_evento, 7)::uuid end;
+begin
+  if exists (select 1 from public.event_log e
+              where e.organization_id = p_org and e.entity_id = coalesce(v_venda, p_lead)
+                and e.event_type = 'ad_conversion.retry_requested' and e.status = 'pending'
+                and coalesce(e.payload->>'event_name', 'Purchase') = p_evento) then
+    return;
+  end if;
+  perform public.emit_event('ad_conversion.retry_requested',
+    case when v_venda is null then 'crm_lead' else 'crm_lead_venda' end, coalesce(v_venda, p_lead),
+    jsonb_build_object('event_name', p_evento, 'lead_id', p_lead), '{}'::jsonb, p_org);
+end;
+$$;
+
+revoke execute on function public.fn_enfileirar_compra_meta(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.fn_enfileirar_compra_meta(uuid, uuid, text) to service_role;
+
+-- ---- o envio sem resposta que não pode mais se repetir ----
+-- Passou do prazo, ou o destino mudou (`p_destino`, quando informado). O valor segue contado, e o que ainda
+-- falta do negócio ganho volta à fila. Em negócio aberto não há o que chamar: cada venda registrada tem o
+-- próprio pedido e já leva o que passa do contado. `p_atual` é o envio de quem chamou, que segue sozinho.
+create or replace function public.fn_encerrar_compra_meta(
+  p_org uuid, p_lead uuid, p_destino text default null, p_atual text default null)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_ganho boolean;
+begin
+  select l.status = 'won' into v_ganho from public.crm_leads l
+   where l.id = p_lead and l.organization_id = p_org for no key update;
+  update public.ad_conversion_dispatches
+     set status = 'skipped', reason = 'envio_sem_confirmacao'
+   where organization_id = p_org and lead_id = p_lead and platform = 'meta_ads' and status <> 'sent'
+     and (envio_iniciado_em <= now() - interval '47 hours'
+          or (envio_iniciado_em is not null and p_destino is not null and envio_destino is distinct from p_destino))
+     and reason is distinct from 'envio_sem_confirmacao' and reason is distinct from 'venda_excluida_envio_incerto';
+  if not found then
+    return false;
+  end if;
+  if v_ganho and p_atual is distinct from 'Purchase' then
+    perform public.fn_enfileirar_compra_meta(p_org, p_lead, 'Purchase');
+  end if;
+  return true;
+end;
+$$;
+
+revoke execute on function public.fn_encerrar_compra_meta(uuid, uuid, text, text) from public, anon, authenticated;
+grant execute on function public.fn_encerrar_compra_meta(uuid, uuid, text, text) to service_role;
+
+-- A varredura do cron: sem ela, a repetição recusada (ou parada sem conexão) nunca seria encerrada, porque
+-- ninguém volta a pedir aquele envio. Empresa parada espera: o pedido dela seria descartado pela fila.
+create or replace function public.fn_varrer_compras_meta_sem_resposta(p_limite integer default 200)
+returns integer
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_negocio record;
+  v_total integer := 0;
+begin
+  for v_negocio in
+    select d.organization_id, d.lead_id
+      from public.ad_conversion_dispatches d
+     where d.platform = 'meta_ads' and d.envio_iniciado_em <= now() - interval '47 hours' and d.status <> 'sent'
+       and d.reason is distinct from 'envio_sem_confirmacao' and d.reason is distinct from 'venda_excluida_envio_incerto'
+       and public.fn_org_operante(d.organization_id)
+     group by d.organization_id, d.lead_id
+     order by d.lead_id
+     limit p_limite
+  loop
+    begin
+      if public.fn_encerrar_compra_meta(v_negocio.organization_id, v_negocio.lead_id) then
+        v_total := v_total + 1;
+      end if;
+    exception when others then
+      raise warning 'o envio sem resposta do negócio % não foi encerrado: %', v_negocio.lead_id, sqlerrm;
+    end;
+  end loop;
+  return v_total;
+end;
+$$;
+
+revoke execute on function public.fn_varrer_compras_meta_sem_resposta(integer) from public, anon, authenticated;
+grant execute on function public.fn_varrer_compras_meta_sem_resposta(integer) to service_role;
+
+-- ---- a venda entra na fila da conversão; excluída, sai dela ----
+-- Nada aqui derruba o registro nem a exclusão da venda: a falha vira aviso no log do banco.
+create or replace function public.fn_crm_lead_vendas_conversao()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_na_fila boolean := true;
+begin
+  if tg_op = 'INSERT' then
+    begin
+      perform public.fn_enfileirar_compra_meta(new.organization_id, new.lead_id, 'Venda:' || new.id);
+    exception when others then
+      v_na_fila := false;
+      raise warning 'a venda % não entrou na fila da Meta: %', new.id, sqlerrm;
+    end;
+    -- A linha nasce com a venda: fila fora do ar ou empresa parada deixam a pendência à vista, com reenvio.
+    -- Só para quem veio de anúncio da Meta, pela mesma regra de `lib/conversoes/leitura-da-atribuicao.ts`.
+    begin
+      insert into public.ad_conversion_dispatches
+        (organization_id, lead_id, platform, event_name, status, reason, event_id, value_cents, currency, event_occurred_at)
+      select new.organization_id, new.lead_id, 'meta_ads', 'Venda:' || new.id, 'skipped',
+             case when v_na_fila then 'na_fila' else 'fila_indisponivel' end, new.id || ':Purchase',
+             new.valor_cents, coalesce(l.currency, 'BRL'), least(new.vendida_em, new.created_at)
+        from public.crm_leads l
+        join public.contacts c on c.id = l.contact_id and c.organization_id = l.organization_id
+       where l.id = new.lead_id and l.organization_id = new.organization_id
+         and case
+               when c.source_metadata->>'ad_click_source' = 'site' then true
+               when btrim(coalesce(c.source_metadata->>'ad_source_id', '')) = '' then
+                 c.source_metadata->>'ad_platform' = 'site'
+                 and lower(btrim(c.source_metadata->>'utm_source')) in ('meta', 'facebook', 'fb', 'instagram', 'ig')
+               else c.source_metadata->>'ad_platform' = 'meta_ads'
+             end
+      on conflict (organization_id, lead_id, event_name) do nothing;
+    exception when others then
+      raise warning 'a pendência da venda % não foi gravada: %', new.id, sqlerrm;
+    end;
+    return null;
+  end if;
+
+  begin
+    -- Não saiu: cancelada. Saiu, ou pode ter saído: a Meta não aceita estorno por aqui, e o valor segue contado.
+    update public.ad_conversion_dispatches d
+       set status = case when d.status = 'sent' then d.status else 'skipped' end,
+           reason = case when d.status = 'sent' then 'venda_excluida_apos_envio'
+                         when d.envio_iniciado_em is not null then 'venda_excluida_envio_incerto'
+                         else 'venda_excluida' end
+     where d.organization_id = old.organization_id
+       and d.lead_id = old.lead_id
+       and d.event_name = 'Venda:' || old.id;
+    -- Negócio ganho: o Ganho confere de novo o que falta.
+    if found and exists (select 1 from public.crm_leads l where l.id = old.lead_id and l.status = 'won') then
+      perform public.fn_enfileirar_compra_meta(old.organization_id, old.lead_id, 'Purchase');
+    end if;
+  exception when others then
+    raise warning 'a exclusão da venda % não chegou à fila da Meta: %', old.id, sqlerrm;
+  end;
+  return null;
+end;
+$$;
+
+revoke execute on function public.fn_crm_lead_vendas_conversao() from public, anon, authenticated;
+
+-- O valor do fechamento não é venda nova: é o dinheiro do Ganho, e vai pelo envio do Ganho.
+drop trigger if exists trg_crm_lead_vendas_conversao on public.crm_lead_vendas;
+create trigger trg_crm_lead_vendas_conversao
+  after insert on public.crm_lead_vendas
+  for each row when (not new.do_fechamento)
+  execute function public.fn_crm_lead_vendas_conversao();
+drop trigger if exists trg_crm_lead_vendas_conversao_excluida on public.crm_lead_vendas;
+create trigger trg_crm_lead_vendas_conversao_excluida
+  after delete on public.crm_lead_vendas
+  for each row when (not old.do_fechamento)
+  execute function public.fn_crm_lead_vendas_conversao();
+
+-- ---- quanto desta compra a Meta ainda não recebeu, e a reserva dele ----
+-- A regra, a mesma para o Ganho (`p_venda` nulo), a venda e o reenvio, sob a trava do negócio:
+--   valor = maior entre zero e (valor atual do negócio − o que a Meta já recebeu ou pode ter recebido),
+--   só na mesma moeda, e a venda nunca leva mais que o próprio valor.
+-- O recebido não olha se a venda ainda existe: a excluída depois do envio continua contada na Meta.
+--
+-- O Ganho pode sair em mais de uma parte (o valor cresceu, ou uma venda deixou de ir): `Purchase`,
+-- `Purchase:2`... cada uma com o próprio id de evento, senão a Meta a descartaria como repetida. Só há uma
+-- parte aberta por vez.
+--
+-- Moeda trocada depois de um envio: valores em moedas diferentes não se somam, e mandar o total de novo contaria
+-- em dobro. Nada sai sozinho (`moeda_trocada`). Só vai a venda que é dinheiro novo: registrada depois daquele envio
+-- e do Ganho atual, sem venda excluída entre os envios na outra moeda (seria a mesma, registrada de novo).
+--
+-- `p_reservar` falso só confere (e grava o desfecho de quem não vai). Verdadeiro reserva: chamar logo antes de
+-- enviar. `p_valor_conversa` é o valor dito na conversa, e só vale se o negócio continuar sem valor aqui.
+create or replace function public.fn_reservar_compra_meta(
+  p_org uuid, p_lead uuid, p_venda uuid default null, p_reservar boolean default false,
+  p_valor_conversa bigint default null, p_moeda_conversa text default null,
+  p_destino text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_lead public.crm_leads%rowtype;
+  v_venda public.crm_lead_vendas%rowtype;
+  v_linha public.ad_conversion_dispatches%rowtype;
+  v_partes bigint := 0;
+  v_evento text;
+  v_evento_id text;
+  v_quando timestamptz;
+  v_total bigint;
+  v_moeda text;
+  v_conversa boolean := false;
+  v_recebido bigint;
+  v_outra_moeda boolean;
+  v_valor bigint;
+  v_acao text := 'enviar';
+  v_token uuid := gen_random_uuid();
+begin
+  select * into v_lead from public.crm_leads
+   where id = p_lead and organization_id = p_org for no key update;
+  if not found then
+    return jsonb_build_object('acao', 'lead_inexistente');
+  end if;
+  v_total := nullif(greatest(v_lead.value_cents, 0), 0);
+  v_moeda := upper(coalesce(v_lead.currency, 'BRL'));
+
+  perform public.fn_encerrar_compra_meta(p_org, p_lead, p_destino,
+    case when p_venda is null then 'Purchase' else 'Venda:' || p_venda end);
+
+  if p_venda is not null then
+    v_evento := 'Venda:' || p_venda;
+    v_evento_id := p_venda || ':Purchase';
+    select * into v_linha from public.ad_conversion_dispatches
+     where organization_id = p_org and lead_id = p_lead and event_name = v_evento;
+    if v_linha.status = 'sent' then
+      return jsonb_build_object('acao', 'ja_enviada');
+    end if;
+    select * into v_venda from public.crm_lead_vendas
+     where id = p_venda and lead_id = p_lead and organization_id = p_org;
+    if v_venda.id is null then
+      update public.ad_conversion_dispatches
+         set status = 'skipped',
+             reason = case when envio_iniciado_em is null then 'venda_excluida' else 'venda_excluida_envio_incerto' end
+       where id = v_linha.id;
+      return jsonb_build_object('acao', 'venda_excluida');
+    end if;
+    if v_linha.reason = 'envio_sem_confirmacao' then
+      return jsonb_build_object('acao', 'envio_sem_confirmacao');
+    end if;
+    -- `vendida_em` é o meio-dia do dia da venda: a de hoje, registrada de manhã, cairia no futuro.
+    v_quando := least(v_venda.vendida_em, v_venda.created_at);
+  else
+    select * into v_linha from public.ad_conversion_dispatches
+     where organization_id = p_org and lead_id = p_lead and status <> 'sent'
+       and reason is distinct from 'envio_sem_confirmacao'
+       and (event_name = 'Purchase' or event_name ~ '^Purchase:[0-9]+$')
+     order by envio_iniciado_em is null, length(event_name), event_name limit 1;
+    if v_linha.id is null then
+      select count(*) into v_partes from public.ad_conversion_dispatches
+       where organization_id = p_org and lead_id = p_lead
+         and (event_name = 'Purchase' or event_name ~ '^Purchase:[0-9]+$');
+    end if;
+    v_evento := coalesce(v_linha.event_name, case when v_partes = 0 then 'Purchase' else 'Purchase:' || (v_partes + 1) end);
+    v_evento_id := p_lead || ':' || v_evento;
+    v_quando := v_lead.closed_at;
+    -- Reaberto com o envio sem resposta: primeiro se resolve o que saiu.
+    if v_lead.status <> 'won' and v_linha.envio_iniciado_em is null then
+      return jsonb_build_object('acao', 'nao_e_ganho');
+    end if;
+    if v_total is null and p_valor_conversa > 0 then
+      v_total := p_valor_conversa;
+      v_moeda := upper(coalesce(p_moeda_conversa, v_moeda));
+      v_conversa := true;
+    end if;
+  end if;
+
+  -- Saiu e não se sabe se chegou: repete o MESMO evento. Com outro valor, a conta deixaria de fechar.
+  if v_linha.envio_iniciado_em is not null then
+    if p_reservar then
+      update public.ad_conversion_dispatches
+         set status = 'skipped', reason = 'nova_tentativa_agendada', attempted_at = clock_timestamp(),
+             envio_token = v_token
+       where id = v_linha.id;
+    end if;
+    return jsonb_build_object('acao', 'enviar', 'repetir', true, 'token', v_token, 'evento', v_evento, 'evento_id', v_linha.event_id,
+      'valor_cents', v_linha.value_cents, 'moeda', v_linha.currency, 'ocorrido_em', v_linha.event_occurred_at);
+  end if;
+
+  if v_total is null then
+    return jsonb_build_object('acao', case when v_partes > 0 then 'ja_enviada' else 'sem_valor' end,
+      'evento', v_evento, 'evento_id', v_evento_id, 'moeda', v_moeda, 'ocorrido_em', v_quando);
+  end if;
+
+  select coalesce(sum(d.value_cents) filter (where upper(coalesce(d.currency, 'BRL')) = v_moeda), 0),
+         coalesce(bool_or(upper(coalesce(d.currency, 'BRL')) <> v_moeda
+                          and (p_venda is null
+                               or v_lead.status <> 'won' or v_lead.closed_at is null or v_lead.closed_at > v_venda.created_at
+                               or coalesce(d.envio_iniciado_em, d.attempted_at) >= v_venda.created_at
+                               or (d.event_name like 'Venda:%' and not exists (
+                                     select 1 from public.crm_lead_vendas v
+                                      where v.organization_id = p_org and v.lead_id = p_lead
+                                        and v.id = substr(d.event_name, 7)::uuid)))), false)
+    into v_recebido, v_outra_moeda
+    from public.ad_conversion_dispatches d
+   where d.organization_id = p_org and d.lead_id = p_lead and d.platform = 'meta_ads'
+     and (d.event_name like 'Venda:%' or d.event_name = 'Purchase' or d.event_name ~ '^Purchase:[0-9]+$')
+     and (d.status = 'sent' or d.envio_iniciado_em is not null);
+  v_valor := greatest(v_total - v_recebido, 0);
+
+  if p_venda is not null then
+    if v_quando < now() - interval '7 days' then
+      -- A Meta recusa. Se o negócio é ganho, o Ganho leva o valor dela.
+      v_acao := 'venda_antiga';
+      if v_lead.status = 'won' then
+        perform public.fn_enfileirar_compra_meta(p_org, p_lead, 'Purchase');
+      end if;
+    elsif v_valor = 0 then
+      v_acao := 'ja_contada_no_ganho';
+    elsif v_outra_moeda then
+      v_acao := 'moeda_trocada';
+    end if;
+    v_valor := case when v_acao = 'enviar' then least(v_venda.valor_cents, v_valor) else v_venda.valor_cents end;
+  elsif v_valor = 0 then
+    if v_partes > 0 then
+      return jsonb_build_object('acao', 'ja_enviada');
+    end if;
+    v_acao := 'ja_enviado_nas_vendas';
+    v_valor := v_total;
+  elsif v_outra_moeda then
+    v_acao := 'moeda_trocada';
+  end if;
+
+  if p_reservar or v_acao <> 'enviar' then
+    insert into public.ad_conversion_dispatches as d
+      (organization_id, lead_id, platform, event_name, status, reason, event_id, value_cents, currency,
+       event_occurred_at, attempted_at, envio_iniciado_em, envio_token, envio_destino)
+    values (p_org, p_lead, 'meta_ads', v_evento, 'skipped',
+            case when v_acao = 'enviar' then 'nova_tentativa_agendada' else v_acao end,
+            v_evento_id, v_valor, v_moeda, v_quando, clock_timestamp(),
+            case when v_acao = 'enviar' then clock_timestamp() end, case when v_acao = 'enviar' then v_token end,
+            case when v_acao = 'enviar' then p_destino end)
+    on conflict (organization_id, lead_id, event_name) do update
+      set platform = excluded.platform, status = excluded.status, reason = excluded.reason, detail = null,
+          event_id = excluded.event_id, value_cents = excluded.value_cents, currency = excluded.currency,
+          event_occurred_at = excluded.event_occurred_at, attempted_at = excluded.attempted_at,
+          envio_iniciado_em = excluded.envio_iniciado_em, envio_token = excluded.envio_token,
+          envio_destino = excluded.envio_destino
+      where d.status <> 'sent';
+  end if;
+  return jsonb_build_object('acao', v_acao, 'repetir', false, 'token', v_token, 'evento', v_evento, 'evento_id', v_evento_id,
+    'valor_cents', v_valor, 'moeda', v_moeda, 'ocorrido_em', v_quando, 'da_conversa', v_conversa,
+    'parcial', v_acao = 'enviar' and p_venda is not null and v_valor < v_venda.valor_cents);
+end;
+$$;
+
+revoke execute on function public.fn_reservar_compra_meta(uuid, uuid, uuid, boolean, bigint, text, text) from public, anon, authenticated;
+grant execute on function public.fn_reservar_compra_meta(uuid, uuid, uuid, boolean, bigint, text, text) to service_role;
+
+-- ---- o desfecho do envio reservado ----
+-- `p_soltar`: a Meta com certeza não recebeu. O valor volta a faltar: quem tinha ficado de fora por causa dele
+-- volta à fila, e a venda que não foi chama o Ganho. A recusa do próprio Ganho não o chama de novo: seria um laço.
+-- `p_token`: o da reserva. O aceite vale de qualquer tentativa (o evento é o mesmo); a falha, só da última. `p_repetido`: a repetição foi aceita com o valor antigo; se o negócio mudou no
+-- intervalo, o Ganho confere a diferença.
+create or replace function public.fn_concluir_compra_meta(
+  p_org uuid, p_lead uuid, p_evento text, p_status text, p_motivo text, p_detalhe text,
+  p_soltar boolean, p_repetido boolean, p_token uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_ganho boolean;
+  v_excluida boolean;
+  v_evento text;
+begin
+  select l.status = 'won' into v_ganho from public.crm_leads l
+   where l.id = p_lead and l.organization_id = p_org for no key update;
+  v_excluida := p_evento like 'Venda:%' and not exists (
+    select 1 from public.crm_lead_vendas v
+     where v.organization_id = p_org and v.lead_id = p_lead and v.id = substr(p_evento, 7)::uuid);
+  update public.ad_conversion_dispatches d
+     set status = case when v_excluida and p_status <> 'sent' then 'skipped' else p_status end,
+         reason = case when not v_excluida then p_motivo
+                       when p_status = 'sent' then 'venda_excluida_apos_envio'
+                       when p_soltar then 'venda_excluida'
+                       else 'venda_excluida_envio_incerto' end,
+         detail = p_detalhe,
+         envio_iniciado_em = case when p_soltar then null else d.envio_iniciado_em end,
+         envio_token = case when p_soltar then null else d.envio_token end,
+         envio_destino = case when p_soltar then null else d.envio_destino end,
+         attempted_at = clock_timestamp()
+   where d.organization_id = p_org and d.lead_id = p_lead and d.event_name = p_evento and d.status <> 'sent'
+     and (p_status = 'sent' or d.envio_token = p_token);
+  if not found then
+    return;
+  end if;
+
+  if p_soltar then
+    for v_evento in
+      select d.event_name
+        from public.ad_conversion_dispatches d
+       where d.organization_id = p_org and d.lead_id = p_lead and d.status <> 'sent' and d.event_name <> p_evento
+         and d.event_name like 'Venda:%' and d.reason in ('ja_contada_no_ganho', 'moeda_trocada')
+    loop
+      perform public.fn_enfileirar_compra_meta(p_org, p_lead, v_evento);
+    end loop;
+    if v_ganho and p_evento like 'Venda:%' then
+      perform public.fn_enfileirar_compra_meta(p_org, p_lead, 'Purchase');
+    end if;
+  elsif p_repetido and p_status = 'sent' and v_ganho and exists (
+    select 1 from public.ad_conversion_dispatches d
+     where d.organization_id = p_org and d.lead_id = p_lead and d.platform = 'meta_ads'
+       and (d.event_name = 'Purchase' or d.event_name ~ '^Purchase:[0-9]+$')
+       and (d.status = 'sent' or d.reason = 'ja_enviado_nas_vendas')) then
+    perform public.fn_enfileirar_compra_meta(p_org, p_lead, 'Purchase');
+  end if;
+end;
+$$;
+
+revoke execute on function public.fn_concluir_compra_meta(uuid, uuid, text, text, text, text, boolean, boolean, uuid) from public, anon, authenticated;
+grant execute on function public.fn_concluir_compra_meta(uuid, uuid, text, text, text, text, boolean, boolean, uuid) to service_role;
+
+-- ---- o reenvio pela tela alcança a venda e as outras partes do Ganho (última definição: 0803) ----
+create or replace function public.fn_solicitar_reenvio_conversao(p_org uuid, p_lead uuid, p_event text)
+returns boolean language plpgsql set search_path = public as $$
+declare v_linha public.ad_conversion_dispatches%rowtype;
+begin
+  if p_event is null or not (
+    p_event in ('Purchase', 'QualifiedLead', 'LeadSubmitted')
+    or p_event ~ '^Purchase:[0-9]{1,4}$'
+    or p_event ~ '^Etapa:[0-9a-f-]{36}$'
+    or p_event ~ '^MetaEtapa:[0-9a-f-]{36}$'
+    or p_event ~ '^Venda:[0-9a-f-]{36}$'
+  ) then
+    return false;
+  end if;
+  -- A trava do negócio vem antes da linha, na mesma ordem da reserva.
+  perform 1 from public.crm_leads where id = p_lead and organization_id = p_org for no key update;
+  select * into v_linha from public.ad_conversion_dispatches
+    where organization_id = p_org and lead_id = p_lead and event_name = p_event for update;
+  if not found or v_linha.status = 'sent' then return false; end if;
+  -- Sem resposta e sem poder repetir: este evento não volta. No negócio ganho, o que falta dele vai à fila.
+  if v_linha.reason = 'envio_sem_confirmacao' then return false; end if;
+  if v_linha.platform = 'meta_ads' and v_linha.envio_iniciado_em <= now() - interval '47 hours' then
+    return public.fn_encerrar_compra_meta(p_org, p_lead)
+      and exists (select 1 from public.crm_leads where id = p_lead and organization_id = p_org and status = 'won');
+  end if;
+  if p_event = 'LeadSubmitted' then
+    if v_linha.platform <> 'meta_ads' or v_linha.event_occurred_at is null
+       or v_linha.event_id is distinct from p_lead::text || ':LeadSubmitted'
+       or v_linha.meta_event_name is distinct from 'LeadSubmitted'
+       or (v_linha.claim_token is not null and v_linha.claimed_until > now())
+       then return false; end if;
+  elsif p_event ~ '^MetaEtapa:' then
+    if v_linha.event_occurred_at is null or v_linha.meta_event_name is null then return false; end if;
+  elsif p_event ~ '^Venda:' then
+    -- Venda excluída não volta a ser enviada.
+    if not exists (select 1 from public.crm_lead_vendas v
+                    where v.organization_id = p_org and v.lead_id = p_lead
+                      and v.id = substr(p_event, 7)::uuid) then return false; end if;
+  elsif p_event !~ '^Purchase' and (v_linha.event_occurred_at is null or v_linha.google_action_id is null) then
+    return false;
+  end if;
+  if p_event ~ '^Purchase' and v_linha.remote_request_id is null and v_linha.envio_iniciado_em is null and not exists (
+    select 1 from public.crm_leads where id = p_lead and organization_id = p_org and status = 'won'
+  ) then return false; end if;
+  if exists (select 1 from public.event_log where organization_id = p_org
+    and entity_id = case when p_event ~ '^Venda:' then substr(p_event, 7)::uuid else p_lead end
+    and event_type = 'ad_conversion.retry_requested' and status in ('pending', 'processing')
+    and coalesce(payload->>'event_name', 'Purchase') = p_event) then return false; end if;
+  if p_event ~ '^Venda:' then
+    perform public.fn_enfileirar_compra_meta(p_org, p_lead, p_event);
+  else
+    perform public.emit_event('ad_conversion.retry_requested', 'crm_lead', p_lead,
+      jsonb_build_object('event_name', p_event), '{}'::jsonb, p_org);
+  end if;
+  update public.ad_conversion_dispatches set reason = 'reprocessamento_solicitado', attempted_at = now()
+    where id = v_linha.id and organization_id = p_org;
+  return true;
+end;
+$$;
+
+revoke execute on function public.fn_solicitar_reenvio_conversao(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.fn_solicitar_reenvio_conversao(uuid, uuid, text) to service_role;
+
+notify pgrst, 'reload schema';
 
 -- ---- fusão e anonimização do contato só pelo servidor (migration 1309) ----
 -- Antes da VARREDURA anon: cria função.
@@ -134707,6 +137067,19 @@ create index if not exists idx_webhook_events_log_channel_session_id
 -- tamanho dela: o limite de 8 s da API não serve a esta função. O PostgREST aplica o `statement_timeout` declarado
 -- na função antes de chamá-la, então o prazo maior vale só aqui.
 alter function public.fn_exclusao_executar(uuid, uuid, boolean) set statement_timeout = '120s';
+
+-- ---- conversa nova marcada no envio, para o aviso de ritmo do número (migration 1301) ----
+--
+-- Só avisa: nada no envio lê a marca. Sem preencher o passado, a janela do aviso é móvel e se enche em um dia.
+alter table public.messages
+  add column if not exists abre_conversa boolean not null default false;
+
+comment on column public.messages.abre_conversa is
+  'true = primeira mensagem de uma conversa sem mensagem anterior, enviada por nós. É a régua do aviso de ritmo por conexão; não bloqueia envio.';
+
+create index if not exists messages_conversa_nova_por_conexao_idx
+  on public.messages (organization_id, channel_session_id, sent_at)
+  where abre_conversa;
 
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --

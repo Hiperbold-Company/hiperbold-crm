@@ -23,6 +23,7 @@ import { linhaDoEspelho } from "@/lib/channels/linha-do-espelho";
 import { lerConteudo } from "@/lib/channels/template-conteudo";
 import { fusoDaOrganizacao } from "@/lib/automation/cron-de-data";
 
+import type { AnexoDaAgendada } from "./anexo";
 import {
   canalTemModelo,
   exigenciaAoAgendar,
@@ -39,7 +40,7 @@ import { motivoRegraInvalida, paredeDe, type RecorrenciaDaAgendada } from "./rec
 import { MENSAGEM_HORARIO_INVALIDO } from "./textos";
 
 export const COLUNAS_DA_AGENDADA =
-  "id, organization_id, conversation_id, contact_id, channel_session_id, created_by, body, template, send_at, status, motivo, message_id, adiada_ate, reservada_em, concluida_em, recorrencia, intervalo_dias, inicio_local, termino_local, tz, created_at, updated_at";
+  "id, organization_id, conversation_id, contact_id, channel_session_id, created_by, body, media_storage_path, media_filename, media_mime, media_size_bytes, template, send_at, status, motivo, message_id, adiada_ate, reservada_em, concluida_em, recorrencia, intervalo_dias, inicio_local, termino_local, tz, created_at, updated_at";
 
 export interface LinhaDaAgendada {
   id: string;
@@ -48,7 +49,13 @@ export interface LinhaDaAgendada {
   contact_id: string | null;
   channel_session_id: string | null;
   created_by: string | null;
+  /** O texto, ou a legenda quando há anexo (aí pode ser vazio). */
   body: string;
+  /** O anexo (migration 1302), no bucket `whatsapp-media`. Sem ele, os quatro são nulos. */
+  media_storage_path?: string | null;
+  media_filename?: string | null;
+  media_mime?: string | null;
+  media_size_bytes?: number | null;
   template: ModeloDaAgendada | null;
   send_at: string;
   status: StatusDaAgendada;
@@ -282,6 +289,8 @@ export async function inserirAgendada(
     userId: string;
     conversa: ConversaDoAgendamento;
     body: string;
+    /** O anexo já conferido por `conferirAnexo` (migration 1302). */
+    anexo?: AnexoDaAgendada | null;
     sendAt: Date;
     modelo: ModeloDaAgendada | null;
     /** A série (migration 1056). Ausente ou `null` = envio único. */
@@ -300,6 +309,10 @@ export async function inserirAgendada(
       channel_session_id: entrada.conversa.channel_session_id,
       created_by: entrada.userId,
       body: entrada.body,
+      media_storage_path: entrada.anexo?.storagePath ?? null,
+      media_filename: entrada.anexo?.filename ?? null,
+      media_mime: entrada.anexo?.mime ?? null,
+      media_size_bytes: entrada.anexo?.sizeBytes ?? null,
       template: entrada.modelo,
       send_at: entrada.sendAt.toISOString(),
       status: "agendada",

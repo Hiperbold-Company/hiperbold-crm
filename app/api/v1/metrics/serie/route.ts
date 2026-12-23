@@ -20,6 +20,9 @@
  * negócio com responsável (`fn_attendant_metrics`) e segue o filtro de
  * atendente da tela; esta série conta todo ganho visível, com ou sem dono.
  *
+ * O ganho sai de `crm_ganhos` (migration 1306): negócio Ganho sem venda registrada,
+ * pelo fechamento, mais cada venda registrada, no dia dela.
+ *
  * Os baldes viram no fuso da organização (`organizations.timezone`, via
  * `fusoUtilizavel`): em UTC, o ganho das 23h30 de São Paulo cairia no dia seguinte.
  */
@@ -30,6 +33,7 @@ import { z } from "zod";
 import { fail, falhaInterna, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { fimDeHoje } from "@/lib/metrics/fim-de-hoje";
 import {
   agregarGanhos,
   totalDeGanhos,
@@ -81,10 +85,11 @@ export async function GET(req: NextRequest): Promise<Response> {
     });
   }
 
-  const to = parsed.data.to ? new Date(parsed.data.to) : new Date();
+  const agora = new Date();
+  const to = parsed.data.to ? new Date(parsed.data.to) : fimDeHoje(agora, activeOrg.timezone);
   const from = parsed.data.from
     ? new Date(parsed.data.from)
-    : new Date(to.getTime() - THIRTY_DAYS_MS);
+    : new Date((parsed.data.to ? to : agora).getTime() - THIRTY_DAYS_MS);
   if (from.getTime() >= to.getTime()) {
     return fail("validation_failed", t("Janela inválida: 'from' deve ser anterior a 'to'."), 422, {
       requestId,
@@ -115,10 +120,10 @@ export async function GET(req: NextRequest): Promise<Response> {
   for (let pagina = 0; pagina < PAGINAS_MAXIMAS && !acabou; pagina++) {
     const inicio = ganhos.length;
     const { data, error, count } = await supabase
-      .from("crm_leads")
+      .from("crm_ganhos")
       .select("closed_at", pagina === 0 ? { count: "exact" } : undefined)
       .eq("organization_id", activeOrg.orgId)
-      .eq("status", "won")
+      .eq("conta_venda", true)
       .gte("closed_at", de)
       .lt("closed_at", ate)
       .order("closed_at", { ascending: false })

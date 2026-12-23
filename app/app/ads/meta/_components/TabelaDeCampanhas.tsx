@@ -1,7 +1,9 @@
 "use client";
 
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useMemo, useState } from "react";
 
+import { formatValorDoNegocio } from "@/lib/money";
 import {
   Table,
   TableBody,
@@ -67,10 +69,11 @@ const TOM_DO_ESTADO: Record<string, string> = {
 const TRACO = "—";
 
 function Numero({ valor, casas = 0 }: { valor: number | null; casas?: number }) {
+  const tagDoIdioma = useTagDeIdioma();
   if (valor === null) return <span className="text-muted-foreground">{TRACO}</span>;
   return (
     <>
-      {valor.toLocaleString("pt-BR", {
+      {valor.toLocaleString(tagDoIdioma, {
         minimumFractionDigits: casas,
         maximumFractionDigits: casas,
       })}
@@ -94,6 +97,7 @@ function Percentual({
    */
   titulo?: string;
 }) {
+  const tagDoIdioma = useTagDeIdioma();
   if (valor === null)
     return (
       <span className="text-muted-foreground" title={titulo}>
@@ -102,7 +106,7 @@ function Percentual({
     );
   return (
     <>
-      {valor.toLocaleString("pt-BR", {
+      {valor.toLocaleString(tagDoIdioma, {
         minimumFractionDigits: casas,
         maximumFractionDigits: casas,
       })}
@@ -156,18 +160,10 @@ export function TabelaDeCampanhas({ linhas, moeda, avisos }: Props) {
    */
   const ressalvaDoConnectRate = avisos?.length ? avisos.join(" ") : undefined;
 
-  const dinheiro = (valor: number | null, casas = 2) => {
+  // A moeda escolhe o formato; `valor` vem na moeda inteira, e o formatador lê ×100.
+  const dinheiro = (valor: number | null) => {
     if (valor === null) return <span className="text-muted-foreground">{TRACO}</span>;
-    return (
-      <>
-        {valor.toLocaleString("pt-BR", {
-          style: "currency",
-          currency: moeda,
-          minimumFractionDigits: casas,
-          maximumFractionDigits: casas,
-        })}
-      </>
-    );
+    return <>{formatValorDoNegocio(Math.round(valor * 100), moeda)}</>;
   };
 
   const estado = (valor: string | null) => {

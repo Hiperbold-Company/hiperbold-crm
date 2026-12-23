@@ -22,6 +22,7 @@ import type { EventRow } from "@/lib/event-log/dispatcher";
 import { INTERNOS, transporteMeta } from "@/lib/plataformas-de-anuncio/meta/conversions";
 import type { ConversaoOffline } from "@/lib/plataformas-de-anuncio/types";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { compraDaMetaFalsa } from "@/tests/helpers/compra-da-meta-falsa";
 
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/conversoes/valor-da-conversa", () => ({ lerValorDaConversa: vi.fn() }));
@@ -34,6 +35,10 @@ const CONTATO = "33333333-3333-3333-3333-333333333333";
 const upserts: { tabela: string; valores: Record<string, unknown> }[] = [];
 
 function fakeAdmin(tabelas: Record<string, unknown>) {
+  const compra = compraDaMetaFalsa(
+    () => tabelas.crm_leads as Record<string, unknown> | null,
+    (valores) => upserts.push({ tabela: "ad_conversion_dispatches", valores }),
+  );
   return {
     from(tabela: string) {
       const construtor = {
@@ -50,7 +55,8 @@ function fakeAdmin(tabelas: Record<string, unknown>) {
       };
       return construtor;
     },
-    rpc: async () => ({ data: "token-decifrado", error: null }),
+    rpc: async (nome: string, args?: Record<string, unknown>) =>
+      compra(nome, args) ?? { data: "token-decifrado", error: null },
   };
 }
 
@@ -370,7 +376,7 @@ describe("a conversa só é lida quando a venda tem para onde ir", () => {
       }) as never,
     );
     const reportar = vi.fn().mockResolvedValue({ outcome: "ok", detail: "via canal" });
-    vi.mocked(canalQueReportaConversao).mockResolvedValue({ reportar });
+    vi.mocked(canalQueReportaConversao).mockResolvedValue({ reportar, destino: "canal:S1" });
     vi.mocked(lerValorDaConversa).mockResolvedValue({
       ok: true,
       valorCentavos: 497_00,

@@ -22,6 +22,7 @@ import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
 import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
+import { traduzir } from "@/lib/i18n/dicionario";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { mensagemDaRecusaDoPlano } from "@/lib/billing/planos/limite-de-conexoes";
 import { CODIGO_RECUSA_DO_PLANO, recusaDoPlano } from "@/lib/billing/planos/recusa-do-plano";
@@ -290,7 +291,7 @@ export async function saveAgentDraftAction(
         return {
           ok: false,
           error: "internal_error",
-          message: `O rascunho foi salvo, mas o cadastro do agente não: ${r.erro}`,
+          message: traduzir("O rascunho foi salvo, mas o cadastro do agente não: {erro}", authUser.idioma).replace("{erro}", () => r.erro),
         };
       }
       if (r.mudou.length > 0) revalidatePath("/app/ai/agents");
@@ -382,7 +383,7 @@ export async function saveAgentDraftAction(
           return {
             ok: false,
             error: "internal_error",
-            message: `O rascunho foi salvo, mas o cadastro do agente não: ${r.erro}`,
+            message: traduzir("O rascunho foi salvo, mas o cadastro do agente não: {erro}", authUser.idioma).replace("{erro}", () => r.erro),
           };
         }
         if (r.mudou.length > 0) revalidatePath("/app/ai/agents");
@@ -395,7 +396,7 @@ export async function saveAgentDraftAction(
       return { ok: false, error: "internal_error", message: error?.message };
     }
   }
-  return { ok: false, error: "internal_error", message: "Conflito de versionamento." };
+  return { ok: false, error: "internal_error", message: traduzir("Conflito de versionamento.", authUser.idioma) };
 }
 
 // ---------------------------------------------------------------------------
@@ -677,7 +678,7 @@ export async function revertToVersionAction(
     }
   }
   if (!createdId || createdNumber == null) {
-    return { ok: false, error: "internal_error", message: "Conflito de versionamento." };
+    return { ok: false, error: "internal_error", message: traduzir("Conflito de versionamento.", authUser.idioma) };
   }
 
   // Reverter não para no rascunho: cria a cópia e publica em seguida. Sem esta

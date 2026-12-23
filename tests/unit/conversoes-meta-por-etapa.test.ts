@@ -19,6 +19,7 @@ import { eventoRecomendadoParaMeta } from "@/lib/conversoes/regras-meta";
 import type { EventRow } from "@/lib/event-log/dispatcher";
 import { transporteMeta } from "@/lib/plataformas-de-anuncio/meta/conversions";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { compraDaMetaFalsa } from "@/tests/helpers/compra-da-meta-falsa";
 
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 
@@ -33,6 +34,10 @@ const upserts: Record<string, unknown>[] = [];
 
 /** Banco de mentira com o livro-razão de verdade: o que foi gravado é relido. */
 function fakeAdmin() {
+  const compra = compraDaMetaFalsa(
+    () => tabelas.crm_leads as Record<string, unknown> | null,
+    (valores) => upserts.push(valores),
+  );
   return {
     from(tabela: string) {
       const construtor = {
@@ -54,7 +59,8 @@ function fakeAdmin() {
       };
       return construtor;
     },
-    rpc: async () => ({ data: "token-decifrado", error: null }),
+    rpc: async (nome: string, args?: Record<string, unknown>) =>
+      compra(nome, args) ?? { data: "token-decifrado", error: null },
   };
 }
 

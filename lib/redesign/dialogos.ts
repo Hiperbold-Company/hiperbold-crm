@@ -41,6 +41,8 @@ export type PecaDosDialogos =
   | "modo"
   | "forma"
   | "aviso"
+  /** A linha do "Li e aceito" dentro do aviso de risco. */
+  | "aceite"
   /** Nota informativa (fundo de destaque suave), como o aviso de modo de teste do protótipo. */
   | "nota"
   | "acoes"

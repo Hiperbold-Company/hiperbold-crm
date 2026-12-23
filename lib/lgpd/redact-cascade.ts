@@ -24,6 +24,8 @@ import { logger } from "@/lib/logger";
 import { isLeadAttachmentPathOwnedBy } from "@/lib/messaging/media/upload-validation";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+import { apagarAnexosAgendados } from "./anexo-agendado";
+
 export interface CascadeResult {
   alreadyAnonymized: boolean;
   counts: Record<string, number>;
@@ -257,6 +259,9 @@ export async function cascadeRedactContact(args: CascadeArgs): Promise<CascadeRe
       throw new Error(`[lgpd-redact-cascade] anexos dos leads não apagados: ${apagarErro.message}`);
     }
   }
+
+  // ANEXO DA MENSAGEM AGENDADA (migration 1302): a RPC redige o texto dela, não o arquivo.
+  await apagarAnexosAgendados(admin, args);
 
   const { data, error } = await admin.rpc("fn_lgpd_cascade_redact_contact" as never, {
     p_organization_id: args.organizationId,

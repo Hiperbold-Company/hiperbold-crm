@@ -223,6 +223,7 @@ export function SeletorDeCampo({
     : [
         { valor: "var:gatilho.tipo", rotulo: t("Gatilho: como começou") },
         { valor: "var:gatilho.fonte_id", rotulo: t("Gatilho: fonte de captação") },
+        { valor: "var:gatilho.desfecho", rotulo: t("Gatilho: desfecho do caso") },
       ];
   // Os dados do anúncio de primeiro toque do contato (`{{contact.anuncio.*}}`): só leitura.
   const anuncio = paraEscrita

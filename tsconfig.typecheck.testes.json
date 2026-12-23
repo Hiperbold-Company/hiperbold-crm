@@ -1,0 +1,32 @@
+{
+  // Parte 2 de 3 do `pnpm typecheck`: os testes `.ts` de tests/unit que começam por
+  // `_` e `a`–`s`. Por que dividir e a regra de cobertura: cabeçalho de
+  // `tsconfig.typecheck.servidor.json`. A divisão alfabética é o que equilibra a
+  // memória com a parte `resto`; mudou o peso, remeça.
+  "extends": "./tsconfig.typecheck.json",
+  "include": [
+    "next-env.d.ts",
+    "types/**/*.d.ts",
+    "tests/setup/vitest.setup.ts",
+    "tests/unit/_*.ts",
+    "tests/unit/a*.ts",
+    "tests/unit/b*.ts",
+    "tests/unit/c*.ts",
+    "tests/unit/d*.ts",
+    "tests/unit/e*.ts",
+    "tests/unit/f*.ts",
+    "tests/unit/g*.ts",
+    "tests/unit/h*.ts",
+    "tests/unit/i*.ts",
+    "tests/unit/j*.ts",
+    "tests/unit/k*.ts",
+    "tests/unit/l*.ts",
+    "tests/unit/m*.ts",
+    "tests/unit/n*.ts",
+    "tests/unit/o*.ts",
+    "tests/unit/p*.ts",
+    "tests/unit/q*.ts",
+    "tests/unit/r*.ts",
+    "tests/unit/s*.ts"
+  ]
+}

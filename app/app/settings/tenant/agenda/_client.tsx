@@ -1141,12 +1141,12 @@ export function TiposDeAgendamentoClient({
                     type="button"
                     data-testid={`sem-dono-${tipo.id}`}
                     onClick={() => setEditandoId(tipo.id)}
-                    className="text-xs text-warning underline underline-offset-2"
+                    className="text-xs text-warning-fg underline underline-offset-2"
                   >
                     {t("sem responsável — definir quem atende")}
                   </button>
                 ) : (
-                  <span data-testid={`sem-dono-${tipo.id}`} className="text-xs text-warning">
+                  <span data-testid={`sem-dono-${tipo.id}`} className="text-xs text-warning-fg">
                     {t("sem responsável — não aparece para marcar")}
                   </span>
                 )

@@ -367,7 +367,11 @@ function montarMundoDeEnvio(opts: MundoOpts = {}) {
           update: (dados: unknown) => {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             if ((dados as any).value_cents) leadValueCentsDepois = (dados as any).value_cents;
-            return { eq: () => ({ eq: async () => ({ error: null }) }) };
+            const escrita = {
+              eq: () => escrita,
+              select: async () => ({ data: [{ id: "lead" }], error: null }),
+            };
+            return escrita;
           },
         };
       }

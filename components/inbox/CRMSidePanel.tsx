@@ -67,6 +67,7 @@ import { AtalhosDoNegocio } from "@/components/kanban/AtalhosDoCard";
 import type { AtalhoDoCard } from "@/lib/leads/atalhos-do-card";
 import { corDoAvatar, useMarcaDoChat } from "@/components/inbox/redesign/marca";
 import { iniciaisDoNome } from "@/lib/ui/iniciais";
+import { padraoDiaEMes } from "@/lib/i18n/datas";
 
 interface Props {
   conversation: ConversationWithContact | null;
@@ -334,7 +335,7 @@ function formatMoney(cents: number | null, currency: string | null, tag: string)
 }
 
 function shortDate(iso: string, locale: Locale): string {
-  return format(new Date(iso), "dd/MM/yy HH:mm", { locale: locale });
+  return format(new Date(iso), `${padraoDiaEMes(locale)}/yy HH:mm`, { locale: locale });
 }
 
 /**
@@ -1348,12 +1349,12 @@ export function CRMSidePanel({
     <div data-rd-chat={rd("contato-tags")} className="space-y-2">
       <div className="flex flex-wrap items-center gap-1">
         {tags.map((tag) => (
-          <ChipDeEtiqueta key={tag} tag={tag} className="h-5 px-2 text-2xs" />
+          <ChipDeEtiqueta key={tag} tag={tag} className="h-5 px-2 text-xs" />
         ))}
         <button
           type="button"
           data-rd-chat={rd("tag-nova")}
-          className="inline-flex h-5 items-center rounded-full border border-dashed border-border-strong px-2 text-2xs font-semibold text-muted-foreground hover:text-text disabled:opacity-50"
+          className="inline-flex h-5 items-center rounded-full border border-dashed border-border-strong px-2 text-xs font-semibold text-muted-foreground hover:text-text disabled:opacity-50"
           disabled={readonly || !contactId}
           aria-pressed={tagEditorOpen}
           // A tag daqui é da PESSOA (01/12/2026): o título diz isso sem mudar
@@ -1526,7 +1527,7 @@ export function CRMSidePanel({
         {tags.length > 0 && (
           <div className="flex flex-wrap gap-1">
             {tags.map((tag) => (
-              <ChipDeEtiqueta key={tag} tag={tag} className="h-4 px-1.5 text-2xs" />
+              <ChipDeEtiqueta key={tag} tag={tag} className="h-5 px-1.5 text-xs" />
             ))}
           </div>
         )}
@@ -1544,7 +1545,7 @@ export function CRMSidePanel({
         </div>
         {/* A caixa PRINCIPAL de etiquetas do chat (01/12/2026): diz que a tag é
             da pessoa e é a que as automações ouvem (`contact.tag_added`). */}
-        <p className="text-2xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {t("Valem para a pessoa em todas as conversas e disparam as automações.")}
         </p>
         {tagEditorOpen && contactId && (

@@ -111,6 +111,11 @@ export async function PATCH(req: NextRequest, { params }: RouteParams): Promise<
   const { linha, conversa } = carregada;
   if (linha.status !== "agendada") return fail("conflict", t(MENSAGEM_MUDOU), 409, { requestId });
 
+  // Texto vazio só como legenda de um anexo (migration 1302).
+  if (input.body === "" && !linha.media_storage_path) {
+    return fail("validation_failed", t("Dados inválidos."), 422, { requestId });
+  }
+
   const agora = new Date();
   // A regra da janela vale para o resultado da edição: o horário e o modelo
   // que vão ficar, não só o que mudou.

@@ -41,6 +41,10 @@ export type PecaDaAgenda =
   | "mes-chip"
   | "mes-mais"
   | "mes-fechado"
+  // configuração do serviço: quem atende, na ordem de preferência
+  | "servico-profissionais"
+  | "servico-profissional"
+  | "servico-ordem"
   | "radar-tela"
   | "radar-cabecalho"
   | "radar-aviso"

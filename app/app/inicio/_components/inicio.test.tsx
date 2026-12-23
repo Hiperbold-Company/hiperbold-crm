@@ -97,7 +97,8 @@ const ORIGENS = {
   ],
   por_medium: [],
   por_campaign: [],
-  cortado: { source: false, medium: false, campaign: false },
+  por_anuncio: [],
+  cortado: { source: false, medium: false, campaign: false, ad: false },
 };
 
 function rotear(falhaEm?: string) {

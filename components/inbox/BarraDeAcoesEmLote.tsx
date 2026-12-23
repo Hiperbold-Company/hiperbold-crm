@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useMarcaDoChat } from "@/components/inbox/redesign/marca";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useT } from "@/hooks/i18n/useT";
 import { ArrowRight, Archive, Check, EnvelopeSimple, Pause, Robot, X } from "@/lib/ui/icons";
@@ -37,6 +38,8 @@ interface Props {
   /** Quantas conversas estão marcadas. Zero = a barra não existe. */
   quantidade: number;
   pendente: boolean;
+  /** Lote grande em andamento: no lugar da contagem, quanto já foi. */
+  progresso?: { enviadas: number; total: number } | null;
   onFechar: () => void;
   onArquivar: () => void;
   onMarcarComoLida: () => void;
@@ -46,6 +49,11 @@ interface Props {
   /** Abre o diálogo de destino e devolve `(to_user_id, reason)`. */
   onTransferir: (toUserId: string, reason?: string) => void;
   onLimpar: () => void;
+  /**
+   * O "Etiquetar" (`EtiquetarConversasEmLote`), montado de fora: a etiqueta é do
+   * contato, e quem conhece os contatos das conversas marcadas é a Inbox.
+   */
+  etiquetar?: ReactNode;
 }
 
 /**
@@ -67,6 +75,7 @@ interface Props {
 export function BarraDeAcoesEmLote({
   quantidade,
   pendente,
+  progresso,
   onFechar,
   onArquivar,
   onMarcarComoLida,
@@ -75,8 +84,10 @@ export function BarraDeAcoesEmLote({
   onDevolverAoAutomatico,
   onTransferir,
   onLimpar,
+  etiquetar,
 }: Props) {
   const t = useT();
+  const rd = useMarcaDoChat();
   const [transferirAberto, setTransferirAberto] = useState(false);
   const [destino, setDestino] = useState("");
   const [motivo, setMotivo] = useState("");
@@ -102,11 +113,16 @@ export function BarraDeAcoesEmLote({
       role="toolbar"
       aria-label={t("Ações em lote")}
       data-testid="barra-de-acoes-em-lote"
+      data-rd-chat={rd("lote")}
     >
       <span className="mr-1 text-xs font-medium text-foreground">
-        {quantidade === 1
-          ? t("1 conversa selecionada")
-          : `${quantidade} ${t("conversas selecionadas")}`}
+        {progresso
+          ? t("{enviadas} de {total}")
+              .replace("{enviadas}", String(progresso.enviadas))
+              .replace("{total}", String(progresso.total))
+          : quantidade === 1
+            ? t("1 conversa selecionada")
+            : `${quantidade} ${t("conversas selecionadas")}`}
       </span>
       <Button
         size="sm"
@@ -114,6 +130,7 @@ export function BarraDeAcoesEmLote({
         disabled={pendente}
         onClick={onFechar}
         data-testid="lote-fechar"
+        data-rd-chat={rd("lote-acao")}
       >
         {t("Fechar")}
       </Button>
@@ -123,12 +140,14 @@ export function BarraDeAcoesEmLote({
         disabled={pendente}
         onClick={onMarcarComoLida}
         data-testid="lote-marcar-como-lida"
+        data-rd-chat={rd("lote-acao")}
       >
         {t("Marcar como lida")}
       </Button>
+      {etiquetar}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="outline" disabled={pendente}>
+          <Button size="sm" variant="outline" disabled={pendente} data-rd-chat={rd("lote-acao")}>
             {t("Mais ações")}
           </Button>
         </DropdownMenuTrigger>
@@ -173,6 +192,7 @@ export function BarraDeAcoesEmLote({
         className="ml-auto"
         aria-label={t("Limpar seleção")}
         data-testid="lote-limpar"
+        data-rd-chat={rd("lote-acao")}
       >
         <X size={14} aria-hidden />
       </Button>

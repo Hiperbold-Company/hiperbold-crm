@@ -6,6 +6,7 @@ import { Draggable } from "@hello-pangea/dnd";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { MouseEvent } from "react";
 import { useT } from "@/hooks/i18n/useT";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { cn } from "@/lib/utils";
 import { formatValorDoNegocio, MOEDA_PADRAO } from "@/lib/money";
 import { rotuloDaRecorrencia } from "@/lib/leads/valor-recorrente";
@@ -142,7 +143,8 @@ export function KanbanCard({
   // As datas exatas (criação e última movimentação) vão no `title` do tempo na
   // etapa. A linha "movido há X" saiu do card: repetia o mesmo tempo do rodapé.
   const fuso = useFusoDaOrganizacao();
-  const datasDoCard = `${t("Criado em")} ${formataDataNoFuso(lead.created_at, fuso)} · ${t("Última movimentação")} ${formataDataNoFuso(ultimaMovimentacao(lead), fuso)}`;
+  const tagDoIdioma = useTagDeIdioma();
+  const datasDoCard = `${t("Criado em")} ${formataDataNoFuso(lead.created_at, fuso, tagDoIdioma)} · ${t("Última movimentação")} ${formataDataNoFuso(ultimaMovimentacao(lead), fuso, tagDoIdioma)}`;
 
   // Clique ABRE o dossiê; ctrl/cmd+clique SELECIONA; shift+clique estende até a
   // âncora. "Clicar abre" é a convenção mais forte, e seleção múltipla é recurso

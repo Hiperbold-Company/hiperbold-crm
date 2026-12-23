@@ -68,7 +68,7 @@ export async function zernioReportConversion(
     });
   } catch (err) {
     // Consulta ao banco que falhou é instabilidade, não configuração errada.
-    return { outcome: "retry", detail: resumo(`credencial ilegível: ${String(err)}`) };
+    return { outcome: "retry", detail: resumo(`credencial ilegível: ${String(err)}`), notReceived: true };
   }
   if (!creds) return { outcome: "rejected", detail: "zernio_not_configured" };
 
@@ -100,11 +100,16 @@ export async function zernioReportConversion(
   const json = (await res.json().catch(() => null)) as RespostaDeConversao | null;
 
   if (res.status === 429 || res.status >= 500) {
-    return { outcome: "retry", detail: `zernio_${res.status}`, retryInMs: esperaDe(res) };
+    return { outcome: "retry", detail: `zernio_${res.status}`, retryInMs: esperaDe(res), notReceived: res.status === 429 };
   }
   if (!res.ok) {
     const detalhe = json?.code ? `${json.code}: ${json.error ?? ""}` : (json?.error ?? res.statusText);
     return { outcome: "rejected", detail: resumo(`zernio_${res.status} ${detalhe}`) };
+  }
+
+  // Aceito sem dizer o que recebeu (corpo cortado, resposta de proxy): não se sabe se chegou. O mesmo evento repete.
+  if (typeof json?.eventsReceived !== "number" && !json?.eventsFailed) {
+    return { outcome: "retry", detail: `zernio_${res.status}: resposta sem confirmação` };
   }
 
   const rastro = json?.traceId ? ` (trace ${json.traceId})` : "";

@@ -35,6 +35,9 @@ vi.mock("@/lib/channels/health", () => ({ sincronizarSaudeDaConexao: vi.fn(async
 const deleteMessage = vi.fn(async () => {});
 vi.mock("@/lib/waha/client", () => ({ getWahaClient: () => ({ deleteMessage }) }));
 
+const responderAoDevolver = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => "pedida"));
+vi.mock("@/lib/escalacao/responder-ao-devolver", () => ({ responderAoDevolver }));
+
 import { audit } from "@/lib/audit";
 import { logger } from "@/lib/logger";
 import { dispatchWahaEvent } from "@/lib/waha/ingest";
@@ -287,6 +290,10 @@ describe("C-076 · o comando só VALE se o agente aceitar (config da UI)", () =>
     expect(cap.rpcs.some((r) => r.fn === "fn_conversa_devolvida_ao_agente")).toBe(true);
     expect(cap.conversationUpdates.some((u) => u.bot_silenced_until === "infinity")).toBe(false);
     expect(deleteMessage).toHaveBeenCalledTimes(1);
+    // A mensagem pendente do cliente é conferida, e o próprio "#on" não vale como resposta.
+    expect(responderAoDevolver.mock.calls.map((c) => c[1])).toEqual([
+      expect.objectContaining({ organizationId: ORG, conversationId: "conv-1", ignorarMensagemId: "msg-nova" }),
+    ]);
     // STOP/opt-out é do CLIENTE: o #on do operador nunca o desfaz.
     expect(contactUpdates.some((u) => "is_blocked" in u)).toBe(false);
   });

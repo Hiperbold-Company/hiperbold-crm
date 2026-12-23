@@ -6,7 +6,7 @@
  * abre (`<details>`) com o que se procura no gerenciador da plataforma: o ID
  * do evento (o mesmo em todas as tentativas), o protocolo e a ação.
  */
-import { formatCentsBRL } from "@/lib/money";
+import { formatValorDoNegocio } from "@/lib/money";
 import {
   PERIODOS,
   rotuloDoEvento,
@@ -16,7 +16,7 @@ import {
   type LinhaDoHistorico,
   type Situacao,
 } from "@/lib/conversoes/historico";
-import { MOTIVO_LEGIVEL } from "@/lib/conversoes/estado-da-conexao";
+import { MOTIVO_LEGIVEL, semReenvio } from "@/lib/conversoes/estado-da-conexao";
 import type { RegraDeConversaoGoogle } from "@/lib/conversoes/regras-google";
 import { traduzir } from "@/lib/i18n/dicionario";
 import type { Idioma } from "@/lib/i18n/idiomas";
@@ -229,7 +229,7 @@ export function HistoricoDeEnvios({
                       <dd>
                         {l.valorCentavos === null
                           ? t("sem valor")
-                          : formatCentsBRL(l.valorCentavos)}
+                          : formatValorDoNegocio(l.valorCentavos, l.moeda || "BRL")}
                       </dd>
                       {l.ocorridoEm && (
                         <>
@@ -242,7 +242,7 @@ export function HistoricoDeEnvios({
                       <LinkDoNegocio className="underline underline-offset-2" leadId={l.leadId}>
                         {t("Abrir negócio")}
                       </LinkDoNegocio>
-                      {situacao !== "entregue" && (
+                      {situacao !== "entregue" && !semReenvio(l.motivo) && (
                         <ReprocessarConversao leadId={l.leadId} idioma={idioma} evento={l.evento} />
                       )}
                     </div>

@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { JanelaSelo } from "@/components/inbox/JanelaSelo";
 import { ChannelLogo } from "@/components/inbox/ChannelLogo";
 import { Phone, ArrowRight, MagnifyingGlass } from "@/lib/ui/icons";
+import { useEhMac } from "@/hooks/system/useEhMac";
 import { useAuth, usePermission } from "@/hooks/auth/AuthProvider";
 import { EnsinarAgenteButton } from "@/components/inbox/EnsinarAgenteButton";
 import { useClaimConversation } from "@/hooks/inbox/useClaimConversation";
@@ -113,6 +114,7 @@ export function ConversationHeader({
   const t = useT();
   const rd = useMarcaDoChat();
   const ligado = useRedesign();
+  const ehMac = useEhMac();
   const { user, activeOrg } = useAuth();
   const claim = useClaimConversation();
   const release = useReleaseConversation();
@@ -237,6 +239,11 @@ export function ConversationHeader({
     }).comando.quem === "automatico";
 
   const encerrada = status === "closed" || status === "archived" || status === "resolved";
+  /** O que a IA faz ao receber a conversa de volta (`lib/escalacao/responder-ao-devolver.ts`). */
+  const comARegraDaIa = (dica: string) =>
+    encerrada || conversation.is_group
+      ? dica
+      : `${dica} ${t("Se a última mensagem do cliente tem até 10 minutos e ficou sem resposta, a IA tenta responder. Se é mais antiga, ela espera o cliente escrever de novo.")}`;
   /**
    * ASSUMIR A CONVERSA DE UM COLEGA (oficial, item 153). Quem pode reatribuir
    * (atendente ou acima, a mesma régua do Transferir) pega para si sem depender
@@ -329,7 +336,7 @@ export function ConversationHeader({
         <div className="flex min-w-0 items-center gap-1.5">
           <ChannelLogo channel={conversation.channel_sessions} size={20} />
           <h2 data-rd-chat={rd("nome-da-conversa")} className="min-w-0 truncate text-base font-semibold" title={displayName}>{displayName}</h2>
-          <Badge variant="outline" className="h-4 shrink-0 px-1.5 text-2xs">
+          <Badge variant="outline" className="h-5 shrink-0 px-1.5 text-xs">
             {t(STATUS_LABEL[status] ?? status)}
           </Badge>
           {/* Ao lado do estado, não escondido num painel: a pergunta "dá para
@@ -364,7 +371,7 @@ export function ConversationHeader({
           {rotuloCanal && (
             <Badge
               variant="outline"
-              className="h-4 min-w-0 max-w-[9rem] truncate px-1.5 text-2xs"
+              className="h-5 min-w-0 max-w-[9rem] truncate px-1.5 text-xs"
               title={`${t("Entrou por")} ${rotuloCanal}`}
               data-testid="canal-da-conversa"
             >
@@ -426,7 +433,8 @@ export function ConversationHeader({
                 className="w-11 px-0 lg:w-8"
                 onClick={onBuscar}
                 aria-label={t("Buscar nesta conversa")}
-                title={t("Buscar nesta conversa")}
+                title={`${t("Buscar nesta conversa")} (${ehMac ? "⌘F" : "Ctrl+F"})`}
+                aria-keyshortcuts="Control+F Meta+F"
                 aria-expanded={buscaAberta}
               >
                 <MagnifyingGlass size={16} aria-hidden />
@@ -483,7 +491,7 @@ export function ConversationHeader({
                 // automático" e "Pausar o automático" neste arquivo.
                 title={
                   liberarDevolveAoAutomatico
-                    ? t("Solta esta conversa: ela fica sem dono e o atendimento automático volta a responder.")
+                    ? comARegraDaIa(t("Solta esta conversa: ela fica sem dono e o atendimento automático volta a responder."))
                     : t("Solta esta conversa: ela fica sem dono e volta para a fila, esperando um atendente.")
                 }
                 onClick={() => release.mutate({ conversation_id: conversation.id })}
@@ -515,11 +523,11 @@ export function ConversationHeader({
                 // CLIENTE e não desta conversa: quando foi ela que travou, o clique
                 // religa o automático para TODAS as conversas daquela pessoa. Um botão
                 // que às vezes faz mais do que o nome promete precisa dizer quando.
-                title={
+                title={comARegraDaIa(
                   motivo === "contato_travado"
                     ? t("Religa o atendimento automático para este cliente — vale para todas as conversas dele.")
-                    : t("Devolve esta conversa ao atendimento automático.")
-                }
+                    : t("Devolve esta conversa ao atendimento automático."),
+                )}
                 onClick={() => retomar.mutate({ conversation_id: conversation.id })}
               >
                 {retomar.isPending ? t("Devolvendo...") : t("Devolver ao automático")}
@@ -734,7 +742,8 @@ export function ConversationHeader({
                 className="w-11 px-0 lg:w-8"
                 onClick={onBuscar}
                 aria-label={t("Buscar nesta conversa")}
-                title={t("Buscar nesta conversa")}
+                title={`${t("Buscar nesta conversa")} (${ehMac ? "⌘F" : "Ctrl+F"})`}
+                aria-keyshortcuts="Control+F Meta+F"
                 aria-expanded={buscaAberta}
               >
                 <MagnifyingGlass size={16} aria-hidden />
@@ -821,7 +830,7 @@ export function ConversationHeader({
                 // automático" e "Pausar o automático" neste arquivo.
                 title={
                   liberarDevolveAoAutomatico
-                    ? t("Solta esta conversa: ela fica sem dono e o atendimento automático volta a responder.")
+                    ? comARegraDaIa(t("Solta esta conversa: ela fica sem dono e o atendimento automático volta a responder."))
                     : t("Solta esta conversa: ela fica sem dono e volta para a fila, esperando um atendente.")
                 }
                 onClick={() => release.mutate({ conversation_id: conversation.id })}
@@ -853,11 +862,11 @@ export function ConversationHeader({
                 // CLIENTE e não desta conversa: quando foi ela que travou, o clique
                 // religa o automático para TODAS as conversas daquela pessoa. Um botão
                 // que às vezes faz mais do que o nome promete precisa dizer quando.
-                title={
+                title={comARegraDaIa(
                   motivo === "contato_travado"
                     ? t("Religa o atendimento automático para este cliente — vale para todas as conversas dele.")
-                    : t("Devolve esta conversa ao atendimento automático.")
-                }
+                    : t("Devolve esta conversa ao atendimento automático."),
+                )}
                 onClick={() => retomar.mutate({ conversation_id: conversation.id })}
               >
                 {retomar.isPending ? t("Devolvendo...") : t("Devolver ao automático")}
@@ -1026,7 +1035,7 @@ export function ConversationHeader({
             a mesma cara de uma conversa normal. O testid é contrato:
             `escalacao-ciclo.spec.ts` o clica. */}
         {motivo !== null && (
-          <Badge variant="outline" className="h-4 w-fit max-w-full truncate px-1.5 text-2xs"
+          <Badge variant="outline" className="h-5 w-fit max-w-full truncate px-1.5 text-xs"
             title={t(ROTULO_DO_MOTIVO[motivo])} data-testid="badge-atendimento-humano">
             {t(ROTULO_DO_MOTIVO[motivo])}
           </Badge>

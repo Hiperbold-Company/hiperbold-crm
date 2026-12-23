@@ -58,3 +58,19 @@ export function localeDeData(idioma: Idioma): Locale {
 export function tagDeIdioma(idioma: Idioma): string {
   return idiomaComTextoPorCodigo(idioma).tagBcp47;
 }
+
+/**
+ * Dia e mês sem o ano, na ordem de quem lê: o date-fns não tem token localizado
+ * para isso (o `P` traz o ano). Para data COM ano, use `"P"`.
+ */
+export function padraoDiaEMes(locale: Locale | undefined): string {
+  return locale?.code === "en-US" ? "MM/dd" : "dd/MM";
+}
+
+/**
+ * Dia, mês abreviado e ano, na ordem de quem lê ("05 de jan 2026" / "Jan 05, 2026").
+ * O `PP` do date-fns mudaria o português de sempre, por isso o padrão é escrito.
+ */
+export function padraoDataComMes(locale: Locale | undefined): string {
+  return locale?.code === "en-US" ? "MMM dd, yyyy" : "dd 'de' MMM yyyy";
+}

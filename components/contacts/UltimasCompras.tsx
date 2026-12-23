@@ -8,6 +8,7 @@ import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { useUltimasCompras } from "@/hooks/contacts/useUltimasCompras";
 import type { CompraDoContato } from "@/lib/leads/compras-do-contato";
+import { formatValorDoNegocio } from "@/lib/money";
 import { rotuloDaRecorrencia } from "@/lib/leads/valor-recorrente";
 import { ArrowRight } from "@/lib/ui/icons";
 
@@ -94,9 +95,9 @@ export function UltimasCompras({
             </div>
             {compra.closed_at && (
               <div className="mt-0.5 text-muted-foreground" data-testid="compra-data">
-                {t("Ganho em {data}").replace(
+                {(compra.venda_id ? t("Venda em {data}") : t("Ganho em {data}")).replace(
                   "{data}",
-                  format(new Date(compra.closed_at), "dd/MM/yyyy", { locale: localeDaData }),
+                  format(new Date(compra.closed_at), "P", { locale: localeDaData }),
                 )}
               </div>
             )}
@@ -111,7 +112,7 @@ export function UltimasCompras({
               </dl>
             )}
             <Button asChild size="sm" variant="ghost" className="mt-1 h-7 px-2 text-xs">
-              <Link href={`/app/leads/${compra.id}`} data-testid={`compra-abrir-${compra.id}`}>
+              <Link href={`/app/leads/${compra.lead_id}`} data-testid={`compra-abrir-${compra.id}`}>
                 {t("Abrir negócio")}
                 <ArrowRight size={12} className="ml-1" weight="regular" aria-hidden />
               </Link>
@@ -144,10 +145,5 @@ export function UltimasComprasDoContato({ contactId }: { contactId: string }) {
 
 function formatMoney(cents: number | null, currency: string | null): string {
   if (cents == null) return "—";
-  const cur = currency ?? "BRL";
-  try {
-    return new Intl.NumberFormat("pt-BR", { style: "currency", currency: cur }).format(cents / 100);
-  } catch {
-    return `${(cents / 100).toFixed(2)} ${cur}`;
-  }
+  return formatValorDoNegocio(cents, currency ?? "BRL");
 }

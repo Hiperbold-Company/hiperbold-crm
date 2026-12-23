@@ -16,6 +16,8 @@ import { type NextRequest } from "next/server";
 import { audit } from "@/lib/audit";
 import { registrarTrocaDeComando } from "@/lib/inbox/atividade-de-comando";
 import { ok, fail, falhaInterna } from "@/lib/api/wrappers";
+import { responderAoDevolver } from "@/lib/escalacao/responder-ao-devolver";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { requireRole } from "@/lib/auth/require-role";
 import { createClient } from "@/lib/supabase/server";
 import type { Conversation } from "@/lib/types/messaging";
@@ -83,6 +85,14 @@ export async function POST(_req: NextRequest, ctx: RouteCtx): Promise<Response> 
     // Canônico em português: quem traduz é a LEITURA (`t(item.reason)`). Ver o
     // bloco "vocabulario de dominio persistido" em `lib/i18n/dicionario.ts`.
     motivo: "Liberou a conversa de volta para a fila",
+  });
+
+  // Liberar devolve à IA quando não houve escalação. A mesma regra do "Devolver ao
+  // automático"; se o silêncio ficou, a função não pede nada.
+  await responderAoDevolver(createAdminClient, {
+    organizationId: conv.organization_id,
+    conversationId: conv.id,
+    requestId,
   });
 
   return ok(conv, { requestId });

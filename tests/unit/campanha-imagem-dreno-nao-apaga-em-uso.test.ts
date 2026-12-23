@@ -25,11 +25,13 @@ vi.mock("@/lib/supabase/admin", () => ({
       const filtros: [string, unknown][] = [];
       let patch: Record<string, unknown> | null = null;
       const linhas = () =>
-        (tabela === "campaigns" ? h.campanhas : h.fila).filter((l) => filtros.every(([c, v]) => l[c] === v));
+        (tabela === "campaigns" ? h.campanhas : tabela === "storage_redaction_queue" ? h.fila : []).filter((l) => filtros.every(([c, v]) => l[c] === v));
       const q: Record<string, unknown> = {};
       q.select = () => q;
       q.order = () => q;
       q.limit = () => q;
+      q.in = () => q;
+      q.neq = () => q;
       q.eq = (c: string, v: unknown) => (filtros.push([c, v]), q);
       q.update = (p: Record<string, unknown>) => ((patch = p), q);
       q.then = (ok: (r: unknown) => unknown) => {

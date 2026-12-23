@@ -311,6 +311,13 @@ describe("1310: a ficha que reúne outras não é excluída pela sessão", () =>
     expect(existe(p.principal)).toBe(false);
   });
 
+  it("no lote também: a unida que já foi anonimizada não segura a principal", () => {
+    const p = par(1371);
+    sql(`update public.contacts set is_anonymized = true, anonymized_at = now(), name = null, email = null where id = '${p.absorvida}';`);
+    comoSessao(GERENTE, `select public.fn_excluir_contatos_em_lote('${ORG}', array['${p.principal}']::uuid[]);`);
+    expect([existe(p.principal), existe(p.absorvida)]).toEqual([false, true]);
+  });
+
   it("a ficha sem outras unidas sai, e o serviço segue podendo", () => {
     const p = par(1341);
     const solta = contato(1343);

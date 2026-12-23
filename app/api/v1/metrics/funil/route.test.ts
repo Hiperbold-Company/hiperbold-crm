@@ -52,6 +52,17 @@ function usuario(): AuthUser {
 }
 
 type Linha = Record<string, unknown>;
+
+/**
+ * `crm_ganhos` (migration 1306) para quem não registra venda: os negócios Ganhos, um a um. Um teste com
+ * vendas declara `dados.crm_ganhos`.
+ */
+function linhasDe(dados: Record<string, Linha[]>, tabela: string): Linha[] {
+  if (tabela !== "crm_ganhos" || dados.crm_ganhos) return dados[tabela] ?? [];
+  return (dados.crm_leads ?? [])
+    .filter((l) => l.status === "won")
+    .map((l) => ({ ...l, lead_id: l.id, venda_id: null, conta_venda: true }));
+}
 type Resposta = { data: unknown; error: { message: string } | null };
 
 /**
@@ -87,7 +98,7 @@ function fakeSupabase(dados: Record<string, Linha[]>, rpc: Resposta, erroEm?: st
 
       const executar = (faixa: [number, number] | null): Resposta & { count: number | null } => {
         if (erroEm === tabela) return { data: null, count: null, error: { message: "falhou" } };
-        const base = (dados[tabela] ?? []).filter((l) => filtros.every((f) => f(l)));
+        const base = linhasDe(dados, tabela).filter((l) => filtros.every((f) => f(l)));
         const fatia = faixa ? base.slice(faixa[0], faixa[1] + 1) : base;
         return {
           data: fatia.slice(0, MAX_ROWS),
@@ -222,9 +233,9 @@ function alegria(): Record<string, Linha[]> {
   };
 }
 
-async function chamar(): Promise<Response> {
+async function chamar(url = URL): Promise<Response> {
   const { GET } = await import("./route");
-  return GET(new NextRequest(URL));
+  return GET(new NextRequest(url));
 }
 
 function permitido(): void {
@@ -240,6 +251,20 @@ beforeEach(() => {
 });
 
 describe("GET /api/v1/metrics/funil", () => {
+  it("sem janela na query: vai até o fim de hoje no fuso da empresa, e o começo segue 30 dias atrás", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T01:00:00Z") }); // 21/12, 22h em São Paulo
+    try {
+      permitido();
+      const { client } = fakeSupabase({}, RPC_OK);
+      vi.mocked(createClient).mockResolvedValue(client as never);
+      const corpo = JSON.stringify(await (await chamar("http://localhost/api/v1/metrics/funil")).json());
+      expect(corpo).toContain('"to":"2026-12-22T03:00:00.000Z"');
+      expect(corpo).toContain('"from":"2026-11-22T01:00:00.000Z"');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("devolve conversão com amostra, mediana de dias e ganho × perda por origem", async () => {
     permitido();
     const { consultas, client } = fakeSupabase(alegria(), RPC_OK);
@@ -321,7 +346,16 @@ describe("GET /api/v1/metrics/funil", () => {
       "closed_at >=",
       "closed_at <",
     ]);
-    expect(consultas).toHaveLength(5);
+    // O dinheiro do período: `crm_ganhos` (migration 1306), na mesma janela e organização.
+    const ganhos = consultas.filter((c) => c.tabela === "crm_ganhos");
+    expect(ganhos.map((c) => c.filtros)).toEqual([
+      [
+        ["organization_id", ORG_ID],
+        ["closed_at >=", "2026-09-01T00:00:00.000Z"],
+        ["closed_at <", "2026-10-01T00:00:00.000Z"],
+      ],
+    ]);
+    expect(consultas).toHaveLength(6);
   });
 
   it("lê 1.200 linhas inteiras apesar do teto de 1.000 do PostgREST (issue #2548)", async () => {

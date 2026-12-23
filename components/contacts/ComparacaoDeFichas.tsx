@@ -118,7 +118,7 @@ function linhasDaComparacao(
       redes: comLink(unicos(f.prospeccao.redes)),
       maps: maps.map((texto) => ({ texto, href: normalizarLink(texto) })),
       origem: f.source ? [{ texto: rotuloDaOrigem(f.source, t) }] : [],
-      criada: [{ texto: format(new Date(f.created_at), "dd/MM/yyyy", { locale: localeDaData }) }],
+      criada: [{ texto: format(new Date(f.created_at), "P", { locale: localeDaData }) }],
       conversas: [{ texto: String(f.conversas) }],
       negocios: [{ texto: String(f.negocios) }],
       links: f.links.map((l) => {

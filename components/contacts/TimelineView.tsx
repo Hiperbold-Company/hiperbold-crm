@@ -33,7 +33,7 @@ const ICON_MAP: Record<string, PhosphorIcon> = {
 function dayHeader(d: Date, t: (texto: string) => string = (texto) => texto, locale: Locale): string {
   if (isToday(d)) return t("Hoje");
   if (isYesterday(d)) return t("Ontem");
-  return format(d, "dd/MM/yyyy", { locale: locale });
+  return format(d, "P", { locale: locale });
 }
 
 /**

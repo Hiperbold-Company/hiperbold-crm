@@ -130,6 +130,12 @@ export interface PublishedAgentConfig {
    */
   avisoForaDoHorario?: string | null;
   /**
+   * `trigger_config.pausar_em_audio` (oficial #6498): áudio do cliente passa a
+   * conversa para a equipe sem resposta da IA — `pausa-por-audio.ts`. Só o
+   * literal `true` liga; ausente = desligado (o padrão).
+   */
+  pausarEmAudio?: boolean;
+  /**
    * `ai_agents.config.mcp_externo_no_atendimento` (#2147): o servidor MCP
    * externo também carrega em turno com contato, com a identidade dele em
    * cabeçalho. Opcional porque nasce depois das fixtures; ausente = desligado.
@@ -318,6 +324,9 @@ function mapAgentConfigRow(r: Row): PublishedAgentConfig {
     // `null` (sem janela ⇒ atende sempre), nunca uma mordaça acidental.
     janelaDeAtendimento: lerJanelaDeAtendimento(r.trigger_config),
     avisoForaDoHorario: lerTextoDoAvisoForaDoHorario(r.trigger_config),
+    // `=== true`: jsonb livre. "true" em texto ou 1 não é escolha de ninguém na
+    // tela, e esta opção cala o agente — na dúvida, ele continua respondendo.
+    pausarEmAudio: (r.trigger_config as { pausar_em_audio?: unknown } | null)?.pausar_em_audio === true,
     // `=== true`: jsonb ausente ou com outro tipo é DESLIGADO, o lado seguro.
     mcpExternoNoAtendimento: cfg.mcp_externo_no_atendimento === true,
     // Só o literal `true` liga (`lerConsultaObrigatoria`): jsonb ausente ou

@@ -17,7 +17,7 @@ import {
  * intenção usa para escolher o alvo e abrir o card adicional (#2799).
  */
 export const COLUNAS_DA_ORIGEM =
-  "id, pipeline_id, status, title, description, contact_id, value_cents, currency, " +
+  "id, pipeline_id, status, title, description, contact_id, value_cents, valor_pelas_vendas, valor_digitado_cents, currency, " +
   "owner_user_id, owner_agent_id, expected_close_date, tags, source, custom_fields, source_metadata";
 
 /** A linha do negócio de origem, como a automação e o roteador a leem. */

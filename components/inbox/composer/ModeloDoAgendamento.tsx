@@ -125,7 +125,7 @@ export function ModeloDoAgendamento({
       {previa && <PreviaDoModelo previa={previa} />}
       {(atual?.slots ?? []).map((slot) => (
         <label key={slot.valueKey} className="flex flex-col gap-1">
-          <span className="text-2xs text-warning-fg">
+          <span className="text-xs text-warning-fg">
             {slot.onde} — {`{{${slot.key}}}`}
           </span>
           <input

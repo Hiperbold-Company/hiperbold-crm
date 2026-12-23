@@ -60,6 +60,11 @@ export interface NegocioComValor {
   value_cents?: number | null;
   recurring_value_cents?: number | null;
   recurring_period?: string | null;
+  /**
+   * `false` só na linha de `crm_ganhos` que carrega a MENSALIDADE de um Ganho cujo valor único já entrou
+   * pelas vendas registradas (migration 1306): soma a recorrência e não conta outra venda.
+   */
+  conta_venda?: boolean | null;
 }
 
 /** Uma das duas parcelas do período. */
@@ -152,7 +157,7 @@ export function separarValoresDoPeriodo(entrada: {
       negocios_com_recorrencia: 0,
     };
 
-    balde.negocios += 1;
+    if (negocio.conta_venda !== false) balde.negocios += 1;
     balde.unico_centavos += centavos(negocio.value_cents);
 
     // `null` é "não há recorrência"; qualquer outra coisa é "há" — inclusive
@@ -197,7 +202,7 @@ export function separarValoresDoPeriodo(entrada: {
       : null;
 
   return {
-    base: "Negócios GANHOS com `closed_at` dentro da janela; valor único é `value_cents` e recorrência nova é `recurring_value_cents` mensal. As duas parcelas nunca são somadas.",
+    base: "Negócios GANHOS com `closed_at` dentro da janela, ou as vendas registradas neles pela data de cada uma; valor único é `value_cents` e recorrência nova é `recurring_value_cents` mensal. As duas parcelas nunca são somadas.",
     moeda: moedaMista ? null : (unico?.moeda ?? null),
     moeda_mista: moedaMista,
     unico: {

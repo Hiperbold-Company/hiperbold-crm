@@ -32,15 +32,13 @@ import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useT } from "@/hooks/i18n/useT";
 import { centavosDoTexto, textoDosCentavos } from "@/lib/metas/receita";
+import { simboloDaMoeda } from "@/lib/money";
 import { useMarcaDosAjustes } from "@/lib/redesign/ajustes";
 
 /** O símbolo da moeda ("R$", "$", "€") para o rótulo do campo; o código se não houver. */
-function simboloDaMoeda(moeda: string): string {
+function rotuloDaMoeda(moeda: string): string {
   try {
-    const parte = new Intl.NumberFormat("pt-BR", { style: "currency", currency: moeda })
-      .formatToParts(0)
-      .find((p) => p.type === "currency");
-    return parte?.value ?? moeda;
+    return simboloDaMoeda(moeda);
   } catch {
     return moeda;
   }
@@ -256,7 +254,7 @@ export function FormularioDaMeta({
 
         <div className="flex flex-col gap-2">
           <Label htmlFor="alvo-receita">
-            {t("Meta de receita do mês")} ({simboloDaMoeda(moeda)})
+            {t("Meta de receita do mês")} ({rotuloDaMoeda(moeda)})
           </Label>
           <Input
             id="alvo-receita"

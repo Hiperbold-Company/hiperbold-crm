@@ -114,7 +114,7 @@ test("lista vazia por filtro NÃO se passa por caixa vazia, e mantém a saída",
     page.getByText(/Sem conversas por aqui/i),
     "a tela afirmou caixa vazia com um filtro ativo",
   ).toHaveCount(0);
-  await expect(page.getByText(/Nenhuma conversa com esses filtros/i)).toBeVisible();
+  await expect(page.getByTestId("busca-sem-resultado")).toBeVisible();
   await expect(page.getByRole("button", { name: /Limpar filtros/i })).toBeVisible();
 });
 
@@ -125,9 +125,7 @@ test('"Limpar filtros" devolve a lista e MANTÉM a aba', async ({ page }) => {
   await page.getByRole("button", { name: /Limpar filtros/i }).click();
 
   await expect(page.getByLabel(CAMPO_DE_BUSCA)).toHaveValue("");
-  await expect(
-    page.getByText(/Nenhuma conversa com esses filtros/i),
-  ).toHaveCount(0);
+  await expect(page.getByTestId("busca-sem-resultado")).toHaveCount(0);
 });
 
 test('"Não lidos" VAI ao servidor — o defeito era filtrar a página carregada', async ({

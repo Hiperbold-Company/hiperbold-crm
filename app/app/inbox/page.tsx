@@ -10,6 +10,7 @@ import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { lerRascunho, type AvisoDeRascunho } from "@/lib/inbox/rascunho-sugerido";
+import { configAssinatura } from "@/lib/messaging/assinatura";
 import { carregarModulosDaLateral } from "@/app/actions/inbox/modulosDaLateral";
 
 export const dynamic = "force-dynamic";
@@ -76,6 +77,14 @@ export default async function InboxPage({
       }),
     };
   }
+  // A organização assina as mensagens dos atendentes? Só então o compositor
+  // oferece "Enviar sem assinatura". Lido com a SESSÃO (RLS); sem linha ou com
+  // erro, a opção não aparece.
+  const { data: org } = await (await createClient())
+    .from("organizations")
+    .select("settings")
+    .eq("id", activeOrg.orgId)
+    .maybeSingle();
   // O instante do SERVIDOR vai por prop para o primeiro render da Inbox ser
   // idêntico ao HTML; o relógio de quem lê só decide depois de hidratar.
   const agoraInicial = new Date().toISOString();
@@ -87,6 +96,7 @@ export default async function InboxPage({
       rascunho={avisoDeRascunho}
       painelRecolhidoInicial={painelRecolhido}
       modulosDaLateral={modulosDaLateral}
+      assinaHumanos={configAssinatura(org?.settings).humanos}
     />
   );
 }

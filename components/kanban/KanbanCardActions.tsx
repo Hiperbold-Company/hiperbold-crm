@@ -29,10 +29,12 @@ import { useBulkAction } from "@/hooks/kanban/useBulkAction";
 import { usePropostaEnviadaDoLead } from "@/hooks/kanban/usePropostaEnviadaDoLead";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useAssignableAgents } from "@/hooks/kanban/useAssignableAgents";
-import { usePermission } from "@/hooks/auth/AuthProvider";
+import { useActiveOrg, usePermission } from "@/hooks/auth/AuthProvider";
 import { LoseLeadDialog } from "./LoseLeadDialog";
 import { MoveToOtherPipelineDialog } from "./MoveToOtherPipelineDialog";
 import { EditLeadDialog } from "./EditLeadDialog";
+import { GanharComVendasDialog, ganhoDiverge } from "./GanharComVendasDialog";
+import { fechamentoDoNegocio, RegistrarVendaDialog } from "./RegistrarVendaDialog";
 import type { Lead } from "@/lib/types/leads";
 import type { Stage } from "@/lib/kanban/types";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
@@ -52,6 +54,11 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
   const [moveOpen, setMoveOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [vendaOpen, setVendaOpen] = useState(false);
+  const [ganhoOpen, setGanhoOpen] = useState(false);
+  // Função opcional da empresa: desligada, a rota recusa e o item não aparece.
+  const registroDeVendaLigado = useActiveOrg()?.registrar_venda === true;
+  const podeRegistrarVenda = usePermission("lead.items.edit") && registroDeVendaLigado;
   const winMutation = useWinLead(pipelineId);
   const editMutation = useEditLead(pipelineId);
   // Excluir um card é a mesma ação da barra de seleção, com um id só: mesma
@@ -178,12 +185,24 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
               </DropdownMenuSubContent>
             </DropdownMenuSub>
           )}
+          {podeRegistrarVenda && (
+            <DropdownMenuItem
+              className="max-md:min-h-11"
+              onSelect={() => {
+                setVendaOpen(true);
+              }}
+              data-testid="card-registrar-venda"
+            >
+              {t("Registrar venda")}
+            </DropdownMenuItem>
+          )}
           {podeMover && (
             <>
               <DropdownMenuItem
                 disabled={winMutation.isPending}
                 onSelect={() => {
-                  winMutation.mutate({ leadId: lead.id });
+                  if (ganhoDiverge(lead)) setGanhoOpen(true);
+                  else winMutation.mutate({ leadId: lead.id });
                 }}
               >
                 {t("Marcar como ganho")}
@@ -294,11 +313,29 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
         </AlertDialogContent>
       </AlertDialog>
 
+      {vendaOpen && (
+        <RegistrarVendaDialog
+          open
+          onOpenChange={setVendaOpen}
+          leadId={lead.id}
+          titulo={lead.title}
+          moeda={lead.currency}
+          fechamento={fechamentoDoNegocio(lead)}
+        />
+      )}
+      {ganhoOpen && (
+        <GanharComVendasDialog
+          leads={[lead]}
+          onOpenChange={setGanhoOpen}
+          onConfirm={() => winMutation.mutate({ leadId: lead.id })}
+        />
+      )}
       <LoseLeadDialog
         open={loseOpen}
         onOpenChange={setLoseOpen}
         leadId={lead.id}
         pipelineId={pipelineId}
+        comVendas={lead.valor_pelas_vendas ? 1 : 0}
       />
       <MoveToOtherPipelineDialog
         open={moveOpen}

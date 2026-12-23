@@ -1,4 +1,5 @@
 "use client";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,8 +26,8 @@ import { iniciaisDe, PlataformaVazio } from "@/components/redesign/PlataformaTel
 // DÓLAR: o número é `llm_calls.cost_cents`, e `pricing.ts` cota o provedor em USD.
 const fmtUSD = formatCentsUSD;
 
-function fmtNum(n: number): string {
-  return n.toLocaleString("pt-BR");
+function fmtNum(n: number, tag: string): string {
+  return n.toLocaleString(tag);
 }
 
 // ---------------------------------------------------------------------------
@@ -83,25 +84,27 @@ interface UsageTableProps {
 
 function Armazenamento({ row }: { row: UsageTenantRow }) {
   const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
   if (row.armazenamento_mb == null) return <span className="text-muted-foreground">—</span>;
   return (
     <span data-testid="armazenamento">
-      {formatarMb(row.armazenamento_mb)}
+      {formatarMb(row.armazenamento_mb, tagDoIdioma)}
       {row.armazenamento_limite_mb != null && row.armazenamento_pct != null ? (
         <span className="block text-xs font-normal text-muted-foreground">
-          {fmtPct(row.armazenamento_pct)} {t("do limite")} ({formatarMb(row.armazenamento_limite_mb)})
+          {fmtPct(row.armazenamento_pct, tagDoIdioma)} {t("do limite")} ({formatarMb(row.armazenamento_limite_mb, tagDoIdioma)})
         </span>
       ) : null}
     </span>
   );
 }
 
-function fmtPct(p: number): string {
-  return `${p.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+function fmtPct(p: number, tag: string): string {
+  return `${p.toLocaleString(tag, { maximumFractionDigits: 1 })}%`;
 }
 
 export function UsageTable({ tenants, range, todos, semEmpresaMb }: UsageTableProps) {
   const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
   const ligado = useRedesign();
   if (tenants.length === 0) {
     if (ligado) {
@@ -181,16 +184,16 @@ export function UsageTable({ tenants, range, todos, semEmpresaMb }: UsageTablePr
                   )}
                 </TableCell>
                 <TableCell className="text-right text-sm tabular-nums">
-                  {fmtNum(row.messages_count)}
+                  {fmtNum(row.messages_count, tagDoIdioma)}
                 </TableCell>
                 <TableCell className="text-right text-sm tabular-nums">
-                  {fmtNum(row.conversations_count)}
+                  {fmtNum(row.conversations_count, tagDoIdioma)}
                 </TableCell>
                 <TableCell className="text-right text-sm tabular-nums">
-                  {fmtNum(row.ai_invocations_count)}
+                  {fmtNum(row.ai_invocations_count, tagDoIdioma)}
                 </TableCell>
                 <TableCell className="text-right text-sm tabular-nums">
-                  {fmtNum(row.ai_tokens_total)}
+                  {fmtNum(row.ai_tokens_total, tagDoIdioma)}
                 </TableCell>
                 <TableCell className="text-right text-sm font-medium tabular-nums">
                   {fmtUSD(row.ai_cost_cents)}
@@ -207,7 +210,7 @@ export function UsageTable({ tenants, range, todos, semEmpresaMb }: UsageTablePr
                 <TableCell className="text-sm text-muted-foreground">{t("Sem empresa")}</TableCell>
                 <TableCell colSpan={5} />
                 <TableCell className="text-right text-sm tabular-nums text-muted-foreground">
-                  {formatarMb(semEmpresaMb)}
+                  {formatarMb(semEmpresaMb, tagDoIdioma)}
                 </TableCell>
               </TableRow>
             ) : null}

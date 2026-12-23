@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
+import { padraoDataComMes } from "@/lib/i18n/datas";
 
 import { differenceInDays, format, isBefore } from "date-fns";
 import { useT } from "@/hooks/i18n/useT";
@@ -151,7 +152,7 @@ export function SlaTimeline({ received_at, due_at, request_type, encerrado = fal
                   D+{m.targetDay} — {t(m.label)}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {format(m.date, "dd 'de' MMM yyyy", { locale: localeDaData })}
+                  {format(m.date, padraoDataComMes(localeDaData), { locale: localeDaData })}
                 </p>
               </div>
             </li>

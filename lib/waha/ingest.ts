@@ -1997,7 +1997,7 @@ async function handleOutboundFromUserPhone(
           actor: { type: "webhook_source", id: session.id },
           requestId,
         },
-        { conversationId },
+        { conversationId, responderPendente: { ignorarMensagemId: insertedOutbound?.id ?? null } },
       );
       if (!devolucao.ok) {
         // O `#on` fica VISÍVEL no chat: é o único sinal de que o atendente

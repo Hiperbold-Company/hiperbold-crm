@@ -30,11 +30,14 @@ export function clienteDeItens(banco: BancoDeItens): never {
     from(nome: string) {
       const linhas = (banco.tabelas[nome] ??= []);
       const filtros: Array<[string, unknown]> = [];
+      const maiores: Array<[string, string]> = [];
       let operacao: "select" | "insert" | "update" | "delete" = "select";
       let payload: Linha = {};
       let contagem = false;
 
-      const casam = () => linhas.filter((l) => filtros.every(([c, v]) => l[c] === v));
+      const casam = () => linhas.filter(
+          (l) => filtros.every(([c, v]) => l[c] === v) && maiores.every(([c, v]) => String(l[c]) > v),
+        );
 
       const executar = (modo: "lista" | "unica"): { data: unknown; error: null; count?: number } => {
         if (operacao === "insert") {
@@ -75,6 +78,11 @@ export function clienteDeItens(banco: BancoDeItens): never {
         },
         eq(coluna: string, valor: unknown) {
           filtros.push([coluna, valor]);
+          return construtor;
+        },
+        /** Datas em ISO: a janela do recibo de idempotência. */
+        gt(coluna: string, valor: string) {
+          maiores.push([coluna, valor]);
           return construtor;
         },
         order() {

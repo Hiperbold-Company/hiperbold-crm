@@ -94,7 +94,7 @@ export async function POST(_req: NextRequest, ctx: RouteCtx): Promise<Response> 
       // serviço: em empresa "só os meus" a conversa sem dono some da sessão.
       servico: createAdminClient,
     },
-    { conversationId: id, expectedAssignee: dono },
+    { conversationId: id, expectedAssignee: dono, responderPendente: {} },
   );
 
   if (!resultado.ok) {

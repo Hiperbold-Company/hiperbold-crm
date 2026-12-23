@@ -66,6 +66,13 @@ export interface LinhaDeOrigem {
   taxa_de_ganho: number;
 }
 
+/** Uma linha da dimensão ANÚNCIO (migration 1300). `nome` falta quando só se sabe o id. */
+export interface LinhaDeAnuncio extends LinhaDeOrigem {
+  anuncio_id: string | null;
+  nome: string | null;
+  campanha: string | null;
+}
+
 export interface DesempenhoOrigens {
   janela: { from: string; to: string };
   moeda: string;
@@ -74,7 +81,8 @@ export interface DesempenhoOrigens {
   por_source: LinhaDeOrigem[];
   por_medium: LinhaDeOrigem[];
   por_campaign: LinhaDeOrigem[];
-  cortado: { source: boolean; medium: boolean; campaign: boolean };
+  por_anuncio: LinhaDeAnuncio[];
+  cortado: { source: boolean; medium: boolean; campaign: boolean; ad: boolean };
 }
 
 export interface DesempenhoAtendimento {
@@ -109,6 +117,8 @@ export interface DesempenhoAtendimento {
 
 export interface NegocioDaLista {
   id: string;
+  /** Preenchido quando a linha de "ganhos" é uma venda registrada no negócio. */
+  venda_id?: string | null;
   titulo: string;
   contato: string | null;
   tags: string[];

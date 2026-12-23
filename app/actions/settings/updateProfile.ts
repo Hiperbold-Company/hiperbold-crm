@@ -13,6 +13,7 @@ import {
   type ProfileInput,
 } from "@/lib/schemas/settings";
 import { invalidarUsuario } from "@/lib/auth/cache-curto";
+import { apagarAvatarAnterior } from "@/lib/profile/avatar-servidor";
 import { resolveActiveOrg, loadAuthUser } from "@/lib/auth/server";
 
 export type UpdateProfileResult =
@@ -43,7 +44,8 @@ export async function updateProfile(input: ProfileInput): Promise<UpdateProfileR
       // de idioma lê a preferência primeiro e só cai na empresa se ela faltar.
       locale: parsed.data.locale === SEM_PREFERENCIA_DE_IDIOMA ? null : parsed.data.locale,
       timezone: parsed.data.timezone,
-      avatar_url: parsed.data.avatar_url ?? null,
+      // Ausente = não mexer: a foto enviada pela tela é gravada por outra rota.
+      ...(parsed.data.avatar_url !== undefined ? { avatar_url: parsed.data.avatar_url } : {}),
     },
   });
   // #3696: o `getUser` vai para o cache curto; outra sessão da pessoa leria o metadata velho.
@@ -56,6 +58,9 @@ export async function updateProfile(input: ProfileInput): Promise<UpdateProfileR
       idioma: authUser.idioma,
     });
   }
+
+  // Trocou a foto enviada por um link (ou por nada): o arquivo deixa de ter dono.
+  if (parsed.data.avatar_url !== undefined) await apagarAvatarAnterior(authUser.avatar_url, authUser.id);
 
   const activeOrg = await resolveActiveOrg(authUser);
 

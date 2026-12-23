@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useActivityReport } from "@/hooks/reports/useActivityReport";
@@ -103,6 +104,7 @@ function SerieDiaria({ dias }: { dias: LinhaDoDia[] }) {
 
 export function ActivityReportClient() {
   const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
   const redesign = useRedesign();
   const [dias, setDias] = useState<number>(7);
 
@@ -320,7 +322,7 @@ export function ActivityReportClient() {
                     className="flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-md border border-border p-2 text-sm"
                   >
                     <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                      {quandoLegivel(i.quando, "pt-BR")}
+                      {quandoLegivel(i.quando, tagDoIdioma)}
                     </span>
                     <MarcadorDeAtor forma={i.atorForma} />
                     <span className="font-medium">{i.rotulo}</span>

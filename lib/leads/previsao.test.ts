@@ -302,3 +302,28 @@ describe("fontePrevisao — o que o funil declarou", () => {
     expect(fontePrevisao("lixo")).toBe("etapa");
   });
 });
+
+describe("previsao — o que está com a data vencida (188)", () => {
+  const leads = [
+    leadDe("ontem", { value_cents: 10_000, expected_close_date: "2026-12-20" }),
+    leadDe("hoje", { value_cents: 20_000, expected_close_date: "2026-12-21" }),
+    leadDe("euro", { value_cents: 40_000, currency: "EUR", expected_close_date: "2026-11-02" }),
+    leadDe("sem-data", { value_cents: 80_000 }),
+    leadDe("sem-chance", { value_cents: 160_000, stage_id: "sem_calibracao", expected_close_date: "2026-01-01" }),
+    leadDe("ganho", { value_cents: 320_000, status: "won", expected_close_date: "2026-01-01" }),
+  ];
+
+  it("separa por moeda só a data ANTERIOR a hoje, e o valor segue somado nos meses", () => {
+    const p = previsao(leads, ETAPAS, { fonte: "etapa", hoje: "2026-12-21" });
+    expect(p.vencidos).toEqual([
+      { moeda: "BRL", bruto_cents: 10_000, ponderado_cents: 5_000, n: 1 },
+      { moeda: "EUR", bruto_cents: 40_000, ponderado_cents: 20_000, n: 1 },
+    ]);
+    expect(p.meses.find((m) => m.mes === "2026-12")?.bruto_cents).toBe(30_000);
+    expect(p.meses).toEqual(previsao(leads, ETAPAS, { fonte: "etapa" }).meses);
+  });
+
+  it("sem o dia de hoje não inventa vencido", () => {
+    expect(previsao(leads, ETAPAS, { fonte: "etapa" }).vencidos).toEqual([]);
+  });
+});

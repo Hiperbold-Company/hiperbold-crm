@@ -103,11 +103,11 @@ export const CAPACIDADES = [
     liberavel: ["manager", "agent"],
   },
   {
-    // POST /api/v1/leads/[id]/activities e /api/v1/leads/[id]/itens*.
+    // POST /api/v1/leads/[id]/activities, /api/v1/leads/[id]/itens* e /api/v1/leads/[id]/vendas*.
     chave: "negocios.registrar",
     categoria: "Pipeline",
-    rotulo: "Registrar eventos e produtos no negócio",
-    descricao: "Anotar o que aconteceu na ficha do negócio e mexer nos produtos dele.",
+    rotulo: "Registrar eventos, produtos e vendas no negócio",
+    descricao: "Anotar o que aconteceu na ficha do negócio, mexer nos produtos dele e registrar vendas.",
     padrao: ["manager", "agent"],
     liberavel: ["manager", "agent"],
   },

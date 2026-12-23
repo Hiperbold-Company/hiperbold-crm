@@ -15,6 +15,7 @@ import type { Stage } from "@/lib/kanban/types";
 import { ContatoDoNegocio } from "./ContatoDoNegocio";
 import { AnotacoesDoCliente } from "@/components/inbox/AnotacoesDoCliente";
 import { AtalhosDoNegocio } from "./AtalhosDoCard";
+import { ContextoDoChatFlutuante, useChatFlutuante } from "./chat-flutuante/contexto";
 import { ConversaNoDossie } from "./ConversaNoDossie";
 import { ConversasDosNumeros } from "./ConversasDosNumeros";
 import { LeadFieldsForm, type ControleDosCamposDoNegocio } from "./LeadFieldsForm";
@@ -27,6 +28,8 @@ import { PropostasDoNegocio } from "./PropostasDoNegocio";
 import { TarefasDoNegocio } from "./TarefasDoNegocio";
 import { OwnerBadge } from "./OwnerBadge";
 import { EtapaNoDossie } from "./EtapaNoDossie";
+import { fechamentoDoNegocio } from "./RegistrarVendaDialog";
+import { VendasDoNegocio } from "./VendasDoNegocio";
 import { SecaoDoDossie, useSecoesRecolhidas } from "./SecaoDoDossie";
 import { resolveLeadOwner } from "@/lib/kanban/owner";
 import { formataDataNoFuso, rotuloDeIdade, ultimaMovimentacao } from "@/lib/kanban/datas-do-lead";
@@ -156,13 +159,23 @@ export function LeadDossier({
   const podeRegistrarEvento = usePermission("lead.activity.log");
   // Permissões por perfil (Hiperbold): criar tarefa é `task.create`.
   const podeCriarTarefa = usePermission("task.create");
+  // A mesma capacidade da rota (`negocios.registrar`).
+  const podeRegistrarVenda = usePermission("lead.items.edit");
   const owner = resolveLeadOwner(lead, ownerNames);
   const score = lead.score ?? null;
   // N1 — o atalho "Nova proposta" é manager+ (mesmo gate do envio, mesma
   // régua do BulkActionBar). O dossiê não tinha nenhuma checagem de papel;
   // esta é a primeira, no padrão já estabelecido do kanban.
   const user = useUser();
+  const chat = useChatFlutuante();
+  const chatDaFicha = chat && {
+    abrir: (id: string) => {
+      onOpenChange(false);
+      chat.abrir(id);
+    },
+  };
   const activeOrg = useActiveOrg();
+  const registroDeVendaLigado = activeOrg?.registrar_venda === true;
   const podeCriarProposta =
     user.is_platform_admin || (activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager) || false;
   // A MESMA régua do arrasto e do "Mover para…" do card (`KanbanCardActions`).
@@ -329,12 +342,16 @@ export function LeadDossier({
           contactId={lead.contact_id}
         />
 
-        <ConversaNoDossie
-          conversa={lead.conversa}
-          contactId={lead.contact_id}
-          phone={lead.contact_phone}
-          leadId={lead.id}
-        />
+        {/* No funil a conversa abre por cima do quadro, e esta ficha é uma gaveta
+            que cobre tudo: ela fecha para a conversa ficar ao alcance. */}
+        <ContextoDoChatFlutuante.Provider value={chatDaFicha}>
+          <ConversaNoDossie
+            conversa={lead.conversa}
+            contactId={lead.contact_id}
+            phone={lead.contact_phone}
+            leadId={lead.id}
+          />
+        </ContextoDoChatFlutuante.Provider>
 
         {/* ① Contato — os dados do CLIENTE: telefone e e-mail numa aba, links
             (Instagram, site, Google Meu Negócio…) na outra. Vêm do contato, não
@@ -419,6 +436,28 @@ export function LeadDossier({
         >
           <OrigemDoNegocio leadId={open ? lead.id : null} />
         </SecaoDoDossie>
+
+        {/* As VENDAS registradas, antes dos campos: enquanto houver venda, o Valor do negócio é a soma delas.
+            Função opcional da empresa: desligada, a seção só fica no negócio que já tem venda, sem o botão de
+            registrar — as vendas continuam contando e precisam poder ser vistas e excluídas. */}
+        {(registroDeVendaLigado || lead.valor_pelas_vendas === true) && (
+          <SecaoDoDossie
+            id="vendas"
+            titulo={t("Vendas")}
+            recolhida={fechadas.has("vendas")}
+            aoAlternar={alternar}
+          >
+            <VendasDoNegocio
+              leadId={lead.id}
+              titulo={lead.title}
+              moeda={lead.currency}
+              podeRegistrar={podeRegistrarVenda}
+              registroLigado={registroDeVendaLigado}
+              fechamento={fechamentoDoNegocio(lead)}
+              aberto={open}
+            />
+          </SecaoDoDossie>
+        )}
 
         {/* ③ Dados do negócio — o que se PREENCHE. */}
         <SecaoDoDossie

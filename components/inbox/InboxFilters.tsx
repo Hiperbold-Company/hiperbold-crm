@@ -653,9 +653,9 @@ export function InboxFilters({ value, onChange }: Props) {
                             a mesma que a lista mostra ao lado — mesma razão do
                             `border-accent`, que é o que faz o filtro ativo se
                             reconhecer de relance. */}
-                      <ChipDeEtiqueta tag={etiquetas[0]!} className="h-5 px-1.5 text-[11px]" />
+                      <ChipDeEtiqueta tag={etiquetas[0]!} className="h-5 px-1.5 text-xs" />
                       {etiquetas.length > 1 && (
-                        <span className="text-[11px] tabular-nums">+{etiquetas.length - 1}</span>
+                        <span className="text-xs tabular-nums">+{etiquetas.length - 1}</span>
                       )}
                     </span>
                   ) : (
@@ -909,7 +909,7 @@ export function InboxFilters({ value, onChange }: Props) {
                     // `max-md:shrink` + `min-w-0`: se a tela for estreita demais
                     // até para a largura natural, o rótulo corta com «…» em vez
                     // de empurrar a linha para fora da tela.
-                    "max-md:min-w-0 max-md:shrink max-md:gap-0.5 max-md:text-2xs max-md:whitespace-nowrap",
+                    "max-md:min-w-0 max-md:shrink max-md:gap-0.5 max-md:text-xs max-md:whitespace-nowrap",
                     foraDaLinha && "max-md:hidden",
                   )}
                 >
@@ -921,7 +921,7 @@ export function InboxFilters({ value, onChange }: Props) {
                          No computador, o número de sempre. */
                       data-testid="contador-da-aba"
                       data-rd-chat={rd("aba-n")}
-                      className="text-[11px] text-text-subtle tabular-nums max-md:inline-flex max-md:h-4 max-md:min-w-4 max-md:items-center max-md:justify-center max-md:rounded-full max-md:bg-surface-elevated max-md:px-1 max-md:text-2xs max-md:font-semibold"
+                      className="text-xs text-text-subtle tabular-nums max-md:inline-flex max-md:h-4 max-md:min-w-4 max-md:items-center max-md:justify-center max-md:rounded-full max-md:bg-surface-elevated max-md:px-1 max-md:text-2xs max-md:font-semibold"
                     >
                       {count}
                     </span>
@@ -990,7 +990,7 @@ export function InboxFilters({ value, onChange }: Props) {
                       >
                         <span className="flex-1">{rotuloDaAba(aba)}</span>
                         {depoisDeMontar && typeof count === "number" && count > 0 && (
-                          <span className="text-2xs text-text-subtle tabular-nums">{count}</span>
+                          <span className="text-xs text-text-subtle tabular-nums">{count}</span>
                         )}
                       </DropdownMenuRadioItem>
                     );

@@ -51,6 +51,7 @@ vi.mock("@/hooks/contacts/useContactTagVocabulary", () => ({
 vi.mock("@/components/inbox/ContactTagsEditor", () => ({ ContactTagsEditor: () => null }));
 // Os produtos do negócio (Hiperbold, migration 0972) leem react-query; sem produtos
 // o valor é o digitado, que é o assunto daqui.
+vi.mock("@/hooks/leads/useVendasDoNegocio", () => ({ useVendasDoNegocio: () => ({ data: [] }) }));
 vi.mock("@/components/kanban/ItensDoNegocio", () => ({ ItensDoNegocio: () => null }));
 
 const FUNIL = "33333333-3333-4333-8333-333333333333";

@@ -31,6 +31,7 @@ import { type NextRequest } from "next/server";
 
 import { audit } from "@/lib/audit";
 import { ApiError } from "@/lib/api/types";
+import { apagarAnexosAgendados } from "@/lib/lgpd/anexo-agendado";
 import {
   completarRedacaoDoContato,
   houveRedacao,
@@ -148,6 +149,19 @@ export async function POST(req: NextRequest): Promise<Response> {
     // `admin` já foi exigido acima.
     createAdminClient() as unknown as ClienteDaCascata,
   );
+  // O anexo da mensagem agendada (migration 1302): o arquivo entra na fila de remoção.
+  // Best-effort como os passos acima; o que ficar para trás o cron de retenção recolhe.
+  let anexosAgendados = 0;
+  try {
+    anexosAgendados = await apagarAnexosAgendados(createAdminClient(), {
+      organizationId: existing.organization_id,
+      contactId: existing.id,
+      requestId: null,
+    });
+    if (anexosAgendados > 0) redacao.tabelas.push("scheduled_messages");
+  } catch (err) {
+    redacao.falhas.push(err instanceof Error ? err.message : String(err));
+  }
   for (const falha of redacao.falhas) {
     console.error("[lgpd.anonymize]", falha);
   }
@@ -203,7 +217,8 @@ export async function POST(req: NextRequest): Promise<Response> {
   // `already_anonymized` — e o diálogo mostrava "Contato já estava
   // anonimizado.", exatamente a frase que descreve o DEFEITO que esta rota
   // conserta. Quem chama não tinha como saber que houve trabalho.
-  const desfecho = !retomada ? "anonymized" : fichasUnidas > 0 || houveRedacao(redacao) ? "resumed" : "already_anonymized";
+  const trabalhou = fichasUnidas > 0 || houveRedacao(redacao) || anexosAgendados > 0;
+  const desfecho = !retomada ? "anonymized" : trabalhou ? "resumed" : "already_anonymized";
 
   return ok(
     {

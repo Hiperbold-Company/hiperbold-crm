@@ -108,3 +108,58 @@ describe("balão da mensagem agendada", () => {
     expect(screen.getByRole("button", { name: "Dispensar" })).toBeTruthy();
   });
 });
+
+describe("balão com anexo (migration 1302)", () => {
+  const documento = (extra: Partial<MensagemAgendada> = {}) =>
+    agendada({
+      body: "",
+      media_storage_path: "o/c/out-1.pdf",
+      media_filename: "Orçamento.pdf",
+      media_mime: "application/pdf",
+      media_size_bytes: 2048,
+      ...extra,
+    });
+
+  it("documento mostra nome, tamanho e link da rota da agendada; imagem mostra a miniatura", () => {
+    const { unmount } = comQuery(<BalaoAgendado agendada={documento()} fuso={FUSO} podeMudar />);
+    const abrir = screen.getByRole("link", { name: "Orçamento.pdf (2,0 KB)" });
+    expect(abrir.getAttribute("href")).toBe("/api/v1/scheduled-messages/s1/media");
+    unmount();
+    comQuery(
+      <BalaoAgendado
+        agendada={documento({ media_mime: "image/png", media_filename: "foto.png", body: "Veja" })}
+        fuso={FUSO}
+        podeMudar
+      />,
+    );
+    expect(screen.getByAltText("foto.png").getAttribute("src")).toBe("/api/v1/scheduled-messages/s1/media");
+    expect(screen.getByText("Veja")).toBeTruthy();
+  });
+
+  it("na edição a legenda pode ficar vazia, e a ajuda diz como trocar o arquivo", async () => {
+    comQuery(<BalaoAgendado agendada={documento({ body: "Segue" })} fuso={FUSO} podeMudar />);
+    await userEvent.click(screen.getByRole("button", { name: "Editar" }));
+    expect(screen.getByText("Para trocar o arquivo, cancele e agende de novo.")).toBeTruthy();
+    await userEvent.clear(screen.getByLabelText("Texto da mensagem agendada"));
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(chamadas[0]?.corpo).toMatchObject({ body: "" }));
+  });
+
+  it("sem anexo, texto vazio não salva", async () => {
+    comQuery(<BalaoAgendado agendada={agendada()} fuso={FUSO} podeMudar />);
+    await userEvent.click(screen.getByRole("button", { name: "Editar" }));
+    await userEvent.clear(screen.getByLabelText("Texto da mensagem agendada"));
+    expect(screen.getByRole("button", { name: "Salvar" })).toHaveProperty("disabled", true);
+  });
+
+  it("com modelo, avisa que ele sai sem o anexo", () => {
+    comQuery(
+      <BalaoAgendado
+        agendada={documento({ template: { name: "retomada", language: "pt_BR", values: {}, body: "x" } })}
+        fuso={FUSO}
+        podeMudar
+      />,
+    );
+    expect(screen.getByText("Se a janela de 24 horas estiver fechada, sai o modelo retomada, sem o anexo.")).toBeTruthy();
+  });
+});

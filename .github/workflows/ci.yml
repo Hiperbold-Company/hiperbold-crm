@@ -166,8 +166,10 @@ jobs:
       matrix:
         # Hiperbold, 04/11/2026: a junção do upstream 1.58–1.100 dobrou a suíte unitária e a
         # parte 1 foi a 15 min (teto 15, orçamento 12) com tudo verde. Hoje (15/12/2026) são onze:
-        # 1–9 unit (typecheck na 1, lint na 2), 10 cercas, 11 kit self-host.
-        parte: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        # 1–9 unit (lint na 2), 10 cercas, 11 kit self-host.
+        # 22/12/2026: a parte 1 levou 13 min com tudo verde (typecheck 335 s + unit 437 s); o
+        # typecheck ganhou a parte 12, sozinho.
+        parte: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -256,7 +258,7 @@ jobs:
         run: pnpm cercas
 
       - name: Typecheck
-        if: matrix.parte == 1
+        if: matrix.parte == 12
         # Hiperbold (15/10/2026): o tsc sem incremental passou de 4 GB (medido 4,57 GB
         # no Mac) e estourou o heap padrão do Node no runner. 6 GB cabia na máquina.
         # 04/11/2026, depois da junção do upstream 1.58–1.100: com 6 GB o tsc morre
@@ -270,6 +272,8 @@ jobs:
         # de heap e passa com 5 GB; com o heap abaixo, Memory used 5,19 e 5,37 GB, RSS
         # 5,8 e 5,9 GB. O heap vale para cada processo, um de cada vez. Se voltar a
         # estourar, rebalancear a divisão (cabeçalho do tsconfig.typecheck.servidor).
+        # 22/12/2026: estourou de novo e virou três partes (servidor, testes, resto): até
+        # 5,8 GB em cada uma, com a mesma cobertura.
         env:
           NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm typecheck
@@ -366,7 +370,7 @@ jobs:
       # Hiperbold, 15/12/2026: a parte 3 levou 13 min (orçamento 12) com tudo verde no push da 2.20.0;
       # nona fatia de unit; cercas na parte 10 e kit na 11.
       - name: Unit tests (parte ${{ matrix.parte }}/9)
-        if: matrix.parte != 10 && matrix.parte != 11
+        if: matrix.parte != 10 && matrix.parte != 11 && matrix.parte != 12
         run: pnpm test:unit --project produto --shard=${{ matrix.parte }}/9
 
       # O MAPA DA SKILL COBRE O MENU? — aviso, nunca reprova.
@@ -502,11 +506,11 @@ jobs:
             exit 0
           fi
           decorrido=$(( ($(date +%s) - VERIFY_INICIO) / 60 ))
-          echo "verify parte ${{ matrix.parte }}/11: ${decorrido} min (orçamento ${ORCAMENTO_MIN} min, teto de travamento 15 min)"
+          echo "verify parte ${{ matrix.parte }}/12: ${decorrido} min (orçamento ${ORCAMENTO_MIN} min, teto de travamento 15 min)"
           if [ "$decorrido" -le "${ORCAMENTO_MIN}" ]; then
             exit 0
           fi
-          echo "::error::A parte ${{ matrix.parte }}/11 do verify levou ${decorrido} min contra um orçamento de ${ORCAMENTO_MIN} min."
+          echo "::error::A parte ${{ matrix.parte }}/12 do verify levou ${decorrido} min contra um orçamento de ${ORCAMENTO_MIN} min."
           echo "::error::Isto NÃO é defeito do seu PR: a suíte unitária cresceu. Em 18/09/2026, \`Unit tests\` já era 10,3 dos 13,2 min do job."
           echo "::error::O conserto é mais uma parte em \`verify-parte\` (matrix + --shard), não subir este número."
           exit 1

@@ -319,7 +319,7 @@ export function JanelaFechadaAviso({
         <div className="mt-2 flex flex-col gap-2">
           {slots.map((slot) => (
             <label key={slot.valueKey} className="flex flex-col gap-1">
-              <span className="text-2xs text-warning-fg">
+              <span className="text-xs text-warning-fg">
                 {rotuloDoSlot(slot, t)}
               </span>
               <input
@@ -336,7 +336,7 @@ export function JanelaFechadaAviso({
                 )}
               />
               {ehMidia(slot) && atual?.savedValues !== undefined && (
-                <span className="flex items-center gap-1.5 text-2xs text-warning-fg">
+                <span className="flex items-center gap-1.5 text-xs text-warning-fg">
                   <Checkbox
                     checked={salvar[slot.valueKey] ?? false}
                     onChange={(e) =>
@@ -356,7 +356,7 @@ export function JanelaFechadaAviso({
               parâmetro de novo, sempre — sem ele vem `132012 Format mismatch,
               expected IMAGE, received UNKNOWN`. */}
           {slots.some(ehMidia) && (
-            <p className="text-2xs text-warning-fg">
+            <p className="text-xs text-warning-fg">
               {t("A mídia do modelo entra por link público — a plataforma baixa o arquivo na hora do envio.")}
             </p>
           )}

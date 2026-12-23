@@ -28,6 +28,7 @@ import { zernioReportConversion } from "@/lib/channels/zernio/conversoes";
 import { resolveZernioCreds } from "@/lib/channels/zernio/credentials";
 import type { EventRow } from "@/lib/event-log/dispatcher";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { compraDaMetaFalsa } from "@/tests/helpers/compra-da-meta-falsa";
 
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/channels/zernio/credentials", async (orig) => ({
@@ -92,6 +93,16 @@ describe("o envio pelo canal (o adapter)", () => {
       outcome: "rejected",
       detail: "no ctwa_clid (trace T2)",
     });
+  });
+
+  it("200 sem resposta legível é incerto: repete, não recusa", async () => {
+    const f = vi.spyOn(globalThis, "fetch");
+    for (const corpo of ["<html>ok</html>", "", "{}"]) {
+      f.mockResolvedValueOnce(new Response(corpo, { status: 200 }));
+      const r = await zernioReportConversion(VENDA);
+      expect(r).toMatchObject({ outcome: "retry" });
+      expect(r).not.toHaveProperty("notReceived");
+    }
   });
 
   it("429 e 5xx esperam; o Retry-After manda", async () => {
@@ -161,6 +172,14 @@ function fakeAdmin(t: {
   // O livro-razão é relido depois de gravado (o retrato da etapa): o que foi
   // escrito precisa voltar na leitura seguinte.
   const estado: Record<string, unknown> = { ...t.extras };
+  const compra = compraDaMetaFalsa(
+    () => (estado.crm_leads as Record<string, unknown> | undefined) ?? {
+        value_cents: 150_000,
+        currency: "BRL",
+        closed_at: new Date(Date.now() - 60_000).toISOString(),
+      },
+    (v) => gravados.push(v),
+  );
   return {
     from(tabela: string) {
       tabelasLidas.push(tabela);
@@ -222,7 +241,8 @@ function fakeAdmin(t: {
       };
       return q;
     },
-    rpc: async () => ({ data: "token", error: null }),
+    rpc: async (nome: string, args?: Record<string, unknown>) =>
+      compra(nome, args) ?? { data: "token", error: null },
   };
 }
 
@@ -290,6 +310,18 @@ describe("o handler escolhe UM caminho", () => {
       phoneE164: "5511988880000",
     });
     expect(gravados.at(-1)).toMatchObject({ status: "sent", platform: "meta_ads", event_name: "Purchase" });
+  });
+
+  it("a reserva guarda por qual conexão saiu: por outra, a repetição não seria reconhecida", async () => {
+    const admin = fakeAdmin({ sessao: CANAL_COM_PONTE, vendaPeloCanal: true });
+    const rpc = vi.spyOn(admin, "rpc");
+    vi.mocked(createAdminClient).mockReturnValue(admin as never);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(resposta({ eventsReceived: 1, eventsFailed: 0 }));
+
+    await conversaoDeVendaHandler.handle(evento);
+
+    const reserva = rpc.mock.calls.find(([nome, args]) => nome === "fn_reservar_compra_meta" && args?.p_reservar);
+    expect(reserva?.[1]).toMatchObject({ p_destino: "canal:S1" });
   });
 
   it("com a conexão direta ligada, a venda segue por ela — UMA vez, e o canal não é chamado", async () => {

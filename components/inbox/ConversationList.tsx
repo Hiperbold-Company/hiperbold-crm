@@ -1,7 +1,7 @@
 "use client";
 import { conversaPodeEnsinar } from "@/lib/ai/rag/conversa-que-ensina";
 import { ehAFila, esperaDaConversa } from "@/lib/inbox/comando-da-conversa";
-import { Fragment, useEffect, useMemo } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useT } from "@/hooks/i18n/useT";
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 import { useDepoisDeMontar } from "@/hooks/ui/useDepoisDeMontar";
@@ -28,12 +28,24 @@ import type {
 
 interface ListResponse {
   data: ConversationWithContact[];
-  meta?: { cursor?: string | null; has_more?: boolean };
+  meta?: { cursor?: string | null; has_more?: boolean; total?: number };
 }
+
+/** Quantas conversas o bloco "Contatos" da busca mostra antes do "Ver todos". */
+const CONTATOS_VISIVEIS = 5;
 
 interface Props {
   /** Query já montada no pai — evita duplicar subscription Realtime + refetch. */
   listQuery: UseInfiniteQueryResult<InfiniteData<ListResponse>, Error>;
+  /**
+   * O bloco CONTATOS da busca: conversas cujo contato casou pelo nome ou telefone,
+   * desenhadas ANTES de `listQuery`, que com busca traz só o que casou pelo texto
+   * das mensagens. Ausente = a lista de sempre, num bloco só.
+   */
+  contatosDaBusca?: Pick<
+    UseInfiniteQueryResult<InfiniteData<ListResponse>, Error>,
+    "data" | "fetchNextPage" | "hasNextPage" | "isError" | "isFetchingNextPage" | "isPending" | "refetch"
+  >;
   filters: ConversationsFilters;
   /** O instante da tela, do layout; ausente = relógio local. */
   agora?: Date;
@@ -65,6 +77,7 @@ interface Props {
 
 export function ConversationList({
   listQuery: q,
+  contatosDaBusca,
   filters,
   agora,
   selectedId,
@@ -117,10 +130,34 @@ export function ConversationList({
   // Sem filtro de cliente: TODO filtro é parâmetro do schema e roda no banco.
   // `clientFilter` era o mecanismo que permitia um filtro existir fora do contrato
   // — e foi por ele que "Não lidos" virou ilha, fora da cerca que vigia os demais.
-  const items = useMemo(
+  const daLista = useMemo(
     () => (q.data?.pages.flatMap((p) => p.data) ?? []) as ConversationWithContact[],
     [q.data],
   );
+  /**
+   * A BUSCA EM DOIS BLOCOS: primeiro quem casou pelo CONTATO, depois quem casou
+   * pelo TEXTO. A rota já tira do segundo o contato do primeiro; o filtro aqui
+   * cobre a corrida entre as duas leituras, para a mesma linha não sair duas vezes.
+   */
+  const emBlocos = Boolean(contatosDaBusca);
+  const contatos = useMemo(
+    () => (contatosDaBusca?.data?.pages.flatMap((p) => p.data) ?? []) as ConversationWithContact[],
+    [contatosDaBusca?.data],
+  );
+  // O "Ver todos" vale para o termo em que foi clicado: outra busca volta aos 5.
+  const [buscaAberta, setBuscaAberta] = useState<string | null>(null);
+  const contatosAbertos = buscaAberta !== null && buscaAberta === filters.search;
+  const contatosVisiveis = useMemo(
+    () => (contatosAbertos ? contatos : contatos.slice(0, CONTATOS_VISIVEIS)),
+    [contatos, contatosAbertos],
+  );
+  const mensagens = useMemo(() => {
+    if (contatos.length === 0) return daLista;
+    const jaNosContatos = new Set(contatos.map((c) => c.id));
+    return daLista.filter((c) => !jaNosContatos.has(c.id));
+  }, [contatos, daLista]);
+  /** O que está na tela, na ordem da tela: navegação, seleção e vazio leem isto. */
+  const items = useMemo(() => [...contatosVisiveis, ...mensagens], [contatosVisiveis, mensagens]);
 
   // Notify parent of currently-visible IDs (for j/k nav). Must use effect
   // (not render-time call) — invoking onVisibleChange during render triggers
@@ -179,7 +216,7 @@ export function ConversationList({
   // caía no vazio por AUSÊNCIA e a tela dizia "Sem conversas por aqui" — caixa
   // vazia em vez de "está vindo". `isPending` continua falso no refetch (há
   // dado), então a regra do #2366 segue de pé: sem dado é primeira carga.
-  if (!montado || (q.isPending && items.length === 0)) {
+  if (!montado || (!emBlocos && q.isPending && items.length === 0)) {
     return (
       <div className="space-y-3 p-3">
         {[1, 2, 3, 4, 5].map((i) => (
@@ -196,7 +233,7 @@ export function ConversationList({
   // rede por uma caixa de entrada vazia — e o `queryFn` do hook já disparou o
   // toast com o motivo cru. Sem dado nenhum (primeira carga), o erro continua
   // sendo tudo o que existe para mostrar, com o botão de tentar de novo.
-  if (q.isError && q.data === undefined) {
+  if (!emBlocos && q.isError && q.data === undefined) {
     return (
       <div className="p-4 text-center text-sm text-muted-foreground">
         <p>{t("Erro ao carregar conversas.")}</p>
@@ -224,6 +261,74 @@ export function ConversationList({
     );
   }
 
+  const linha = (c: ConversationWithContact, destacarNome = false) => (
+    <ConversationListItem
+      conversation={c}
+      agora={agora}
+      isSelected={c.id === selectedId}
+      onSelect={onSelect}
+      naFila={isQueue}
+      queuePosition={isQueue ? (c.queue_position ?? undefined) : undefined}
+      termoDaBusca={filters.search ?? ""}
+      destacarNome={destacarNome}
+      mostrarCanal={maisDeUmCanal}
+      mostrarAtendente={mostrarAtendente}
+      mostrarAutomatico={mostrarAutomatico}
+      automaticoDaOrg={automaticoDaOrg.data}
+      selecionado={selecionados?.has(c.id)}
+      onAlternarSelecao={onAlternarSelecao}
+      onMarcarLeitura={onMarcarLeitura}
+      onToqueLongo={onToqueLongoSelecao}
+      emModoSelecao={!!selecionados && selecionados.size > 0}
+      // Só conversa encerrada pode ser marcada (a rota recusa a aberta com 409); a já
+      // marcada mantém a estrela para poder ser desmarcada.
+      onAlternarExemplo={
+        podeMarcarExemplo && (conversaPodeEnsinar(c.status) || Boolean(c.usable_for_rag))
+          ? alternarExemplo
+          : undefined
+      }
+    />
+  );
+
+  const contatosCarregando = Boolean(contatosDaBusca?.isPending) && contatos.length === 0;
+  const contatosComErro = Boolean(contatosDaBusca?.isError) && contatosDaBusca?.data === undefined;
+  const mensagensCarregando = emBlocos && q.isPending && daLista.length === 0;
+  const mensagensComErro = emBlocos && q.isError && q.data === undefined;
+  const totalDeContatos = contatosDaBusca?.data?.pages[0]?.meta?.total;
+  const totalDeMensagens = emBlocos ? q.data?.pages[0]?.meta?.total : undefined;
+  const nadaEncontrado =
+    emBlocos &&
+    items.length === 0 &&
+    !contatosCarregando &&
+    !mensagensCarregando &&
+    !contatosComErro &&
+    !mensagensComErro;
+
+  const cabecalhoDoBloco = (nome: string, total: number | undefined, testId: string) => (
+    <h3
+      data-testid={testId}
+      data-rd-chat={rd("busca-bloco")}
+      className="sticky top-0 z-20 bg-surface px-4 pb-1 pt-3 text-xs font-medium text-text-muted"
+    >
+      {total === undefined ? nome : `${nome} · ${total}`}
+    </h3>
+  );
+  const esqueletoDoBloco = (
+    <div className="space-y-3 p-3">
+      {[1, 2, 3].map((i) => (
+        <Skeleton key={i} className="h-16 w-full" />
+      ))}
+    </div>
+  );
+  const erroDoBloco = (tentar: () => void) => (
+    <div className="p-4 text-center text-sm text-muted-foreground">
+      <p>{t("Erro ao carregar conversas.")}</p>
+      <Button size="sm" variant="outline" className="mt-2" onClick={tentar}>
+        {t("Tentar novamente")}
+      </Button>
+    </div>
+  );
+
   return (
     <div className="flex h-full flex-col">
       {/* A folga do botão flutuante "Nova conversa" (#5465) fica no FIM do
@@ -246,7 +351,20 @@ export function ConversationList({
       >
         {/* Vazio por FILTRO: fica DENTRO do return, nunca como `return` precoce —
             e por isso o bloco do `hasNextPage` abaixo continua sendo alcancado. */}
-        {items.length === 0 && filtrosAtivos.length > 0 && (
+        {nadaEncontrado && (
+          <div data-testid="busca-sem-resultado" className="flex flex-col items-center gap-2 p-6 text-center">
+            <p className="max-w-full text-sm font-medium break-words text-text">
+              {t("Nada encontrado para “{texto}”.").replace("{texto}", () => filters.search ?? "")}
+            </p>
+            <p className="text-xs text-text-muted">{t("Confira a grafia ou busque pelo telefone.")}</p>
+            {onLimparFiltros && (
+              <Button size="sm" variant="outline" onClick={onLimparFiltros} className="max-md:min-h-11">
+                {t("Limpar filtros")}
+              </Button>
+            )}
+          </div>
+        )}
+        {!emBlocos && items.length === 0 && filtrosAtivos.length > 0 && (
           <EmptyPorFiltro filtros={filtrosAtivos} onLimpar={onLimparFiltros} />
         )}
         {/* Grupos tem uma regra que o vazio sozinho não conta: conversa de grupo
@@ -298,14 +416,56 @@ export function ConversationList({
             <span className="text-xs text-text-muted">{t("Selecionar todas")}</span>
           </div>
         )}
-        {items.map((c, i) => {
+        {emBlocos && (contatosCarregando || contatosComErro || contatos.length > 0) && (
+          // Cada bloco é uma `section`: o cabeçalho grudado do primeiro sai junto
+          // com ele, em vez de ficar por baixo do segundo.
+          <section aria-label={t("Contatos")}>
+            {cabecalhoDoBloco(t("Contatos"), contatosCarregando ? undefined : totalDeContatos, "busca-bloco-contatos")}
+            {contatosCarregando ? esqueletoDoBloco : null}
+            {contatosComErro ? erroDoBloco(() => void contatosDaBusca?.refetch()) : null}
+            {contatosVisiveis.map((c) => (
+              <Fragment key={c.id}>{linha(c, true)}</Fragment>
+            ))}
+            {!contatosAbertos && contatos.length > CONTATOS_VISIVEIS && (
+              <button
+                type="button"
+                data-testid="busca-ver-todos-os-contatos"
+                data-rd-chat={rd("busca-mais")}
+                onClick={() => setBuscaAberta(filters.search ?? null)}
+                className="w-full px-4 py-2 text-left text-xs font-medium text-accent hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent max-md:min-h-11"
+              >
+                {totalDeContatos === undefined
+                  ? t("Ver todos os contatos")
+                  : t("Ver todos os {n} contatos").replace("{n}", String(totalDeContatos))}
+              </button>
+            )}
+            {contatosAbertos && contatosDaBusca?.hasNextPage && (
+              <div className="flex justify-center p-3">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void contatosDaBusca.fetchNextPage()}
+                  disabled={contatosDaBusca.isFetchingNextPage}
+                >
+                  {contatosDaBusca.isFetchingNextPage ? t("Carregando…") : t("Carregar mais")}
+                </Button>
+              </div>
+            )}
+          </section>
+        )}
+        {emBlocos &&
+          (mensagensCarregando || mensagensComErro || mensagens.length > 0) &&
+          cabecalhoDoBloco(t("Nas mensagens"), mensagensCarregando ? undefined : totalDeMensagens, "busca-bloco-mensagens")}
+        {mensagensCarregando ? esqueletoDoBloco : null}
+        {mensagensComErro ? erroDoBloco(() => void q.refetch()) : null}
+        {mensagens.map((c, i) => {
           // Separador de dia (#5589): só no celular. O dia é o da mesma
           // régua que ordena a aba: na Fila a ESPERA, nas demais `last_message_at`.
           const diaDaOrdem = (x: (typeof items)[number]) =>
             isQueue ? esperaDaConversa(x) : x.last_message_at;
           const diaDaLinha = diaDaOrdem(c);
-          const anterior = items[i - 1];
-          const abreOutroDia = !mesmoDiaDaLista(diaDaLinha, anterior ? diaDaOrdem(anterior) : undefined);
+          const anterior = mensagens[i - 1];
+          const abreOutroDia = !emBlocos && !mesmoDiaDaLista(diaDaLinha, anterior ? diaDaOrdem(anterior) : undefined);
           return (
             <Fragment key={c.id}>
               {abreOutroDia && (
@@ -317,31 +477,7 @@ export function ConversationList({
                   {rotuloDoDiaDaLista(diaDaLinha, localeDaData, undefined, t)}
                 </div>
               )}
-              <ConversationListItem
-                conversation={c}
-                agora={agora}
-                isSelected={c.id === selectedId}
-                onSelect={onSelect}
-                naFila={isQueue}
-                queuePosition={isQueue ? (c.queue_position ?? undefined) : undefined}
-                termoDaBusca={filters.search ?? ""}
-                mostrarCanal={maisDeUmCanal}
-                mostrarAtendente={mostrarAtendente}
-                mostrarAutomatico={mostrarAutomatico}
-                automaticoDaOrg={automaticoDaOrg.data}
-                selecionado={selecionados?.has(c.id)}
-                onAlternarSelecao={onAlternarSelecao}
-                onMarcarLeitura={onMarcarLeitura}
-                onToqueLongo={onToqueLongoSelecao}
-                emModoSelecao={!!selecionados && selecionados.size > 0}
-                // Só conversa encerrada pode ser marcada (a rota recusa a aberta com 409); a já
-                // marcada mantém a estrela para poder ser desmarcada.
-                onAlternarExemplo={
-                  podeMarcarExemplo && (conversaPodeEnsinar(c.status) || Boolean(c.usable_for_rag))
-                    ? alternarExemplo
-                    : undefined
-                }
-              />
+              {linha(c)}
             </Fragment>
           );
         })}

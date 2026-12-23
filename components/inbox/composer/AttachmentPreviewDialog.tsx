@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "@/hooks/i18n/useT";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -39,6 +40,11 @@ interface Props {
    */
   notaInterna?: boolean;
   sending: boolean;
+  /** O arquivo vai numa mensagem AGENDADA: o botão agenda em vez de enviar. */
+  agendando?: boolean;
+  /** Falta escolher o modelo do agendamento: a prévia não deixa agendar. */
+  bloqueado?: boolean;
+  erro?: string | null;
   onCancel: () => void;
   onSend: (caption: string) => void;
   /**
@@ -54,12 +60,16 @@ export function AttachmentPreviewDialog({
   files,
   legendaInicial = null,
   notaInterna = false,
+  agendando = false,
+  bloqueado = false,
+  erro = null,
   sending,
   onCancel,
   onSend,
   onRemove,
 }: Props) {
   const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
   const [caption, setCaption] = useState(legendaInicial ?? "");
   // A legenda é reposta NA MESMA renderização em que a fila muda, e não num
   // efeito depois dela: com o efeito, um Enviar entre a troca da fila e o
@@ -149,7 +159,7 @@ export function AttachmentPreviewDialog({
     <Dialog open onOpenChange={(open) => !open && onCancel()}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{t("Enviar anexo")}</DialogTitle>
+          <DialogTitle>{agendando ? t("Agendar mensagem") : t("Enviar anexo")}</DialogTitle>
         </DialogHeader>
         <div className="relative flex items-center justify-center rounded-lg bg-muted/40 p-3">
           {remover(0)}
@@ -162,7 +172,7 @@ export function AttachmentPreviewDialog({
               <FileText size={28} weight="duotone" className="text-primary" aria-hidden />
               <div className="text-sm">
                 <p className="font-medium">{capa.file.name}</p>
-                <p className="text-xs text-muted-foreground">{formatBytes(capa.file.size)}</p>
+                <p className="text-xs text-muted-foreground">{formatBytes(capa.file.size, tagDoIdioma)}</p>
               </div>
             </div>
           )}
@@ -205,15 +215,25 @@ export function AttachmentPreviewDialog({
             onChange={(e) => setCaption(e.target.value)}
             placeholder={t("Legenda (opcional)")}
             aria-label={t("Legenda")}
-            onKeyDown={(e) => e.key === "Enter" && !sending && enviar()}
+            onKeyDown={(e) => e.key === "Enter" && !sending && !bloqueado && enviar()}
           />
+        )}
+        {erro && (
+          <p role="alert" className="text-sm text-destructive">
+            {erro}
+          </p>
+        )}
+        {bloqueado && (
+          <p role="status" className="text-xs text-muted-foreground">
+            {t("Volte e escolha um modelo aprovado antes de incluir o arquivo.")}
+          </p>
         )}
         <DialogFooter>
           <Button variant="ghost" onClick={onCancel} disabled={sending}>
             {t("Cancelar")}
           </Button>
-          <Button onClick={enviar} disabled={sending}>
-            {t("Enviar")}
+          <Button onClick={enviar} disabled={sending || bloqueado}>
+            {agendando ? (sending ? t("Enviando o arquivo…") : t("Agendar")) : t("Enviar")}
           </Button>
         </DialogFooter>
       </DialogContent>

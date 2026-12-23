@@ -69,7 +69,7 @@ export async function carregarPrevistoDaOrganizacao(
     // Recorte da tela (funil e responsável do negócio): o negócio É o que o previsto soma.
     let consulta = supabase
       .from("crm_leads")
-      .select("id, pipeline_id, stage_id, status, value_cents, currency, expected_close_date")
+      .select("id, pipeline_id, stage_id, status, value_cents, valor_pelas_vendas, currency, expected_close_date")
       .eq("organization_id", organizationId)
       .eq("status", "open");
     if (recorte.pipelineId) consulta = consulta.eq("pipeline_id", recorte.pipelineId);

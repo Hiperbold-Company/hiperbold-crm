@@ -165,7 +165,7 @@ export function ContaDeEmailDaEmpresaForm({ conta }: Props) {
             id="org_resend_from_email"
             value={remetente}
             onChange={(e) => setRemetente(e.target.value)}
-            placeholder="contato@suaempresa.com"
+            placeholder={t("contato@suaempresa.com")}
             spellCheck={false}
             autoComplete="off"
           />

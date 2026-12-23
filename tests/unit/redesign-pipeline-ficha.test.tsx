@@ -59,6 +59,7 @@ vi.mock("@/components/kanban/LeadFieldsForm", () => ({
 vi.mock("@/components/kanban/TarefasDoNegocio", () => ({
   TarefasDoNegocio: () => <div data-peca="tarefas" />,
 }));
+vi.mock("@/components/kanban/VendasDoNegocio", () => ({ VendasDoNegocio: () => null }));
 vi.mock("@/components/kanban/PropostasDoNegocio", () => ({ PropostasDoNegocio: () => null }));
 vi.mock("@/components/kanban/ConversaNoDossie", () => ({ ConversaNoDossie: () => null }));
 vi.mock("@/components/kanban/ScoreSlot", () => ({ ScoreSlot: () => null }));

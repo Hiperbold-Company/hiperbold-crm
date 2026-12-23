@@ -6,8 +6,9 @@
  * tela onde a chave mora. Antes, cada chave vivia perto do assunto dela, em pelo
  * menos nove telas, e ninguém sabia que existia.
  *
- * SÓ LEITURA, de propósito: ligar daqui criaria um segundo caminho de escrita
- * para a mesma chave. Quem liga continua sendo a tela do assunto.
+ * Recurso que tem tela própria é SÓ LEITURA aqui, de propósito: ligar daqui criaria
+ * um segundo caminho de escrita para a mesma chave. Os que não têm (`ligaAqui`, no
+ * catálogo) se ligam nesta tela, pelo interruptor, e só por um administrador.
  *
  * Gate = manager+. O admin vê tudo com "Ajustar"; o gerente vê a lista inteira,
  * mas só ganha o botão onde a tela de destino o aceita — link que morre em /403
@@ -21,7 +22,9 @@ import { LinhaDoRecurso } from "@/components/recursos-opcionais/LinhaDoRecurso";
 import { planoDaOrganizacao } from "@/lib/billing/planos/plano-da-organizacao";
 import { logger } from "@/lib/logger";
 import { Info } from "@/lib/ui/icons";
+import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
+import { supportWriteError } from "@/lib/impersonate/support";
 import { ROLE_RANK, type Role } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
 import {
@@ -61,6 +64,9 @@ export default async function RecursosOpcionaisPage() {
     dono ||
     (r.quemDecide !== "dono_do_servidor" && ROLE_RANK[activeOrg.role] >= ROLE_RANK[PAPEL_QUE_DECIDE[r.quemDecide]]);
 
+  // A mesma régua da action `definirFuncaoOpcional`; aqui é só não oferecer o que ela recusa.
+  const podeLigarAqui = podeAdministrarEmpresa(user, activeOrg) && !supportWriteError(user.support);
+
   const redesign = await redesignNaRequisicao();
   const ra = marcaDosAjustes(redesign);
   const Linha = redesign ? CartaoDoRecurso : LinhaDoRecurso;
@@ -92,6 +98,7 @@ export default async function RecursosOpcionaisPage() {
         estado={estado}
         rotuloDoEstado={rotulo}
         ajustar={!semModulo(r) && r.href && podeAbrir(r) ? r.href : null}
+        podeLigarAqui={podeLigarAqui}
         idioma={idioma}
       />
     );
@@ -116,7 +123,7 @@ export default async function RecursosOpcionaisPage() {
                 idioma,
               )
             : traduzir(
-                "Tudo o que se liga e desliga, num lugar só. Cada recurso continua sendo ligado na tela dele: o botão Ajustar leva até lá.",
+                "Tudo o que se liga e desliga, num lugar só. Os que têm interruptor se ligam aqui; nos outros, o botão Ajustar leva à tela de cada um.",
                 idioma,
               )}
         </p>

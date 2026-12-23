@@ -56,6 +56,9 @@ export type PlataformaDeAnuncio = "meta_ads" | "google_ads";
 export type NomeDoEvento =
   "Purchase" | "LeadSubmitted" | "QualifiedLead" | `Etapa:${string}` | `MetaEtapa:${string}`;
 
+/** A chave no livro-razão: o evento e, na compra da Meta (1311), as outras partes do Ganho e cada venda. */
+export type ChaveDeEnvio = NomeDoEvento | `Purchase:${number}` | `Venda:${string}`;
+
 /**
  * Uma conversão pronta para sair — no formato da CASA, não no da plataforma.
  *
@@ -132,7 +135,8 @@ export interface ConversaoOffline {
 export type ResultadoDeEnvio =
   | { tipo: "ok"; detalhe?: string }
   | { tipo: "processando"; protocolo: string; detalhe: string }
-  | { tipo: "transitorio"; detalhe: string; tentarEmMs?: number }
+  /** `naoRecebido`: a plataforma com certeza não ficou com o evento (limite de chamadas, falha antes de sair). */
+  | { tipo: "transitorio"; detalhe: string; tentarEmMs?: number; naoRecebido?: boolean }
   | { tipo: "permanente"; detalhe: string; rejeicaoConfirmada?: boolean };
 
 /**
