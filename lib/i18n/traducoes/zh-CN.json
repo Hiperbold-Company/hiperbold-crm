@@ -8776,6 +8776,7 @@
   "Retomada não enviada": "重新联系消息未发送",
   "Retomada não enviada: o negócio fechou ou mudou de contato.": "重新联系消息未发送：商机已关闭或更换了联系人。",
   "A retomada não foi enviada: o negócio foi fechado, excluído ou mudou de contato. Se ainda quiser falar com o cliente, escreva você na conversa.": "重新联系消息未发送：商机已关闭、已删除或更换了联系人。如果仍想联系客户，请您在会话中亲自发消息。",
+  "Tentou aprovar uma retomada de negócio que não está mais aberto": "尝试批准重新联系，但相关商机已不再开放",
   "Este contato já recebeu uma mensagem de retomada nas últimas 24 horas.": "该联系人在过去 24 小时内已收到过一条重新联系的消息。",
   "A retomada aprovada não foi enviada": "已批准的重新联系未发送",
   "A equipe aprovou retomar o contato com este cliente, mas a IA não enviou a mensagem. Abra a conversa e escreva você ao cliente.": "团队已批准重新联系该客户，但 AI 未发送消息。请打开会话并由您联系客户。",

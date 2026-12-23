@@ -8,7 +8,11 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { getRequestPool } from "@/lib/agent-engine/db/request-pool";
 import { TEXTO_RETOMADA_SEM_NEGOCIO } from "@/lib/agent-engine/agent/sugestao-de-resposta";
-import { encerrarSugestaoSemNegocio, MOTIVO_RETOMADA_SEM_NEGOCIO } from "@/lib/atendimento/negocio-da-retomada";
+import {
+  MOTIVO_RETOMADA_SEM_NEGOCIO,
+  registrarSugestaoEncerrada,
+  retomadasEncerradasDaSugestao,
+} from "@/lib/atendimento/negocio-da-retomada";
 import { logger } from "@/lib/logger";
 const input = z.object({
   action: z.enum(["approve", "reject"]),
@@ -38,11 +42,23 @@ async function recusarRetomadaSemNegocio(
       .maybeSingle();
     if (!data) return false;
     const pool = getRequestPool();
-    if (!(await encerrarSugestaoSemNegocio(pool, alvo, logger))) return false;
-    await pool.query(
+    const encerradas = await retomadasEncerradasDaSugestao(pool, alvo);
+    if (encerradas.length === 0) return false;
+    // O UPDATE condicional decide a corrida: se outra pessoa já decidiu, quem responde é
+    // `fn_reply_action`, e o histórico não ganha uma recusa que não houve.
+    const { rowCount } = await pool.query(
       `update ai_reply_drafts set status = 'failed', error_code = $4, revision = revision + 1, updated_at = now()
         where organization_id = $1 and id = $2 and revision::text = $3 and status = 'pending'`,
       [alvo.organizationId, alvo.draftId, alvo.revision, MOTIVO_RETOMADA_SEM_NEGOCIO],
+    );
+    if (rowCount !== 1) return false;
+    // Encerrada: falhar no registro não desfaz a recusa.
+    await registrarSugestaoEncerrada(pool, encerradas, logger).catch((error: unknown) =>
+      logger.warn("sugestão de retomada encerrada sem o registro no negócio", {
+        organization_id: alvo.organizationId,
+        draft_id: alvo.draftId,
+        error: (error instanceof Error ? error.message : String(error)).slice(0, 200),
+      }),
     );
     return true;
   } catch (error) {
@@ -70,8 +86,17 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   if (
     p.action === "approve" &&
     (await recusarRetomadaSemNegocio(db, { organizationId: auth.org.orgId, draftId: id, revision: p.revision }))
-  )
+  ) {
+    void audit({
+      action: "ai_reply.closed_without_deal",
+      actorUserId: auth.user.id,
+      organizationId: auth.org.orgId,
+      resourceType: "ai_reply_draft",
+      resourceId: id,
+      requestId,
+    });
     return fail(MOTIVO_RETOMADA_SEM_NEGOCIO, TEXTO_RETOMADA_SEM_NEGOCIO, 409, { requestId });
+  }
   const { data, error } = await db.rpc("fn_reply_action", {
     p_org: auth.org.orgId,
     p_id: id,

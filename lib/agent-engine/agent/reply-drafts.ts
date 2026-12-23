@@ -41,8 +41,8 @@ export async function generateReplyDraft(
     channelId: string;
     boundary?: ServiceBoundary;
     agent?: PublishedAgentConfig;
-    /** Quem escreve. A retomada passa o id do trabalho (`retomadasEncerradasDaSugestao`). */
-    generationToken?: string;
+    /** Avisado antes de a IA escrever, só por quem ganhou a geração (`anotarAutoriaDaRetomada`). */
+    aoComecar?: (token: string) => Promise<void>;
   },
 ) {
   const agent =
@@ -66,7 +66,7 @@ export async function generateReplyDraft(
   if (!boundary) throw new StaleServiceBoundaryError();
   assertCurrentServiceBoundary(boundary, observed);
   return withServiceBoundary(pool, boundary, async () => {
-    const token = input.generationToken ?? randomUUID();
+    const token = randomUUID();
     const { rows } = await pool.query("select * from fn_reply_begin($1,$2,$3,$4,$5)", [
       input.organizationId,
       input.conversationId,
@@ -78,6 +78,7 @@ export async function generateReplyDraft(
     assertCurrentServiceBoundary(parseServiceBoundary(draft.service_boundary), observed);
     if (draft.generation_token !== token || draft.status !== "generating") return draft;
     try {
+      await input.aoComecar?.(token);
       const context = await getLeadContext(
         pool,
         deps.crmCfg,
