@@ -6,31 +6,27 @@ import { formatarDolaresPorMilhao } from "./preco-do-modelo";
 const plano = (s: string | null) => s?.replace(/ /g, " ") ?? null;
 
 describe("formatarDolaresPorMilhao — centavos de dólar por milhão viram dólares", () => {
-  it("10 centavos por milhão são US$ 0,10 — não '10'", () => {
-    expect(plano(formatarDolaresPorMilhao(10, "pt-BR"))).toBe("US$ 0,10");
-    expect(plano(formatarDolaresPorMilhao(50, "pt-BR"))).toBe("US$ 0,50");
+  it("10 centavos por milhão são $0.10 — não '10'", () => {
+    expect(plano(formatarDolaresPorMilhao(10))).toBe("$0.10");
+    expect(plano(formatarDolaresPorMilhao(50))).toBe("$0.50");
   });
 
   it("modelo caro passa de um dólar sem perder a conta", () => {
-    expect(plano(formatarDolaresPorMilhao(1500, "pt-BR"))).toBe("US$ 15,00");
-  });
-
-  it("segue o idioma da tela", () => {
-    expect(plano(formatarDolaresPorMilhao(1500, "en"))).toBe("$15.00");
+    expect(plano(formatarDolaresPorMilhao(1500))).toBe("$15.00");
   });
 
   it("fração de centavo não é arredondada para zero", () => {
-    expect(plano(formatarDolaresPorMilhao(1.5, "pt-BR"))).toBe("US$ 0,015");
+    expect(plano(formatarDolaresPorMilhao(1.5))).toBe("$0.015");
   });
 
   it("zero é gratuito de verdade e continua sendo número", () => {
-    expect(plano(formatarDolaresPorMilhao(0, "pt-BR"))).toBe("US$ 0,00");
+    expect(plano(formatarDolaresPorMilhao(0))).toBe("$0.00");
   });
 
   it("preço desconhecido é null, nunca 'de graça'", () => {
-    expect(formatarDolaresPorMilhao(null, "pt-BR")).toBeNull();
-    expect(formatarDolaresPorMilhao(undefined, "pt-BR")).toBeNull();
-    expect(formatarDolaresPorMilhao(Number.NaN, "pt-BR")).toBeNull();
-    expect(formatarDolaresPorMilhao(-1, "pt-BR")).toBeNull();
+    expect(formatarDolaresPorMilhao(null)).toBeNull();
+    expect(formatarDolaresPorMilhao(undefined)).toBeNull();
+    expect(formatarDolaresPorMilhao(Number.NaN)).toBeNull();
+    expect(formatarDolaresPorMilhao(-1)).toBeNull();
   });
 });

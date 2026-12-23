@@ -12,8 +12,8 @@ import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { cadastroExigeEscolhaDePlano } from "@/lib/cobranca/cadastro";
 import type { Intervalo } from "@/lib/cobranca/vocabulario";
-import { useIdioma } from "@/lib/i18n/IdiomaProvider";
 import { novoPlanoSchema } from "@/lib/schemas/cobranca-plano";
+import { formatCents, formatCentsBRL } from "@/lib/money";
 
 /** Um plano de `cobranca_planos` como a tela o recebe (COLUNAS_DO_PLANO). */
 export interface PlanoDaTela {
@@ -81,13 +81,10 @@ function camposDe(p: PlanoDaTela): Campos {
  */
 export function PlanosDaInstalacao({ planos }: { planos: readonly PlanoDaTela[] }) {
   const t = useT();
-  const idioma = useIdioma();
   const router = useRouter();
   const [campos, setCampos] = useState<Campos>(VAZIO);
   const [editando, setEditando] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
-  const brl = new Intl.NumberFormat(idioma, { style: "currency", currency: "BRL" });
-  const usd = new Intl.NumberFormat(idioma, { style: "currency", currency: "USD" });
   const campo = (k: Exclude<keyof Campos, "intervalo">) => ({
     value: campos[k],
     onChange: (e: ChangeEvent<HTMLInputElement>) => setCampos({ ...campos, [k]: e.target.value }),
@@ -214,11 +211,11 @@ export function PlanosDaInstalacao({ planos }: { planos: readonly PlanoDaTela[] 
                     {!p.oferecido_ao_cliente && <span className="ml-2 rounded-md bg-muted px-1.5 py-0.5 text-xs">{t("Só você atribui")}</span>}
                   </p>
                   <p className="text-muted-foreground">
-                    {brl.format(p.preco_cents / 100)} {p.intervalo === "mes" ? t("por mês") : t("por ano")} · {p.trial_dias} {t("dias de teste")}
+                    {formatCentsBRL(p.preco_cents)} {p.intervalo === "mes" ? t("por mês") : t("por ano")} · {p.trial_dias} {t("dias de teste")}
                   </p>
                   <p className="text-muted-foreground">
                     {t("Pessoas")}: {limite(p.max_assentos)} · {t("Números conectados")}: {limite(p.max_canais)} · {t("IA")}:{" "}
-                    {p.teto_ia_usd_cents === null ? t("sem limite") : usd.format(p.teto_ia_usd_cents / 100)}
+                    {p.teto_ia_usd_cents === null ? t("sem limite") : formatCents(p.teto_ia_usd_cents, "USD")}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">

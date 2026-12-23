@@ -129,8 +129,8 @@ describe("ModelPicker — busca, preço e modelo salvo", () => {
 
     const rotulo = (icone.getAttribute("aria-label") ?? "").replace(/ /g, " ");
     expect(rotulo).toContain("Preço por 1 milhão de tokens");
-    expect(rotulo).toContain("Entrada US$ 0,10");
-    expect(rotulo).toContain("Saída US$ 0,50");
+    expect(rotulo).toContain("Entrada $0.10");
+    expect(rotulo).toContain("Saída $0.50");
   });
 
   it("passar o cursor sobre o '$' mostra o custo", async () => {
@@ -143,8 +143,8 @@ describe("ModelPicker — busca, preço e modelo salvo", () => {
     await user.hover(within(luna).getByTestId("preco-do-modelo"));
 
     const balao = await screen.findByRole("tooltip");
-    expect(balao.textContent?.replace(/ /g, " ")).toMatch(/Entrada: US\$ 0,10/);
-    expect(balao.textContent?.replace(/ /g, " ")).toMatch(/Saída: US\$ 0,50/);
+    expect(balao.textContent?.replace(/ /g, " ")).toMatch(/Entrada: \$0\.10/);
+    expect(balao.textContent?.replace(/ /g, " ")).toMatch(/Saída: \$0\.50/);
   });
 
   it("preço desconhecido diz 'não informado' e zero diz 'Grátis' — não se confundem", async () => {

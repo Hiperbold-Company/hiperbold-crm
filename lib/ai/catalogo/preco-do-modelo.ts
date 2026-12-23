@@ -4,7 +4,7 @@
  * `ai_models.*_price_per_million_cents` guarda CENTAVOS DE DÓLAR por MILHÃO de
  * tokens (a OpenRouter publica dólares por token; `precoParaCentavosPorMilhao`
  * em `openrouter.ts` converte e arredonda para cima). Na tela vira dólares por
- * milhão — `10` é "US$ 0,10", não "10".
+ * milhão — `10` é "$0.10", não "10" —, na convenção do dólar em qualquer idioma.
  *
  * Os dois extremos NÃO são a mesma coisa, e a tela não os pode misturar
  * (mesma regra de `lib/ai/runtime/cost.ts`):
@@ -13,10 +13,9 @@
  */
 export function formatarDolaresPorMilhao(
   centavos: number | null | undefined,
-  idioma: string,
 ): string | null {
   if (centavos == null || !Number.isFinite(centavos) || centavos < 0) return null;
-  return new Intl.NumberFormat(idioma, {
+  return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
     minimumFractionDigits: 2,

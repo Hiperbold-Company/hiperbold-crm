@@ -22,11 +22,12 @@ import {
   MENSAGEM_CNPJ_INVALIDO,
   MENSAGEM_CPF_INVALIDO,
 } from "@/lib/documentos/cpf-cnpj";
+import { formatCentsBRL } from "@/lib/money";
 
 import { formatarCep, type CamposDoFormularioDoPagador } from "../_logica-compra";
 
-export function formatarReais(centavos: number, tagDoIdioma: string): string {
-  return (centavos / 100).toLocaleString(tagDoIdioma, { style: "currency", currency: "BRL" });
+export function formatarReais(centavos: number): string {
+  return formatCentsBRL(centavos);
 }
 
 /**

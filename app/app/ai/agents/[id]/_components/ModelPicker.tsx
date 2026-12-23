@@ -17,7 +17,6 @@ import { listaRestringe, modelosParaOSeletor } from "@/lib/ai/modelos-da-instala
 import { ehModeloRecomendado } from "@/lib/ai/faixa-de-custo";
 import { cn } from "@/lib/utils";
 import { useT } from "@/hooks/i18n/useT";
-import { useIdioma } from "@/lib/i18n/IdiomaProvider";
 
 import { SeloDeCusto, SeloRecomendado } from "./SeloDeCusto";
 
@@ -131,11 +130,10 @@ function filtrarModelos(models: ModelOption[], busca: string): ModelOption[] {
  */
 function PrecoDoModelo({ modelo }: { modelo: ModelOption }) {
   const t = useT();
-  const idioma = useIdioma();
 
   const rotulo = (centavos: number | null | undefined): string => {
     if (centavos === 0) return t("Grátis");
-    return formatarDolaresPorMilhao(centavos, idioma) ?? t("Preço não informado");
+    return formatarDolaresPorMilhao(centavos) ?? t("Preço não informado");
   };
   const entrada = rotulo(modelo.input_price_per_million_cents);
   const saida = rotulo(modelo.output_price_per_million_cents);

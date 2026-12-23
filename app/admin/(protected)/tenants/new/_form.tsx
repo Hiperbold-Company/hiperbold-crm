@@ -28,6 +28,7 @@ import { ApiError } from "@/lib/api/types";
 import { useT } from "@/hooks/i18n/useT";
 import { useIdioma } from "@/lib/i18n/IdiomaProvider";
 import { copyToClipboard } from "@/lib/clipboard";
+import { formatCentsBRL } from "@/lib/money";
 
 // ---------------------------------------------------------------------------
 // Schema (mirrors server Zod; client keeps it in sync)
@@ -80,10 +81,6 @@ export interface PlanoParaEscolher {
 
 /** Valor do item "Sem cobrança": o Select do Radix não aceita valor vazio. */
 const ISENTA = "isenta";
-
-function formatarPreco(cents: number, idioma: string): string {
-  return new Intl.NumberFormat(idioma, { style: "currency", currency: "BRL" }).format(cents / 100);
-}
 
 export function NewTenantForm({
   cobranca,
@@ -331,7 +328,7 @@ export function NewTenantForm({
                     <SelectItem value={ISENTA}>{t("Sem cobrança (isenta)")}</SelectItem>
                     {cobranca.planos.map((p) => (
                       <SelectItem key={p.id} value={p.id}>
-                        {p.nome} · {formatarPreco(p.preco_cents, idioma)}{" "}
+                        {p.nome} · {formatCentsBRL(p.preco_cents)}{" "}
                         {p.intervalo === "mes" ? t("por mês") : t("por ano")} · {p.trial_dias} {t("dias de teste")}
                       </SelectItem>
                     ))}

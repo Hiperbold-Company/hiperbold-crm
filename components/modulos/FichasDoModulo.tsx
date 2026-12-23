@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useT } from "@/hooks/i18n/useT";
 import { useIdioma } from "@/lib/i18n/IdiomaProvider";
+import { formatValorDoNegocio } from "@/lib/money";
 
 /**
  * O que um módulo de dados guarda sobre ESTE contato, na ficha dele.
@@ -35,7 +36,7 @@ function valorDoCampo(ficha: Record<string, unknown>, campo: Campo, idioma: stri
     const centavos = ficha[`${campo.slug}_cents`];
     if (typeof centavos !== "number") return "—";
     const moeda = String(ficha[`${campo.slug}_moeda`] ?? "BRL");
-    return new Intl.NumberFormat(idioma, { style: "currency", currency: moeda }).format(centavos / 100);
+    return formatValorDoNegocio(centavos, moeda);
   }
   const bruto = ficha[campo.slug];
   if (bruto === null || bruto === undefined || bruto === "") return "—";

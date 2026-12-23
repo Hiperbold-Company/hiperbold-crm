@@ -974,7 +974,6 @@ export const DICIONARIO: Traducoes = {
     },
   "Plano atual": { es: "Plan actual" },
   "Plano escolhido": { es: "Plan elegido" },
-  "IA por mês": { es: "IA por mes" },
   "Não foi possível calcular o proporcional com os dados do período pago. Nenhuma troca será realizada.":
     {
       es: "No se pudo calcular el prorrateo con los datos del período pagado. No se realizará ningún cambio.",
@@ -23351,7 +23350,6 @@ export const DICIONARIO: Traducoes = {
     es: "Tu empresa no tiene plan de cobro: no paga y no tiene límites.",
   },
   "{usados} de {limite}": { es: "{usados} de {limite}" },
-  "Uso de IA no mês": { es: "Uso de IA en el mes" },
   "Para trocar de plano, fale com quem administra este sistema.": {
     es: "Para cambiar de plan, habla con quien administra este sistema.",
   },
