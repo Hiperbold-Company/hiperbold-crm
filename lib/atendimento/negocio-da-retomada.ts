@@ -6,7 +6,7 @@ import type { ActivityType } from "@/lib/leads/activity-vocabulary";
 export const ATIVIDADE_RETOMADA_NAO_ENVIADA = "reactivation_not_sent" satisfies ActivityType;
 /** Canônico em português: quem traduz é a leitura (`t(item.reason)`). */
 export const MOTIVO_RETOMADA_NAO_ENVIADA = "Retomada não enviada: o negócio fechou ou mudou de contato.";
-/** O `reason` do `unavailable` quando a borda de envio acha o negócio já fechado. */
+/** O `reason` do `unavailable` quando a borda de envio acha o negócio já fechado, e o `error_code` da sugestão. */
 export const MOTIVO_RETOMADA_SEM_NEGOCIO = "retomada_sem_negocio";
 
 type JobDaRetomada = Pick<JobRow, "organization_id" | "contact_id" | "kind" | "payload">;
@@ -59,6 +59,47 @@ export async function anotarRascunhoDaRetomada(
   );
 }
 
+type RetomadaDeOrigem = Pick<JobRow, "id" | "organization_id" | "contact_id" | "kind" | "payload">;
+
+/**
+ * A sugestão foi escrita por uma retomada e nenhum negócio dela a justifica mais?
+ * Devolve as retomadas encerradas; vazio = pode sair.
+ *
+ * Quem escreveu é o `generation_token` (na retomada, o id do trabalho): só o vínculo
+ * `reply_draft_id` pegaria também a resposta comum que já esperava na conversa. As
+ * outras retomadas que entregam a mesma sugestão contam: um negócio aberto basta.
+ */
+export async function retomadasEncerradasDaSugestao(
+  db: Queryable,
+  sugestao: { organizationId: string; draftId: string },
+): Promise<RetomadaDeOrigem[]> {
+  const { rows } = await db.query<RetomadaDeOrigem & { escreveu: boolean }>(
+    `select r.id, r.organization_id, r.contact_id, r.kind, r.payload, (r.id = d.generation_token) as escreveu
+       from ai_reply_drafts d
+       join job_queue r on r.organization_id = d.organization_id and r.contact_id = d.contact_id
+        and r.kind = 'followup_turn' and r.payload->>'source' = 'reactivation'
+        and (r.id = d.generation_token or r.payload->>'reply_draft_id' = d.id::text)
+      where d.organization_id = $1 and d.id::text = $2`,
+    [sugestao.organizationId, sugestao.draftId],
+  );
+  if (!rows.some((r) => r.escreveu)) return [];
+  for (const retomada of rows) {
+    if ((await retomadaSemNegocio(db, retomada)) === null) return [];
+  }
+  return rows;
+}
+
+/** Escreve em cada negócio por que a sugestão não saiu, com o mesmo registro do envio direto. */
+export async function encerrarSugestaoSemNegocio(
+  db: Queryable,
+  sugestao: { organizationId: string; draftId: string },
+  log: Pick<Logger, "warn">,
+): Promise<boolean> {
+  const encerradas = await retomadasEncerradasDaSugestao(db, sugestao);
+  for (const retomada of encerradas) await encerrarRetomadaSemNegocio(db, retomada, log);
+  return encerradas.length > 0;
+}
+
 /**
  * Entre a aprovação e o turno passam horas (janela de envio). Se o negócio da
  * proposta fechou, foi excluído (a proposta some junto) ou passou a outro contato,
@@ -71,7 +112,7 @@ export async function anotarRascunhoDaRetomada(
  */
 export async function encerrarRetomadaSemNegocio(
   pool: Queryable,
-  job: JobRow,
+  job: RetomadaDeOrigem,
   log: Pick<Logger, "warn">,
 ): Promise<boolean> {
   const semNegocio = await retomadaSemNegocio(pool, job);
@@ -91,7 +132,7 @@ export async function encerrarRetomadaSemNegocio(
   return true;
 }
 
-async function registrar(pool: Queryable, job: JobRow, leadId: string, proposta: string): Promise<void> {
+async function registrar(pool: Queryable, job: RetomadaDeOrigem, leadId: string, proposta: string): Promise<void> {
   const linha = buildLeadActivityRow({
     organizationId: job.organization_id,
     leadId,

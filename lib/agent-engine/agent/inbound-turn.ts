@@ -3080,6 +3080,7 @@ async function executarTurnoDoAgente(
       channelId: input.channelSessionId,
       boundary: currentExecutionBoundary() ?? undefined,
       agent: agentConfig,
+      ...(job.kind === 'followup_turn' && job.payload.source === 'reactivation' ? { generationToken: job.id } : {}),
     });
     if (job.kind === 'followup_turn') {
       await anotarRascunhoDaRetomada(pool, job, rascunho);

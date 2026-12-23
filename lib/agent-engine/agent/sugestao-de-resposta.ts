@@ -131,6 +131,10 @@ export function motivoDaFalha(erro: unknown): MotivoDaFalha {
   };
 }
 
+/** A mesma frase na recusa da aprovação (rota) e no painel. */
+export const TEXTO_RETOMADA_SEM_NEGOCIO =
+  "A retomada não foi enviada: o negócio foi fechado, excluído ou mudou de contato. Se ainda quiser falar com o cliente, escreva você na conversa.";
+
 /**
  * O que a tela diz quando um VETO da prévia barrou a sugestão (issue #2975).
  *
@@ -285,6 +289,9 @@ export function motivoDoVeto(codigo: string | null | undefined): MotivoDaFalha |
         texto:
           "A resposta ia mostrar um produto que não foi encontrado no cadastro. Confira o produto e gere de novo.",
       };
+    case "retomada_sem_negocio":
+      // Sem `causa`: não barra uma versão do texto, encerra a sugestão (`negocio-da-retomada.ts`).
+      return { codigo, acionavel: true, texto: TEXTO_RETOMADA_SEM_NEGOCIO };
     case "contato_interno":
       return {
         codigo,
@@ -496,6 +503,7 @@ export function motivoDoVeto(codigo: string | null | undefined): MotivoDaFalha |
  */
 export const CODIGOS_DE_VETO_CONHECIDOS: readonly string[] = [
   "contato_bloqueado",
+  "retomada_sem_negocio",
   "atendimento_com_humano",
   "lgpd_anonymized",
   "lgpd_missing_legal_basis",
