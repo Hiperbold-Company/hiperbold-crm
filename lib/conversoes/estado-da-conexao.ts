@@ -18,6 +18,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { PlataformaDeAnuncio } from "@/lib/plataformas-de-anuncio/types";
+import { MOEDA_PADRAO } from "@/lib/money";
 import { EVENTOS_DE_ETAPA_NO_CANAL, rotuloDoEventoDaMeta } from "./regras-meta";
 
 export interface EstadoDaConexao {
@@ -36,6 +37,8 @@ export interface PendenciaDeEnvio {
   motivo: string | null;
   detalhe: string | null;
   valorCentavos: number | null;
+  /** A moeda do valor gravado no envio; sem ela, a do negócio (`crm_leads.currency`). */
+  moeda: string;
   tentadoEm: string;
   tituloDoLead: string | null;
 }
@@ -101,7 +104,7 @@ export async function lerPendencias(
   const { data } = await admin
     .from("ad_conversion_dispatches")
     .select(
-      "lead_id, event_name, platform, status, reason, detail, value_cents, attempted_at, crm_leads(title)",
+      "lead_id, event_name, platform, status, reason, detail, value_cents, currency, attempted_at, crm_leads(title, currency)",
     )
     .eq("organization_id", organizationId)
     .neq("status", "sent")
@@ -118,8 +121,12 @@ export async function lerPendencias(
       reason: string | null;
       detail: string | null;
       value_cents: number | null;
+      currency: string | null;
       attempted_at: string;
-      crm_leads: { title: string | null } | { title: string | null }[] | null;
+      crm_leads:
+        | { title: string | null; currency: string | null }
+        | { title: string | null; currency: string | null }[]
+        | null;
     };
     const lead = Array.isArray(l.crm_leads) ? l.crm_leads[0] : l.crm_leads;
     return {
@@ -130,6 +137,7 @@ export async function lerPendencias(
       motivo: l.reason,
       detalhe: l.detail,
       valorCentavos: l.value_cents,
+      moeda: l.currency ?? lead?.currency ?? MOEDA_PADRAO,
       tentadoEm: l.attempted_at,
       tituloDoLead: lead?.title ?? null,
     };

@@ -192,8 +192,8 @@ export function formatCentsUSD(cents: number): string {
  *
  * **As três do kanban já convergiram** — em `formatValorDoNegocio`, e não em
  * `formatCents`, porque o negócio guarda ×100 em qualquer moeda (ver a função);
- * o `maximumFractionDigits: 0` delas virou a opção `semCentavos`. Faltam o
- * inbox e o PDF de LGPD, frentes que a doutrina não deixa misturar com esta.
+ * o `maximumFractionDigits: 0` delas virou a opção `semCentavos`. O inbox convergiu
+ * também; falta o PDF de LGPD, frente que a doutrina não deixa misturar com esta.
  * Enquanto não convergem, a duplicação fica DECLARADA aqui
  * — que é o que separa o anti-pattern 2 ("duplicação sem source of truth
  * declarado") de uma dívida com dono e endereço.

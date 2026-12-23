@@ -30,7 +30,6 @@ export interface PlanoParaTroca {
   intervalo: string;
   max_assentos: number | null;
   max_canais: number | null;
-  teto_ia_usd_cents: number | null;
 }
 
 export interface DadosDoPainel {
@@ -42,11 +41,8 @@ export interface DadosDoPainel {
     intervalo: string;
     max_assentos: number | null;
     max_canais: number | null;
-    teto_ia_usd_cents: number | null;
   } | null;
   uso: UsoDaOrganizacao;
-  /** Na moeda de `fn_gasto_de_ia_do_mes` (centavos de dólar), a régua única de gasto. */
-  gastoIaUsdCents: number;
   /** Planos ativos e oferecidos às empresas, do MESMO intervalo, fora o atual (a troca não muda o intervalo). */
   planosParaTroca: PlanoParaTroca[];
   /** IANA da empresa (`organizations.timezone`): as datas do painel e do recado saem nele. */
@@ -62,7 +58,6 @@ export interface DadosDoPainel {
 interface PlanoLido extends PlanoParaTroca {
   max_assentos: number | null;
   max_canais: number | null;
-  teto_ia_usd_cents: number | null;
   arquivado_em: string | null;
   /** false = plano negociado: só o dono atribui (Task 4A), a empresa não o vê na troca. */
   oferecido_ao_cliente: boolean;
@@ -84,16 +79,15 @@ export async function lerPainelDaAssinatura(db: SupabaseClient, orgId: string): 
     .maybeSingle();
   if (error) throw new Error(`painel da assinatura: leitura falhou (${error.code})`);
 
-  const [planos, uso, gasto, org, daInstalacao] = await Promise.all([
+  const [planos, uso, org, daInstalacao] = await Promise.all([
     db
       .from("cobranca_planos")
-      .select("id, nome, preco_cents, intervalo, max_assentos, max_canais, teto_ia_usd_cents, arquivado_em, oferecido_ao_cliente"),
+      .select("id, nome, preco_cents, intervalo, max_assentos, max_canais, arquivado_em, oferecido_ao_cliente"),
     lerUsoDaOrganizacao(db, orgId),
-    db.rpc("fn_gasto_de_ia_do_mes", { p_org: orgId }),
     db.from("organizations").select("timezone, cnpj").eq("id", orgId).maybeSingle(),
     provedorDaInstalacao(),
   ]);
-  if (planos.error || !uso || gasto.error || org.error) throw new Error("painel da assinatura: leitura falhou");
+  if (planos.error || !uso || org.error) throw new Error("painel da assinatura: leitura falhou");
 
   const todos = (planos.data ?? []) as PlanoLido[];
   const plano = a ? (todos.find((p) => p.id === a.plano_id) ?? null) : null;
@@ -121,11 +115,10 @@ export async function lerPainelDaAssinatura(db: SupabaseClient, orgId: string): 
     plano: plano
       ? {
           id: plano.id, nome: plano.nome, preco_cents: plano.preco_cents, intervalo: plano.intervalo,
-          max_assentos: plano.max_assentos, max_canais: plano.max_canais, teto_ia_usd_cents: plano.teto_ia_usd_cents,
+          max_assentos: plano.max_assentos, max_canais: plano.max_canais,
         }
       : null,
     uso,
-    gastoIaUsdCents: Number(gasto.data ?? 0),
     fuso: (org.data as { timezone: string | null } | null)?.timezone ?? null,
     checkout: {
       provedor: (a?.provedor as ProvedorDeCobranca | null | undefined) ?? daInstalacao,
@@ -135,7 +128,7 @@ export async function lerPainelDaAssinatura(db: SupabaseClient, orgId: string): 
       ? todos
           .filter((p) => p.arquivado_em === null && p.oferecido_ao_cliente && p.intervalo === plano.intervalo && p.id !== plano.id)
           .map((p) => ({ id: p.id, nome: p.nome, preco_cents: p.preco_cents, intervalo: p.intervalo,
-            max_assentos: p.max_assentos, max_canais: p.max_canais, teto_ia_usd_cents: p.teto_ia_usd_cents }))
+            max_assentos: p.max_assentos, max_canais: p.max_canais }))
       : [],
   };
 }

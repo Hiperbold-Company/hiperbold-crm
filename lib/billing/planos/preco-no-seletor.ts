@@ -14,7 +14,7 @@
  *
  * Pura e sem import de servidor: o client component da aba usa direto.
  */
-import { formatCentsBRL, formatCentsUSD } from "@/lib/money";
+import { formatCents, formatCentsBRL } from "@/lib/money";
 import {
   asaasViva,
   paisNormalizado,
@@ -53,7 +53,7 @@ export function precoNoSeletor(plano: PlanoDoSeletor, provedor: ProvedorDosPlano
   if (provedor === "stripe") {
     const usd = plano.price_monthly_usd_cents;
     return typeof usd === "number"
-      ? { tipo: "preco", texto: formatCentsUSD(usd) }
+      ? { tipo: "preco", texto: formatCents(usd, "USD") }
       : { tipo: "sem_preco_em_dolar" };
   }
   return { tipo: "preco", texto: formatCentsBRL(plano.price_monthly_cents) };

@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import { cobrancaDoSeletor, precoNoSeletor } from "@/lib/billing/planos/preco-no-seletor";
 import type { ContratoDoProvedor } from "@/lib/billing/stripe/provedor";
-import { formatCentsBRL, formatCentsUSD } from "@/lib/money";
+import { formatCentsBRL } from "@/lib/money";
 
 const SEM_CONTRATO: ContratoDoProvedor = {
   stripeSubscriptionId: null,
@@ -51,8 +51,7 @@ describe("cobrancaDoSeletor", () => {
 
 describe("precoNoSeletor", () => {
   it("Stripe: o preço mensal em dólar", () => {
-    expect(precoNoSeletor(PRO, "stripe")).toEqual({ tipo: "preco", texto: formatCentsUSD(3900) });
-    expect(formatCentsUSD(3900)).toContain("39,00");
+    expect(precoNoSeletor(PRO, "stripe")).toEqual({ tipo: "preco", texto: "$39.00" });
   });
 
   it("Asaas: o preço mensal em real, como antes", () => {

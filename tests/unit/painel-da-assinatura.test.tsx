@@ -11,7 +11,7 @@ import type { DadosDoPainel } from "@/lib/cobranca/painel";
 
 afterEach(cleanup);
 
-const PLANO = { id: "plano-a", nome: "Básico", preco_cents: 4990, intervalo: "mes", max_assentos: 1, max_canais: null, teto_ia_usd_cents: 500 };
+const PLANO = { id: "plano-a", nome: "Básico", preco_cents: 4990, intervalo: "mes", max_assentos: 1, max_canais: null };
 const ASSINATURA_EM_TESTE: NonNullable<DadosDoPainel["assinatura"]> = {
   estado: "trial", trial_ate: "2026-10-10T12:00:00Z", prazo_extra_ate: null, proximo_vencimento: null, vencida_desde: null,
   cancela_no_fim: false, modo: null, provedor: null, link_de_pagamento: null, assinaturas_vivas: 0, plano_agendado: null,
@@ -21,7 +21,6 @@ const EM_TESTE: DadosDoPainel = {
   assinatura: ASSINATURA_EM_TESTE,
   plano: PLANO,
   uso: { assentos: 1, canais: 2 },
-  gastoIaUsdCents: 120,
   planosParaTroca: [],
   fuso: null,
   checkout: { provedor: null, documentoDoCadastro: null },
@@ -39,7 +38,9 @@ describe("PainelDaAssinatura", () => {
     expect(screen.getByText(/^Teste grátis até /)).toBeTruthy();
     expect(container.querySelector('[data-uso="assentos"]')?.textContent).toBe("1 de 1");
     expect(container.querySelector('[data-uso="canais"]')?.textContent).toBe("2 · sem limite");
-    expect(container.querySelector('[data-uso="ia"]')?.textContent).toContain("US$");
+    // O custo da IA em dólar é interno: não aparece para a empresa.
+    expect(container.querySelector('[data-uso="ia"]')).toBeNull();
+    expect(container.textContent).not.toMatch(/US\$|(?<!R)\$/);
   });
 
   it("primeiro pagamento pendente é separado do atraso de renovação", () => {

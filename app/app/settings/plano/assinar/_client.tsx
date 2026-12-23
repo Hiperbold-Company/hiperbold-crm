@@ -234,7 +234,7 @@ function PacoteParaComprar({
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center justify-between gap-2">
           <span>{pacote.nome}</span>
-          <Badge variant="info">{formatarReais(pacote.precoCents, tagDoIdioma)}</Badge>
+          <Badge variant="info">{formatarReais(pacote.precoCents)}</Badge>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">

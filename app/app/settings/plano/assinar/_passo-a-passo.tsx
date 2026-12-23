@@ -412,7 +412,7 @@ export function AssinarPlanoPassoAPasso({
                     <div className="space-y-2">
                       <p>
                         <span className="block text-xs text-muted-foreground">{t("a partir de")}</span>
-                        <span className="text-2xl font-semibold">{formatarReais(p.priceMonthlyCents, tagDoIdioma)}</span>{" "}
+                        <span className="text-2xl font-semibold">{formatarReais(p.priceMonthlyCents)}</span>{" "}
                         <span className="text-sm text-muted-foreground">{t("por mês")}</span>
                       </p>
                       <p className="text-xs text-muted-foreground">
@@ -470,7 +470,7 @@ export function AssinarPlanoPassoAPasso({
                     onChange={() => escolherCiclo(opcao)}
                   />
                   <span className="font-medium">{rotuloDoCiclo[opcao]}</span>
-                  <span className="text-xl font-semibold">{formatarReais(precoDoCiclo(plano, opcao) as number, tagDoIdioma)}</span>
+                  <span className="text-xl font-semibold">{formatarReais(precoDoCiclo(plano, opcao) as number)}</span>
                   {opcao === "monthly" ? (
                     <span className="text-xs text-muted-foreground">{t("por mês")}</span>
                   ) : (
@@ -481,7 +481,7 @@ export function AssinarPlanoPassoAPasso({
                         </span>
                         {resumo.economiaCents > 0 && (
                           <span className="block text-xs font-medium text-success-fg">
-                            {t("Economia de")} {formatarReais(resumo.economiaCents, tagDoIdioma)} ({resumo.economiaPercentual}%){" "}
+                            {t("Economia de")} {formatarReais(resumo.economiaCents)} ({resumo.economiaPercentual}%){" "}
                             {t("em relação ao mensal")}
                           </span>
                         )}
@@ -560,7 +560,7 @@ export function AssinarPlanoPassoAPasso({
                       />
                       <span>
                         <span className="font-medium">
-                          {opcao.parcelas}x {formatarReais(opcao.parcelaCents, tagDoIdioma)}
+                          {opcao.parcelas}x {formatarReais(opcao.parcelaCents)}
                         </span>{" "}
                         <span className="text-muted-foreground">
                           {opcao.comJuros
@@ -569,11 +569,11 @@ export function AssinarPlanoPassoAPasso({
                         </span>
                         {ultimaDiferente && (
                           <span className="block text-xs text-muted-foreground">
-                            {t("última parcela")}: {formatarReais(opcao.ultimaParcelaCents, tagDoIdioma)}
+                            {t("última parcela")}: {formatarReais(opcao.ultimaParcelaCents)}
                           </span>
                         )}
                         <span className="block text-xs text-muted-foreground">
-                          {t("Total a pagar")}: {formatarReais(opcao.totalCents, tagDoIdioma)}
+                          {t("Total a pagar")}: {formatarReais(opcao.totalCents)}
                         </span>
                       </span>
                     </label>
@@ -633,7 +633,7 @@ export function AssinarPlanoPassoAPasso({
                 valor={
                   opcaoEscolhida && opcaoEscolhida.parcelas > 1 ? (
                     <>
-                      {opcaoEscolhida.parcelas}x{simulacaoDoCupom ? "" : ` ${formatarReais(opcaoEscolhida.parcelaCents, tagDoIdioma)}`}{" "}
+                      {opcaoEscolhida.parcelas}x{simulacaoDoCupom ? "" : ` ${formatarReais(opcaoEscolhida.parcelaCents)}`}{" "}
                       <span className="text-muted-foreground">
                         {opcaoEscolhida.comJuros
                           ? `${t("com juros de")} ${taxaMensalPercentual === null ? "" : taxaMensalPercentual.toLocaleString(tagDoIdioma)}% ${t("ao mês")}`
@@ -641,7 +641,7 @@ export function AssinarPlanoPassoAPasso({
                       </span>
                       {!simulacaoDoCupom && opcaoEscolhida.ultimaParcelaCents !== opcaoEscolhida.parcelaCents && (
                         <span className="block text-xs text-muted-foreground">
-                          {t("última parcela")}: {formatarReais(opcaoEscolhida.ultimaParcelaCents, tagDoIdioma)}
+                          {t("última parcela")}: {formatarReais(opcaoEscolhida.ultimaParcelaCents)}
                         </span>
                       )}
                     </>
@@ -657,7 +657,7 @@ export function AssinarPlanoPassoAPasso({
               <>
                 <div className="flex items-center justify-between gap-3 p-3" data-testid="resumo-preco-cheio">
                   <dt className="text-muted-foreground">{t("Preço cheio")}</dt>
-                  <dd className="text-muted-foreground line-through">{formatarReais(simulacaoDoCupom.precoCheioCents, tagDoIdioma)}</dd>
+                  <dd className="text-muted-foreground line-through">{formatarReais(simulacaoDoCupom.precoCheioCents)}</dd>
                 </div>
                 <div className="flex items-center justify-between gap-3 p-3" data-testid="resumo-cupom">
                   <dt>
@@ -665,7 +665,7 @@ export function AssinarPlanoPassoAPasso({
                     {simulacaoDoCupom.tipoDoDesconto === "percentual" && ` (${simulacaoDoCupom.valor}%)`}
                   </dt>
                   <div className="flex items-center gap-2">
-                    <dd className="font-medium text-success-fg">-{formatarReais(simulacaoDoCupom.descontoCents, tagDoIdioma)}</dd>
+                    <dd className="font-medium text-success-fg">-{formatarReais(simulacaoDoCupom.descontoCents)}</dd>
                     <Button
                       variant="ghost"
                       size="sm"
@@ -687,8 +687,7 @@ export function AssinarPlanoPassoAPasso({
                     ? simulacaoDoCupom.totalFinalCents
                     : opcaoEscolhida
                       ? opcaoEscolhida.totalCents
-                      : (precoDoCiclo(plano, ciclo) as number),
-                  tagDoIdioma,
+                      : (precoDoCiclo(plano, ciclo) as number)
                 )}
                 {ciclo === "monthly" && !simulacaoDoCupom && (
                   <span className="font-normal text-muted-foreground"> {t("por mês")}</span>
@@ -700,7 +699,7 @@ export function AssinarPlanoPassoAPasso({
           {simulacaoDoCupom && (
             <p className="text-sm text-muted-foreground" data-testid="cupom-renovacao">
               {t("O desconto vale só na primeira cobrança. A partir da renovação,")}{" "}
-              {formatarReais(simulacaoDoCupom.precoCheioCents, tagDoIdioma)}{" "}
+              {formatarReais(simulacaoDoCupom.precoCheioCents)}{" "}
               {ciclo === "monthly" ? t("por mês") : ciclo === "semiannual" ? t("por semestre") : t("por ano")}.
             </p>
           )}

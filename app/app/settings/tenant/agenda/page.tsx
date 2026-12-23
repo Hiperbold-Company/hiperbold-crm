@@ -136,12 +136,13 @@ export default async function TiposDeAgendamentoPage() {
           nome: `${t(c.display_name)}${c.phone_number && c.display_name !== c.phone_number ? ` · ${c.phone_number}` : ""}${c.status === "WORKING" ? "" : ` · ${rotuloDoEstadoDoCanal(c.status, t)}`}`,
         }))}
         erroModelos={erroModelos ? erroModelos.message : null}
-        // O rótulo leva o número dono: o modelo só sai por ele. Modelo de número
-        // que não está mais entre os canais da organização não é oferecido.
+        // O rótulo leva o número dono, ou os números, quando a conta oficial tem
+        // mais de um: o modelo só sai por eles. Modelo de número que não está mais
+        // entre os canais da organização não é oferecido.
         modelos={modelos.flatMap((m) => {
-          const canal = canais.find((c) => c.id === m.channel_session_id);
-          if (!canal) return [];
-          return [{ id: m.id, nome: `${m.name} (${m.language}) · ${t(canal.display_name)}` }];
+          const donos = canais.filter((c) => m.canalIds.includes(c.id));
+          if (donos.length === 0) return [];
+          return [{ id: m.id, nome: `${m.name} (${m.language}) · ${donos.map((c) => t(c.display_name)).join(", ")}` }];
         })}
         erroDeLeitura={erroTipos ? erroTipos.message : null}
         pessoas={(pessoas ?? []).map((p) => ({

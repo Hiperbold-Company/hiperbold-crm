@@ -26,6 +26,33 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { CHANNEL_PROVIDER_META } from "./capabilities";
 
+/** O que a posse de um modelo precisa saber da conexão. */
+export interface ConexaoDoModelo {
+  id: string;
+  provider: string | null;
+  meta_waba_id: string | null;
+  archived_at: string | null;
+}
+
+/**
+ * A MESMA regra das buscas deste arquivo, para quem já tem a linha do modelo na
+ * mão (achou por id): este modelo é desta conexão? As duas linhas têm de vir da
+ * mesma organização — quem consulta filtra. Conexão excluída não tem modelo, e
+ * conexão sem conta gravada não casa com linha sem conexão nenhuma.
+ */
+export function modeloEhDaConexao(
+  modelo: { channel_session_id: string | null; waba_id: string | null },
+  conexao: ConexaoDoModelo,
+): boolean {
+  if (conexao.archived_at) return false;
+  if (modelo.channel_session_id) return modelo.channel_session_id === conexao.id;
+  return (
+    conexao.provider === CHANNEL_PROVIDER_META &&
+    Boolean(conexao.meta_waba_id) &&
+    modelo.waba_id === conexao.meta_waba_id
+  );
+}
+
 export interface ChaveDaDefinicao {
   organizationId: string;
   name: string;

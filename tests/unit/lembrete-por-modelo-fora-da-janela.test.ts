@@ -13,6 +13,9 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CHANNEL_PROVIDER_META } from "@/lib/channels/capabilities";
+import { conferirDefinicao } from "@/lib/channels/conferir-definicao";
+import { sendTemplateForSession } from "@/lib/channels/meta/send-template-for-session";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 const m = vi.hoisted(() => ({
   enviar: vi.fn(),
@@ -203,6 +206,71 @@ describe("fora da janela de 24 h, o lembrete sai pelo modelo aprovado do número
     expect(m.audit).toHaveBeenCalledWith(
       expect.objectContaining({ metadata: expect.objectContaining({ enviados: 1, por_modelo: 1 }) }),
     );
+  });
+
+  /** Como o sync do número oficial direto grava: pela conta, sem conexão. */
+  const gravarPelaConta = () => {
+    modelo().channel_session_id = null;
+    modelo().waba_id = "conta-a";
+    modelo().contract_hash = "h";
+    linha("channel_sessions").meta_waba_id = "conta-a";
+  };
+
+  it("modelo do número oficial, gravado pela conta e sem conexão: sai, e chega à plataforma", async () => {
+    gravarPelaConta();
+    vi.stubEnv("META_PHONE_NUMBER_ID", "numero-1");
+    vi.stubEnv("META_SYSTEM_USER_TOKEN", "token-de-teste");
+    const rede = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify({ messages: [{ id: "wamid.1" }] }), { status: 200 }));
+    // Os dois passos REAIS que o envio de modelo faz neste canal: a conferência e
+    // o transporte, com o mesmo pedido que o cron montou.
+    m.enviar.mockImplementation(async (_db, ctx, corpo) => {
+      const pedido = {
+        organizationId: ctx.organization_id,
+        channelSessionId: String(corpo.conversation_id).replace("conversa-", ""),
+        name: corpo.template_name,
+        language: corpo.template_language,
+        values: corpo.template_values,
+      };
+      const db = createAdminClient();
+      expect(await conferirDefinicao(db, pedido)).not.toBeNull();
+      const id = await sendTemplateForSession(db, { ...pedido, sessionRef: "numero-1", to: "5511900000000" });
+      return { id, status: "sent" };
+    });
+    try {
+      const res = await rodar();
+      expect(await res.json()).toMatchObject({ data: { enviados: 1 } });
+      expect(rede).toHaveBeenCalledTimes(1);
+      const [url, init] = rede.mock.calls[0]!;
+      expect(String(url)).toContain("/numero-1/messages");
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        type: "template",
+        template: { name: "lembrete_da_consulta", language: { code: "pt_BR" } },
+      });
+      expect(linhas("agent_inbox_items")).toHaveLength(0);
+    } finally {
+      rede.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each([
+    ["de outra conta", () => (modelo().waba_id = "conta-b")],
+    ["da mesma conta em outra organização", () => (modelo().organization_id = "outra")],
+    ["em número sem conta gravada", () => (linha("channel_sessions").meta_waba_id = null)],
+    ["sem conta, em número sem conta", () => {
+      modelo().waba_id = null;
+      linha("channel_sessions").meta_waba_id = null;
+    }],
+  ])("modelo gravado pela conta, %s: não envia, não carimba, avisa a equipe", async (_caso, estragar) => {
+    gravarPelaConta();
+    estragar();
+    const res = await rodar();
+    expect(m.enviar).not.toHaveBeenCalled();
+    expect(reserva().reminder_sent_offsets_minutes).toEqual([]);
+    expect(linhas("agent_inbox_items")).toHaveLength(1);
+    expect(await motivos(res)).toMatchObject({ modelo_do_lembrete_indisponivel: 1 });
   });
 
   it("com a janela aberta segue o texto livre de sempre", async () => {

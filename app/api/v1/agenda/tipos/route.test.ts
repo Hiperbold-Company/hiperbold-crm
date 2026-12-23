@@ -1,4 +1,4 @@
-import { DEFAULT_CHANNEL_PROVIDER, CHANNEL_PROVIDER_WACALLS } from "@/lib/channels/capabilities";
+import { CHANNEL_PROVIDER_META, DEFAULT_CHANNEL_PROVIDER, CHANNEL_PROVIDER_WACALLS } from "@/lib/channels/capabilities";
 /**
  * LIGAR O LEMBRETE — a superfície que faltava, e as três coisas que ela promete.
  *
@@ -606,6 +606,37 @@ describe("modelo do lembrete fora da janela na API de tipos", () => {
     expect(res.status).toBe(422);
     expect((await corpoDeErro(res)).error.message).toMatch(/outro número/);
     expect(escritas).toHaveLength(0);
+  });
+
+  describe("modelo do número oficial, gravado pela conta e sem conexão", () => {
+    const oficial = { ...canalDaOrg, provider: CHANNEL_PROVIDER_META, meta_waba_id: "conta-a" };
+    const pedir = async (canal: Record<string, unknown>, over: Record<string, unknown> = {}) => {
+      authOk();
+      const rows = [linha({ id: TIPO_DA_ORG, organization_id: ORG })];
+      const { escritas } = makeAdmin(rows, [canal], [modelo({ channel_session_id: null, waba_id: "conta-a", ...over })]);
+      const { PATCH } = await import("./route");
+      const res = await PATCH(
+        req("PATCH", { id: TIPO_DA_ORG, reminder_channel_session_id: CANAL, reminder_meta_template_id: MODELO }),
+      );
+      return { res, rows, escritas };
+    };
+
+    it("PATCH aceita o modelo da mesma conta do número escolhido", async () => {
+      const { res, rows } = await pedir(oficial);
+      expect(res.status).toBe(200);
+      expect(rows[0]?.reminder_meta_template_id).toBe(MODELO);
+    });
+
+    it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+      ["de outra conta", oficial, { waba_id: "conta-b" }],
+      ["em número sem conta gravada", { ...oficial, meta_waba_id: null }, {}],
+      ["sem conta, em número sem conta", { ...oficial, meta_waba_id: null }, { waba_id: null }],
+      ["de outra organização", oficial, { organization_id: OUTRA_ORG }],
+    ])("PATCH recusa o modelo %s antes de escrever", async (_caso, canal, over) => {
+      const { res, escritas } = await pedir(canal, over);
+      expect(res.status).toBe(422);
+      expect(escritas).toHaveLength(0);
+    });
   });
 
   it("POST valida e persiste o modelo no nascimento do tipo", async () => {
