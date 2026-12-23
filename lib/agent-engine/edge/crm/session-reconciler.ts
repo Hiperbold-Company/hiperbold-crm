@@ -272,7 +272,7 @@ const SQL_AVISO_DA_PASSAGEM = `(m.metadata->>'ai_actor_id' is not distinct from 
  *
  * O instante: `force_human` e o silêncio não guardam quando foram ligados. Os dois
  * caminhos de passagem carimbam `last_handoff_at` na mesma escrita do silêncio, e a
- * devolução limpa os dois juntos. Pessoa que respondeu depois (no CRM ou no celular) cala
+ * devolução limpa os dois juntos. "Pausar IA" carimba `bot_paused_at`, que some com o silêncio. Pessoa que respondeu depois (no CRM ou no celular) cala
  * esta mensagem mesmo com o silêncio já vencido: a resposta é velha. A linha do celular só
  * prova isso junto da pausa que ela grava (`pausarIaPorAtendimentoManual` carimba
  * `last_handoff_at`): sozinha, pode ser o eco desta mesma mensagem. Saudação automática do
@@ -285,7 +285,7 @@ const SQL_IA_CALADA = `(m.sent_via = 'ai' and not ${SQL_DE_PESSOA}
   and (c.ai_opt_out or exists (
     select 1 from conversations v
     where v.organization_id = m.organization_id and v.contact_id = m.contact_id
-      and ((v.last_handoff_at > m.created_at and (c.force_human or v.bot_silenced_until > now()))
+      and ((greatest(v.last_handoff_at, v.bot_paused_at) > m.created_at and (c.force_human or v.bot_silenced_until > now()))
         or exists (
           select 1 from messages h
           where h.organization_id = v.organization_id and h.conversation_id = v.id

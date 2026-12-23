@@ -122,6 +122,40 @@ describe("fn_conversa_devolver_se_parada", () => {
     expect(comando()).toBe(COM_A_IA);
   });
 
+  /** A pausa pela tela, `minutos` atrás. O gatilho carimba sempre agora; a pausa antiga é gravada sem ele. */
+  function pausar(minutos = 0): void {
+    sql(`
+      update public.conversations set bot_silenced_until = 'infinity', bot_paused_at = '2001-01-01' where id = '${CONVERSA}';
+      alter table public.conversations disable trigger user;
+      update public.conversations set bot_paused_at = bot_paused_at - make_interval(mins => ${minutos}) where id = '${CONVERSA}';
+      alter table public.conversations enable trigger user;`);
+  }
+
+  it("IA pausada depois do corte numa conversa já parada: não devolve, com dono ou sem", () => {
+    pausar();
+    expect(linha("bot_paused_at > now() - interval '1 minute'")).toBe("t"); // relógio do banco, não o enviado
+    expect(devolver()).toBe("f");
+    expect(comando()).toBe(COM_A_PESSOA);
+    conversa({ dono: "null", status: "pending" });
+    pausar();
+    expect(devolver(null)).toBe("f");
+  });
+
+  it("pausa de antes do corte devolve, e a devolução apaga o horário dela", () => {
+    pausar(120);
+    expect(devolver()).toBe("t");
+    expect(comando()).toBe(COM_A_IA);
+    expect(linha("coalesce(bot_paused_at::text, '-')")).toBe("-");
+  });
+
+  it("outra escrita na conversa não renova o horário; soltar a conversa o apaga junto do silêncio", () => {
+    pausar(120);
+    sql(`update public.conversations set last_handoff_at = null, unread_count_for_assignee = 0 where id = '${CONVERSA}';`);
+    expect(linha("bot_paused_at < now() - interval '1 hour'")).toBe("t");
+    sql(`select public.fn_conversation_assign('${GOV_ORG}', '${CONVERSA}', null, 'release', '${GOV_AGENT_A}', true);`);
+    expect(linha("coalesce(bot_silenced_until::text, '-') || coalesce(bot_paused_at::text, '-')")).toBe("--");
+  });
+
   it("dono diferente do lido, relógio depois do corte, conversa encerrada e outra organização: não devolve", () => {
     expect(devolver(GOV_AGENT_B)).toBe("f");
     expect(devolver(null)).toBe("f");

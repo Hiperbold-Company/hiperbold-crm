@@ -22,8 +22,8 @@
  * ## Como o prazo conta
  *
  * A partir do ÚLTIMO SINAL HUMANO, não da passagem: o maior entre a passagem
- * (`last_handoff_at`), o "assumir" (`assigned_at`) e a última mensagem que
- * saiu (`last_outbound_at`). Enquanto a conversa está em handoff a IA não
+ * (`last_handoff_at`), o "assumir" (`assigned_at`), a pausa da IA
+ * (`bot_paused_at`) e a última mensagem que saiu (`last_outbound_at`). Enquanto a conversa está em handoff a IA não
  * envia, então toda saída nesse período é de gente — inclusive a feita pelo
  * celular, que a ingestão grava como `external_device`. Contar da passagem
  * interromperia um atendimento de 1h30 no meio, que é o pior desfecho
@@ -83,6 +83,8 @@ export interface ConversaEmHandoff {
   /** Por que a IA saiu (ex.: `interlocutor_automatico`). Opcional: leitores antigos não pedem. */
   last_handoff_reason?: string | null;
   last_handoff_at: string | null;
+  /** Quando uma pessoa pausou a IA nesta conversa (migration 1312). */
+  bot_paused_at: string | null;
   last_outbound_at: string | null;
   status_changed_at: string | null;
 }
@@ -127,6 +129,7 @@ export function ultimoSinalHumanoMs(c: ConversaEmHandoff): number | null {
   const candidatos = [
     epoch(c.last_handoff_at),
     epoch(c.assigned_at),
+    epoch(c.bot_paused_at),
     epoch(c.last_outbound_at),
   ].filter((t): t is number => t !== null);
   if (candidatos.length === 0) {

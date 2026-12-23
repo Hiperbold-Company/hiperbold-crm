@@ -108,6 +108,10 @@ const entrada = () =>
 /** A entrega do rodízio pela porta real: `fn_channel_routing_claim` chama esta mesma função com `routing`. */
 const entregar = () => query("select * from public.fn_conversation_assign($1,$2,$3,'routing')", [org, CONVERSA, ana]);
 
+/** A escrita da rota `pause-ai`. */
+const pausar = () =>
+  query("update public.conversations set bot_silenced_until='infinity', bot_paused_at=now() where id=$1", [CONVERSA]);
+
 /** O cron roda 10 min depois da entrega (prazo 5): o relógio anda pelo `agora`, sem recuar dado. */
 const DEPOIS_DO_PRAZO = 10 * 60_000;
 
@@ -154,7 +158,7 @@ beforeEach(async () => {
        (id, organization_id, contact_id, channel_session_id, status, assigned_to_user_id, assignee_kind, assigned_at)
      values ($1,$2,$3,$4,'open',null,null,null)
      on conflict (id) do update set status='open', assigned_to_user_id=null,
-       assignee_kind=null, assigned_at=null, metadata='{}'::jsonb`,
+       assignee_kind=null, assigned_at=null, bot_silenced_until=null, metadata='{}'::jsonb`,
     [CONVERSA, org, CONTATO, canal],
   );
   await query("delete from public.messages where conversation_id=$1", [CONVERSA]);
@@ -188,6 +192,25 @@ describe("rodizio-devolucao confere a resposta no momento de soltar", () => {
 
   it("controle: resposta humana de ANTES da entrega não segura a devolução", async () => {
     await saida("user");
+    await entregar();
+    const r = await rodarCron();
+    expect(r.devolvidas).toBe(1);
+    expect((await conversa()).assigned_to_user_id).toBeNull();
+  });
+
+  it("IA pausada depois da entrega: a conversa fica com quem está, e a pausa também", async () => {
+    await entregar();
+    const r = await rodarCron(pausar);
+    expect(r.devolvidas).toBe(0);
+    const c = await conversa();
+    expect(c.assigned_to_user_id).toBe(ana);
+    const { rows } = await query("select bot_silenced_until, bot_paused_at from conversations where id=$1", [CONVERSA]);
+    expect(rows[0].bot_silenced_until).not.toBeNull();
+    expect(rows[0].bot_paused_at).not.toBeNull();
+  });
+
+  it("controle: IA pausada ANTES da entrega não segura a devolução", async () => {
+    await pausar();
     await entregar();
     const r = await rodarCron();
     expect(r.devolvidas).toBe(1);
