@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import pg from "pg";
 
@@ -1011,7 +1011,17 @@ describe("a falha depois da aprovação aparece na Central", () => {
     await rodarFila(c.contato, {
       canalReal: true,
       podeFalhar: true,
-      passos: [{ textos: [A(c)] }, { antes: () => ganhar(c), textos: [B(c)] }],
+      passos: [
+        { textos: [A(c)] },
+        {
+          antes: async () => {
+            // Aqui não há WAHA, e a primeira fica retida: sem isto, ela não teria saído.
+            await pool.query(`update messages set status = 'sent', metadata = metadata - 'queued_reason' where conversation_id = $1`, [c.conversa]);
+            await ganhar(c);
+          },
+          textos: [B(c)],
+        },
+      ],
     });
     expect(await saidas(c)).toBe(2);
     expect(await naoEnviadas(c)).toEqual([]);
@@ -1176,7 +1186,7 @@ describe("a sugestão de uma retomada confere o negócio na aprovação e no env
     await pool.query(`update ai_reply_drafts set status = 'pending', original_body = $2, edited_body = $2 where id = $1`, [rows[0]!.id, corpo]);
   }
 
-  async function aprovar(c: Caso, body?: string) {
+  async function aprovar(c: Caso, body?: string, action: "approve" | "reject" = "approve") {
     const s = await sugestao(c);
     const antes = mocks.banco;
     mocks.banco = comSessao;
@@ -1184,7 +1194,7 @@ describe("a sugestão de uma retomada confere o negócio na aprovação e no env
       const res = await respostas.POST(
         new NextRequest("http://local/x", {
           method: "POST",
-          body: JSON.stringify({ action: "approve", revision: s.revision, body: body ?? s.original_body }),
+          body: JSON.stringify({ action, revision: s.revision, body: body ?? s.original_body }),
         }),
         { params: Promise.resolve({ id: s.id }) },
       );
@@ -1297,10 +1307,285 @@ describe("a sugestão de uma retomada confere o negócio na aprovação e no env
     const { rows } = await pool.query<{ generation_token: string }>(`select generation_token from ai_reply_drafts where id = $1`, [s.id]);
     await pool.query(
       `insert into job_queue (id, organization_id, contact_id, kind, status, payload)
-       values ($1,$2,$3,'followup_turn','done', jsonb_build_object('source','reactivation','proposal_id',gen_random_uuid(),'reply_draft_id',$4::text))`,
-      [rows[0]!.generation_token, OUTRA_ORG, contatoAlheio, s.id],
+       values ($1,$2,$3,'followup_turn','done', jsonb_build_object('source','reactivation','proposal_id',gen_random_uuid(),'reply_draft_id',$4::text,
+         'reply_draft_token',$5::text,'reply_draft_autoria',$5::text))`,
+      [crypto.randomUUID(), OUTRA_ORG, contatoAlheio, s.id, rows[0]!.generation_token],
     );
     expect(await retomadasEncerradasDaSugestao(pool, { organizationId: ORG, draftId: s.id })).toEqual([]);
     expect((await aprovar(comum)).status).toBe(200);
+  });
+
+  it("a retomada de um negócio foi rejeitada e a de outro escreveu de novo: vale o negócio de quem escreveu", async () => {
+    const c = await sugestaoDeRetomada();
+    expect((await aprovar(c, undefined, "reject")).status).toBe(200);
+    const outro = await outroNegocio(c);
+    expect((await decidir(outro)).envio_agendado).toBe(true);
+    await disparar();
+    await rodarFila(c.contato);
+    expect((await sugestao(c)).status).toBe("pending");
+    // O primeiro negócio segue aberto, mas o texto que está ali não é dele.
+    await ganhar(outro);
+    expect((await aprovar(c)).status).toBe(409);
+    expect(await naoEnviadas(outro)).toEqual([NAO_ENVIADA]);
+    expect(await naoEnviadas(c)).toEqual([]);
+  });
+
+  it("nova tentativa do mesmo trabalho: a escrita atrasada da velha não derruba a nova", async () => {
+    const c = await novoCaso();
+    await decidir(c);
+    await disparar();
+    const token = async () =>
+      (await pool.query<{ t: string }>(`select generation_token as t from ai_reply_drafts where conversation_id = $1`, [c.conversa])).rows[0]!.t;
+    let velho = "";
+    const job = await rodarFila(c.contato, {
+      podeFalhar: true,
+      enquantoEscreve: async () => {
+        velho = await token();
+        throw new Error("o modelo caiu");
+      },
+    });
+    await pool.query(`update job_queue set status = 'pending', run_after = now(), locked_by = null, locked_at = null, attempts = 0 where id = $1`, [job]);
+    await rodarFila(c.contato, {
+      enquantoEscreve: async () => {
+        expect(await token()).not.toBe(velho);
+        // O que `generateReplyDraft` da tentativa velha escreveria ao falhar agora.
+        const { rowCount } = await pool.query(
+          `update ai_reply_drafts set status = 'failed' where conversation_id = $1 and generation_token = $2 and status = 'generating'`,
+          [c.conversa, velho],
+        );
+        expect(rowCount).toBe(0);
+      },
+    });
+    expect((await sugestao(c)).status).toBe("pending");
+    await ganhar(c);
+    expect((await aprovar(c)).status).toBe(409);
+  });
+
+  it("outra pessoa decidiu no meio do clique: o histórico não ganha uma recusa que não houve", async () => {
+    const c = await sugestaoDeRetomada();
+    await ganhar(c);
+    const outra = await pool.connect();
+    try {
+      await outra.query("begin");
+      await outra.query(`update ai_reply_drafts set status = 'dismissed', revision = revision + 1 where conversation_id = $1`, [c.conversa]);
+      const clique = aprovar(c);
+      // O clique já leu a sugestão como pendente e espera a linha.
+      await vi.waitFor(
+        async () => {
+          const { rows } = await pool.query(
+            `select 1 from pg_stat_activity where wait_event_type = 'Lock' and query like 'update ai_reply_drafts set status = ''failed''%'`,
+          );
+          expect(rows).toHaveLength(1);
+        },
+        { timeout: 10_000, interval: 50 },
+      );
+      await outra.query("commit");
+      expect(await clique).toMatchObject({ status: 409, erro: { code: "reply_context_stale" } });
+    } finally {
+      outra.release();
+    }
+    expect(await naoEnviadas(c)).toEqual([]);
+    expect((await sugestao(c)).status).toBe("dismissed");
+    expect(mocks.audit).not.toHaveBeenCalledWith(expect.objectContaining({ action: "ai_reply.closed_without_deal" }));
+  });
+
+  it("a recusa na aprovação fica na auditoria, com quem clicou", async () => {
+    const c = await sugestaoDeRetomada();
+    await ganhar(c);
+    await aprovar(c);
+    expect(mocks.audit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "ai_reply.closed_without_deal",
+        organizationId: ORG,
+        actorUserId: USUARIO,
+        resourceId: (await sugestao(c)).id,
+      }),
+    );
+  });
+
+  /**
+   * A conexão caiu: a mensagem fica retida e quem a manda é o vigia, às vezes horas depois
+   * e com o trabalho já concluído. Aqui o envio não tem WAHA configurado, e por isso retém;
+   * o vigia é o real, com um WAHA falso.
+   */
+  describe("a mensagem que esperou a conexão", () => {
+    const pedidos: string[] = [];
+    const conexao = (status: string) => pool.query(`update channel_sessions set status = $2 where id = $1`, [CANAL, status]);
+
+    beforeEach(async () => {
+      pedidos.length = 0;
+      await pool.query(`delete from messages where status = 'queued'`);
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+        pedidos.push((JSON.parse(String(init?.body)) as { text: string }).text);
+        return new Response(JSON.stringify({ id: { id: `3EB0${crypto.randomUUID()}` } }), { status: 201 });
+      });
+    });
+    afterEach(async () => {
+      vi.restoreAllMocks();
+      await conexao("WORKING");
+    });
+
+    /** A conexão volta e o vigia passa. */
+    async function vigia(banco: pg.Pool = pool) {
+      await conexao("WORKING");
+      const { redriveQueued } = await import("@/lib/agent-engine/edge/crm/session-reconciler");
+      return redriveQueued(
+        banco,
+        {
+          wahaBaseUrl: "http://waha.local", wahaApiKey: "k", intervalMs: 1000,
+          redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0,
+          agora: () => new Date("2026-12-21T15:00:00Z"),
+        },
+        m.logger.createLogger(),
+      );
+    }
+    const linhas = async (c: Caso) =>
+      (
+        await pool.query<{ body: string; status: string; error_code: string | null }>(
+          `select body, status, error_code from messages
+            where organization_id = $1 and conversation_id = $2 and direction = 'outbound' order by created_at`,
+          [ORG, c.conversa],
+        )
+      ).rows;
+    const A = (c: Caso) => `Oi! O pedido ${c.contato.slice(0, 8)} ainda está de pé?`;
+    const B = (c: Caso) => `Separei três horários para a visita ${c.negocio.slice(0, 8)}, qual prefere?`;
+
+    /** Retomada automática cujas mensagens ficaram retidas. */
+    async function retida(textos: (c: Caso) => string[] = (c) => [A(c)]) {
+      await pool.query(`update ai_agents set operation_mode = 'automatic' where id = $1`, [AGENTE]);
+      const c = await novoCaso();
+      await decidir(c);
+      await disparar();
+      const job = await rodarFila(c.contato, { canalReal: true, passos: textos(c).map((t) => ({ textos: [t] })) });
+      expect((await linhas(c)).map((l) => l.status)).toEqual(textos(c).map(() => "queued"));
+      return { c, job };
+    }
+    /** Sugestão aprovada cuja mensagem ficou retida. */
+    async function aprovadaRetida() {
+      const c = await sugestaoDeRetomada();
+      expect((await aprovar(c)).status).toBe(200);
+      const job = await enviar(c);
+      expect(await linhas(c)).toMatchObject([{ status: "queued" }]);
+      return { c, job };
+    }
+    /** Mensagem comum da IA, retida, de outro contato. */
+    async function comum() {
+      const c = await novoCaso();
+      const texto = `Resposta comum ${c.contato.slice(0, 8)}`;
+      await pool.query(
+        `insert into messages (organization_id, conversation_id, channel_session_id, contact_id, type, direction, status, body, sent_via, sent_at, metadata)
+         values ($1,$2,$3,$4,'text','outbound','queued',$5,'ai',now(),'{"queued_reason":"channel_session_not_working"}')`,
+        [ORG, c.conversa, CANAL, c.contato, texto],
+      );
+      return texto;
+    }
+    const encerrada = { status: "failed", error_code: "retomada_sem_negocio" };
+
+    it.each(FECHAMENTOS)("retomada automática, negócio %s na espera: não sai, e o negócio conta o motivo", async (nome, fechar) => {
+      const { c } = await retida();
+      await fechar(c);
+      const texto = await comum();
+      expect(await vigia()).toBe(1);
+      expect(pedidos).toEqual([texto]);
+      expect(await linhas(c)).toMatchObject([encerrada]);
+      expect(await naoEnviadas(c)).toEqual(nome === "excluído" ? [] : [NAO_ENVIADA]);
+      expect(await avisos(c.contato)).toEqual([]);
+    });
+
+    it("sugestão aprovada, negócio ganho na espera: não sai, e a sugestão termina com o motivo", async () => {
+      const { c, job } = await aprovadaRetida();
+      await ganhar(c);
+      await vigia();
+      expect(pedidos).toEqual([]);
+      expect(await linhas(c)).toMatchObject([encerrada]);
+      await pool.query(`update job_queue set run_after = now() where id = $1`, [job]);
+      await enviar(c);
+      expect(pedidos).toEqual([]);
+      expect(await sugestao(c)).toMatchObject({ status: "failed", error_code: "retomada_sem_negocio" });
+      expect(await naoEnviadas(c)).toEqual([NAO_ENVIADA]);
+    });
+
+    it("sugestão aprovada, o trabalho volta antes do vigia: a linha retida se encerra junto", async () => {
+      const { c, job } = await aprovadaRetida();
+      await ganhar(c);
+      await pool.query(`update job_queue set run_after = now() where id = $1`, [job]);
+      await enviar(c);
+      expect(await linhas(c)).toMatchObject([encerrada]);
+      expect(await sugestao(c)).toMatchObject({ status: "failed", error_code: "retomada_sem_negocio" });
+      await vigia();
+      expect(pedidos).toEqual([]);
+    });
+
+    it("sugestão aprovada cujo trabalho já se encerrou porque a conexão caiu: a linha dela também não sai", async () => {
+      const { c, job } = await aprovadaRetida();
+      await conexao("STOPPED");
+      await pool.query(`update job_queue set run_after = now() where id = $1`, [job]);
+      await enviar(c);
+      expect(await sugestao(c)).toMatchObject({ status: "stale" });
+      expect(await linhas(c)).toMatchObject([{ status: "queued" }]);
+      await ganhar(c);
+      await vigia();
+      expect(pedidos).toEqual([]);
+      expect(await linhas(c)).toMatchObject([encerrada]);
+      expect(await naoEnviadas(c)).toEqual([NAO_ENVIADA]);
+    });
+
+    it("negócio aberto: as duas origens saem, uma vez cada", async () => {
+      const { c } = await retida();
+      await vigia();
+      await pool.query(`update ai_agents set operation_mode = 'assisted' where id = $1`, [AGENTE]);
+      const aprovada = await aprovadaRetida();
+      await vigia();
+      await vigia();
+      expect(pedidos).toEqual([A(c), (await sugestao(aprovada.c)).original_body]);
+      expect(await naoEnviadas(c)).toEqual([]);
+    });
+
+    it("duas mensagens, a primeira já saiu: a segunda não é cortada", async () => {
+      const { c } = await retida((x) => [A(x), B(x)]);
+      // Como o vigia deixa: a mensagem enviada, o recibo ainda 'queued'.
+      await pool.query(`update messages set status = 'sent', metadata = metadata - 'queued_reason' where conversation_id = $1 and body = $2`, [c.conversa, A(c)]);
+      await ganhar(c);
+      await vigia();
+      expect(pedidos).toEqual([B(c)]);
+      expect(await naoEnviadas(c)).toEqual([]);
+    });
+
+    it("duas mensagens retidas e nenhuma saiu: nenhuma sai, e o motivo entra uma vez", async () => {
+      const { c } = await retida((x) => [A(x), B(x)]);
+      await ganhar(c);
+      await vigia();
+      expect(pedidos).toEqual([]);
+      expect(await linhas(c)).toMatchObject([encerrada, encerrada]);
+      expect(await naoEnviadas(c)).toEqual([NAO_ENVIADA]);
+    });
+
+    it("a primeira ficou retida e o negócio fechou no mesmo turno: a segunda não sai nem a primeira depois", async () => {
+      await pool.query(`update ai_agents set operation_mode = 'automatic' where id = $1`, [AGENTE]);
+      const c = await novoCaso();
+      await decidir(c);
+      await disparar();
+      await rodarFila(c.contato, { canalReal: true, passos: [{ textos: [A(c)] }, { antes: () => ganhar(c), textos: [B(c)] }] });
+      expect(await linhas(c)).toMatchObject([{ body: A(c), ...encerrada }]);
+      await vigia();
+      expect(pedidos).toEqual([]);
+      expect(await naoEnviadas(c)).toEqual([NAO_ENVIADA]);
+    });
+
+    it("a conferência falhou: a retomada espera a próxima passada, e a mensagem comum sai", async () => {
+      const { c } = await retida();
+      await ganhar(c);
+      const texto = await comum();
+      const comFalha = {
+        query: (sql: string, valores?: unknown[]) =>
+          sql.includes("from crm_lead_reactivations") ? Promise.reject(new Error("banco fora")) : pool.query(sql, valores),
+      } as unknown as pg.Pool;
+      await vigia(comFalha);
+      expect(pedidos).toEqual([texto]);
+      expect(await linhas(c)).toMatchObject([{ status: "queued" }]);
+      await vigia();
+      expect(pedidos).toEqual([texto]);
+      expect(await linhas(c)).toMatchObject([encerrada]);
+    });
   });
 });

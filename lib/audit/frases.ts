@@ -32,6 +32,7 @@ export const FRASES_DA_AUDITORIA: Readonly<Record<string, string>> = {
   "lead.bulk_action": "Fez uma ação em vários negócios de uma vez",
   "lead.imported": "Importou negócios",
   "lead.tags_changed": "Mudou as tags de um negócio",
+  "ai_reply.closed_without_deal": "Tentou aprovar uma retomada de negócio que não está mais aberto",
   "contact.created": "Criou um contato",
   "contact.updated": "Alterou um contato",
   "contact.deleted": "Excluiu um contato",

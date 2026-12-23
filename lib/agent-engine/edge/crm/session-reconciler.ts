@@ -38,6 +38,7 @@ import { canalDesativado } from '@/lib/channels/desativado';
 import { fraseDaFalhaDeCanal } from '@/lib/channels/frases-de-falha';
 import { traduzir } from '@/lib/i18n/dicionario';
 import { normalizarIdioma } from '@/lib/i18n/idiomas';
+import { encerrarMensagemRetidaSemNegocio, type RetomadaDeOrigem } from '@/lib/atendimento/negocio-da-retomada';
 import { MARCA_DE_AVISO, MARCA_DE_JANELA } from '@/lib/messaging/linha-em-espera';
 
 import { sqlNaoEhRespostaAutomatica } from '@/lib/escalacao/resposta-automatica-do-app';
@@ -217,6 +218,8 @@ interface LinhaTravada extends ChannelKnobsRow {
   pessoa_assumiu: boolean;
   ia_calada: boolean;
   tentativas: string | null;
+  /** O trabalho que pediu o envio, só quando pode ser de uma retomada. */
+  origem?: RetomadaDeOrigem | null;
 }
 
 /** Quantas vezes o provedor pode recusar o reenvio antes de a mensagem falhar. */
@@ -234,6 +237,13 @@ const sqlVeioDoJob = (kinds: string): string => `exists (
   select 1 from send_ledger l
   join job_queue j on j.id = l.job_id and j.organization_id = l.organization_id
   where l.id = m.id and l.organization_id = m.organization_id and j.kind in (${kinds}))`;
+
+/** Vem na própria trava: a mensagem que não é de retomada não paga consulta a mais. */
+const SQL_ORIGEM = `(select jsonb_build_object('id', j.id, 'organization_id', j.organization_id,
+    'contact_id', j.contact_id, 'kind', j.kind, 'payload', j.payload)
+  from send_ledger l join job_queue j on j.id = l.job_id and j.organization_id = l.organization_id
+ where l.id = m.id and l.organization_id = m.organization_id
+   and (j.kind = 'approved_reply' or (j.kind = 'followup_turn' and j.payload->>'source' = 'reactivation')))`;
 
 const SQL_DE_PESSOA = '(m.sent_on_behalf_of_user_id is not null or m.sent_by_user_id is not null)';
 
@@ -822,7 +832,7 @@ export async function redriveQueued(
          )
          select s.metadata, c.phone_number, public.fn_org_operante(m.organization_id) as operante,
                 c.is_blocked, ${SQL_PESSOA_ASSUMIU} as pessoa_assumiu,
-                ${SQL_IA_CALADA} as ia_calada,
+                ${SQL_IA_CALADA} as ia_calada, ${SQL_ORIGEM} as origem,
                 m.metadata->>'${CONTADOR_DE_TENTATIVAS}' as tentativas, ${COLUNAS_DOS_KNOBS}
          from travada m
          join channel_sessions s on s.id = m.channel_session_id and s.organization_id = m.organization_id
@@ -863,6 +873,12 @@ export async function redriveQueued(
       if (atual.pessoa_assumiu || atual.ia_calada) {
         await encerrar(pool, m, MOTIVO_PESSOA_ASSUMIU_A_CONVERSA, 'Encerrado porque uma pessoa assumiu a conversa');
         log.info('watchdog: reenvio bloqueado — uma pessoa assumiu a conversa', { message_id: m.id });
+        continue;
+      }
+      // Retomada (ou a sugestão dela) cujo negócio fechou na espera. Sem conseguir ler, cai
+      // no catch como as outras releituras: não sai agora, volta à fila, e o lote segue.
+      if (atual.origem && (await encerrarMensagemRetidaSemNegocio(pool, m.id, atual.origem, log))) {
+        log.info('watchdog: reenvio bloqueado — o negócio da retomada não está mais aberto', { message_id: m.id });
         continue;
       }
       // Canal PAUSADO pelo operador: a fila de antes da pausa não sai por aqui.

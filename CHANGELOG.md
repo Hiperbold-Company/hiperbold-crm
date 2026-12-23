@@ -19,7 +19,8 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 - **Sugestão de retomada não sai para negócio que já fechou** Quando a IA só sugere e a equipe aprova, a mensagem para retomar um contato agora confere o
   negócio na hora da aprovação e de novo na hora do envio. Se ele foi ganho, perdido, excluído ou
   trocou de contato, a mensagem não sai, quem aprovou vê o motivo na conversa e o histórico do
-  negócio registra o que houve. As outras sugestões continuam como antes.
+  negócio registra o que houve. O mesmo vale para a retomada, automática ou aprovada, que
+  esperava a conexão do WhatsApp voltar. As outras sugestões e mensagens continuam como antes.
 
 ## [2.35.2] — 2026-12-23
 

@@ -286,6 +286,8 @@ export const AUDIT_ACTIONS = [
   "ai_reply.generated",
   "ai_reply.approved",
   "ai_reply.rejected",
+  /** A sugestão de retomada se encerrou na aprovação: o negócio não está mais aberto. */
+  "ai_reply.closed_without_deal",
   "ai_agent.reverted",
   "ai.dispatcher_run",
   "ai.pacing_knobs_updated",

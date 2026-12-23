@@ -20,6 +20,7 @@ const FRASES_DA_CONVERSA: Record<string, string> = {
   org_suspensa: "Envio automático bloqueado: a organização está suspensa.",
   contato_bloqueado: "Contato bloqueou o atendimento.",
   pessoa_assumiu_a_conversa: "Encerrado porque uma pessoa assumiu a conversa",
+  retomada_sem_negocio: "Retomada não enviada: o negócio fechou ou mudou de contato.",
   channel_archived: "Este número foi excluído da Central de Conexões.",
 };
 
