@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "titulo": "Recursos opcionais — a área única",
-  "descricao": "Pedido do mantenedor (doc 73, desenho no doc 80): um lugar que mostra tudo o que se liga e desliga, se está ligado e onde se ajusta. Só leitura — quem grava continua sendo a tela de cada assunto. O laço de retorno é o teste: recurso novo com porta no menu que não esteja no catálogo reprova o CI.",
+  "descricao": "Pedido do mantenedor (doc 73, desenho no doc 80): um lugar que mostra tudo o que se liga e desliga, se está ligado e onde se ajusta. Quem grava é a tela de cada assunto; só as funções sem tela própria (FUNCOES_OPCIONAIS) se ligam nesta lista. O laço de retorno é o teste: recurso novo com porta no menu que não esteja no catálogo reprova o CI.",
   "lanes": [
     {
       "id": "fontes",
@@ -103,9 +103,17 @@
       "id": "telaEmpresa",
       "lane": "telas",
       "label": "/app/settings/recursos",
-      "sublabel": "Configurações › Sua empresa · manager+ · Ajustar leva à tela da chave",
+      "sublabel": "Configurações › Sua empresa · manager+ · Ajustar leva à tela da chave; função sem tela própria liga aqui",
       "type": "ui",
       "dot": "emerald"
+    },
+    {
+      "id": "definirfuncao",
+      "lane": "nucleo",
+      "label": "definirFuncaoOpcional",
+      "sublabel": "app/actions/settings · admin · lista fechada (FUNCOES_OPCIONAIS) · audita crm.funcao_opcional_alterada",
+      "type": "lib",
+      "dot": "violet"
     },
     {
       "id": "teste",
@@ -282,6 +290,18 @@
       "from": "testeporta",
       "to": "interfacemenu",
       "label": "módulo ligado acende no preset enxuto"
+    },
+    {
+      "id": "e22",
+      "from": "telaEmpresa",
+      "to": "definirfuncao",
+      "label": "interruptor da função sem tela própria"
+    },
+    {
+      "id": "e23",
+      "from": "definirfuncao",
+      "to": "settings",
+      "label": "grava a chave da função (crm.registrar_venda)"
     }
   ]
 }

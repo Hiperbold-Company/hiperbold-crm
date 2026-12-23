@@ -25,6 +25,8 @@ interface Props {
   moeda: string | null;
   /** `negocios.registrar`. A rota cobra de novo: esconder o controle é cortesia. */
   podeRegistrar: boolean;
+  /** "Registrar venda" ligada na empresa. Desligada, a lista e a exclusão ficam; o botão, não. */
+  registroLigado: boolean;
   /** O valor do negócio já Ganho que a primeira venda preserva (`fechamentoDoNegocio`). */
   fechamento?: FechamentoDoNegocio | null;
   /** A ficha está aberta? Fechada, nada é pedido ao servidor. */
@@ -32,7 +34,7 @@ interface Props {
 }
 
 /** As VENDAS registradas do negócio, dentro da ficha: lista, total e o botão de registrar outra. */
-export function VendasDoNegocio({ leadId, titulo, moeda, podeRegistrar, fechamento, aberto }: Props) {
+export function VendasDoNegocio({ leadId, titulo, moeda, podeRegistrar, registroLigado, fechamento, aberto }: Props) {
   const t = useT();
   const rd = useMarcaDoPipeline();
   const moedaDoNegocio = moeda ?? MOEDA_PADRAO;
@@ -45,7 +47,7 @@ export function VendasDoNegocio({ leadId, titulo, moeda, podeRegistrar, fechamen
       {vendas ? (
         vendas.length === 0 ? (
           <p className="text-xs text-text-muted" data-testid="vendas-vazio">
-            {podeRegistrar
+            {podeRegistrar && registroLigado
               ? t("Nenhuma venda registrada. Registre a primeira para ela contar na meta, mesmo sem marcar o negócio como ganho.")
               : t("Nenhuma venda registrada neste negócio.")}
           </p>
@@ -95,7 +97,7 @@ export function VendasDoNegocio({ leadId, titulo, moeda, podeRegistrar, fechamen
         </div>
       )}
 
-      {podeRegistrar && (
+      {podeRegistrar && registroLigado && (
         <Button
           type="button"
           size="sm"

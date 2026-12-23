@@ -34,6 +34,7 @@ vi.mock("@hello-pangea/dnd", () => ({
 }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (texto: string) => texto }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
+  useActiveOrg: () => null,
   // Mover de etapa exige as duas: o papel (`pipeline.move_card`) e a permissão por perfil
   // (`negocios.mover`, Configurações › Equipe).
   usePermission: (chave: string) =>

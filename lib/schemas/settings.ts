@@ -790,6 +790,13 @@ export const crmSettingsSchema = z
      */
     pos_venda_dias: z.number().int().min(0).max(365).catch(0),
     /**
+     * `registrar_venda`: a função "Registrar venda" (mais de uma venda no mesmo
+     * negócio, migration 1305). NASCE DESLIGADA e só o booleano `true` liga.
+     * Desligar esconde o registro e a rota recusa venda nova; as vendas já
+     * gravadas continuam contando na meta, nos relatórios e no valor do negócio.
+     */
+    registrar_venda: z.boolean().catch(false),
+    /**
      * `transcrever_audios` (decisão do dono do produto, 25/11/2026): o áudio
      * recebido vira texto na conversa e o agente de IA lê a transcrição.
      *
@@ -823,6 +830,7 @@ export const crmSettingsSchema = z
     avisar_transferencia_no_whatsapp: true,
     cliente_pela_venda: false,
     pos_venda_dias: 0,
+    registrar_venda: false,
     transcrever_audios: true,
     tag_de_contato_novo: undefined,
   });
@@ -967,6 +975,15 @@ export function regrasDeCliente(settings: unknown): RegrasDeCliente {
 /** A regra "cliente pela venda" está ligada nesta organização? Nunca lança. */
 export function clientePelaVendaLigado(settings: unknown): boolean {
   return regrasDeCliente(settings).pelaVenda;
+}
+
+/** A função "Registrar venda" está ligada nesta organização? Nunca lança. */
+export function registrarVendaLigado(settings: unknown): boolean {
+  const crm =
+    settings && typeof settings === "object" && !Array.isArray(settings)
+      ? (settings as Record<string, unknown>).crm
+      : undefined;
+  return crmSettingsSchema.parse(crm ?? {}).registrar_venda === true;
 }
 
 /**

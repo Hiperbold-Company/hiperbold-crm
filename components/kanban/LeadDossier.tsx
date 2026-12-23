@@ -175,6 +175,7 @@ export function LeadDossier({
     },
   };
   const activeOrg = useActiveOrg();
+  const registroDeVendaLigado = activeOrg?.registrar_venda === true;
   const podeCriarProposta =
     user.is_platform_admin || (activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager) || false;
   // A MESMA régua do arrasto e do "Mover para…" do card (`KanbanCardActions`).
@@ -436,22 +437,27 @@ export function LeadDossier({
           <OrigemDoNegocio leadId={open ? lead.id : null} />
         </SecaoDoDossie>
 
-        {/* As VENDAS registradas, antes dos campos: enquanto houver venda, o Valor do negócio é a soma delas. */}
-        <SecaoDoDossie
-          id="vendas"
-          titulo={t("Vendas")}
-          recolhida={fechadas.has("vendas")}
-          aoAlternar={alternar}
-        >
-          <VendasDoNegocio
-            leadId={lead.id}
-            titulo={lead.title}
-            moeda={lead.currency}
-            podeRegistrar={podeRegistrarVenda}
-            fechamento={fechamentoDoNegocio(lead)}
-            aberto={open}
-          />
-        </SecaoDoDossie>
+        {/* As VENDAS registradas, antes dos campos: enquanto houver venda, o Valor do negócio é a soma delas.
+            Função opcional da empresa: desligada, a seção só fica no negócio que já tem venda, sem o botão de
+            registrar — as vendas continuam contando e precisam poder ser vistas e excluídas. */}
+        {(registroDeVendaLigado || lead.valor_pelas_vendas === true) && (
+          <SecaoDoDossie
+            id="vendas"
+            titulo={t("Vendas")}
+            recolhida={fechadas.has("vendas")}
+            aoAlternar={alternar}
+          >
+            <VendasDoNegocio
+              leadId={lead.id}
+              titulo={lead.title}
+              moeda={lead.currency}
+              podeRegistrar={podeRegistrarVenda}
+              registroLigado={registroDeVendaLigado}
+              fechamento={fechamentoDoNegocio(lead)}
+              aberto={open}
+            />
+          </SecaoDoDossie>
+        )}
 
         {/* ③ Dados do negócio — o que se PREENCHE. */}
         <SecaoDoDossie

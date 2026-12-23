@@ -23187,9 +23187,9 @@ export const DICIONARIO: Traducoes = {
   "Não cria porta no menu do CRM: a tela é Cobrança, aqui no Admin.": {
     es: "No crea entrada en el menú del CRM: la pantalla es Cobranza, aquí en Admin.",
   },
-  "Tudo o que se liga e desliga, num lugar só. Cada recurso continua sendo ligado na tela dele: o botão Ajustar leva até lá.":
+  "Tudo o que se liga e desliga, num lugar só. Os que têm interruptor se ligam aqui; nos outros, o botão Ajustar leva à tela de cada um.":
     {
-      es: "Todo lo que se activa y desactiva, en un solo lugar. Cada recurso se sigue activando en su pantalla: el botón Ajustar te lleva allí.",
+      es: "Todo lo que se activa y desactiva, en un solo lugar. Los que tienen interruptor se activan aquí; en los demás, el botón Ajustar te lleva a la pantalla de cada uno.",
     },
   "Módulos desta instalação": { es: "Módulos de esta instalación" },
   "Quem administra o servidor decide se eles existem aqui. Desligado, peça a essa pessoa.": {
@@ -32413,6 +32413,9 @@ export const DICIONARIO: Traducoes = {
   "Venda excluída": { es: "Venta eliminada", en: "Sale deleted" },
   "Venda em {data}": { es: "Venta el {data}", en: "Sold on {data}" },
   "Registrar venda": { es: "Registrar venta", en: "Record sale" },
+  "Aparece no menu do cartão e na ficha do negócio.": { es: "Aparece en el menú de la tarjeta y en la ficha del negocio.", en: "Shown in the card menu and in the deal details." },
+  "Registra mais de uma venda no mesmo negócio, sem precisar marcar como ganho. Para recompra, parcela ou mensalidade.": { es: "Registra más de una venta en el mismo negocio, sin tener que marcarlo como ganado. Para recompra, cuota o mensualidad.", en: "Records more than one sale on the same deal, without marking it as won. For repeat purchases, installments or monthly fees." },
+  "Registrar venda está desligado nesta empresa. Um administrador liga em Configurações › Recursos opcionais.": { es: "Registrar venta está desactivado en esta empresa. Un administrador lo activa en Configuración › Recursos opcionales.", en: "Record sale is turned off for this company. An administrator can turn it on in Settings › Optional features." },
   "Valor da venda": { es: "Valor de la venta", en: "Sale amount" },
   "Data da venda": { es: "Fecha de la venta", en: "Sale date" },
   "O que foi vendido": { es: "Qué se vendió", en: "What was sold" },

@@ -41,7 +41,7 @@
         {
           "id": "p2",
           "titulo": "Uma tela que só mostra",
-          "texto": "Aqui estão juntos os recursos que a sua empresa pode ligar e desligar, que antes ficavam espalhados por várias telas. Os que só quem administra o servidor configura, como o e-mail, não entram nesta lista. Esta tela não liga nada: ela mostra o estado de cada recurso e leva você até a tela dele pelo botão \"Ajustar\". É lá que a mudança é feita.",
+          "texto": "Aqui estão juntos os recursos que a sua empresa pode ligar e desligar, que antes ficavam espalhados por várias telas. Os que só quem administra o servidor configura, como o e-mail, não entram nesta lista. A tela mostra o estado de cada recurso. Poucos deles, como \"Registrar venda\", têm um interruptor que liga ali mesmo. Nos outros, o botão \"Ajustar\" leva você até a tela em que a mudança é feita.",
           "antes": [
             {
               "acao": "click",

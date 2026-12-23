@@ -5,6 +5,8 @@
  * rotas a leem com a organização da sessão, não contam a linha só da mensalidade como venda, e mostram
  * cada venda com o valor e o dia DELA, ligada ao negócio certo.
  */
+import { readFileSync } from "node:fs";
+
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -139,5 +141,11 @@ describe("as rotas com vendas registradas", () => {
       [NEGOCIO, "v1", 1_000],
       [NEGOCIO, "de-agosto", 1_000],
     ]);
+  });
+
+  // O seletor de produtos da conversa só não oferece "atualizar o valor" se souber que ele vem das vendas.
+  it("painel do contato na conversa: o negócio vem com valor_pelas_vendas", () => {
+    const rota = readFileSync("app/api/v1/contacts/[id]/crm-summary/route.ts", "utf8");
+    expect(/const LEAD_COLS =\s*"([^"]+)"/.exec(rota)?.[1]?.split(", ")).toContain("valor_pelas_vendas");
   });
 });

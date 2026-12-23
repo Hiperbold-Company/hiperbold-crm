@@ -1078,6 +1078,9 @@ export const AUDIT_ACTIONS = [
   // janela de pós-venda junto. Muda em que funil nasce o negócio de quem já é
   // cliente, e se ele nasce: é decisão de configuração, não operação de tela.
   "crm.cliente_pela_venda_alterado",
+  // Função opcional da empresa ligada ou desligada em Configurações › Recursos
+  // opcionais; metadata leva { funcao, ligado }.
+  "crm.funcao_opcional_alterada",
   // A lista de etiquetas de contato INTERNO (#2353) mudou. Decisão de
   // configuração da organização que muda o que vira card no funil e o que a IA
   // responde: "desde quando a equipe parou de virar lead?" só tem resposta aqui.

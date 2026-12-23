@@ -87,8 +87,10 @@ function comQuery(ui: ReactElement) {
     </QueryClientProvider>,
   );
 }
-const bloco = (podeRegistrar = true) => (
-  <VendasDoNegocio leadId="n1" titulo="Plano clínica" moeda="BRL" podeRegistrar={podeRegistrar} aberto />
+const bloco = (podeRegistrar = true, registroLigado = true) => (
+  <VendasDoNegocio
+    leadId="n1" titulo="Plano clínica" moeda="BRL" podeRegistrar={podeRegistrar} registroLigado={registroLigado} aberto
+  />
 );
 
 async function preencher(valor: string) {
@@ -114,6 +116,19 @@ describe("bloco de vendas da ficha", () => {
     comQuery(bloco(false));
     await screen.findByTestId("venda-do-negocio");
     expect(screen.queryByTestId("venda-excluir")).toBeNull();
+  });
+
+  it("função desligada na empresa: lista, soma e exclusão ficam; o botão de registrar, não", async () => {
+    vendas = [venda("a")];
+    comQuery(bloco(true, false));
+    expect(await screen.findByTestId("venda-do-negocio")).toBeTruthy();
+    expect(screen.getByTestId("vendas-total")).toBeTruthy();
+    expect(screen.queryByTestId("abrir-registrar-venda")).toBeNull();
+    await userEvent.click(screen.getByTestId("venda-excluir"));
+    await userEvent.click(within(await screen.findByTestId("confirmacao")).getByRole("button", { name: "Excluir venda" }));
+    await waitFor(() => expect(pedidos.map((p) => p.metodo)).toEqual(["DELETE"]));
+    // Sem venda nenhuma, o texto não manda registrar o que não dá.
+    expect((await screen.findByTestId("vendas-vazio")).textContent).toBe("Nenhuma venda registrada neste negócio.");
   });
 
   it("falha na leitura não vira 'nenhuma venda': avisa e deixa tentar de novo", async () => {
@@ -189,7 +204,7 @@ describe("bloco de vendas da ficha", () => {
   it("negócio já ganho e com valor: a janela avisa que ele continua contando; na segunda venda, não", async () => {
     const ganho = (
       <VendasDoNegocio
-        leadId="n1" titulo="Plano" moeda="BRL" podeRegistrar aberto
+        leadId="n1" titulo="Plano" moeda="BRL" podeRegistrar registroLigado aberto
         fechamento={{ valor_cents: 1_000_000, closed_at: "2026-10-01T02:30:00Z" }}
       />
     );

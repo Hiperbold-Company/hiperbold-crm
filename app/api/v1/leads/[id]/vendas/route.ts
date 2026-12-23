@@ -17,6 +17,10 @@
  * A chave mora também na própria venda, única por empresa: quando o banco gravou e a resposta se perdeu não há
  * recibo, e é por ela que a nova tentativa acha a venda e completa a auditoria e a linha do tempo que faltaram.
  *
+ * FUNÇÃO OPCIONAL da empresa (`settings.crm.registrar_venda`, desligada de fábrica): desligada, a venda nova é
+ * 403 `registrar_venda_desligado`. A tentativa cuja venda já estava gravada continua recebendo a venda, e não
+ * conseguir ler a chave é erro interno, nunca "desligado". GET e DELETE não dependem dela.
+ *
  * A venda é de quem é dono do negócio neste momento (`owner_user_id`, gravado pelo banco).
  */
 import { randomUUID } from "node:crypto";
@@ -42,6 +46,7 @@ import {
   MAXIMO_DE_VENDAS_POR_NEGOCIO,
   vendaDoNegocioCreateSchema,
 } from "@/lib/schemas/lead-vendas";
+import { registrarVendaLigado } from "@/lib/schemas/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { fusoUtilizavel } from "@/lib/tempo/fusos";
@@ -59,6 +64,9 @@ class VendaRecusada extends Error {
     super("venda_recusada");
   }
 }
+
+/** "Registrar venda" está desligado na empresa e a chave não é de venda já gravada: 403. */
+class RegistroDesligado extends Error {}
 
 /** A chave já é de uma venda diferente desta (outro negócio, valor, dia, texto ou pessoa): 409. */
 class ChaveDeOutraVenda extends Error {}
@@ -134,16 +142,17 @@ export async function POST(req: NextRequest, ctx: Contexto): Promise<Response> {
   if (!lead) return fail("not_found", t("Negócio não encontrado."), 404, { requestId });
 
   /**
-   * A venda que ESTA chave já gravou, ou `null`. LANÇA quando a chave é de outra venda. Observação nula na
-   * gravada vale como igual: o banco a descarta quando o contato foi anonimizado.
+   * A venda que ESTA chave já gravou, ou `null`. LANÇA quando a chave é de outra venda e quando a leitura
+   * falha. Observação nula na gravada vale como igual: o banco a descarta quando o contato foi anonimizado.
    */
   async function vendaDaChave(): Promise<VendaDaChave | null> {
-    const { data } = await createAdminClient()
+    const { data, error } = await createAdminClient()
       .from("crm_lead_vendas")
       .select("id, created_at, lead_id, valor_cents, data, observacao, created_by")
       .eq("organization_id", org.orgId)
       .eq("chave_idempotencia", chave)
       .maybeSingle();
+    if (error) throw error;
     if (!data) return null;
     const gravada = data as VendaDaChave;
     const mesma =
@@ -156,30 +165,45 @@ export async function POST(req: NextRequest, ctx: Contexto): Promise<Response> {
     return gravada;
   }
 
+  /** LANÇA quando não consegue ler: "não sei" não pode virar "desligado". */
+  async function registroLigado(admin: ReturnType<typeof createAdminClient>): Promise<boolean> {
+    const { data, error } = await admin.from("organizations").select("settings").eq("id", org.orgId).maybeSingle();
+    if (error || !data) throw error ?? new Error("organização não lida");
+    return registrarVendaLigado((data as { settings: unknown }).settings);
+  }
+
   /** LANÇA quando o banco recusa: tentativa que falhou não deixa recibo. */
   async function gravar(): Promise<{ resposta: VendaGravada; status: number }> {
     const admin = createAdminClient();
-    const { data: criada, error } = await admin
-      .from("crm_lead_vendas")
-      .insert({
-        organization_id: org.orgId,
-        lead_id: leadId,
-        valor_cents: venda.valor_cents,
-        data: venda.data,
-        observacao: venda.observacao,
-        created_by: user.id,
-        chave_idempotencia: chave,
-      })
-      .select("id, created_at")
-      .single();
-    // Qualquer recusa, e não só a do índice único da chave: com 200 vendas, a repetição da última esbarra
-    // no teto antes de chegar ao índice.
-    const repetida = error || !criada ? await vendaDaChave() : null;
-    if (!repetida) {
-      if (error && (error.code === "PT422" || error.code === "23514")) throw new VendaRecusada(error.code);
-      if (error || !criada) throw error ?? new Error("insert sem retorno");
+    let criada: { id: string; created_at: string } | null = null;
+    let repetida: VendaDaChave | null = null;
+    if (await registroLigado(admin)) {
+      const { data, error } = await admin
+        .from("crm_lead_vendas")
+        .insert({
+          organization_id: org.orgId,
+          lead_id: leadId,
+          valor_cents: venda.valor_cents,
+          data: venda.data,
+          observacao: venda.observacao,
+          created_by: user.id,
+          chave_idempotencia: chave,
+        })
+        .select("id, created_at")
+        .single();
+      criada = error ? null : data;
+      // Qualquer recusa, e não só a do índice único da chave: com 200 vendas, a repetição da última esbarra
+      // no teto antes de chegar ao índice.
+      if (!criada) repetida = await vendaDaChave();
+      if (!criada && !repetida) {
+        if (error && (error.code === "PT422" || error.code === "23514")) throw new VendaRecusada(error.code);
+        throw error ?? new Error("insert sem retorno");
+      }
+    } else {
+      repetida = await vendaDaChave();
+      if (!repetida) throw new RegistroDesligado();
     }
-    const { id: vendaId, created_at: criadaEm } = (repetida ?? criada) as { id: string; created_at: string };
+    const { id: vendaId, created_at: criadaEm } = (repetida ?? criada)!;
     const jaTem = repetida
       ? await rastroDaVenda(admin, org.orgId, leadId, vendaId)
       : { atividade: false, auditoria: false };
@@ -256,6 +280,14 @@ export async function POST(req: NextRequest, ctx: Contexto): Promise<Response> {
     return ok(desfecho.resposta, { requestId, status: 201 });
   } catch (erro) {
     if (erro instanceof ChaveDeOutraVenda) return chaveEmConflito();
+    if (erro instanceof RegistroDesligado) {
+      return fail(
+        "registrar_venda_desligado",
+        t("Registrar venda está desligado nesta empresa. Um administrador liga em Configurações › Recursos opcionais."),
+        403,
+        { requestId },
+      );
+    }
     if (erro instanceof VendaRecusada) {
       return fail(
         "validation_failed",

@@ -11,6 +11,8 @@ import {
   type RecursoOpcional,
 } from "@/lib/recursos-opcionais/catalogo";
 
+import { InterruptorDaFuncao } from "./InterruptorDaFuncao";
+
 const VARIANTE: Record<EstadoDoRecurso, "success" | "neutral" | "info" | "warning"> = {
   ligado: "success",
   desligado: "neutral",
@@ -20,14 +22,16 @@ const VARIANTE: Record<EstadoDoRecurso, "success" | "neutral" | "info" | "warnin
 };
 
 /**
- * Uma linha do mapa de recursos opcionais. Só LEITURA: o botão leva à tela onde
- * a chave mora, e é lá que se liga — nunca aqui (doc 80).
+ * Uma linha do mapa de recursos opcionais. O botão leva à tela onde a chave mora,
+ * e é lá que se liga (doc 80). Só o recurso com `ligaAqui`, que não tem tela
+ * própria, ganha o interruptor, e só para quem pode mudar.
  */
 export function LinhaDoRecurso({
   recurso,
   estado,
   rotuloDoEstado,
   ajustar,
+  podeLigarAqui = false,
   idioma,
 }: {
   recurso: RecursoOpcional;
@@ -36,6 +40,8 @@ export function LinhaDoRecurso({
   rotuloDoEstado: string;
   /** `null` = sem botão (não há tela, ou quem vê não pode abri-la). */
   ajustar: string | null;
+  /** Quem vê pode ligar os recursos com `ligaAqui`? */
+  podeLigarAqui?: boolean;
   idioma: Idioma;
 }) {
   return (
@@ -56,6 +62,14 @@ export function LinhaDoRecurso({
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <Badge variant={VARIANTE[estado]}>{rotuloDoEstado}</Badge>
+        {recurso.ligaAqui && podeLigarAqui && (estado === "ligado" || estado === "desligado") && (
+          <InterruptorDaFuncao
+            funcao={recurso.ligaAqui}
+            nome={traduzir(recurso.nome, idioma)}
+            ligado={estado === "ligado"}
+            idioma={idioma}
+          />
+        )}
         {ajustar && (
           <Button asChild size="sm" variant="outline">
             <Link href={ajustar} aria-label={`${traduzir("Ajustar", idioma)}: ${traduzir(recurso.nome, idioma)}`}>

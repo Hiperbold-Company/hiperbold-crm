@@ -29,7 +29,7 @@ import { useBulkAction } from "@/hooks/kanban/useBulkAction";
 import { usePropostaEnviadaDoLead } from "@/hooks/kanban/usePropostaEnviadaDoLead";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useAssignableAgents } from "@/hooks/kanban/useAssignableAgents";
-import { usePermission } from "@/hooks/auth/AuthProvider";
+import { useActiveOrg, usePermission } from "@/hooks/auth/AuthProvider";
 import { LoseLeadDialog } from "./LoseLeadDialog";
 import { MoveToOtherPipelineDialog } from "./MoveToOtherPipelineDialog";
 import { EditLeadDialog } from "./EditLeadDialog";
@@ -56,7 +56,9 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [vendaOpen, setVendaOpen] = useState(false);
   const [ganhoOpen, setGanhoOpen] = useState(false);
-  const podeRegistrarVenda = usePermission("lead.items.edit");
+  // Função opcional da empresa: desligada, a rota recusa e o item não aparece.
+  const registroDeVendaLigado = useActiveOrg()?.registrar_venda === true;
+  const podeRegistrarVenda = usePermission("lead.items.edit") && registroDeVendaLigado;
   const winMutation = useWinLead(pipelineId);
   const editMutation = useEditLead(pipelineId);
   // Excluir um card é a mesma ação da barra de seleção, com um id só: mesma

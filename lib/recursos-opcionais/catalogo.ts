@@ -12,11 +12,13 @@
  * ─── O que esta lista É, e o que ela NÃO é ──────────────────────────────────
  *
  * É o MAPA: o que cada recurso faz, quem decide, o padrão, onde se liga e, onde
- * dá para ler, se está ligado. As duas telas que a projetam
- * (`/admin/sistema` e `/app/settings/recursos`) só mostram e levam até lá.
+ * dá para ler, se está ligado. As duas telas que a projetam são
+ * `/admin/sistema` e `/app/settings/recursos`.
  *
- * NÃO é um segundo caminho de escrita. Quem liga continua sendo a tela do
- * assunto (`href`); duas telas gravando a mesma chave acabariam discordando.
+ * NÃO é um segundo caminho de escrita: duas telas gravando a mesma chave
+ * acabariam discordando. Cada chave tem UM lugar onde se liga: a tela do assunto
+ * (`href`, e aqui só leitura) ou, para as funções de `FUNCOES_OPCIONAIS`, que não
+ * têm tela própria, o interruptor de `/app/settings/recursos` (`ligaAqui`).
  *
  * ─── Por que ninguém esquece de pôr um recurso aqui ─────────────────────────
  *
@@ -36,7 +38,7 @@ import { vendaPeloCanalLigada } from "@/lib/conversoes/venda-pelo-canal";
 import { lerConfigDoJev } from "@/lib/ai/decisao/config";
 import { capacidadesLigadas, type CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
 import { assumirPreencheCarteira, conversaFicaComQuemAtendeu } from "@/lib/schemas/routing";
-import { transcreverAudiosLigado } from "@/lib/schemas/settings";
+import { registrarVendaLigado, transcreverAudiosLigado } from "@/lib/schemas/settings";
 import { configAssinatura } from "@/lib/messaging/assinatura";
 import { calendlyLigadoNaEmpresa } from "@/lib/calendly/configuracao";
 
@@ -69,6 +71,17 @@ export interface FontesDeEstado {
   telefonia: boolean | null;
 }
 
+/**
+ * As funções da empresa que se ligam no interruptor de Recursos opcionais, e onde
+ * cada uma mora em `organizations.settings`. Lista FECHADA: é ela que a action
+ * `definirFuncaoOpcional` aceita.
+ */
+export const FUNCOES_OPCIONAIS = {
+  registrar_venda: ["crm", "registrar_venda"],
+} as const satisfies Record<string, readonly string[]>;
+
+export type FuncaoOpcional = keyof typeof FUNCOES_OPCIONAIS;
+
 export interface RecursoOpcional {
   id: string;
   nome: string;
@@ -76,8 +89,10 @@ export interface RecursoOpcional {
   nivel: NivelDoRecurso;
   padrao: "ligado" | "desligado" | "varia";
   quemDecide: QuemDecide;
-  /** Onde se liga. `null` = não há tela (só o arquivo do servidor). */
+  /** Onde se liga. `null` = não há tela própria (o arquivo do servidor, ou `ligaAqui`). */
   href: string | null;
+  /** Liga e desliga no interruptor da própria lista, em vez de levar a outra tela. */
+  ligaAqui?: FuncaoOpcional;
   /** O módulo da instalação — o próprio (nível instalação) ou o que o recurso exige. */
   modulo?: ModuloOpcional;
   capacidade?: CapacidadeDaOrganizacao;
@@ -534,6 +549,19 @@ const DA_EMPRESA: RecursoOpcional[] = [
     quemDecide: "admin",
     href: "/app/settings/atendimento",
     ler: peloSettings((s) => objeto(s.crm)?.cliente_pela_venda === true),
+  },
+  {
+    id: "registrar_venda",
+    nome: "Registrar venda",
+    oQueFaz:
+      "Registra mais de uma venda no mesmo negócio, sem precisar marcar como ganho. Para recompra, parcela ou mensalidade.",
+    nivel: "organizacao",
+    padrao: "desligado",
+    quemDecide: "admin",
+    href: null,
+    ligaAqui: "registrar_venda",
+    comoLigar: "Aparece no menu do cartão e na ficha do negócio.",
+    ler: peloSettings(registrarVendaLigado),
   },
   {
     id: "colegas_mexem_na_agenda",

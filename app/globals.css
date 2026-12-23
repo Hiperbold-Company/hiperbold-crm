@@ -10997,7 +10997,8 @@
   display: block;
 }
 
-/* Interruptor (.switch): 40x24, só leitura em Recursos opcionais. */
+/* Interruptor (.switch): 40x24. Em Recursos opcionais é só leitura, menos o que
+   liga ali mesmo (data-liga-aqui), que recebe clique, foco e 44px de toque. */
 [data-redesign="ligado"] [data-rd-ajustes="interruptor"] {
   position: relative;
   flex: none;
@@ -11024,6 +11025,22 @@
 }
 [data-redesign="ligado"] [data-rd-ajustes="interruptor"][aria-checked="true"] > span {
   left: 19px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="interruptor"][data-liga-aqui] {
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-ajustes="interruptor"][data-liga-aqui]::before {
+  content: "";
+  position: absolute;
+  inset: -10px -2px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="interruptor"][data-liga-aqui]:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="interruptor"][data-liga-aqui][aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.6;
 }
 
 /* Pílula / segmento (abas iPhone/Android, Abertos/Encerrados/Todos, etiquetas). */

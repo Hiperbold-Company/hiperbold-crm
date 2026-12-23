@@ -333,6 +333,8 @@ export const ApiErrorCodes = {
   negocio_com_venda_registrada: "negocio_com_venda_registrada",
   // 409, excluir sozinho o valor do fechamento: ele sai com a última venda registrada.
   venda_do_fechamento: "venda_do_fechamento",
+  // 403, registrar venda com a função desligada na empresa (Configurações › Recursos opcionais).
+  registrar_venda_desligado: "registrar_venda_desligado",
   // 422, a fronteira do funil (P-01): a etapa é de outro funil, e o caminho para
   // levar o negócio até lá é o clone, não o arrasto.
   pipeline_immutable_use_clone: "pipeline_immutable_use_clone",

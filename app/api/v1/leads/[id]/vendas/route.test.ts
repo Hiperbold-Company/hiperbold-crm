@@ -49,6 +49,11 @@ beforeEach(() => {
     id, organization_id, lead_id, created_by, valor_cents: 500, data: "2026-12-01", observacao: null,
   });
   banco = criarBancoDeItens({
+    // A outra empresa fica SEMPRE no contrário: ler a chave dela mudaria o resultado dos casos abaixo.
+    organizations: [
+      { id: OUTRA, settings: {} },
+      { id: ORG, settings: { crm: { registrar_venda: true } } },
+    ],
     crm_leads: [
       { id: NEGOCIO, organization_id: ORG, contact_id: null, value_cents: 500 },
       { id: NEGOCIO_DE_FORA, organization_id: OUTRA, contact_id: null, value_cents: 500 },
@@ -270,6 +275,82 @@ describe("POST /api/v1/leads/:id/vendas", () => {
     const res = await registrar(VALIDA);
     expect(res.status).toBe(422);
     expect(audit).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST com a função opcional 'Registrar venda'", () => {
+  const definir = (crm: unknown) => {
+    banco.tabelas.organizations = [
+      { id: OUTRA, settings: { crm: { registrar_venda: true } } },
+      { id: ORG, settings: crm === undefined ? {} : { crm } },
+    ];
+  };
+  /** `quebra`: a leitura da chave única falha só nesta tabela; o resto do banco responde. */
+  function leituraQuebrada(quebra: string) {
+    const real = clienteDeItens(banco) as { from: (t: string) => Record<string, unknown> };
+    vi.mocked(createAdminClient).mockReturnValue({
+      from: (tabela: string) =>
+        tabela === quebra
+          ? Object.assign(real.from(tabela), { maybeSingle: async () => ({ data: null, error: { message: "fetch failed" } }) })
+          : real.from(tabela),
+    } as never);
+  }
+
+  it.each([
+    ["ausente", undefined],
+    ["false", { registrar_venda: false }],
+    ["texto", { registrar_venda: "true" }],
+  ])("chave %s: 403 com o caminho para ligar, e nada gravado", async (_nome, crm) => {
+    definir(crm);
+    const res = await registrar(VALIDA);
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatchObject({
+      code: "registrar_venda_desligado",
+      message: "Registrar venda está desligado nesta empresa. Um administrador liga em Configurações › Recursos opcionais.",
+    });
+    expect(banco.inseridos.crm_lead_vendas).toBeUndefined();
+    expect(banco.inseridos.crm_lead_activities).toBeUndefined();
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("ligada de novo, a mesma chave recusada antes grava", async () => {
+    definir({});
+    expect((await registrar(VALIDA)).status).toBe(403);
+    definir({ registrar_venda: true });
+    expect((await registrar(VALIDA)).status).toBe(201);
+    expect(banco.inseridos.crm_lead_vendas).toHaveLength(1);
+  });
+
+  it.each([
+    ["com o recibo", false],
+    ["sem o recibo (vencido ou perdido)", true],
+  ])("desligada depois de gravar, a repetição da mesma chave devolve a venda, %s", async (_nome, semRecibo) => {
+    const primeira = (await (await registrar(VALIDA)).json()).data;
+    definir({ registrar_venda: false });
+    if (semRecibo) banco.tabelas.idempotency_keys = [];
+    const res = await registrar(VALIDA);
+    expect(res.status).toBe(201);
+    expect((await res.json()).data).toMatchObject({ id: primeira.id, valor_cents: 18000 });
+    expect(banco.inseridos.crm_lead_vendas).toHaveLength(1);
+    // Outra chave é venda nova: continua recusada.
+    expect((await registrar(VALIDA, NEGOCIO, { "idempotency-key": CHAVE.replace(/9$/, "8") })).status).toBe(403);
+  });
+
+  it.each(["organizations", "crm_lead_vendas"])("falha ao ler %s é 500, nunca 'desligado'", async (tabela) => {
+    definir({ registrar_venda: false });
+    leituraQuebrada(tabela);
+    const res = await registrar(VALIDA);
+    expect(res.status).toBe(500);
+    expect((await res.json()).error.code).toBe("internal_error");
+    expect(banco.inseridos.crm_lead_vendas).toBeUndefined();
+  });
+
+  it("desligada, listar e excluir continuam", async () => {
+    definir({ registrar_venda: false });
+    const { GET } = await import("./route");
+    const res = await GET(new NextRequest("http://localhost/x"), { params: Promise.resolve({ id: NEGOCIO }) });
+    expect((await res.json()).data).toHaveLength(2);
+    expect((await excluir(MINHA)).status).toBe(200);
   });
 });
 

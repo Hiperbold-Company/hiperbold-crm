@@ -323,6 +323,13 @@ export interface ActiveOrg {
    */
   cliente_pela_venda?: boolean;
   /**
+   * A função "Registrar venda" está ligada nesta organização
+   * (`organizations.settings.crm.registrar_venda`)? Só o layout de `/app`
+   * preenche, e ausente é desligado. Serve para a tela não oferecer o que a rota
+   * recusa; quem decide é a rota, que lê a chave de novo.
+   */
+  registrar_venda?: boolean;
+  /**
    * Os módulos opcionais LIGADOS na instalação (`lib/instalacao/modulos.ts`).
    * É da instalação, não da organização — mora aqui porque este é o contexto
    * que o layout de `/app` entrega à casca. Ausente vale como nenhum: a porta

@@ -7,7 +7,8 @@
  *   1. o admin da empresa chega pelo hub de Configurações (sem digitar URL),
  *      vê a lista e o "Ajustar" de uma chave o leva à tela onde ela mora;
  *   2. o dono do servidor vê a porta "Recursos opcionais" no menu do Admin, e a
- *      tela tem os três blocos, com o que depende do servidor só em leitura.
+ *      tela tem os três blocos, com o que depende do servidor só em leitura;
+ *   3. "Registrar venda", que não tem tela própria, liga e desliga na própria lista.
  *
  * O que ela NÃO prova: que cada leitura de estado bate com a tela do recurso —
  * isso é regra pura, coberta em `tests/unit/recursos-opcionais-catalogo.test.ts`.
@@ -82,6 +83,47 @@ test("admin da empresa acha os recursos opcionais e o Ajustar leva à tela certa
   await linha.getByRole("link", { name: /Ajustar/ }).click();
   await expect(page).toHaveURL(/\/app\/settings\/atendimento$/);
   await expect(page.getByRole("heading", { level: 1, name: "Distribuição de atendimento" })).toBeVisible();
+});
+
+/** A empresa do admin de teste (`scripts/seed-e2e-credentials.ts` grava o id no arquivo de credenciais). */
+const orgDeTeste = (): string => (lerCreds() as ReturnType<typeof lerCreds> & { org_id: string }).org_id;
+
+/** A chave gravada na empresa do admin de teste. Espera o banco, não a tela. */
+async function esperarRegistrarVenda(ligado: boolean): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const { data } = await db.from("organizations").select("settings").eq("id", orgDeTeste()).single();
+        return (data?.settings as { crm?: { registrar_venda?: boolean } } | null)?.crm?.registrar_venda === true;
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(ligado);
+}
+
+test("admin liga e desliga Registrar venda na própria tela", async ({ page }) => {
+  await loginComoAdmin(page, lerCreds());
+  await page.goto("/app/settings/recursos");
+  const chave = page.locator('[data-recurso="registrar_venda"]').getByRole("switch", { name: "Registrar venda" });
+  await expect(chave).toHaveAttribute("aria-checked", "false");
+  try {
+    await chave.click();
+    await esperarRegistrarVenda(true);
+    await page.reload();
+    await expect(chave).toHaveAttribute("aria-checked", "true");
+    await chave.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: evidencia("registrar-venda-ligado.png") });
+    await chave.click();
+    await esperarRegistrarVenda(false);
+    await page.reload();
+    await expect(chave).toHaveAttribute("aria-checked", "false");
+  } finally {
+    // A empresa de teste é das outras specs também: sai como nasceu, desligada.
+    await db.rpc("fn_atualizar_settings_da_organizacao_em_lote", {
+      p_org: orgDeTeste(),
+      p_pares: [{ caminho: ["crm", "registrar_venda"], valor: false }],
+    });
+  }
 });
 
 test("dono do servidor vê a porta Recursos opcionais e os três blocos no Admin", async ({ page }) => {

@@ -22,7 +22,7 @@ vi.mock("next/link", () => ({
     </a>
   ),
 }));
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({ redirect: vi.fn(), useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/redesign/chave", () => ({ redesignNaRequisicao: async () => true }));
 vi.mock("@/lib/auth/server", () => ({
   requireAuth: async () => ({ id: "u1", idioma: "pt-BR", is_platform_admin: false, support: null }),
