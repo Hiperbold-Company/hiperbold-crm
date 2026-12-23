@@ -618,6 +618,7 @@ describe("mensagem de grupo que volta depois", () => {
           id: ID,
           from: GRUPO,
           fromMe: false,
+          participant: "5531988887777@c.us",
           body: "alguém consegue ver?",
           ...(timestamp === null ? {} : { timestamp }),
           ...(o.midia ? { hasMedia: true, media: { url: "https://waha.local/f.jpg", mimetype: "image/jpeg" } } : {}),
@@ -722,6 +723,85 @@ describe("mensagem de grupo que volta depois", () => {
     falhas["channel_session_groups:select"] = 1;
     await expect(chega()).rejects.toMatchObject({ name: "FalhaTransitoriaDeIngestao", etapa: "leitura do grupo" });
     expect(tabela("messages")).toEqual([]);
+  });
+
+  describe("quem escreveu pediu para ser apagado", () => {
+    beforeEach(() => apagados.add("+5531988887777"));
+    const intocada = () => {
+      expect(rpcs.filter((r) => r.nome !== "fn_titular_apagado_a_pedido")).toEqual([]);
+      expect(conversa()).toMatchObject({ status: "closed", last_message_at: minAtras(60) });
+    };
+
+    it("retomada, ainda que recente: não é gravada, e a conversa não muda", async () => {
+      conversa().status = "closed";
+      await chega({ recebidaEm: minAtras(2) });
+      expect(tabela("messages")).toEqual([]);
+      intocada();
+    });
+
+    it("repetida: os efeitos também não são refeitos", async () => {
+      gravadaSemEfeitos();
+      conversa().status = "closed";
+      await chega({ recebidaEm: minAtras(2) });
+      intocada();
+    });
+
+    it("ao vivo entra: escreveu de novo por conta própria", async () => {
+      await chega();
+      expect(tabela("messages")).toHaveLength(1);
+    });
+
+    it("outro participante do mesmo grupo entra", async () => {
+      apagados = new Set(["+5531900000000"]);
+      await chega({ recebidaEm: minAtras(2) });
+      expect(tabela("messages")).toHaveLength(1);
+    });
+
+    it("a consulta falhou: espera a próxima rodada, sem gravar; em grupo desligado, nem consulta", async () => {
+      falhas["rpc:fn_titular_apagado_a_pedido"] = 1;
+      await expect(chega({ recebidaEm: minAtras(2) })).rejects.toMatchObject({ name: "FalhaTransitoriaDeIngestao" });
+      expect(tabela("messages")).toEqual([]);
+
+      tabela("channel_session_groups")[0]!.enabled = false;
+      falhas["rpc:fn_titular_apagado_a_pedido"] = 1;
+      await chega({ recebidaEm: minAtras(2) });
+      expect(falhas["rpc:fn_titular_apagado_a_pedido"]).toBe(1);
+    });
+  });
+
+  describe("tardia sem resposta avisa a equipe", () => {
+    const tardia = () => chega({ timestamp: Date.parse(minAtras(30)) / 1000, recebidaEm: minAtras(29) });
+
+    it("grupo com a IA liberada: um aviso na conversa do grupo", async () => {
+      await tardia();
+      expect(avisos()).toBe(1);
+      expect(tabela("agent_inbox_items")[0]).toMatchObject({ organization_id: ORG, ref_kind: "conversation", ref_id: "cv-g" });
+    });
+
+    it("repetida que passou dos 10 minutos sem nenhum efeito: também avisa", async () => {
+      gravadaSemEfeitos({ sent_at: minAtras(30), created_at: minAtras(29) });
+      await tardia();
+      expect(avisos()).toBe(1);
+      expect(pedidos()).toBe(0);
+    });
+
+    it("grupo sem a IA liberada, ou já respondido depois dela: nenhum aviso", async () => {
+      tabela("channel_session_groups")[0]!.ia_responde = false;
+      await tardia();
+      expect(avisos()).toBe(0);
+
+      banco.messages = [];
+      tabela("channel_session_groups")[0]!.ia_responde = true;
+      mensagem({ id: "resp", conversation_id: "cv-g", external_id: "R1", direction: "outbound", status: "sent", sent_at: minAtras(20), created_at: minAtras(20) });
+      await tardia();
+      expect(tabela("messages")).toHaveLength(2);
+      expect(avisos()).toBe(0);
+    });
+
+    it("dentro do prazo quem responde é a IA: nenhum aviso", async () => {
+      await chega({ recebidaEm: minAtras(2) });
+      expect([avisos(), pedidos()]).toEqual([0, 1]);
+    });
   });
 
   describe("o cron desiste", () => {

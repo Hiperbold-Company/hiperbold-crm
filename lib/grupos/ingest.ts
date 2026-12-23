@@ -21,6 +21,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { METADATA_DA_ENTRADA_TARDIA, velhaDemaisParaAIa } from "@/lib/channels/entrada-reprocessada";
 import { ETAPA_LEITURA_DO_GRUPO, lancarFalhaDeIngestao } from "@/lib/channels/falha-da-ingestao";
+import { avisarClienteSemResposta } from "@/lib/channels/historico/avisos-da-queda";
 import { marcarConversaComMensagem } from "@/lib/channels/marcar-conversa";
 import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-variants";
 import {
@@ -29,6 +30,7 @@ import {
   jaRespondida,
   marcarConversaTardia,
 } from "@/lib/channels/refazer-efeitos";
+import { mensagemDeTitularApagado } from "@/lib/channels/titular-na-retomada";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { grupoLiberaIa } from "@/lib/grupos/ia-no-grupo";
 import { logger } from "@/lib/logger";
@@ -62,6 +64,8 @@ export interface EntradaDeGrupo {
    * dela); o grupo segue a mesma régua para não perder a foto que chegou sem link.
    */
   temMidia?: boolean;
+  /** Veio do cron, e não ao vivo. Ver `lib/channels/titular-na-retomada.ts`. */
+  reprocessada?: boolean;
   /**
    * Entrou pelo reprocessamento, velha demais para a IA (`ehEntradaTardia`). Entra marcada,
    * sem pedir turno e sem reabrir a conversa, como na individual.
@@ -78,6 +82,8 @@ export interface FaltaDaRepetida {
   reabertura: boolean;
   midia: boolean;
   despacho: boolean;
+  /** Velha demais para a IA e sem resposta: quem responde é a equipe. */
+  aviso: boolean;
 }
 
 export interface IngestDeGrupoDb {
@@ -169,6 +175,11 @@ export interface IngestDeGrupoDb {
    */
   faltaDaRepetida(org: string, session: string, conversationId: string, externalId: string): Promise<FaltaDaRepetida | null>;
   pedirPersistenciaDaMidia(org: string, conversationId: string, messageId: string): Promise<void>;
+  /** O participante que escreveu pediu para ser apagado? LANÇA se o banco não respondeu. */
+  titularApagado(org: string, remetente: RemetenteDeGrupo, sentAt: string): Promise<boolean>;
+  /** Alguém escreveu no grupo depois desta hora? Na dúvida, `false`: o aviso sai. */
+  respondidaDepois(org: string, conversationId: string, sentAt: string): Promise<boolean>;
+  avisarSemResposta(org: string, conversationId: string, contactId: string): Promise<void>;
   /**
    * #2729 — o turno do agente para o grupo que liberou a IA. É o MESMO evento
    * (`ai_agent.dispatch_requested`) e o MESMO payload da conversa individual,
@@ -253,10 +264,22 @@ export async function garantirConversaDoGrupo(
 export async function gravarMensagemDeGrupo(
   db: IngestDeGrupoDb,
   e: EntradaDeGrupo,
-): Promise<"gravada" | "grupo_desligado" | "duplicada" | "vazia"> {
+): Promise<"gravada" | "grupo_desligado" | "duplicada" | "vazia" | "titular_apagado"> {
   if (!e.body && !e.mediaUrl && !e.temMidia) return "vazia";
   const grupo = await db.grupoLigado(e.organizationId, e.channelSessionId, e.groupChatId);
   if (!grupo) return "grupo_desligado";
+  // LGPD: antes de criar ou tocar a conversa, e só na retomada, como na individual.
+  if (
+    e.reprocessada &&
+    e.direction === "inbound" &&
+    e.remetente &&
+    (await db.titularApagado(e.organizationId, e.remetente, e.sentAt))
+  ) {
+    logger.info("[grupos.ingest] mensagem retomada de titular apagado não foi gravada", {
+      organization_id: e.organizationId,
+    });
+    return "titular_apagado";
+  }
 
   const ids = await garantirConversaDoGrupo(db, {
     organizationId: e.organizationId,
@@ -340,6 +363,15 @@ export async function gravarMensagemDeGrupo(
       messageId: resultado.messageId,
     });
   }
+  // A tardia não aciona a IA: onde ela responderia, a equipe é avisada.
+  if (
+    e.direction === "inbound" &&
+    e.tardia &&
+    grupoLiberaIa(grupo.iaResponde) &&
+    !(await db.respondidaDepois(e.organizationId, conversationId, e.sentAt))
+  ) {
+    await db.avisarSemResposta(e.organizationId, conversationId, contactId);
+  }
   return "gravada";
 }
 
@@ -367,6 +399,8 @@ async function refazerOQueFaltou(
       messageId: falta.messageId,
     });
   }
+  if (falta.aviso && grupoLiberaIa(alvo.iaResponde))
+    await db.avisarSemResposta(e.organizationId, conversationId, alvo.contactId);
 }
 
 /** Implementação real. `admin` é service role: toda consulta filtra `organization_id`. */
@@ -526,6 +560,32 @@ export function criarIngestDeGrupoDb(admin: SupabaseClient): IngestDeGrupoDb {
       }
     },
 
+    async titularApagado(org, remetente, sentAt) {
+      return mensagemDeTitularApagado(admin, {
+        organizationId: org,
+        telefone: remetente.phone,
+        lid: remetente.lid,
+        enviadaEm: sentAt,
+      });
+    },
+
+    async respondidaDepois(org, conversationId, sentAt) {
+      try {
+        return await jaRespondida(admin, org, { conversation_id: conversationId, created_at: sentAt, sent_at: sentAt });
+      } catch (err) {
+        logger.warn("[grupos.ingest] resposta posterior não conferida", {
+          organization_id: org,
+          conversation_id: conversationId,
+          causa: err instanceof Error ? err.message : String(err),
+        });
+        return false;
+      }
+    },
+
+    async avisarSemResposta(org, conversationId, contactId) {
+      await avisarClienteSemResposta(admin, { organizationId: org, conversationId, contactId });
+    },
+
     async faltaDaRepetida(org, session, conversationId, externalId) {
       // Nunca lança, como na individual: a mensagem está gravada, e isto é a segunda chance.
       try {
@@ -579,12 +639,17 @@ export function criarIngestDeGrupoDb(admin: SupabaseClient): IngestDeGrupoDb {
         }
 
         const tardia = m.metadata?.entrada_tardia === true;
-        const despacho =
-          !tardia &&
-          !velhaDemaisParaAIa(sentAt) &&
-          !(await jaPediuResposta(admin, org, m.id)) &&
-          !(await jaRespondida(admin, org, m));
-        return { messageId: m.id, sentAt, carimbo, reabertura: carimbo && !tardia, midia, despacho };
+        const velha = tardia || velhaDemaisParaAIa(sentAt);
+        const espera = !(await jaPediuResposta(admin, org, m.id)) && !(await jaRespondida(admin, org, m));
+        return {
+          messageId: m.id,
+          sentAt,
+          carimbo,
+          reabertura: carimbo && !tardia,
+          midia,
+          despacho: espera && !velha,
+          aviso: espera && velha,
+        };
       } catch (err) {
         logger.warn("[grupos.ingest] conferência da mensagem repetida falhou", {
           organization_id: org,

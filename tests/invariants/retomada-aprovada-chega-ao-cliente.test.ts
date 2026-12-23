@@ -509,6 +509,16 @@ describe("a retomada aprovada sai, com a fronteira do atendimento capturada na a
     expect((await decidir(outro)).envio_agendado).toBe(true);
   });
 
+  it("recibo aberto que nunca virou mensagem não conta nas 24 h", async () => {
+    const c = await novoCaso();
+    const outro = await outroNegocio(c);
+    await decidir(c);
+    await disparar();
+    const job = await rodarFila(c.contato);
+    await pool.query(`update send_ledger set status = 'requested' where job_id = $1`, [job]);
+    expect((await decidir(outro)).envio_agendado).toBe(true);
+  });
+
   it("a retomada que falhou não impede a próxima", async () => {
     const c = await novoCaso();
     const outro = await outroNegocio(c);

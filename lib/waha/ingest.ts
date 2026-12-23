@@ -869,6 +869,7 @@ async function ingerirMensagemDeGrupo(
       mediaMime: mediaMimeOf(p),
       temMidia: p.hasMedia === true,
       sentAt,
+      reprocessada: reprocessamento !== undefined,
       tardia: ehEntradaTardia(reprocessamento, sentAt),
       // `fromMe`: quem escreveu é o dono do número — o `pushName` é o da loja.
       remetente: direction === "inbound" ? remetenteDoGrupo(p) : null,
