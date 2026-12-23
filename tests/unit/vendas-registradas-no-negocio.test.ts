@@ -85,6 +85,25 @@ describe("quem escreve o valor", () => {
     expect(linha).toMatchObject({ title: "Negócio", value_cents: 10_000 });
   });
 
+  it.each([
+    ["ligada", { data: { settings: { crm: { registrar_venda: true } } }, error: null }, "registre ou exclua uma venda."],
+    ["desligada", { data: { settings: {} }, error: null }, "Para mudá-lo, exclua uma venda."],
+    ["ilegível", { data: null, error: { message: "falhou" } }, "Para mudá-lo, exclua uma venda."],
+  ])("a recusa com a função %s não convida ao que a empresa não tem", async (_nome, resposta, fim) => {
+    const { db } = bancoCom({ valor_pelas_vendas: true });
+    const filtros: Array<[string, unknown]> = [];
+    const orgs = {
+      select: () => orgs,
+      eq: (c: string, v: unknown) => (filtros.push([c, v]), orgs),
+      maybeSingle: async () => resposta,
+    };
+    const from = vi.fn((tabela: string) => (tabela === "organizations" ? orgs : db.from(tabela)));
+    await expect(
+      updateLeadHandler({ ...db, from } as never, ctx, LEAD, { value_cents: 5_000 }),
+    ).rejects.toMatchObject({ status: 422, message: expect.stringContaining(fim) });
+    expect(filtros).toEqual([["id", ORG]]);
+  });
+
   it("o formulário que reenvia o MESMO valor passa, e a automação pula só o valor", async () => {
     const { db, linha } = bancoCom({ valor_pelas_vendas: true });
     await updateLeadHandler(db as never, ctx, LEAD, { title: "Mesmo valor", value_cents: 10_000 });

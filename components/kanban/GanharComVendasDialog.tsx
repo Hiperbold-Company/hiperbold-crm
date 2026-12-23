@@ -10,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useActiveOrg } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { formatValorDoNegocio, MOEDA_PADRAO } from "@/lib/money";
 import { useMarcaDoPipeline } from "@/lib/redesign/pipeline";
@@ -32,6 +33,17 @@ export function ganhoDiverge(
 
 /** Quantos negócios do lote a janela nomeia; os demais viram contagem. */
 const NOMEADOS = 5;
+
+/**
+ * "Registrar venda" é opcional por empresa: desligada, a janela não convida a registrar. Componente à parte
+ * para a sessão só ser lida com a janela aberta: ela fica montada, fechada, no quadro inteiro.
+ */
+function OQueContaNaMeta() {
+  const t = useT();
+  return useActiveOrg()?.registrar_venda === true
+    ? t("Na meta e nos relatórios contam as vendas registradas. Se faltou alguma, registre antes.")
+    : t("Na meta e nos relatórios contam as vendas registradas.");
+}
 
 /**
  * A confirmação do Ganho quando as vendas registradas e o valor do negócio são números diferentes. No lote,
@@ -80,7 +92,7 @@ export function GanharComVendasDialog({
               </span>
             )}
             <span className="mt-1 block">
-              {t("Na meta e nos relatórios contam as vendas registradas. Se faltou alguma, registre antes.")}
+              <OQueContaNaMeta />
             </span>
           </AlertDialogDescription>
         </AlertDialogHeader>

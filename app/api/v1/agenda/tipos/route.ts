@@ -247,7 +247,7 @@ const desativarSchema = z.object({ id: z.string().uuid() });
  *   - de outra organização (a FK composta da 9092 também recusaria, mas como 500);
  *   - com variável que o lembrete não tem de onde preencher — o cron nunca o
  *     mandaria, e a escolha ficaria gravada sem efeito;
- *   - de OUTRO número que o escolhido no mesmo pedido: o modelo só sai pelo número
+ *   - de OUTRO número que o escolhido (no pedido ou já gravado): o modelo só sai pelo número
  *     dono dele (no oficial, qualquer número da mesma conta), e o lembrete nunca
  *     troca de número sozinho.
  *
@@ -524,7 +524,28 @@ export async function PATCH(req: NextRequest): Promise<Response> {
       );
     }
   }
-  const recusaDoModelo = await recusaDoModeloDoLembrete(admin, authz.organizationId, lido.data, t, requestId);
+  // Modelo e número só se conferem juntos: quando o PATCH traz um deles, o outro
+  // (ausente) vem do que já está gravado. `null` é "limpar" e não pede leitura.
+  let { reminder_meta_template_id: modeloId, reminder_channel_session_id: canalId } = lido.data;
+  if ((modeloId && canalId === undefined) || (canalId && modeloId === undefined)) {
+    const { data: gravado, error: erroGravado } = await admin
+      .from("calendar_event_types")
+      .select("reminder_meta_template_id, reminder_channel_session_id")
+      .eq("organization_id", authz.organizationId)
+      .eq("id", id)
+      .maybeSingle();
+    if (erroGravado) return falhaInterna("internal_error", erroGravado, { requestId });
+    if (!gravado) return fail("not_found", t("Tipo de agendamento não encontrado."), 404, { requestId });
+    if (modeloId === undefined) modeloId = gravado.reminder_meta_template_id as string | null;
+    if (canalId === undefined) canalId = gravado.reminder_channel_session_id as string | null;
+  }
+  const recusaDoModelo = await recusaDoModeloDoLembrete(
+    admin,
+    authz.organizationId,
+    { reminder_meta_template_id: modeloId, reminder_channel_session_id: canalId },
+    t,
+    requestId,
+  );
   if (recusaDoModelo) return recusaDoModelo;
   const { data, error } = await admin
     .from("calendar_event_types")

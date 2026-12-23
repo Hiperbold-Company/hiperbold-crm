@@ -89,6 +89,7 @@ import {
 import { motivosDaCategoria } from "@/lib/leads/motivos-de-perda-do-funil";
 import { lerMotivosDaOrganizacao, settingsComMotivosDaOrganizacao } from "@/lib/leads/motivos-da-organizacao";
 import type { CreateLeadInput, UpdateLeadInput } from "@/lib/schemas";
+import { registrarVendaLigado } from "@/lib/schemas/settings";
 import { ehCorrecaoDeMovimentoDaIa } from "@/lib/leads/correcao-humana";
 import { ocultarProvaMetaNaResposta, removerProvaMetaLeadSubmitted } from "@/lib/leads/prova-meta-lead-submitted";
 import { ehRecusaDaVisibilidadeDoFunil } from "@/lib/leads/recusa-da-visibilidade";
@@ -266,6 +267,23 @@ async function comEtiquetasDaEscrita(
     tags_do_negocio: doNegocio,
     contact_tags: doContato,
   };
+}
+
+/**
+ * A empresa ligou "Registrar venda"? Só para escolher o texto de uma recusa: lida apenas na hora do erro, e
+ * leitura que falha vale como desligada (o texto não convida a registrar).
+ */
+async function registroDeVendaLigado(supabase: SB, organizationId: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabase
+      .from("organizations")
+      .select("settings")
+      .eq("id", organizationId)
+      .maybeSingle();
+    return !error && registrarVendaLigado((data as { settings?: unknown } | null)?.settings);
+  } catch {
+    return false;
+  }
 }
 
 async function contatoDaOrgOrThrow(supabase: SB, ctx: HandlerCtx, contactId: string): Promise<void> {
@@ -1409,10 +1427,15 @@ export async function updateLeadHandler(
       "valor_pelas_vendas",
       undefined,
       ctx.requestId,
-      traduzir(
-        "O valor deste negócio é a soma das vendas registradas. Para mudá-lo, registre ou exclua uma venda.",
-        ctx.idioma ?? "pt-BR",
-      ),
+      (await registroDeVendaLigado(supabase, ctx.organization_id))
+        ? traduzir(
+            "O valor deste negócio é a soma das vendas registradas. Para mudá-lo, registre ou exclua uma venda.",
+            ctx.idioma ?? "pt-BR",
+          )
+        : traduzir(
+            "O valor deste negócio é a soma das vendas registradas. Para mudá-lo, exclua uma venda.",
+            ctx.idioma ?? "pt-BR",
+          ),
     );
   }
 
