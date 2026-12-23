@@ -1,7 +1,12 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 
+import { CHANNEL_PROVIDER_META, DEFAULT_CHANNEL_PROVIDER } from "@/lib/channels/capabilities";
+
 import {
+  lerModeloDoLembrete,
   modeloServeAoLembrete,
+  modelosQueOLembreteEnvia,
   valoresDoModeloDoLembrete,
   variaveisQueOLembretePreenche,
   type ModeloDoLembrete,
@@ -19,6 +24,7 @@ const modelo = (corpo: string, extra: Partial<ModeloDoLembrete> = {}): ModeloDoL
   language: "pt_BR",
   status: "APPROVED",
   channel_session_id: "oficial",
+  waba_id: "conta-a",
   parameter_format: "POSITIONAL",
   components: [{ type: "BODY", text: corpo }],
   ...extra,
@@ -113,5 +119,100 @@ describe("o modelo que o lembrete não tem como preencher", () => {
     expect(modeloServeAoLembrete(modelo("Oi {{1}}"))).toBe(true);
     expect(modeloServeAoLembrete(modelo("Oi {{1}}", { status: "PENDING" }))).toBe(false);
     expect(modeloServeAoLembrete(modelo("Oi {{1}}", { status: "PAUSED" }))).toBe(false);
+  });
+});
+
+/**
+ * DE QUEM É O MODELO. O sync do número oficial direto grava o modelo pela CONTA
+ * (`waba_id`) e deixa `channel_session_id` nulo; o parceiro grava a conexão. Exigir
+ * a conexão escondia da tela e do cron todo modelo do número oficial.
+ */
+describe("o modelo e o número dono dele", () => {
+  type Linha = Record<string, unknown>;
+  /** Banco mínimo que APLICA os filtros `eq`. */
+  function banco(tabelas: Record<string, Linha[]>, tabelaComErro?: string) {
+    return {
+      from: (tabela: string) => {
+        const filtros: Array<[string, unknown]> = [];
+        const linhas = () =>
+          (tabelas[tabela] ?? []).filter((l) => filtros.every(([k, v]) => l[k] === v));
+        const erro = tabela === tabelaComErro ? { message: "falha simulada" } : null;
+        const q = {
+          select: () => q,
+          eq: (k: string, v: unknown) => (filtros.push([k, v]), q),
+          order: () => q,
+          maybeSingle: async () => ({ data: erro ? null : (linhas()[0] ?? null), error: erro }),
+          then: (r: (v: unknown) => unknown) =>
+            Promise.resolve({ data: erro ? null : linhas(), error: erro }).then(r),
+        };
+        return q;
+      },
+    } as unknown as SupabaseClient;
+  }
+
+  const conexao = (id: string, over: Linha = {}): Linha => ({
+    id,
+    organization_id: "org",
+    provider: CHANNEL_PROVIDER_META,
+    meta_waba_id: "conta-a",
+    archived_at: null,
+    ...over,
+  });
+  const daConta = (over: Linha = {}): Linha => ({
+    ...modelo("Oi {{1}}, sua consulta: {{2}}."),
+    organization_id: "org",
+    channel_session_id: null,
+    ...over,
+  });
+  const parceiro = conexao("parceiro", { provider: DEFAULT_CHANNEL_PROVIDER, meta_waba_id: null });
+
+  const ler = (modelos: Linha[], conexoes: Linha[], canal: string, erro?: string) =>
+    lerModeloDoLembrete(banco({ meta_templates: modelos, channel_sessions: conexoes }, erro), "org", "m1", canal);
+  const listar = async (modelos: Linha[], conexoes: Linha[]) =>
+    (await modelosQueOLembreteEnvia(banco({ meta_templates: modelos, channel_sessions: conexoes }), "org")).map(
+      (m) => [m.id, m.canalIds],
+    );
+
+  it("oficial gravado pela conta: a tela oferece e o cron lê", async () => {
+    expect(await listar([daConta()], [conexao("oficial")])).toEqual([["m1", ["oficial"]]]);
+    expect((await ler([daConta()], [conexao("oficial")], "oficial"))?.id).toBe("m1");
+  });
+
+  it("conta com dois números: o modelo serve aos dois", async () => {
+    const dois = [conexao("oficial"), conexao("oficial-2")];
+    expect(await listar([daConta()], dois)).toEqual([["m1", ["oficial", "oficial-2"]]]);
+    expect((await ler([daConta()], dois, "oficial-2"))?.id).toBe("m1");
+  });
+
+  it.each<[string, Linha, Linha]>([
+    ["de outra conta", daConta({ waba_id: "conta-b" }), conexao("oficial")],
+    ["de outra organização", daConta({ organization_id: "outra" }), conexao("oficial")],
+    ["da mesma conta, com a conexão em outra organização", daConta(), conexao("oficial", { organization_id: "outra" })],
+    ["de número sem conta gravada", daConta(), conexao("oficial", { meta_waba_id: null })],
+    ["sem conta, em número sem conta (nulo não casa com nulo)", daConta({ waba_id: null }), conexao("oficial", { meta_waba_id: null })],
+    ["de conta vazia, em número de conta vazia", daConta({ waba_id: "" }), conexao("oficial", { meta_waba_id: "" })],
+    ["de número excluído", daConta(), conexao("oficial", { archived_at: "2026-12-01T00:00:00Z" })],
+    ["da conta, num número que não é o oficial direto", daConta(), conexao("oficial", { provider: DEFAULT_CHANNEL_PROVIDER })],
+  ])("modelo %s: não é oferecido nem lido", async (_caso, m, c) => {
+    expect(await listar([m], [c])).toEqual([]);
+    expect(await ler([m], [c], "oficial")).toBeNull();
+  });
+
+  it("parceiro segue pela conexão: só o número dono, mesmo com a conta igual", async () => {
+    const doParceiro = daConta({ channel_session_id: "parceiro" });
+    const conexoes = [conexao("oficial"), parceiro];
+    expect(await listar([doParceiro], conexoes)).toEqual([["m1", ["parceiro"]]]);
+    expect((await ler([doParceiro], conexoes, "parceiro"))?.id).toBe("m1");
+    expect(await ler([doParceiro], conexoes, "oficial")).toBeNull();
+  });
+
+  it("falha ao ler a conexão recusa, e na tela sobe como falha", async () => {
+    expect(await ler([daConta()], [conexao("oficial")], "oficial", "channel_sessions")).toBeNull();
+    await expect(
+      modelosQueOLembreteEnvia(
+        banco({ meta_templates: [daConta()], channel_sessions: [conexao("oficial")] }, "channel_sessions"),
+        "org",
+      ),
+    ).rejects.toThrow("falha simulada");
   });
 });

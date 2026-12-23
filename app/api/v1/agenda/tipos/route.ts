@@ -47,7 +47,7 @@ import { audit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { listaTiposDeAtendimento } from "@/lib/agenda/consulta";
 import { TETO_DE_LEMBRETES_EXTRAS } from "@/lib/agenda/lembretes";
-import { variaveisQueOLembretePreenche } from "@/lib/agenda/lembrete-por-modelo";
+import { modeloEhDesteNumero, variaveisQueOLembretePreenche } from "@/lib/agenda/lembrete-por-modelo";
 import { transportaMensagem } from "@/lib/channels/capabilities";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -248,7 +248,8 @@ const desativarSchema = z.object({ id: z.string().uuid() });
  *   - com variável que o lembrete não tem de onde preencher — o cron nunca o
  *     mandaria, e a escolha ficaria gravada sem efeito;
  *   - de OUTRO número que o escolhido no mesmo pedido: o modelo só sai pelo número
- *     dono dele, e o lembrete nunca troca de número sozinho.
+ *     dono dele (no oficial, qualquer número da mesma conta), e o lembrete nunca
+ *     troca de número sozinho.
  *
  * O status (aprovado, pausado) NÃO é recusa aqui: muda depois da escolha, e quem
  * confere na hora de mandar é o cron (`lerModeloDoLembrete`).
@@ -263,7 +264,7 @@ async function recusaDoModeloDoLembrete(
   if (!campos.reminder_meta_template_id) return null;
   const { data: modelo, error } = await admin
     .from("meta_templates")
-    .select("id, name, language, channel_session_id, parameter_format, components")
+    .select("id, name, language, channel_session_id, waba_id, parameter_format, components")
     .eq("organization_id", organizationId)
     .eq("id", campos.reminder_meta_template_id)
     .maybeSingle();
@@ -284,10 +285,18 @@ async function recusaDoModeloDoLembrete(
       422,
       { requestId },
     );
-  if (
-    campos.reminder_channel_session_id &&
-    modelo.channel_session_id !== campos.reminder_channel_session_id
-  )
+  if (!campos.reminder_channel_session_id) return null;
+  const doNumero = await modeloEhDesteNumero(
+    admin,
+    organizationId,
+    modelo,
+    campos.reminder_channel_session_id,
+  );
+  if (doNumero === "falha")
+    return fail("internal_error", t("Não foi possível consultar o canal do lembrete."), 500, {
+      requestId,
+    });
+  if (doNumero === "nao")
     return fail(
       "validation_failed",
       t("O modelo escolhido é de outro número. Escolha um modelo do número que envia os lembretes."),
