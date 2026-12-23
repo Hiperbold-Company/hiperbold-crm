@@ -203,6 +203,30 @@ describe("a IA foi calada enquanto a mensagem esperava", () => {
     expect(await linha(m)).toMatchObject({ status: "failed", error_code: "pessoa_assumiu_a_conversa" });
   });
 
+  it("IA pausada por uma pessoa depois dela: não sai. Pausada antes: sai", async () => {
+    const depois = await presa("escrita antes da pausa");
+    await doTurno(depois, "inbound_turn");
+    await pool.query("update conversations set bot_silenced_until = 'infinity', bot_paused_at = now() where id = $1", [depois.conversa]);
+    const antes = await presa("escrita depois da pausa");
+    await doTurno(antes, "inbound_turn");
+    // O gatilho carimba sempre agora: a pausa de 30 minutos atrás é gravada sem ele.
+    const c = await pool.connect();
+    try {
+      await c.query("begin");
+      await c.query("set local session_replication_role = replica");
+      await c.query(
+        "update conversations set bot_silenced_until = 'infinity', bot_paused_at = now() - interval '30 minutes' where id = $1",
+        [antes.conversa],
+      );
+      await c.query("commit");
+    } finally {
+      c.release();
+    }
+    await rodada();
+    expect(pedidos).toEqual(["escrita depois da pausa"]);
+    expect(await linha(depois)).toMatchObject({ status: "failed", error_code: "pessoa_assumiu_a_conversa" });
+  });
+
   it("contato marcado como sempre atendimento humano: não sai", async () => {
     const m = await presa("resposta da IA");
     await pool.query("update contacts set ai_opt_out = true where id = $1", [m.contato]);

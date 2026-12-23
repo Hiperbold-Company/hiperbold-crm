@@ -32,7 +32,6 @@ function clienteQueAcusa(): never {
 }
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/navigation", () => ({
   redirect: () => {
     throw new Error(PASSOU);
@@ -63,6 +62,7 @@ vi.mock("@/lib/nuvemshop/config", () => ({ getConfig: () => ({ appId: "1" }) }))
 vi.mock("@/lib/nuvemshop/state", () => ({ issueState: () => "estado", CAMINHO_DO_CALLBACK: "/cb" }));
 vi.mock("next/headers", async (original) => ({
   ...(await original<typeof import("next/headers")>()),
+  headers: async () => new Headers(),
   cookies: async () => ({ set: () => undefined, get: () => undefined }),
 }));
 vi.mock("@/lib/nuvemshop/oauth", () => ({ buildAuthorizeUrl: () => "https://exemplo.test" }));

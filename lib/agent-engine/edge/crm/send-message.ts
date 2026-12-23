@@ -42,7 +42,7 @@ import { cancelJob, rescheduleJob, type JobRow } from '../../queue/queue';
 import { cancelPendingCronsForLead } from '../../cron/scheduler';
 import { CrmTransportError, type CrmEdgeConfig } from './mcp-client';
 import { iaVetadaNoEnvio, isLeadInHandoff } from '../../agent/human-handoff';
-import { retomadaSemNegocio } from '@/lib/atendimento/negocio-da-retomada';
+import { encerrarRetidas, envioPerdeuONegocio } from '@/lib/atendimento/negocio-da-retomada';
 import type { TipoDeMidiaComLegenda } from '@/lib/messaging/media/midia-com-legenda';
 import type { OutboundInteractive } from '@/lib/channels/types';
 
@@ -111,28 +111,9 @@ export class RetomadaSemNegocioError extends Error {
 }
 
 /**
- * A retomada já começou a falar com o cliente? Vale o recibo, nunca o `seq`: ele sobe
- * antes de a borda recusar, e a segunda chamada do turno não é a segunda mensagem.
- * `requested` só conta com a mensagem gravada (ela nasce com o id do recibo): sem ela, é
- * a síntese de voz ou uma tentativa que morreu antes de sair.
- */
-async function retomadaJaFalou(db: Queryable, input: SendMessageInput): Promise<boolean> {
-  const { rows } = await db.query(
-    `select 1 from send_ledger l
-      where l.organization_id = $1 and l.job_id = $2
-        and (l.status in ('accepted', 'queued')
-          or (l.status = 'requested' and exists (
-            select 1 from messages m
-             where m.organization_id = l.organization_id and m.id = l.id and m.status <> 'failed')))
-      limit 1`,
-    [input.tenantId, input.jobId],
-  );
-  return rows.length > 0;
-}
-
-/**
  * Só enquanto nada saiu: cortar no meio deixaria a conversa pela metade. O recibo que a
  * síntese de voz abriu vira `failed`, senão contaria como retomada enviada.
+ * A sugestão aprovada responde pela retomada que a escreveu, com a mesma régua.
  */
 async function vetarRetomadaSemNegocio(
   db: Queryable,
@@ -140,13 +121,16 @@ async function vetarRetomadaSemNegocio(
   job: Pick<JobRow, 'kind' | 'payload'> | undefined,
 ): Promise<void> {
   if (job === undefined) return;
-  const semNegocio = await retomadaSemNegocio(db, {
+  const perdeu = await envioPerdeuONegocio(db, {
+    id: input.jobId,
     kind: job.kind,
     payload: job.payload,
     organization_id: input.tenantId,
     contact_id: input.leadId,
   });
-  if (semNegocio === null || (await retomadaJaFalou(db, input))) return;
+  if (!perdeu) return;
+  // A linha que esperava a conexão se encerra junto: o vigia a mandaria depois.
+  await encerrarRetidas(db, input.tenantId, input.jobId);
   await db.query(
     `update send_ledger set status = 'failed', last_error = 'negócio da retomada encerrado', updated_at = now()
       where organization_id = $1 and job_id = $2 and seq = $3 and status = 'requested'`,

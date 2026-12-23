@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/types";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -79,12 +80,15 @@ export function ReplyReviewPanel({
       await qc.invalidateQueries({ queryKey: key });
     } catch (e) {
       showApiError(e);
-      setNotice({
-        draftId: draft.id,
-        message: t(
-          "Sua edição foi preservada. Confira se a conversa mudou antes de aprovar novamente.",
-        ),
-      });
+      // Recusa que encerrou a sugestão (retomada sem negócio): não há o que aprovar de
+      // novo, e quem explica é o motivo do próprio rascunho, logo acima.
+      if (!(e instanceof ApiError && motivoDoVeto(e.code)))
+        setNotice({
+          draftId: draft.id,
+          message: t(
+            "Sua edição foi preservada. Confira se a conversa mudou antes de aprovar novamente.",
+          ),
+        });
       await qc.invalidateQueries({ queryKey: key });
     } finally {
       setBusy(false);

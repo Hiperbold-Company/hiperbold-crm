@@ -14,6 +14,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { StaleServiceBoundaryError } from "@/lib/atendimento/fronteira";
 import { withServiceJob } from "@/lib/atendimento/fronteira-server";
 import type { InboundTurnDeps } from "./inbound-turn";
+import {
+  MOTIVO_RETOMADA_SEM_NEGOCIO,
+  registrarSugestaoEncerrada,
+  retomadasEncerradasDaSugestao,
+} from "@/lib/atendimento/negocio-da-retomada";
 import { ehOperante } from "@/lib/organizacao/operante";
 
 /** Encerra a mensagem parada sem confirmação e avisa na Central (`envio-sem-confirmacao.ts`). */
@@ -169,6 +174,13 @@ export function createApprovedReplyHandler(
             accepted = true;
             await registrarConferenciaDeFato();
             await settle("sent");
+            return;
+          }
+          // O negócio da retomada fechou depois da aprovação: desfecho, não nova tentativa.
+          if (result.outcome.reason === MOTIVO_RETOMADA_SEM_NEGOCIO) {
+            const sugestao = { organizationId: job.organization_id, draftId: policy.draft_id };
+            await registrarSugestaoEncerrada(pool, await retomadasEncerradasDaSugestao(pool, sugestao), deps.log);
+            await settle("failed", MOTIVO_RETOMADA_SEM_NEGOCIO);
             return;
           }
         }

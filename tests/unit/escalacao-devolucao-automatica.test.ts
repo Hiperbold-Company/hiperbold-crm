@@ -38,6 +38,7 @@ function conversa(sobrescreve: Partial<ConversaEmHandoff> = {}): ConversaEmHando
     assigned_to_user_id: null,
     assigned_at: null,
     bot_silenced_until: "infinity",
+    bot_paused_at: null,
     last_handoff_at: min(90),
     last_outbound_at: null,
     status_changed_at: min(90),
@@ -125,6 +126,15 @@ describe("avaliarDevolucao — quem vence", () => {
       devolver: false,
       motivo: "dentro_do_prazo",
     });
+  });
+
+  it("a pausa da IA é sinal humano: conversa parada há 200 min e pausada há 5 continua com a pessoa", () => {
+    const parada = { last_handoff_at: null, assigned_at: min(200), last_outbound_at: min(200) };
+    expect(avaliarDevolucao(conversa({ ...parada, bot_paused_at: min(5) }), selecao(60))).toEqual({
+      devolver: false,
+      motivo: "dentro_do_prazo",
+    });
+    expect(avaliarDevolucao(conversa({ ...parada, bot_paused_at: min(61) }), selecao(60)).devolver).toBe(true);
   });
 
   it("a pessoa respondeu há pouco: o relógio reinicia, mesmo com a passagem antiga", () => {

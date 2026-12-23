@@ -171,6 +171,7 @@ import {
 } from './human-handoff';
 import { MOTIVO_PESSOA_ASSUMIU_A_CONVERSA } from './motivo-pessoa-assumiu';
 import {
+  anotarAutoriaDaRetomada,
   anotarRascunhoDaRetomada,
   encerrarRetomadaSemNegocio,
   MOTIVO_RETOMADA_SEM_NEGOCIO,
@@ -3080,6 +3081,9 @@ async function executarTurnoDoAgente(
       channelId: input.channelSessionId,
       boundary: currentExecutionBoundary() ?? undefined,
       agent: agentConfig,
+      ...(job.kind === 'followup_turn' && job.payload.source === 'reactivation'
+        ? { aoComecar: (token: string) => anotarAutoriaDaRetomada(pool, job, token) }
+        : {}),
     });
     if (job.kind === 'followup_turn') {
       await anotarRascunhoDaRetomada(pool, job, rascunho);

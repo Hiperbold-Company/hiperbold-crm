@@ -84,7 +84,7 @@ async function clienteEscreve(contact: string, conversation: string) {
 async function estado(conversation: string) {
   const { rows } = await pool.query(
     `select c.id, c.organization_id, c.channel_session_id, c.status, c.assignee_kind,
-            c.assigned_to_user_id, c.assigned_at, c.bot_silenced_until::text bot_silenced_until,
+            c.assigned_to_user_id, c.assigned_at, c.bot_silenced_until::text bot_silenced_until, c.bot_paused_at,
             c.last_handoff_at, c.last_outbound_at, c.status_changed_at,
             o.settings, clock_timestamp() agora
        from conversations c join organizations o on o.id = c.organization_id
@@ -102,6 +102,7 @@ async function estado(conversation: string) {
     assigned_to_user_id: r.assigned_to_user_id,
     assigned_at: iso(r.assigned_at),
     bot_silenced_until: r.bot_silenced_until,
+    bot_paused_at: iso(r.bot_paused_at),
     last_handoff_at: iso(r.last_handoff_at),
     last_outbound_at: iso(r.last_outbound_at),
     status_changed_at: iso(r.status_changed_at),

@@ -87,6 +87,8 @@ vi.mock("@/lib/notifications/mentions", () => ({
 }));
 vi.mock("@/lib/messaging/contact-card", () => ({ resolveSharedContact: vi.fn() }));
 
+import { TEXTO_RETOMADA_SEM_NEGOCIO } from "@/lib/agent-engine/agent/sugestao-de-resposta";
+import { ApiError } from "@/lib/api/types";
 import { Composer } from "./Composer";
 
 /** Um rascunho como o servidor devolve — só os campos que a tela lê. */
@@ -255,5 +257,27 @@ describe("a faixa da assistência só existe com rascunho (issue #3027)", () => 
       body: "Oi, tudo bem?",
       feedback: "",
     });
+  });
+
+  it("aprovar uma retomada cujo negócio fechou: a tela diz o motivo e não manda aprovar de novo", async () => {
+    comRascunhos([rascunho()]);
+    deps.post.mockImplementation(async () => {
+      comRascunhos([rascunho({ status: "failed", error_code: "retomada_sem_negocio" })]);
+      throw new ApiError(409, "retomada_sem_negocio", undefined, "req-1", TEXTO_RETOMADA_SEM_NEGOCIO);
+    });
+    renderComposer();
+    await userEvent.click(await screen.findByRole("button", { name: "Aprovar e enviar" }));
+
+    expect(await screen.findByText(TEXTO_RETOMADA_SEM_NEGOCIO)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Aprovar e enviar" })).toBeNull();
+    expect(screen.queryByText(/Sua edição foi preservada/)).toBeNull();
+  });
+
+  it("CONTROLE: a recusa de uma sugestão comum mantém o aviso da edição preservada", async () => {
+    comRascunhos([rascunho()]);
+    deps.post.mockRejectedValue(new ApiError(409, "reply_context_stale", undefined, "req-1", "A conversa mudou."));
+    renderComposer();
+    await userEvent.click(await screen.findByRole("button", { name: "Aprovar e enviar" }));
+    expect(await screen.findByText(/Sua edição foi preservada/)).toBeTruthy();
   });
 });

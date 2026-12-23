@@ -127,7 +127,13 @@ export async function POST(_req: NextRequest, ctx: RouteCtx): Promise<Response> 
   // primeiro.
   const { data: atualizada, error: updErr } = await supabase
     .from("conversations")
-    .update({ bot_silenced_until: SILENCIO_DURAVEL, last_handoff_reason: MOTIVO })
+    .update({
+      bot_silenced_until: SILENCIO_DURAVEL,
+      last_handoff_reason: MOTIVO,
+      // Quando a pausa aconteceu: conta como sinal humano na devolução por prazo e barra a
+      // resposta da IA que ainda esperava para sair. O banco troca pelo relógio dele (1312).
+      bot_paused_at: new Date().toISOString(),
+    })
     .eq("id", id)
     .eq("organization_id", org.orgId)
     .select("id, contact_id, organization_id, status, assigned_to_user_id, bot_silenced_until")

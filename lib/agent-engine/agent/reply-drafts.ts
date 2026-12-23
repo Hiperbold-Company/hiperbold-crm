@@ -41,6 +41,8 @@ export async function generateReplyDraft(
     channelId: string;
     boundary?: ServiceBoundary;
     agent?: PublishedAgentConfig;
+    /** Avisado antes de a IA escrever, só por quem ganhou a geração (`anotarAutoriaDaRetomada`). */
+    aoComecar?: (token: string) => Promise<void>;
   },
 ) {
   const agent =
@@ -76,6 +78,7 @@ export async function generateReplyDraft(
     assertCurrentServiceBoundary(parseServiceBoundary(draft.service_boundary), observed);
     if (draft.generation_token !== token || draft.status !== "generating") return draft;
     try {
+      await input.aoComecar?.(token);
       const context = await getLeadContext(
         pool,
         deps.crmCfg,
