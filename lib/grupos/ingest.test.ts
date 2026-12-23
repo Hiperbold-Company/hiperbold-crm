@@ -34,6 +34,9 @@ function db(
     reabrirSeFechada: vi.fn<IngestDeGrupoDb["reabrirSeFechada"]>(async () => {}),
     faltaDaRepetida: vi.fn<IngestDeGrupoDb["faltaDaRepetida"]>(async () => null),
     pedirPersistenciaDaMidia: vi.fn<IngestDeGrupoDb["pedirPersistenciaDaMidia"]>(async () => {}),
+    titularApagado: vi.fn<IngestDeGrupoDb["titularApagado"]>(async () => false),
+    respondidaDepois: vi.fn<IngestDeGrupoDb["respondidaDepois"]>(async () => false),
+    avisarSemResposta: vi.fn<IngestDeGrupoDb["avisarSemResposta"]>(async () => {}),
     pedirDespachoDeIa: vi.fn<IngestDeGrupoDb["pedirDespachoDeIa"]>(async () => {}),
     // #3566 — o dublê resolve o rótulo como o de verdade faria: devolve a
     // menção com o nome que o "contato" tem, e sem nome quando não tem.
