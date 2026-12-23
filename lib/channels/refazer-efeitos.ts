@@ -84,7 +84,7 @@ const COLUNAS =
   "id, conversation_id, contact_id, channel_session_id, direction, type, body, sent_at, created_at, metadata, conversations:conversation_id(is_group, channel)";
 
 /** `true` se o pedido de resposta desta mensagem já entrou na fila de eventos. */
-async function jaPediuResposta(db: SupabaseClient, organizationId: string, messageId: string): Promise<boolean> {
+export async function jaPediuResposta(db: SupabaseClient, organizationId: string, messageId: string): Promise<boolean> {
   const { data, error } = await db
     .from("event_log")
     .select("id")
@@ -103,7 +103,11 @@ async function jaPediuResposta(db: SupabaseClient, organizationId: string, messa
  * Depois nos DOIS relógios: gravada depois (quem escreveu antes de a mensagem aparecer não a leu) e
  * escrita depois (a resposta antiga retomada após a pergunta também é gravada depois dela).
  */
-async function jaRespondida(db: SupabaseClient, organizationId: string, m: Mensagem): Promise<boolean> {
+export async function jaRespondida(
+  db: SupabaseClient,
+  organizationId: string,
+  m: Pick<Mensagem, "conversation_id" | "created_at" | "sent_at">,
+): Promise<boolean> {
   let consulta = db
     .from("messages")
     .select("id")
@@ -260,7 +264,7 @@ export async function refazerEfeitosPendentes(admin: Admin, now: Date, requestId
 const IDADE_MAXIMA_DO_PEDIDO_DE_SAIDA_MS = 72 * 60 * 60 * 1000;
 
 /** Abaixo disso a entrega original pode ainda estar entre o INSERT e a marca dela. */
-const IDADE_MINIMA_DA_REPETIDA_MS = 20_000;
+export const IDADE_MINIMA_DA_REPETIDA_MS = 20_000;
 
 /**
  * A reentrega bateu no `23505`: a mensagem está gravada, mas os efeitos rodaram? Sem marca e

@@ -1,13 +1,63 @@
-import type { Pool } from "pg";
-
 import type { Logger } from "@/lib/agent-engine/obs/logger";
-import type { JobRow } from "@/lib/agent-engine/queue/queue";
+import type { JobRow, Queryable } from "@/lib/agent-engine/queue/queue";
 import { buildLeadActivityRow } from "@/lib/leads/activity-emitter";
 import type { ActivityType } from "@/lib/leads/activity-vocabulary";
 
 export const ATIVIDADE_RETOMADA_NAO_ENVIADA = "reactivation_not_sent" satisfies ActivityType;
 /** Canônico em português: quem traduz é a leitura (`t(item.reason)`). */
 export const MOTIVO_RETOMADA_NAO_ENVIADA = "Retomada não enviada: o negócio fechou ou mudou de contato.";
+/** O `reason` do `unavailable` quando a borda de envio acha o negócio já fechado. */
+export const MOTIVO_RETOMADA_SEM_NEGOCIO = "retomada_sem_negocio";
+
+type JobDaRetomada = Pick<JobRow, "organization_id" | "contact_id" | "kind" | "payload">;
+
+/**
+ * O negócio da proposta deixou de justificar a mensagem? `null` = não (ou o job
+ * não é uma retomada com proposta). `leadId` nulo = o negócio foi excluído.
+ * Só lê: vale antes de a IA escrever e de novo na hora do envio (`sendTurnMessage`).
+ */
+export async function retomadaSemNegocio(
+  db: Queryable,
+  job: JobDaRetomada,
+): Promise<{ proposta: string; leadId: string | null } | null> {
+  if (job.kind !== "followup_turn" || job.payload.source !== "reactivation") return null;
+  const proposta = job.payload.proposal_id;
+  if (typeof proposta !== "string") return null;
+  const { rows } = await db.query<{ lead_id: string; segue_aberto: boolean }>(
+    `select l.id as lead_id, (l.status = 'open' and l.contact_id is not distinct from $3) as segue_aberto
+       from crm_lead_reactivations r
+       join crm_leads l on l.id = r.lead_id and l.organization_id = r.organization_id
+      where r.organization_id = $1 and r.id::text = $2`,
+    [job.organization_id, proposta, job.contact_id],
+  );
+  const negocio = rows[0];
+  if (negocio?.segue_aberto) return null;
+  return { proposta, leadId: negocio?.lead_id ?? null };
+}
+
+/**
+ * Agente assistido: a retomada vira uma sugestão, e quem a envia é outro trabalho
+ * (`approved_reply`), que só conhece o rascunho. O id dele fica no trabalho da
+ * retomada para `agendarRetomada` contar a sugestão aprovada nas 24 h. Vale também
+ * para o rascunho que já esperava na conversa: é ele que a retomada entrega.
+ *
+ * O já decidido não é desta retomada: `fn_reply_begin` devolve o rascunho da mesma
+ * revisão ainda que aprovado ou enviado, e uma resposta comum contaria. Nesse caso o
+ * vínculo que uma tentativa anterior gravou fica como está.
+ */
+export async function anotarRascunhoDaRetomada(
+  db: Queryable,
+  job: Pick<JobRow, "id" | "organization_id" | "kind" | "payload">,
+  rascunho: { id: string; status: string },
+): Promise<void> {
+  if (job.kind !== "followup_turn" || job.payload.source !== "reactivation") return;
+  if (rascunho.status !== "pending" && rascunho.status !== "generating") return;
+  await db.query(
+    `update job_queue set payload = payload || jsonb_build_object('reply_draft_id', $3::text)
+      where organization_id = $1 and id = $2`,
+    [job.organization_id, job.id, rascunho.id],
+  );
+}
 
 /**
  * Entre a aprovação e o turno passam horas (janela de envio). Se o negócio da
@@ -20,25 +70,15 @@ export const MOTIVO_RETOMADA_NAO_ENVIADA = "Retomada não enviada: o negócio fe
  * sem `proposal_id`: ali não há negócio a conferir.
  */
 export async function encerrarRetomadaSemNegocio(
-  pool: Pick<Pool, "query">,
+  pool: Queryable,
   job: JobRow,
   log: Pick<Logger, "warn">,
 ): Promise<boolean> {
-  if (job.kind !== "followup_turn" || job.payload.source !== "reactivation") return false;
-  const proposta = job.payload.proposal_id;
-  if (typeof proposta !== "string") return false;
-  const { rows } = await pool.query<{ lead_id: string; segue_aberto: boolean }>(
-    `select l.id as lead_id, (l.status = 'open' and l.contact_id is not distinct from $3) as segue_aberto
-       from crm_lead_reactivations r
-       join crm_leads l on l.id = r.lead_id and l.organization_id = r.organization_id
-      where r.organization_id = $1 and r.id::text = $2`,
-    [job.organization_id, proposta, job.contact_id],
-  );
-  const negocio = rows[0];
-  if (negocio?.segue_aberto) return false;
-  if (negocio) {
+  const semNegocio = await retomadaSemNegocio(pool, job);
+  if (semNegocio === null) return false;
+  if (semNegocio.leadId !== null) {
     try {
-      await registrar(pool, job, negocio.lead_id, proposta);
+      await registrar(pool, job, semNegocio.leadId, semNegocio.proposta);
     } catch (error) {
       // O registro não pode refazer um turno que já se decidiu não fazer.
       log.warn("retomada encerrada sem o registro no negócio", {
@@ -51,7 +91,7 @@ export async function encerrarRetomadaSemNegocio(
   return true;
 }
 
-async function registrar(pool: Pick<Pool, "query">, job: JobRow, leadId: string, proposta: string): Promise<void> {
+async function registrar(pool: Queryable, job: JobRow, leadId: string, proposta: string): Promise<void> {
   const linha = buildLeadActivityRow({
     organizationId: job.organization_id,
     leadId,

@@ -11,6 +11,7 @@ export { PREFIXO_TRANSITORIA } from "@/lib/waha/falha-transitoria";
 
 /** Para quem recebe mensagem fora dos canais (segredo do webhook, resposta da equipe a um caso). */
 export {
+  ETAPA_LEITURA_DO_GRUPO,
   FalhaTransitoriaDeIngestao,
   ehFalhaTransitoria,
   lancarFalhaDeIngestao,

@@ -10,7 +10,7 @@
  * 0027 para o modelo de identidade canônica.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { lancarFalhaDeIngestao } from "@/lib/waha/falha-transitoria";
+import { lancarFalhaDeIngestao, type ErroDoBanco } from "@/lib/waha/falha-transitoria";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -839,9 +839,10 @@ function grupoDoEnvio(p: WahaPayload, chatId: string): string | null {
  * os audits `message.received`/`message.sent` e `pausarIaPorAtendimentoManual`
  * (a IA nunca responde em grupo — não há o que pausar).
  *
- * Falha de banco não sobe: a conversa individual também registra e segue quando
- * o INSERT falha, e um throw aqui só faria o provedor reentregar o que o dedup
- * por `external_id` já recusaria.
+ * Falha de banco SOBE, pela régua da conversa individual (`lancarFalhaDeIngestao`):
+ * passageira pede reentrega, e o dedup por `external_id` recusa o que já entrou;
+ * definitiva fica marcada no arquivo do webhook, sem reentrega. `Error` sem `code`
+ * é defeito de código, não resposta do banco: sobe como veio e não pede reentrega.
  */
 async function ingerirMensagemDeGrupo(
   admin: Admin,
@@ -849,9 +850,12 @@ async function ingerirMensagemDeGrupo(
   p: WahaPayload,
   groupChatId: string,
   direction: "inbound" | "outbound",
+  /** Só o cron de reprocessamento passa isto. Ver `lib/channels/entrada-reprocessada.ts`. */
+  reprocessamento?: Reprocessamento,
 ): Promise<void> {
   if (!p.id) return;
   const now = new Date().toISOString();
+  const sentAt = dataDoTimestamp(p.timestamp, reprocessamento?.recebidaEm ?? now);
   try {
     await gravarMensagemDeGrupo(criarIngestDeGrupoDb(admin as unknown as SupabaseClient), {
       organizationId: session.organization_id,
@@ -864,7 +868,8 @@ async function ingerirMensagemDeGrupo(
       mediaUrl: mediaUrlOf(p),
       mediaMime: mediaMimeOf(p),
       temMidia: p.hasMedia === true,
-      sentAt: dataDoTimestamp(p.timestamp, now),
+      sentAt,
+      tardia: ehEntradaTardia(reprocessamento, sentAt),
       // `fromMe`: quem escreveu é o dono do número — o `pushName` é o da loja.
       remetente: direction === "inbound" ? remetenteDoGrupo(p) : null,
       // #3566 — quem foi mencionado vai junto, nas duas direções: a lista está
@@ -874,11 +879,8 @@ async function ingerirMensagemDeGrupo(
       rawType: p.type ?? null,
     });
   } catch (err) {
-    logger.error("waha.ingest: mensagem de grupo não gravada", {
-      organization_id: session.organization_id,
-      direcao: direction,
-      detail: err instanceof Error ? err.message : String((err as { message?: unknown })?.message ?? err),
-    });
+    if (err instanceof Error && !("code" in err)) throw err;
+    lancarFalhaDeIngestao(`mensagem de grupo ${direction}`, err as ErroDoBanco);
   }
 }
 
@@ -1188,7 +1190,7 @@ async function handleInbound(
     // Grupo só entra se estiver LIGADO em Conexões › Grupos; o resto é descartado,
     // como antes. Nada de contato por participante, pós-entrada, lead, opt-out ou
     // pipeline de IA: ver `ingerirMensagemDeGrupo` e lib/grupos/ingest.ts.
-    await ingerirMensagemDeGrupo(admin, session, p, chatId, "inbound");
+    await ingerirMensagemDeGrupo(admin, session, p, chatId, "inbound", reprocessamento);
     return;
   }
   if (!p.id) return;
@@ -1788,7 +1790,7 @@ async function handleOutboundFromUserPhone(
   // silêncio da IA, nunca o INSERT — "quem reaproveitar esta condição para pular
   // o INSERT reabre o #108" (ver o bloco no fim desta função).
   if (grupo) {
-    await ingerirMensagemDeGrupo(admin, session, p, grupo, "outbound");
+    await ingerirMensagemDeGrupo(admin, session, p, grupo, "outbound", reprocessamento);
     return;
   }
 

@@ -149,3 +149,115 @@ describe("a ingestão lança em vez de engolir", () => {
     await expect(despacha(banco({}), recebida)).resolves.toBeUndefined();
   });
 });
+
+/**
+ * GRUPO LIGADO: a mesma régua. O `catch` de `ingerirMensagemDeGrupo` só registrava no
+ * log, a rota devolvia 200, e a mensagem do grupo sumia.
+ */
+describe("mensagem de grupo: a falha do banco também sobe", () => {
+  const doGrupo: WahaEnvelope = {
+    event: "message.any",
+    session: "default",
+    payload: {
+      id: "false_120363000000000001@g.us_3EB0CCC_5531988887777@c.us",
+      from: "120363000000000001@g.us",
+      fromMe: false,
+      body: "oi, grupo",
+    },
+  };
+  const doCelularNoGrupo: WahaEnvelope = {
+    ...doGrupo,
+    payload: { ...doGrupo.payload, id: "true_120363000000000001@g.us_3EB0DDD", to: "120363000000000001@g.us", fromMe: true },
+  };
+
+  function bancoComGrupo(o: { leitura?: Falha; insert?: Falha; ligado?: boolean; explode?: Error } = {}) {
+    const inseridas: Array<Record<string, unknown>> = [];
+    const grupo = { id: "g-1", subject: "Equipe", contact_id: "ct-1", conversation_id: "cv-1", ia_responde: false };
+    const consulta = (tabela: string) => {
+      const q = {
+        eq: () => q,
+        in: () => q,
+        is: () => q,
+        limit: () => q,
+        order: () => q,
+        select: () => q,
+        maybeSingle: async () => {
+          if (tabela !== "channel_session_groups") return { data: null, error: null };
+          if (o.leitura) return { data: null, error: o.leitura };
+          return { data: o.ligado === false ? null : grupo, error: null };
+        },
+      };
+      return q;
+    };
+    const admin = {
+      from: (tabela: string) => ({
+        select: () => consulta(tabela),
+        update: () => consulta(tabela),
+        insert: (linha: Record<string, unknown>) => ({
+          select: () => ({
+            maybeSingle: async () => {
+              if (o.explode) throw o.explode;
+              if (o.insert) return { data: null, error: o.insert };
+              inseridas.push(linha);
+              return { data: { id: "msg-1" }, error: null };
+            },
+          }),
+        }),
+      }),
+      rpc: async () => ({ data: null, error: null }),
+    };
+    return { admin, inseridas };
+  }
+
+  it("controle: grupo ligado e banco saudável, a mensagem entra", async () => {
+    const { admin, inseridas } = bancoComGrupo();
+    await despacha(admin, doGrupo);
+    expect(inseridas).toEqual([
+      expect.objectContaining({ organization_id: "org-1", conversation_id: "cv-1", external_id: doGrupo.payload!.id }),
+    ]);
+  });
+
+  it.each([["recebida", doGrupo], ["enviada pelo celular", doCelularNoGrupo]])(
+    "timeout ao gravar a %s → FalhaTransitoriaDeIngestao, e a reentrega grava uma vez",
+    async (_nome, envelope) => {
+      await expect(despacha(bancoComGrupo({ insert: TIMEOUT }).admin, envelope)).rejects.toBeInstanceOf(
+        FalhaTransitoriaDeIngestao,
+      );
+      const depois = bancoComGrupo();
+      await despacha(depois.admin, envelope);
+      expect(depois.inseridas).toHaveLength(1);
+    },
+  );
+
+  it("timeout ao ler se o grupo está ligado → transitória: não é o mesmo que desligado", async () => {
+    await expect(despacha(bancoComGrupo({ leitura: TIMEOUT }).admin, doGrupo)).rejects.toBeInstanceOf(
+      FalhaTransitoriaDeIngestao,
+    );
+  });
+
+  it("5xx do gateway, que chega sem `code` → transitória", async () => {
+    const gateway = { message: "<html>502 Bad Gateway</html>" } as unknown as Falha;
+    await expect(despacha(bancoComGrupo({ insert: gateway }).admin, doGrupo)).rejects.toBeInstanceOf(
+      FalhaTransitoriaDeIngestao,
+    );
+  });
+
+  it("erro de dado → FalhaPermanenteDeIngestao: a rota não pede reentrega", async () => {
+    await expect(despacha(bancoComGrupo({ insert: NOT_NULL }).admin, doGrupo)).rejects.toBeInstanceOf(
+      FalhaPermanenteDeIngestao,
+    );
+  });
+
+  it("defeito de código não vira pedido de reentrega", async () => {
+    const defeito = new TypeError("x is not a function");
+    await expect(despacha(bancoComGrupo({ explode: defeito }).admin, doGrupo)).rejects.toBe(defeito);
+  });
+
+  it("23505 (reentrega do que já entrou) e grupo desligado: não lançam nem gravam", async () => {
+    const repetida = bancoComGrupo({ insert: { code: "23505", message: "duplicate key" } });
+    await expect(despacha(repetida.admin, doGrupo)).resolves.toBeUndefined();
+    const desligado = bancoComGrupo({ ligado: false });
+    await expect(despacha(desligado.admin, doGrupo)).resolves.toBeUndefined();
+    expect([...repetida.inseridas, ...desligado.inseridas]).toEqual([]);
+  });
+});

@@ -17,10 +17,12 @@ vi.mock("@/lib/dev/kick-local-pipeline", async (original) => ({
 import { aplicarEfeitosPosEntrada } from "@/lib/channels/pos-entrada";
 import { TITULO_DO_PEDIDO_DE_SAIDA_PENDENTE } from "@/lib/channels/avisos-da-retomada";
 import { conferirEfeitosDaRepetida, refazerEfeitosPendentes } from "@/lib/channels/refazer-efeitos";
+import { MAX_TENTATIVAS, reprocessarArquivoDeWebhooks } from "@/lib/channels/reprocessar-arquivo-de-webhook";
 import { reprocessarArquivoDosCanais } from "@/lib/channels/reprocessar-canais";
 import { limparCacheDoNumeroInterno } from "@/lib/escalacao/numero-interno-de-aviso";
 import { MENSAGEM_QUE_NAO_ENTROU } from "@/lib/event-log/aviso-de-evento-morto";
 import { logger } from "@/lib/logger";
+import { dispatchWahaEvent } from "@/lib/waha/ingest";
 
 type Linha = Record<string, unknown>;
 const ORG = "org-1";
@@ -589,5 +591,168 @@ describe("o arquivo de webhook dos outros canais é relido", () => {
     await reprocessarArquivoDosCanais(admin, AGORA, "r");
     expect(novas()).toHaveLength(0);
     expect(tabela("webhook_events_log")[2]!.attempts).toBe(0);
+  });
+});
+
+/**
+ * GRUPO ligado, com a IA liberada nele. A mesma régua da conversa individual: mensagem velha
+ * que volta pelo cron não acorda ninguém, e a repetida ganha só o efeito que faltou.
+ */
+describe("mensagem de grupo que volta depois", () => {
+  const GRUPO = "120363000000000001@g.us";
+  const ID = `false_${GRUPO}_3EB0CCC_5531988887777@c.us`;
+  const SESSAO = { id: "sessao-1", organization_id: ORG, waha_session_name: "s1" };
+  const conversa = () => tabela("conversations").find((c) => c.id === "cv-g")!;
+  const carimbos = () => rpcs.filter((r) => r.nome === "fn_mark_conversation_message").map((r) => r.args);
+  const midias = () => tabela("event_log").filter((e) => e.event_type === "media.persist_requested").length;
+
+  function chega(o: { timestamp?: number | null; recebidaEm?: string; midia?: boolean } = {}) {
+    const timestamp = o.timestamp === undefined ? Date.parse(minAtras(3)) / 1000 : o.timestamp;
+    return dispatchWahaEvent(
+      admin,
+      SESSAO as never,
+      {
+        event: "message.any",
+        session: "s1",
+        payload: {
+          id: ID,
+          from: GRUPO,
+          fromMe: false,
+          body: "alguém consegue ver?",
+          ...(timestamp === null ? {} : { timestamp }),
+          ...(o.midia ? { hasMedia: true, media: { url: "https://waha.local/f.jpg", mimetype: "image/jpeg" } } : {}),
+        },
+      } as never,
+      "req",
+      ...(o.recebidaEm ? [{ recebidaEm: o.recebidaEm }] : []),
+    );
+  }
+  /** A primeira entrega gravou a linha, e a resposta do banco se perdeu: nenhum efeito rodou. */
+  const gravadaSemEfeitos = (extra: Linha = {}) =>
+    mensagem({ id: "msg-g", conversation_id: "cv-g", contact_id: "ct-g", external_id: ID, body: "alguém consegue ver?", ...extra });
+
+  beforeEach(() => {
+    tabela("conversations").push({ id: "cv-g", organization_id: ORG, is_group: true, status: "open", last_message_at: minAtras(60) });
+    banco.channel_session_groups = [
+      {
+        id: "g-1", organization_id: ORG, channel_session_id: "sessao-1", group_chat_id: GRUPO, enabled: true,
+        subject: "Equipe", contact_id: "ct-g", conversation_id: "cv-g", ia_responde: true,
+      },
+    ];
+  });
+
+  it("dentro de 10 minutos: a IA é acionada e a conversa encerrada reabre", async () => {
+    conversa().status = "closed";
+    await chega({ recebidaEm: minAtras(2) });
+    expect(pedidos()).toBe(1);
+    expect(conversa().status).toBe("open");
+    expect(tabela("messages")[0]!.metadata).not.toHaveProperty("entrada_tardia");
+  });
+
+  it("depois de 10 minutos: entra marcada, sem acionar a IA e sem reabrir", async () => {
+    conversa().status = "closed";
+    await chega({ timestamp: Date.parse(minAtras(30)) / 1000, recebidaEm: minAtras(29) });
+    expect(tabela("messages")).toEqual([
+      expect.objectContaining({ conversation_id: "cv-g", metadata: expect.objectContaining({ entrada_tardia: true, historico_importado: "true" }) }),
+    ]);
+    expect(pedidos()).toBe(0);
+    expect(conversa().status).toBe("closed");
+    expect(carimbos()).toEqual([expect.objectContaining({ p_conv: "cv-g", p_at: minAtras(30) })]);
+  });
+
+  it("tardia mais velha que a última da conversa: não volta a lista atrás", async () => {
+    conversa().last_message_at = minAtras(5);
+    await chega({ timestamp: Date.parse(minAtras(30)) / 1000, recebidaEm: minAtras(29) });
+    expect(tabela("messages")).toHaveLength(1);
+    expect(carimbos()).toEqual([]);
+  });
+
+  it("sem hora própria, vale a hora em que o provedor entregou", async () => {
+    await chega({ timestamp: null, recebidaEm: minAtras(29) });
+    expect(tabela("messages")[0]).toMatchObject({ sent_at: minAtras(29), metadata: { entrada_tardia: true } });
+    expect(pedidos()).toBe(0);
+  });
+
+  it("ao vivo nunca é tardia, por mais velha que seja a hora dela", async () => {
+    await chega({ timestamp: Date.parse(minAtras(30)) / 1000 });
+    expect(pedidos()).toBe(1);
+  });
+
+  it("repetida cujos efeitos não rodaram: reabre, carimba, pede a mídia e a IA, uma vez só", async () => {
+    gravadaSemEfeitos({ media_url: "https://waha.local/f.jpg" });
+    conversa().status = "closed";
+    await chega({ recebidaEm: minAtras(2), midia: true });
+    expect(tabela("messages")).toHaveLength(1);
+    expect(conversa().status).toBe("open");
+    expect(carimbos()).toEqual([expect.objectContaining({ p_conv: "cv-g", p_at: minAtras(3) })]);
+    expect([midias(), pedidos()]).toEqual([1, 1]);
+
+    conversa().last_message_at = minAtras(3);
+    await chega({ recebidaEm: minAtras(2), midia: true });
+    expect(carimbos()).toHaveLength(1);
+    expect([midias(), pedidos()]).toEqual([1, 1]);
+  });
+
+  it.each<[string, () => void]>([
+    ["acabou de ser gravada (os dois webhooks do mesmo envio)", () => gravadaSemEfeitos({ created_at: AGORA.toISOString() })],
+    ["já passou de 10 minutos", () => gravadaSemEfeitos({ sent_at: minAtras(30), created_at: minAtras(29) })],
+    ["entrou como tardia", () => gravadaSemEfeitos({ metadata: { entrada_tardia: true } })],
+    [
+      "alguém já respondeu no grupo",
+      () => {
+        gravadaSemEfeitos();
+        mensagem({ id: "resp", conversation_id: "cv-g", external_id: "R1", direction: "outbound", status: "sent", sent_at: minAtras(1), created_at: minAtras(1) });
+      },
+    ],
+  ])("repetida que %s: a IA não é acionada", async (_nome, preparar) => {
+    preparar();
+    await chega({ recebidaEm: minAtras(2) });
+    expect(pedidos()).toBe(0);
+  });
+
+  it("repetida de uma conversa que alguém encerrou depois dela: não reabre", async () => {
+    gravadaSemEfeitos();
+    Object.assign(conversa(), { status: "closed", service_closed_at: minAtras(1) });
+    await chega({ recebidaEm: minAtras(2) });
+    expect(conversa().status).toBe("closed");
+    expect(carimbos()).toEqual([]);
+  });
+
+  it("não deu para ler se o grupo está ligado: a etapa fica escrita para o cron", async () => {
+    falhas["channel_session_groups:select"] = 1;
+    await expect(chega()).rejects.toMatchObject({ name: "FalhaTransitoriaDeIngestao", etapa: "leitura do grupo" });
+    expect(tabela("messages")).toEqual([]);
+  });
+
+  describe("o cron desiste", () => {
+    const avisosDePerda = () => tabela("agent_inbox_items").filter((a) => a.title === MENSAGEM_QUE_NAO_ENTROU.titulo).length;
+    function arquivar(error_message: string) {
+      banco.webhook_events_log = [
+        {
+          id: "log-1", organization_id: ORG, channel_session_id: "sessao-1", provider: "waha", status: "error",
+          attempts: MAX_TENTATIVAS - 1, error_message, received_at: minAtras(25),
+          payload_parsed: {
+            event: "message.any",
+            session: "s1",
+            payload: { id: ID, from: GRUPO, fromMe: false, body: "oi", timestamp: Date.parse(minAtras(25)) / 1000 },
+          },
+        },
+      ];
+    }
+
+    it("sem saber se o grupo está ligado: morre sem o aviso de mensagem perdida", async () => {
+      arquivar("transitoria: messages.insert: 57014 timeout");
+      falhas["channel_session_groups:select"] = 1;
+      expect((await reprocessarArquivoDeWebhooks(admin, AGORA, "req")).desistidas).toBe(1);
+      expect(tabela("webhook_events_log")[0]).toMatchObject({ status: "dead" });
+      expect(avisosDePerda()).toBe(0);
+    });
+
+    it("controle: grupo ligado que não gravou avisa, mesmo se a tentativa anterior parou na leitura", async () => {
+      arquivar("transitoria: leitura do grupo: 57014 timeout");
+      falhas["messages:insert"] = 1;
+      expect((await reprocessarArquivoDeWebhooks(admin, AGORA, "req")).desistidas).toBe(1);
+      expect(avisosDePerda()).toBe(1);
+    });
   });
 });

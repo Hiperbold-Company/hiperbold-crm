@@ -689,16 +689,18 @@ describe('#1943 — turno descartado como resposta obsoleta não emite a pergunt
     // Uso no `enviar` do roteiro — o import (com `} perguntaDoRoteiroPodeSair,`)
     // vem antes da guarda e enganaria um `indexOf` simples no nome.
     const enviaRoteiro = src.indexOf('!perguntaDoRoteiroPodeSair(');
-    // Exatamente DUAS atribuições, cada uma num dono nomeado — nenhuma solta:
+    // Exatamente TRÊS atribuições, cada uma num dono nomeado — nenhuma solta:
     //  1. a guarda da resposta obsoleta (#1943), depois da chamada da régua;
     //  2. `pessoaAssumiuDuranteOTurno` (uma pessoa assumiu no meio do turno), que
     //     descarta pelo MESMO mecanismo, e só depois de `iaVetadaNoEnvio` confirmar.
-    // Uma terceira, em qualquer lugar, reprova.
+    //  3. `descartarRetomadaSemNegocio` (o negócio da retomada fechou no meio do
+    //     turno), chamada só depois de a borda de envio recusar por esse motivo.
+    // Uma quarta, em qualquer lugar, reprova.
     const atribuicoes: number[] = [];
     for (let p = src.indexOf('turnoDescartado = true'); p !== -1; p = src.indexOf('turnoDescartado = true', p + 1)) {
       atribuicoes.push(p);
     }
-    expect(atribuicoes.length).toBe(2);
+    expect(atribuicoes.length).toBe(3);
     const regua = src.indexOf('await respostaFicouObsoleta(');
     const marcaDescarte = atribuicoes.find((p) => p > regua && p < guarda) ?? -1;
     expect(marcaDescarte).toBeGreaterThan(0);
@@ -706,7 +708,16 @@ describe('#1943 — turno descartado como resposta obsoleta não emite a pergunt
     expect(corpoDaPessoa).toBeGreaterThan(0);
     const fimDaPessoa = src.indexOf('\n  };', corpoDaPessoa);
     const vetoDaPessoa = src.indexOf('await iaVetadaNoEnvio(', corpoDaPessoa);
-    const outra = atribuicoes.find((p) => p !== marcaDescarte) ?? -1;
+    const corpoDaRetomada = src.indexOf('const descartarRetomadaSemNegocio = ');
+    const fimDaRetomada = src.indexOf('\n  };', corpoDaRetomada);
+    expect(corpoDaRetomada).toBeGreaterThan(0);
+    const daRetomada = atribuicoes.find((p) => p > corpoDaRetomada && p < fimDaRetomada) ?? -1;
+    expect(daRetomada).toBeGreaterThan(corpoDaRetomada);
+    // Toda chamada dela fica logo depois da conferência do motivo devolvido pela borda.
+    const chamadas = src.split('descartarRetomadaSemNegocio()').slice(0, -1);
+    expect(chamadas.length).toBe(2);
+    for (const antes of chamadas) expect(antes.slice(-300)).toContain('MOTIVO_RETOMADA_SEM_NEGOCIO');
+    const outra = atribuicoes.find((p) => p !== marcaDescarte && p !== daRetomada) ?? -1;
     expect(vetoDaPessoa).toBeGreaterThan(corpoDaPessoa);
     expect(vetoDaPessoa).toBeLessThan(fimDaPessoa);
     expect(outra).toBeGreaterThan(vetoDaPessoa); // só depois do veto confirmado

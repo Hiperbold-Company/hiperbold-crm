@@ -171,6 +171,11 @@ import {
 } from './human-handoff';
 import { MOTIVO_PESSOA_ASSUMIU_A_CONVERSA } from './motivo-pessoa-assumiu';
 import {
+  anotarRascunhoDaRetomada,
+  encerrarRetomadaSemNegocio,
+  MOTIVO_RETOMADA_SEM_NEGOCIO,
+} from '@/lib/atendimento/negocio-da-retomada';
+import {
   maybeCompact,
   renderCompactedSummary,
   trimTranscriptToBudget,
@@ -3068,7 +3073,7 @@ async function executarTurnoDoAgente(
       return;
     }
     const { generateReplyDraft } = await import('./reply-drafts');
-    await generateReplyDraft(pool, deps, {
+    const rascunho = await generateReplyDraft(pool, deps, {
       organizationId: tenantId,
       conversationId: input.conversationId,
       contactId: leadId,
@@ -3077,6 +3082,7 @@ async function executarTurnoDoAgente(
       agent: agentConfig,
     });
     if (job.kind === 'followup_turn') {
+      await anotarRascunhoDaRetomada(pool, job, rascunho);
       // #1648 (3): o follow-up do assistido caía no `return` genérico de baixo
       // e sumia — sem envio, sem rascunho e sem aviso. Vira rascunho, como o
       // inbound: o humano vê, edita, aprova ou rejeita.
@@ -4141,7 +4147,7 @@ async function executarTurnoDoAgente(
   let turnoDescartado = false;
   // Qual das duas razões descartou o turno: decide o erro que as chamadas de envio
   // seguintes devolvem ao modelo. Vale a primeira.
-  let descartadoPor: 'pessoa_assumiu' | 'resposta_obsoleta' | null = null;
+  let descartadoPor: 'pessoa_assumiu' | 'resposta_obsoleta' | 'retomada_sem_negocio' | null = null;
   // UMA PESSOA ASSUMIU DURANTE O TURNO. O gate do começo do turno já barra a
   // conversa que está com gente; o que sobra é a janela entre a decisão de falar
   // e a entrega física (modelo, tools, digitação, intervalo entre bolhas). Esta
@@ -4239,9 +4245,34 @@ async function executarTurnoDoAgente(
         'NÃO envie mais nada neste turno (nem texto nem modelo aprovado) — encerre agora.',
     },
   };
+  // RETOMADA: o negócio fechou enquanto a IA escrevia. Quem reconfere é a borda
+  // (`sendTurnMessage`); aqui o turno é descartado, para nada mais sair dele.
+  const ERRO_RETOMADA_SEM_NEGOCIO = {
+    ok: false as const,
+    error: {
+      code: 'retomada_sem_negocio',
+      message:
+        'O negócio desta retomada foi encerrado agora; esta mensagem NÃO foi enviada. ' +
+        'NÃO envie mais nada neste turno (nem texto nem modelo aprovado) — encerre agora.',
+    },
+  };
+  // O motivo é escrito já na recusa, uma vez: duas chamadas do mesmo passo são recusadas
+  // juntas, e o fim do turno não o escreve de novo (`registrar` confere).
+  let registroDaRetomada: Promise<unknown> | null = null;
+  const descartarRetomadaSemNegocio = async () => {
+    turnoDescartado = true;
+    descartadoPor ??= 'retomada_sem_negocio';
+    registroDaRetomada ??= encerrarRetomadaSemNegocio(pool, liveJob(), runLog);
+    await registroDaRetomada;
+    return ERRO_RETOMADA_SEM_NEGOCIO;
+  };
   // Turno já descartado: nenhuma outra chamada de envio passa, seja texto ou modelo.
   const erroDoTurnoDescartado = () =>
-    descartadoPor === 'pessoa_assumiu' ? ERRO_PESSOA_ASSUMIU : ERRO_RESPOSTA_OBSOLETA;
+    descartadoPor === 'pessoa_assumiu'
+      ? ERRO_PESSOA_ASSUMIU
+      : descartadoPor === 'retomada_sem_negocio'
+        ? ERRO_RETOMADA_SEM_NEGOCIO
+        : ERRO_RESPOSTA_OBSOLETA;
   // TURNO MUDO: quantas vezes o modelo chamou `send_message` e se passou a conversa à
   // equipe. Os dois dizem que o silêncio foi decisão — só sem eles o motor pede a
   // correção do turno que terminou sem falar com o cliente (ver depois da chamada principal).
@@ -4803,6 +4834,9 @@ async function executarTurnoDoAgente(
         outcomes.push(outcome);
         if (outcome.kind === 'unavailable' && outcome.reason === MOTIVO_PESSOA_ASSUMIU_NO_TURNO) {
           return ERRO_PESSOA_ASSUMIU;
+        }
+        if (outcome.kind === 'unavailable' && outcome.reason === MOTIVO_RETOMADA_SEM_NEGOCIO) {
+          return await descartarRetomadaSemNegocio();
         }
         if (outcome.kind === 'unavailable' && outcome.reason === MOTIVO_RESPOSTA_OBSOLETA) {
           await registrarDescartePorObsoleta();
@@ -5805,6 +5839,7 @@ async function executarTurnoDoAgente(
               // não é falha do canal, não há o que re-tentar — re-tentar só rodaria
               // de novo um turno que o gate do começo já vai pular.
               if (outcome.reason === MOTIVO_PESSOA_ASSUMIU_NO_TURNO) return ERRO_PESSOA_ASSUMIU;
+              if (outcome.reason === MOTIVO_RETOMADA_SEM_NEGOCIO) return await descartarRetomadaSemNegocio();
               // O cliente escreveu de novo: também não é falha do canal. Re-tentar
               // mandaria a resposta que acabou de ser descartada.
               if (outcome.reason === MOTIVO_RESPOSTA_OBSOLETA) {
