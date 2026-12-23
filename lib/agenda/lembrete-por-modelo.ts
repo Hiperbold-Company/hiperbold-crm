@@ -5,6 +5,7 @@ import { renderTemplateBody } from "@/lib/channels/meta/render-template";
 import { isStatusSendable } from "@/lib/channels/meta/template-binding";
 import { deriveTemplateContract } from "@/lib/channels/meta/template-contract";
 import { valorParaParametro } from "@/lib/channels/meta/variaveis-do-fluxo";
+import { modeloEhDaConexao, type ConexaoDoModelo } from "@/lib/channels/linha-do-espelho";
 
 /**
  * O LEMBRETE POR MODELO APROVADO — quando a janela de 24 h do cliente fechou.
@@ -36,6 +37,8 @@ export interface ModeloDoLembrete {
   language: string;
   status: string;
   channel_session_id: string | null;
+  /** A conta dona do modelo: no número oficial direto, é ela que diz de quem ele é. */
+  waba_id: string | null;
   parameter_format: string | null;
   components: unknown;
 }
@@ -120,7 +123,29 @@ export function valoresDoModeloDoLembrete(
   return { valores, texto };
 }
 
-const COLUNAS = "id, name, language, status, channel_session_id, parameter_format, components";
+const COLUNAS = "id, name, language, status, channel_session_id, waba_id, parameter_format, components";
+const COLUNAS_DA_CONEXAO = "id, provider, meta_waba_id, archived_at";
+
+/**
+ * Este modelo é deste número? A pergunta única do lembrete: a tela, a gravação e
+ * o cron passam por ela (a regra é `modeloEhDaConexao`, a mesma do envio).
+ * `falha` = não deu para ler a conexão; quem chama recusa, nunca supõe que sim.
+ */
+export async function modeloEhDesteNumero(
+  db: SupabaseClient,
+  org: string,
+  modelo: Pick<ModeloDoLembrete, "channel_session_id" | "waba_id">,
+  canalId: string,
+): Promise<"sim" | "nao" | "falha"> {
+  const { data, error } = await db
+    .from("channel_sessions")
+    .select(COLUNAS_DA_CONEXAO)
+    .eq("organization_id", org)
+    .eq("id", canalId)
+    .maybeSingle();
+  if (error) return "falha";
+  return data && modeloEhDaConexao(modelo, data as ConexaoDoModelo) ? "sim" : "nao";
+}
 
 /**
  * O modelo configurado no tipo, só se for DESTA organização, DESTE número,
@@ -141,22 +166,32 @@ export async function lerModeloDoLembrete(
     .maybeSingle();
   if (error || !data) return null;
   const modelo = data as ModeloDoLembrete;
-  if (modelo.channel_session_id !== canalId) return null;
-  return modeloServeAoLembrete(modelo) ? modelo : null;
+  if (!modeloServeAoLembrete(modelo)) return null;
+  return (await modeloEhDesteNumero(admin, org, modelo, canalId)) === "sim" ? modelo : null;
 }
 
-/** Os modelos que a tela oferece ao lembrete, com o número dono de cada um. */
+/**
+ * Os modelos que a tela oferece ao lembrete, com os números que os enviam. Uma
+ * conta oficial pode ter mais de um número, e o modelo dela serve a todos. Modelo
+ * sem nenhum número ativo na organização não é oferecido.
+ */
 export async function modelosQueOLembreteEnvia(
   db: SupabaseClient,
   org: string,
-): Promise<ModeloDoLembrete[]> {
-  const { data, error } = await db
-    .from("meta_templates")
-    .select(COLUNAS)
-    .eq("organization_id", org)
-    .order("name");
-  if (error) throw new Error(error.message);
-  return ((data ?? []) as ModeloDoLembrete[]).filter(
-    (m) => m.channel_session_id !== null && modeloServeAoLembrete(m),
-  );
+): Promise<Array<ModeloDoLembrete & { canalIds: string[] }>> {
+  const [modelos, conexoes] = await Promise.all([
+    db.from("meta_templates").select(COLUNAS).eq("organization_id", org).order("name"),
+    db.from("channel_sessions").select(COLUNAS_DA_CONEXAO).eq("organization_id", org).order("created_at"),
+  ]);
+  if (modelos.error) throw new Error(modelos.error.message);
+  if (conexoes.error) throw new Error(conexoes.error.message);
+  return ((modelos.data ?? []) as ModeloDoLembrete[])
+    .filter(modeloServeAoLembrete)
+    .map((m) => ({
+      ...m,
+      canalIds: ((conexoes.data ?? []) as ConexaoDoModelo[])
+        .filter((c) => modeloEhDaConexao(m, c))
+        .map((c) => c.id),
+    }))
+    .filter((m) => m.canalIds.length > 0);
 }
