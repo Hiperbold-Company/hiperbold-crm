@@ -215,6 +215,15 @@ export async function verificarEnvioDaRetomada(
   };
 }
 
+/**
+ * O trabalho `j` é o envio de uma sugestão que nasceu de uma retomada (agente
+ * assistido)? O vínculo é gravado por `anotarRascunhoDaRetomada`.
+ */
+const SQL_SUGESTAO_DE_RETOMADA = `(j.kind = 'approved_reply' and exists (
+  select 1 from job_queue r
+   where r.organization_id = j.organization_id and r.contact_id = j.contact_id and r.kind = 'followup_turn'
+     and r.payload->>'source' = 'reactivation' and r.payload->>'reply_draft_id' = j.payload->>'draft_id'))`;
+
 export type AgendamentoDaRetomada =
   | { agendada: true; retorno: RetornoAgendado }
   /** A proposta já não espera decisão: outra pessoa decidiu, ou o prazo acabou. */
@@ -268,9 +277,9 @@ export async function agendarRetomada(
       (await retornos.buscaRetornoVivo(organizationId, contactId)) !== null ||
       (
         await tx.query(
-          `select 1 from job_queue
-            where organization_id = $1 and contact_id = $2 and kind = 'followup_turn'
-              and status in ('pending', 'running') and payload->>'source' = 'reactivation'
+          `select 1 from job_queue j
+            where j.organization_id = $1 and j.contact_id = $2 and j.status in ('pending', 'running')
+              and ((j.kind = 'followup_turn' and j.payload->>'source' = 'reactivation') or ${SQL_SUGESTAO_DE_RETOMADA})
             limit 1`,
           [organizationId, contactId],
         )
@@ -291,7 +300,7 @@ export async function agendarRetomada(
         where l.organization_id = $1 and l.contact_id = $2
           and l.status in ('accepted', 'queued', 'requested') and m.status is distinct from 'failed'
           and l.updated_at > now() - interval '24 hours'
-          and j.kind = 'followup_turn' and j.payload->>'source' = 'reactivation'
+          and ((j.kind = 'followup_turn' and j.payload->>'source' = 'reactivation') or ${SQL_SUGESTAO_DE_RETOMADA})
         limit 1`,
       [organizationId, contactId],
     );

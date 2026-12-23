@@ -28,6 +28,13 @@
 
 export const PREFIXO_TRANSITORIA = "transitoria:";
 
+/**
+ * Não deu para saber se o grupo está ligado. Se a falha durar até a desistência, ninguém é
+ * avisado de "mensagem que não entrou": a maioria dos grupos está desligada, e essa mensagem
+ * não entraria mesmo.
+ */
+export const ETAPA_LEITURA_DO_GRUPO = "leitura do grupo";
+
 export interface ErroDoBanco {
   code?: string | null;
   message?: string | null;
