@@ -22,12 +22,13 @@ const get = vi.hoisted(() => vi.fn());
  * item de todo `agent` — deixaria a suíte verde, e o `ACTION_MIN_ROLE` é
  * `Record<string, Role>`, então nem o typecheck acusaria.
  */
+const capacidades = vi.hoisted(() => ({ atuais: ["propostas"] as string[] }));
 const permissao = vi.hoisted(() => vi.fn((_chave: string) => true));
 
 vi.mock("@/lib/api/client", () => ({ apiClient: { post, get, patch: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
-  useActiveOrg: () => null,
+  useActiveOrg: () => ({ capacidades_ligadas: capacidades.atuais }),
   usePermission: (chave: string) => permissao(chave),
 }));
 vi.mock("@/hooks/kanban/useUpdateLead", () => ({
@@ -71,6 +72,7 @@ function renderMenu() {
 
 beforeEach(() => {
   estado.podeMover = true;
+  capacidades.atuais = ["propostas"];
   permissao.mockReset();
   // A chave ENTRA na conta do dublê, e não só numa asserção. Medido na triagem:
   // com `mockImplementation(() => estado.podeMover)` — que ignora o argumento —
@@ -120,6 +122,18 @@ describe("menu do card — Excluir", () => {
     await screen.findByText('Excluir "Proposta da ACME"?');
 
     expect(await screen.findByText(/0002\/2026/)).toBeTruthy();
+  });
+
+  it("Propostas desligada na empresa: a confirmação abre sem consultar propostas", async () => {
+    capacidades.atuais = [];
+    const user = userEvent.setup();
+    renderMenu();
+
+    await user.click(screen.getByRole("button", { name: "Ações do negócio" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Excluir" }));
+
+    expect(await screen.findByText('Excluir "Proposta da ACME"?')).toBeTruthy();
+    expect(get.mock.calls.filter(([url]) => String(url).includes("/proposals"))).toEqual([]);
   });
 
   it("D10: negocio sem proposta enviada — sem aviso extra na confirmacao", async () => {
