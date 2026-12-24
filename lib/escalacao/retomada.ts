@@ -82,8 +82,8 @@ export interface RetomadaDeps {
    * "Devolver ao automático" respondia 409 e deixava a conversa sem dono e
    * invisível. A autorização já aconteceu (leitura + release pela sessão, com
    * recibo); daqui em diante o filtro é `organization_id` explícito e o id da
-   * conversa autorizada. Sem release (conversa já sem dono) nada muda: tudo
-   * segue pela sessão. Ausente = chamadores de servidor, que já usam serviço.
+   * conversa autorizada. Sem release (conversa já sem dono) tudo segue
+   * pela sessão, menos o checkpoint: `lead_checkpoints` é escrita só pelo servidor. Ausente = chamadores de servidor, que já usam serviço.
    */
   servico?: () => SupabaseClient;
   organizationId: string;
@@ -491,7 +491,8 @@ export async function devolverAtendimentoAoAgente(
 
   // (5) O input estruturado que a IA lê para retomar (invariante 2 da doutrina).
   if (conv.contact_id !== null && continuidade.houveAtendimentoHumano) {
-    await gravarCheckpointDeRetomada(escritor, organizationId, conv.contact_id, continuidade);
+    // A memória durável do lead é escrita só pelo servidor (migration 1314).
+    await gravarCheckpointDeRetomada(deps.servico?.() ?? escritor, organizationId, conv.contact_id, continuidade);
   }
 
   // Depois do checkpoint: o turno pedido aqui já abre sabendo o que a pessoa combinou.

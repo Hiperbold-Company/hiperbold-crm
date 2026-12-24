@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/propostas/porta", () => ({ sePropostasDesligadas: vi.fn(async () => null) }));
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: mocks.requireRole }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
+// Quem escreve a Central e a agenda da IA é o servidor (migration 1314): o dublê é reconhecível no `toHaveBeenCalledWith`.
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => "cliente-do-servidor" }));
 vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: mocks.requireSupportWrite }));
 vi.mock("@/lib/leads/activity-emitter", () => ({ emitLeadActivity: mocks.emitLeadActivity }));
@@ -169,7 +171,7 @@ describe("POST /api/v1/proposals/[id]/decide", () => {
     const res = await mundo.POST({ decisao: "aceita" });
     expect(res.status).toBe(200);
     expect(mocks.cancelaRetornoNoCrm).toHaveBeenCalledWith(
-      expect.anything(),
+      expect.objectContaining({ admin: "cliente-do-servidor", orgId: ORG_ID }),
       "retorno-1",
       expect.objectContaining({ motivo: expect.any(String) }),
     );

@@ -16,6 +16,7 @@ import type { NextRequest } from "next/server";
 import { autorizarAdministracao } from "@/lib/api/auth-dual-admin";
 import { falhaInterna, ok } from "@/lib/api/wrappers";
 import { listarConexoesEmCartoes } from "@/lib/channels/conexoes-em-cartoes";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -30,8 +31,10 @@ export async function GET(req: NextRequest): Promise<Response> {
   });
   if (!authz.ok) return authz.response;
 
+  // Pelo servidor: `meta_webhook_override_uri` não é legível pela sessão (migration 1314). O papel já foi
+  // conferido, a lista filtra a organização da porta e a URL vira só `webhook_registrado`.
   const { data, error, schemaOutdated } = await listarConexoesEmCartoes(
-    authz.supabase,
+    createAdminClient(),
     authz.organizationId,
   );
   if (error) return falhaInterna("internal_error", error, { requestId });

@@ -4742,8 +4742,7 @@ GRANT ALL ON TABLE "public"."user_recovery_codes" TO "service_role";
 
 
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."webhook_events_log" TO "anon";
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE "public"."webhook_events_log" TO "authenticated";
+-- anon e authenticated sem grant: o arquivo é só do servidor (migration 1314).
 GRANT ALL ON TABLE "public"."webhook_events_log" TO "service_role";
 
 
@@ -5732,9 +5731,11 @@ alter table public.automation_rule_runs enable row level security;
 
 drop policy if exists "webhook_sources_select" on public.webhook_sources;
 
+-- Migration 1313: de gerente para cima, o piso das rotas e da tela.
 create policy "webhook_sources_select" on public.webhook_sources
   for select using (
-    (organization_id in (select public.fn_user_org_ids()))
+    ((organization_id in (select public.fn_user_org_ids()))
+      and public.fn_role_at_least(organization_id, 'manager'))
     or public.fn_is_platform_admin()
   );
 
@@ -83849,11 +83850,7 @@ begin
  drop policy if exists "tenant_delete_ai_policy" on storage.objects;
 
  drop policy if exists "tenant_read_lgpd_exports" on storage.objects;
- create policy "tenant_read_lgpd_exports" on storage.objects for select
-  using (
-   bucket_id = 'lgpd-exports'
-   and public.fn_role_at_least((split_part(name, '/', 1))::uuid, 'admin')
-  );
+ -- A 0919 recriava aqui a leitura para o admin; desde a 1313 o pacote sai só pela rota, e a policy não volta.
 
  create or replace trigger trg_messages_media_path_insert
   before insert on public.messages
@@ -130952,6 +130949,88 @@ $$;
 revoke execute on function public.fn_excluir_contatos_em_lote(uuid, uuid[]) from public, anon;
 grant execute on function public.fn_excluir_contatos_em_lote(uuid, uuid[]) to authenticated, service_role;
 
+-- ---- foto do contato, vínculos e exclusão da conversa só pelo servidor (migration 1313) ----
+-- As outras partes da 1313 estão no bloco dela depois do da 0998 (privilégios) e, no lugar de origem, a leitura
+-- de `webhook_sources` (bloco da 0038) e a do bucket `lgpd-exports` (bloco da 0919), que já nascem fechadas.
+set lock_timeout = '3s';
+
+-- 1. O caminho da foto do contato é gravado só pelo servidor (a rota da foto e o cron), sempre em
+-- `{organização}/avatars/...`. Mesmo molde de `fn_contacts_carteira_so_pelo_servidor`: o alvo é o papel
+-- da sessão; função security definer (fusão, anonimização) e service_role passam.
+create or replace function public.fn_contacts_foto_so_pelo_servidor()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if current_user in ('authenticated', 'anon') then
+    raise exception 'contacts_foto_so_pelo_servidor' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.fn_contacts_foto_so_pelo_servidor() from public, anon, authenticated, service_role;
+
+create or replace trigger trg_contacts_foto_so_pelo_servidor
+  before update on public.contacts
+  for each row
+  when (old.avatar_storage_path is distinct from new.avatar_storage_path)
+  execute function public.fn_contacts_foto_so_pelo_servidor();
+
+create or replace trigger trg_contacts_foto_so_pelo_servidor_ao_criar
+  before insert on public.contacts
+  for each row
+  when (new.avatar_storage_path is not null)
+  execute function public.fn_contacts_foto_so_pelo_servidor();
+
+-- 2. O contato e o canal da conversa gravada pela sessão são da organização da linha (em `messages` isso já
+-- é conferido por `fn_messages_vinculos_da_organizacao`). Security definer: a ficha pode estar fora do
+-- alcance de quem só participa da conversa, e a pergunta aqui é só de quem ela é.
+create or replace function public.fn_conversations_vinculos_da_sessao()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if not exists (
+    select 1 from public.contacts ct
+     where ct.id = new.contact_id and ct.organization_id = new.organization_id
+  ) or not exists (
+    select 1 from public.channel_sessions cs
+     where cs.id = new.channel_session_id and cs.organization_id = new.organization_id
+  ) then
+    raise exception 'contato_e_canal_da_organizacao_da_linha' using errcode = '42501';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function public.fn_conversations_vinculos_da_sessao() from public, anon, authenticated, service_role;
+
+-- A `when` é avaliada com o papel de quem grava: o caminho do servidor segue sem custo.
+create or replace trigger trg_conversations_vinculos_da_sessao_ao_criar
+  after insert on public.conversations
+  for each row
+  when (current_user in ('authenticated', 'anon'))
+  execute function public.fn_conversations_vinculos_da_sessao();
+
+create or replace trigger trg_conversations_vinculos_da_sessao
+  after update on public.conversations
+  for each row
+  when (current_user in ('authenticated', 'anon')
+    and (old.organization_id, old.contact_id, old.channel_session_id)
+      is distinct from (new.organization_id, new.contact_id, new.channel_session_id))
+  execute function public.fn_conversations_vinculos_da_sessao();
+
+-- 3. A conversa é apagada só pelo servidor: apagá-la leva as mensagens em cascata, e a sessão já não apaga
+-- mensagem (1269). Excluir contato segue pelas funções security definer, com os mesmos papéis.
+drop policy if exists exclusao_so_do_servidor on public.conversations;
+create policy exclusao_so_do_servidor on public.conversations
+  as restrictive for delete to authenticated
+  using (false);
+
+reset lock_timeout;
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria
@@ -136596,12 +136675,89 @@ begin
      where a.attrelid = format('public.%I', alvo.tabela)::regclass
        and a.attnum > 0
        and not a.attisdropped
-       and a.attname <> alvo.coluna;
+       and a.attname <> alvo.coluna
+       -- Segredo cifrado e a URL do webhook na Meta: só o servidor lê (migrations 1313 e 1314).
+       and a.attname !~ '_encrypted$'
+       and a.attname <> 'meta_webhook_override_uri';
     execute format('revoke select on public.%I from authenticated, anon', alvo.tabela);
     execute format('grant select (%s) on public.%I to authenticated', v_colunas, alvo.tabela);
   end loop;
 end
 $hb_0998_grants_por_coluna$;
+
+do $f$ begin perform public.fn_aplicar_travas_de_suporte(); end $f$;
+
+-- ---- segredos fora da sessão e espelho dos modelos só pelo servidor (migration 1313) ----
+-- Depois da 9037 e da 0992, que reescrevem os grants destas tabelas, e de toda coluna delas.
+do $hb_1313_grants$
+declare
+  alvo record;
+  v_colunas text;
+begin
+  perform set_config('lock_timeout', '3s', true);
+
+  -- O espelho dos modelos da Meta é gravado só pela sincronização do servidor.
+  revoke insert, update, delete, truncate, references, trigger on public.meta_templates from authenticated, anon;
+  -- O arquivo de recebimentos também: aqui sai a escrita que sobrava; a leitura sai na 1314.
+  revoke insert, update, delete, truncate, references, trigger on public.webhook_events_log from authenticated, anon;
+
+  -- Leitura por coluna: a sessão lê tudo menos o segredo. Coluna nova: `grant select (<coluna>)` na migration dela.
+  for alvo in
+    select * from (values
+      ('tenant_integrations', '(_encrypted$|^webhook_path_token$)'),
+      ('calendar_connections', '_encrypted$'),
+      ('external_db_connections', '^password_'),
+      ('voip_trunk_settings', '^password_(encrypted|iv|tag)$')
+    ) as v(tabela, fechadas)
+  loop
+    select string_agg(format('%I', a.attname), ', ' order by a.attnum)
+      into v_colunas
+      from pg_attribute a
+     where a.attrelid = format('public.%I', alvo.tabela)::regclass
+       and a.attnum > 0
+       and not a.attisdropped
+       and a.attname !~ alvo.fechadas;
+    execute format('revoke select on public.%I from authenticated, anon', alvo.tabela);
+    execute format('grant select (%s) on public.%I to authenticated', v_colunas, alvo.tabela);
+  end loop;
+end
+$hb_1313_grants$;
+
+-- ---- escrita da IA e recebimentos só pelo servidor (migration 1314) ----
+do $hb_1314_grants$
+declare
+  alvo record;
+  v_colunas text;
+begin
+  perform set_config('lock_timeout', '3s', true);
+
+  -- Central, agenda da IA e memória do contato: a sessão lê, o servidor grava.
+  revoke insert, update, delete, truncate, references, trigger
+    on public.agent_inbox_items, public.cron_jobs, public.lead_checkpoints, public.lead_notes, public.lead_state
+    from authenticated, anon;
+  -- O arquivo de recebimentos é só do servidor: a rota lê depois de conferir o papel e a fonte.
+  revoke all on public.webhook_events_log from public, anon, authenticated;
+  grant select, insert, update, delete on public.webhook_events_log to service_role;
+
+  -- Leitura por coluna: a sessão lê tudo menos o segredo. Coluna nova: `grant select (<coluna>)` na migration dela.
+  for alvo in
+    select * from (values
+      ('channel_sessions', '(_encrypted$|^webhook_path_token$|^meta_webhook_override_uri$)'),
+      ('webhook_sources', '(_encrypted$|^path_token$)')
+    ) as v(tabela, fechadas)
+  loop
+    select string_agg(format('%I', a.attname), ', ' order by a.attnum)
+      into v_colunas
+      from pg_attribute a
+     where a.attrelid = format('public.%I', alvo.tabela)::regclass
+       and a.attnum > 0
+       and not a.attisdropped
+       and a.attname !~ alvo.fechadas;
+    execute format('revoke select on public.%I from authenticated, anon', alvo.tabela);
+    execute format('grant select (%s) on public.%I to authenticated', v_colunas, alvo.tabela);
+  end loop;
+end
+$hb_1314_grants$;
 
 do $f$ begin perform public.fn_aplicar_travas_de_suporte(); end $f$;
 

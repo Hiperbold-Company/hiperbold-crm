@@ -14,6 +14,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import type { Role } from "@/lib/auth/types";
 import { validateBearerToken } from "@/lib/mcp/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 
 vi.mock("@/lib/billing/planos/limites-com-cache-curto", () => ({
   limitesComCacheCurto: vi.fn(async () => ({ limites: {}, leituraFalhou: false })),
@@ -134,6 +135,33 @@ describe("GET /channels/conexoes por token — porta real", () => {
     expect(res.status).toBe(200);
     const { data } = (await res.json()) as { data: Array<{ tipo: string }> };
     expect(data).toHaveLength(1);
+    expect(db.consultas.length).toBeGreaterThan(0);
+    expect(db.consultas.every((c) => c.organization_id === ORG_TOKEN)).toBe(true);
+  });
+
+  // `meta_webhook_override_uri` não é legível pela sessão (migration 1314): a lista sai pelo servidor.
+  it("pela sessão: o servidor lê, preso à organização da sessão; sem o papel, ele não é tocado", async () => {
+    const { GET } = await import("@/app/api/v1/channels/conexoes/route");
+    const semToken = () => new NextRequest(URL_DA_LISTA);
+    const db = bancoFalso();
+    const daSessao = bancoFalso();
+    vi.mocked(createAdminClient).mockReturnValue(db as never);
+    vi.mocked(createClient).mockResolvedValue(daSessao as never);
+
+    vi.mocked(requireRole).mockResolvedValueOnce({
+      ok: false,
+      response: new Response(JSON.stringify({ error: { code: "forbidden" } }), { status: 403 }),
+    } as never);
+    expect((await GET(semToken())).status).toBe(403);
+    expect(createAdminClient).not.toHaveBeenCalled();
+
+    vi.mocked(requireRole).mockResolvedValue({
+      ok: true,
+      user: { id: DONO, idioma: "pt-BR" },
+      org: { orgId: ORG_TOKEN, name: "Org", role: "manager" },
+    } as never);
+    expect((await GET(semToken())).status).toBe(200);
+    expect(daSessao.consultas).toEqual([]);
     expect(db.consultas.length).toBeGreaterThan(0);
     expect(db.consultas.every((c) => c.organization_id === ORG_TOKEN)).toBe(true);
   });

@@ -9,6 +9,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { cancelaRetornoNoCrm } from "@/lib/followup/retorno-crm";
 import { logger } from "@/lib/logger";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { sePropostasDesligadas } from "@/lib/propostas/porta";
@@ -83,7 +84,8 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
   if ((proposta as { retorno_id: string | null }).retorno_id) {
     try {
       await cancelaRetornoNoCrm(
-        { admin: supabase, orgId: authz.org.orgId, actor: { type: "user", id: authz.user.id } },
+        // `cron_jobs` é escrita só pelo servidor (migration 1314); o retorno vem da proposta que a sessão gravou.
+        { admin: createAdminClient(), orgId: authz.org.orgId, actor: { type: "user", id: authz.user.id } },
         (proposta as { retorno_id: string }).retorno_id,
         { motivo: `Proposta ${parsed.data.decisao} — retorno automático não é mais necessário` },
       );

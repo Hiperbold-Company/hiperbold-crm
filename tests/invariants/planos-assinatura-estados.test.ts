@@ -868,51 +868,45 @@ describe("4. Avisos", () => {
     });
 
     it("viewer não insere um aviso forjado de billing_assinatura", () => {
-      // Não é "permission denied": o viewer É membro da organização (a FOR
-      // ALL tenant_isolation do autor dá privilégio de tabela); quem barra é
-      // a policy RESTRICTIVE (M2/decisão 9), daí a mensagem de RLS.
+      // Desde a 1314 a sessão não escreve na Central: quem barra é o privilégio da tabela,
+      // antes da policy RESTRICTIVE (M2/decisão 9), que segue como segunda camada.
       esperaRecusado(
         VIEWER_USER,
         `insert into public.agent_inbox_items (organization_id, kind, severity, title, body, ref_kind, ref_id)
            values ('${ORG_VIEWER}', 'other', 'critical', 'Forjado', 'corpo forjado', 'billing_assinatura', '${ORG_VIEWER}')`,
         "insert de aviso forjado por viewer",
-        "row-level security policy",
+        "permission denied",
       );
     });
 
     it("viewer não apaga o aviso real", () => {
-      // Diferente do INSERT (o `with check` de uma RESTRICTIVE rejeitada
-      // ERRA) e do UPDATE (o gatilho ERRA): um DELETE cuja linha não passa
-      // no `using` de uma RESTRICTIVE simplesmente não a inclui no comando,
-      // sem lançar exceção nenhuma ("DELETE 0"). A prova aqui é a linha
-      // continuar existindo depois da tentativa, não um erro.
-      const linhas = membro(
+      esperaRecusado(
         VIEWER_USER,
-        `delete from public.agent_inbox_items where id = '${avisoId}';
-         select 'SONDA|' || count(*) from public.agent_inbox_items where id = '${avisoId}';`,
+        `delete from public.agent_inbox_items where id = '${avisoId}'`,
+        "delete do aviso por viewer",
+        "permission denied",
       );
-      expect(linhas, "o aviso real sumiu: a policy RESTRICTIVE de delete não está barrando o viewer").toEqual(["1"]);
+      expect(
+        membro(VIEWER_USER, `select 'SONDA|' || count(*) from public.agent_inbox_items where id = '${avisoId}';`),
+        "o viewer continua LENDO o aviso",
+      ).toEqual(["1"]);
     });
 
     it("viewer não reescreve título/corpo do aviso real", () => {
-      // O UPDATE não é barrado por RLS (a FOR ALL do autor permite), e sim
-      // pelo GATILHO de update (fn_billing_trava_agent_inbox_items_update,
-      // 0905/0908): mensagem própria, não "row-level security policy".
       esperaRecusado(
         VIEWER_USER,
         `update public.agent_inbox_items set title = 'Reescrito' where id = '${avisoId}'`,
         "update de título por viewer",
-        "só status e resolved_at podem mudar fora do servidor",
+        "permission denied",
       );
     });
 
-    it("viewer CONSEGUE encerrar (status/resolved_at são as duas colunas permitidas)", () => {
-      const linhas = membro(
-        VIEWER_USER,
-        `update public.agent_inbox_items set status = 'resolved', resolved_at = now() where id = '${avisoId}';
-         select 'SONDA|' || status from public.agent_inbox_items where id = '${avisoId}';`,
-      );
-      expect(linhas).toEqual(["resolved"]);
+    it("viewer não encerra direto no banco; o servidor, que é quem a rota da Central usa, encerra", () => {
+      const encerrar = `update public.agent_inbox_items set status = 'resolved', resolved_at = now() where id = '${avisoId}'`;
+      esperaRecusado(VIEWER_USER, encerrar, "encerrar o aviso pela sessão", "permission denied");
+      expect(
+        comoServico(`${encerrar}; select 'SONDA|' || status from public.agent_inbox_items where id = '${avisoId}';`),
+      ).toEqual(["resolved"]);
     });
   });
 });

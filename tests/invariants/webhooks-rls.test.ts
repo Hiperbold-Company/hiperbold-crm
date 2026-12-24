@@ -1,11 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
+  GOV_ADMIN,
   GOV_AGENT_A,
   GOV_MANAGER,
   GOV_ORG,
   GOV_PIPELINE,
   GOV_STAGE,
+  GOV_VIEWER,
   countAs,
   seedGov,
   sql,
@@ -17,7 +19,7 @@ import {
  * docs/superpowers/specs/2026-07-17-webhooks-design.md).
  *
  * Invariantes RLS:
- *  - select org-scoped (membro da org ou platform admin) nas 3 tabelas;
+ *  - select org-scoped nas 3 tabelas (em webhook_sources, manager+ desde a 1313);
  *  - write manager+ em webhook_sources/automation_rules (agent bloqueado);
  *  - automation_rule_runs é select-only p/ authenticated — escrita só via
  *    service_role (bypassa RLS), nunca pelo usuário logado.
@@ -88,6 +90,13 @@ describe("webhook_sources + automation_rules + automation_rule_runs — RLS (mig
          ('${WH_SOURCE_AGENT_PROBE}', '${GOV_ORG}', 'Probe agent', 'wh-tok-${WH_SOURCE_AGENT_PROBE}', '${GOV_PIPELINE}', '${GOV_STAGE}')`,
     );
     expect(inserted).toBe(0);
+  });
+
+  it("viewer e agent A não leem webhook_sources (piso manager desde a 1313)", () => {
+    for (const quem of [GOV_VIEWER, GOV_AGENT_A]) {
+      expect(countAs(quem, `select count(*) from public.webhook_sources where id = '${WH_SOURCE}';`)).toBe(0);
+    }
+    expect(countAs(GOV_ADMIN, `select count(*) from public.webhook_sources where id = '${WH_SOURCE}';`)).toBe(1);
   });
 
   it("manager A lê as próprias linhas (1 cada)", () => {

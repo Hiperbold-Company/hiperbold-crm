@@ -45,6 +45,17 @@ describe("grant por coluna fica depois da última coluna de cada tabela", () => 
     });
   }
 
+  // 1313 e 1314: as mesmas regras para as tabelas que passaram a ter leitura por coluna.
+  const BLOCO_1313 = BASELINE.lastIndexOf("$hb_1313_grants$;");
+  for (const tabela of ["calendar_connections", "external_db_connections", "voip_trunk_settings"]) {
+    it(`${tabela}: nenhuma coluna nova depois do grant da 1313`, () => {
+      expect(BLOCO_1313).toBeGreaterThan(bloco);
+      const ultima = ultimaColunaAcrescentada(tabela);
+      expect(ultima, `o regex não achou nem create table nem add column de ${tabela}`).toBeGreaterThan(0);
+      expect(ultima).toBeLessThan(BLOCO_1313);
+    });
+  }
+
   it("o controle negativo: sem o bloco no fim, contacts reprovaria", () => {
     // O controle mede o bloco ORIGINAL da 0967, no meio do arquivo: desde a 1020 o bloco da 0998 também
     // exclui `document_type`, então esta linha só aparece ali (uma ocorrência, sem ambiguidade de âncora).
