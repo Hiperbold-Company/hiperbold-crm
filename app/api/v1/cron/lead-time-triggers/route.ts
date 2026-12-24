@@ -380,6 +380,8 @@ async function handle(req: NextRequest): Promise<Response> {
               .select("id, entity_id, payload")
               .eq("organization_id", org)
               .eq("event_type", regra.trigger_event)
+              // Primeira coluna do `event_log_entity_idx`; é o que a emissão abaixo grava.
+              .eq("entity_kind", "crm_lead")
               .eq("payload->>rule_id", regra.id)
               .in("entity_id", lote.map((c) => c.leadId))
               .order("id", { ascending: true })

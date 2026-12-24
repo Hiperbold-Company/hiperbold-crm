@@ -167,6 +167,7 @@ describe("crm_request_human_handoff v2 (INB-12 — roteamento G5 unificado)", ()
     expect(result.assigned_to).toBe(AGENT_ID);
     expect(result.queued).toBe(false);
     expect(result.position).toBeNull();
+    expect(result).not.toHaveProperty("queue_position_unavailable");
     expect(state.inserts).toEqual([]);
   });
 
@@ -189,7 +190,9 @@ describe("crm_request_human_handoff v2 (INB-12 — roteamento G5 unificado)", ()
   it("leitura da posição falhou ⇒ position null, nunca 1, e a passagem segue na fila", async () => {
     const state = stubState({ attendants: [], queuePositionError: true });
     const result = await crmRequestHumanHandoff.handler(baseInput, makeCtx(state));
-    expect(result).toMatchObject({ handoff_recorded: true, queued: true, position: null });
+    expect(result).toMatchObject({
+      handoff_recorded: true, queued: true, position: null, queue_position_unavailable: true,
+    });
   });
 
   it("sem elegível: fila — kind limpo + evento reason='handoff' + queued+position", async () => {
@@ -203,6 +206,7 @@ describe("crm_request_human_handoff v2 (INB-12 — roteamento G5 unificado)", ()
     expect(result.assigned_to).toBeNull();
     expect(result.queued).toBe(true);
     expect(result.position).toBe(4);
+    expect(result).not.toHaveProperty("queue_position_unavailable");
     expect(state.rpcCalls).toEqual([{ fn: "fn_request_channel_routing", args: { p_org: ORG_ID, p_conversation: CONV_ID } }]);
     expect(state.updates).toContainEqual({
       table: "conversations",

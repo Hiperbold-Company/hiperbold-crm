@@ -161,32 +161,47 @@ async function handle(req: NextRequest): Promise<Response> {
   // `calendar_appointments_cancelamento_coerente` recusa `cancelled` sem ele, e
   // sem o campo o UPDATE inteiro falhava e nenhum horário era liberado.
   //
-  // Em lotes, porque os ids vão na URL. Lote recusado não segura os seguintes.
-  let quantos = 0;
-  let falhouEscrita = false;
-  for (let i = 0; i < expirados.length; i += IDS_POR_LOTE) {
-    const lote = expirados.slice(i, i + IDS_POR_LOTE);
-    const { data: efetivados, error: erroUpdate } = await admin
+  // Em lotes, porque os ids vão na URL. Cada lote é um UPDATE só, e uma linha
+  // recusada (gatilho, constraint) derruba as outras junto: o lote que falha é
+  // repetido linha a linha, uma tentativa por linha.
+  const cancelar = (ids: string[]) =>
+    admin
       .from("calendar_appointments")
       .update({
         status: "cancelled",
         cancelled_at: agora.toISOString(),
         cancellation_reason: "Pedido expirado: ninguém confirmou dentro do prazo.",
       })
-      .in("id", lote)
+      .in("id", ids)
       .eq("status", "pending")
       .select("id");
 
-    if (erroUpdate) {
-      logger.error("[agenda-expira-pendentes] update falhou", {
-        error: erroUpdate.message,
-        tentados: lote.length,
-        requestId,
-      });
-      falhouEscrita = true;
+  let quantos = 0;
+  let falhouEscrita = false;
+  for (let i = 0; i < expirados.length; i += IDS_POR_LOTE) {
+    const lote = expirados.slice(i, i + IDS_POR_LOTE);
+    const { data: efetivados, error: erroUpdate } = await cancelar(lote);
+
+    if (!erroUpdate) {
+      quantos += efetivados?.length ?? 0;
       continue;
     }
-    quantos += efetivados?.length ?? 0;
+
+    logger.warn("[agenda-expira-pendentes] lote recusado, repetindo linha a linha", {
+      error: erroUpdate.message,
+      tentados: lote.length,
+      requestId,
+    });
+    const recusados: Array<{ id: string; error: string }> = [];
+    for (const id of lote) {
+      const { data, error } = await cancelar([id]);
+      if (error) recusados.push({ id, error: error.message });
+      else quantos += data?.length ?? 0;
+    }
+    if (recusados.length > 0) {
+      logger.error("[agenda-expira-pendentes] update falhou", { recusados, requestId });
+      falhouEscrita = true;
+    }
   }
 
   // Rodada que não expirou nada NÃO é mutação e não audita — a lei está no

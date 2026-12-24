@@ -17,8 +17,10 @@ import { NextRequest } from "next/server";
 vi.mock("@/lib/env", () => ({ env: { INTERNAL_SECRET: "segredo", INTERNAL_CRON_SECRET: "" } }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
+vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
 
 import { audit } from "@/lib/audit";
+import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const ORG_RAPIDA = "11111111-1111-4111-8111-111111111111";
@@ -90,10 +92,14 @@ function admin(pendentes: Array<Record<string, unknown>>, capturado: Record<stri
               capturado.ids = lotes.flat();
               // A constraint `calendar_appointments_cancelamento_coerente` do banco.
               const recusa = patch.cancelled_at ? null : { message: "cancelamento_coerente" };
-              const falhou = recusa ?? (capturado.falharNoLote === lotes.length ? { message: "falhou" } : null);
+              // Como no banco: a linha recusada derruba o UPDATE inteiro em que está.
+              const falhou =
+                recusa ??
+                (ids.includes(capturado.linhaRecusada as string) ? { message: "gatilho recusou" } : null);
               return {
                 eq: (col: string, val: string) => {
                   capturado.updateEq = { col, val };
+                  ((capturado.guardas ??= []) as unknown[]).push({ col, val });
                   return {
                     select: async () =>
                       falhou ? { data: null, error: falhou } : { data: ids.map((id) => ({ id })), error: null },
@@ -159,22 +165,42 @@ describe("agenda-expira-pendentes", () => {
     expect(capturado.ids).toEqual(["z-vencido"]);
   });
 
-  it("para em 500 por rodada, grava em lotes, e um lote recusado não segura os seguintes", async () => {
-    const capturado: Record<string, unknown> = { falharNoLote: 2 };
-    const pendentes = Array.from({ length: 600 }, (_, i) => ({
+  const seiscentosVencidos = () =>
+    Array.from({ length: 600 }, (_, i) => ({
       id: `v-${String(i).padStart(3, "0")}`,
       organization_id: ORG_RAPIDA,
       created_at: hAtras(3),
     }));
-    vi.mocked(createAdminClient).mockReturnValue(admin(pendentes, capturado) as never);
+
+  it("para em 500 por rodada e grava em lotes", async () => {
+    const capturado: Record<string, unknown> = {};
+    vi.mocked(createAdminClient).mockReturnValue(admin(seiscentosVencidos(), capturado) as never);
+
+    const { POST } = await import("./route");
+    const res = await POST(req());
+
+    expect(res.status).toBe(200);
+    expect((capturado.lotes as string[][]).map((l) => l.length)).toEqual([100, 100, 100, 100, 100]);
+  });
+
+  it("uma linha recusada não segura as outras 99 do lote nem os lotes seguintes", async () => {
+    const capturado: Record<string, unknown> = { linhaRecusada: "v-150" };
+    vi.mocked(createAdminClient).mockReturnValue(admin(seiscentosVencidos(), capturado) as never);
 
     const { POST } = await import("./route");
     const res = await POST(req());
 
     expect(res.status).toBe(500);
-    expect((capturado.lotes as string[][]).map((l) => l.length)).toEqual([100, 100, 100, 100, 100]);
+    // 5 lotes mais uma única tentativa por linha do lote recusado.
+    expect(capturado.lotes as string[][]).toHaveLength(105);
+    // A repetição linha a linha leva a mesma guarda: confirmado no meio não é cancelado.
+    expect(capturado.guardas).toEqual(Array(105).fill({ col: "status", val: "pending" }));
     expect(audit).toHaveBeenCalledWith(
-      expect.objectContaining({ metadata: { expirados: 400, examinados: 500 } }),
+      expect.objectContaining({ metadata: { expirados: 499, examinados: 500 } }),
+    );
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ recusados: [{ id: "v-150", error: "gatilho recusou" }] }),
     );
   });
 
