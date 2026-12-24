@@ -207,6 +207,22 @@ async function baixar(
 }
 
 /**
+ * Os bytes de UMA foto por URL, com a guarda, os saltos e o teto deste arquivo,
+ * ou `null`. É a porta de quem precisa da foto sem guardá-la (o PDF da proposta).
+ */
+export async function baixarFotoPorUrl(
+  url: string,
+  sinal?: AbortSignal,
+): Promise<{ bytes: Uint8Array; tipo: TipoDeLogo } | null> {
+  try {
+    const baixada = await baixar(url, (texto) => texto, { sinal });
+    return "motivo" in baixada ? null : baixada;
+  } catch {
+    return null; // prazo ou queda no meio da leitura
+  }
+}
+
+/**
  * Baixa e guarda TODAS as fotos da linha, na ordem em que vieram — ou nenhuma.
  *
  * Meia lista é pior que nenhuma: a capa do produto seria a segunda foto da

@@ -81,7 +81,7 @@ it("o 500 de uma rota pública não devolve o detalhe do erro interno — ele va
   expect(JSON.stringify(h.error.mock.calls)).toContain("coluna interna xyz");
 });
 
-it("corpo acima de 5 MB: 413, antes de procurar a conexão", async () => {
-  expect((await chamar("x".repeat(5 * 1024 * 1024 + 1))).status).toBe(413);
+it("corpo acima de 10 MB: 413, antes de procurar a conexão", async () => {
+  expect((await chamar("x".repeat(10 * 1024 * 1024 + 1))).status).toBe(413);
   expect(h.resolver).not.toHaveBeenCalled();
 });

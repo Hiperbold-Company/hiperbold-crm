@@ -476,3 +476,21 @@ describe("entrada genérica", () => {
     );
   });
 });
+
+describe("tamanho do corpo na rota por token (UAZAPI)", () => {
+  const mandar = async (corpo: string) =>
+    (
+      await POST_DO_CANAL(
+        new Request(`http://x/api/v1/webhooks/channel/${TOKEN}`, { method: "POST", body: corpo }) as never,
+        { params: Promise.resolve({ token: TOKEN }) },
+      )
+    ).status;
+
+  it("lote de 9 MB é recebido; acima de 10 MB é 413 e nada é arquivado", async () => {
+    const grande = JSON.parse(uazapi("3EB0G")) as Record<string, unknown>;
+    expect(await mandar(JSON.stringify({ ...grande, folga: "x".repeat(9 * 1024 * 1024) }))).toBe(200);
+    const antes = arquivadas().length;
+    expect(await mandar(JSON.stringify({ ...grande, folga: "x".repeat(10 * 1024 * 1024) }))).toBe(413);
+    expect(arquivadas()).toHaveLength(antes);
+  });
+});

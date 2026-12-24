@@ -64,6 +64,13 @@ function cadeia(filtros: Record<string, unknown>): Record<string, unknown> {
   return alvo;
 }
 
+/** DNS falso: público por padrão; o teste troca o que um nome resolve. */
+const dns = vi.hoisted(() => ({ nomes: {} as Record<string, string> }));
+vi.mock("node:dns/promises", () => {
+  const lookup = async (host: string) => [{ address: dns.nomes[host] ?? "157.240.12.54", family: 4 }];
+  return { lookup, default: { lookup } };
+});
+
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: () => cadeia({}),
@@ -673,5 +680,77 @@ describe("adapter meta_cloud — digitando", () => {
     const [url, init] = spy.mock.calls[0]!;
     expect(url).toContain("/sessao-pn/messages");
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tok-da-sessao");
+  });
+});
+
+describe("adapter meta_cloud: redirecionamento e destino da mídia recebida", () => {
+  const ANUNCIADA = "https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1";
+  const entrada = { organizationId: ORG, sessionRef: "sessao-pn", url: "meta-media:1", hintMime: null };
+  const desvio = (location: string) => new Response(null, { status: 302, headers: { location } });
+  const arquivo = () => new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } });
+  const chaveDe = (init: RequestInit) => (init.headers as Record<string, string> | undefined)?.Authorization;
+
+  function rede(...respostas: Response[]) {
+    configurar();
+    sessaoNoBanco.token = "token-da-sessao";
+    const spy = vi.fn().mockResolvedValueOnce(Response.json({ url: ANUNCIADA, mime_type: "image/jpeg" }));
+    for (const r of respostas) spy.mockResolvedValueOnce(r);
+    vi.stubGlobal("fetch", spy);
+    return spy;
+  }
+  /** Só os downloads, sem a consulta à Graph. */
+  const downloads = (spy: ReturnType<typeof rede>) => spy.mock.calls.slice(1) as [string, RequestInit][];
+
+  afterEach(() => {
+    dns.nomes = {};
+  });
+
+  it("segue o desvio para outro host da Meta SEM reenviar a chave", async () => {
+    const spy = rede(desvio("https://scontent.fbcdn.net/v/x.jpg"), arquivo());
+    const midia = await a().fetchInboundMedia!(entrada);
+    expect([...midia.buffer]).toEqual([1, 2, 3]);
+    expect(downloads(spy).map(([url, init]) => [url, chaveDe(init), init.redirect])).toEqual([
+      [ANUNCIADA, "Bearer token-da-sessao", "manual"],
+      ["https://scontent.fbcdn.net/v/x.jpg", undefined, "manual"],
+    ]);
+  });
+
+  it("desvio relativo, na mesma origem, continua com a chave", async () => {
+    const spy = rede(desvio("/outra?mid=1"), arquivo());
+    await a().fetchInboundMedia!(entrada);
+    expect(downloads(spy).map(([url, init]) => [url, chaveDe(init)])[1]).toEqual([
+      "https://lookaside.fbsbx.com/outra?mid=1",
+      "Bearer token-da-sessao",
+    ]);
+  });
+
+  it.each(["https://atacante.exemplo/x", "http://lookaside.fbsbx.com/x", "http://169.254.169.254/latest"])(
+    "desvio para %s é recusado antes da requisição",
+    async (destino) => {
+      const spy = rede(desvio(destino), arquivo());
+      await expect(a().fetchInboundMedia!(entrada)).rejects.toThrow(/host de mídia inesperado/);
+      expect(downloads(spy)).toHaveLength(1);
+    },
+  );
+
+  it("host da Meta que resolve para IP interno é recusado, no primeiro endereço e no desvio", async () => {
+    dns.nomes = { "lookaside.fbsbx.com": "10.0.0.5" };
+    let spy = rede(arquivo());
+    await expect(a().fetchInboundMedia!(entrada)).rejects.toThrow("unsafe_url:private_ip");
+    expect(downloads(spy)).toHaveLength(0);
+
+    dns.nomes = { "scontent.fbcdn.net": "169.254.169.254" };
+    spy = rede(desvio("https://scontent.fbcdn.net/x"), arquivo());
+    await expect(a().fetchInboundMedia!(entrada)).rejects.toThrow("unsafe_url:private_ip");
+    expect(downloads(spy)).toHaveLength(1);
+  });
+
+  it("três desvios passam; o quarto falha", async () => {
+    const tres = [1, 2, 3].map((n) => desvio(`/s${n}`));
+    await expect(rede(...tres, arquivo()) && a().fetchInboundMedia!(entrada)).resolves.toMatchObject({ mime: "image/jpeg" });
+
+    const spy = rede(...[1, 2, 3, 4].map((n) => desvio(`/s${n}`)), arquivo());
+    await expect(a().fetchInboundMedia!(entrada)).rejects.toThrow("meta_media_download_failed: 302");
+    expect(downloads(spy)).toHaveLength(4);
   });
 });
