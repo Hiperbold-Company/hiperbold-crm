@@ -105,8 +105,13 @@ function escaparRegex(texto: string): string {
  * lote e ordem. O `or` desonesto aqui deixaria a varredura verde sobre um
  * filtro quebrado, então ele casa de verdade.
  */
+const MAX_ROWS = 1000;
+
 class MundoFalso {
   readonly eventos: Linha[] = [];
+  /** Quais leituras do `event_log` falham, contando de 1. */
+  readonly historicoFalhaEm = new Set<number>();
+  private leiturasDoHistorico = 0;
   readonly consultas: Array<{ tabela: string; caminho: string; valor: unknown }> = [];
   private proximo = 0;
 
@@ -137,15 +142,21 @@ class MundoFalso {
     return this.tabelas[tabela]!;
   }
 
+  historicoFalhou(): boolean {
+    this.leiturasDoHistorico += 1;
+    return this.historicoFalhaEm.has(this.leiturasDoHistorico);
+  }
+
   novoId(): string {
     this.proximo += 1;
     return `00000000-0000-4000-8000-${this.proximo.toString(16).padStart(12, "0")}`;
   }
 }
 
-class ConsultaFalsa implements PromiseLike<{ data: Linha[] | null; error: null }> {
+class ConsultaFalsa implements PromiseLike<{ data: Linha[] | null; error: { message: string } | null }> {
   private filtros: Array<(l: Linha) => boolean> = [];
   private teto: number | null = null;
+  private ordenarPor: string | null = null;
   private acao: "select" | "insert" | "update" = "select";
   private dados: Linha | null = null;
 
@@ -218,7 +229,8 @@ class ConsultaFalsa implements PromiseLike<{ data: Linha[] | null; error: null }
     return this;
   }
 
-  order(): this {
+  order(coluna?: string): this {
+    this.ordenarPor = coluna ?? null;
     return this;
   }
 
@@ -233,13 +245,18 @@ class ConsultaFalsa implements PromiseLike<{ data: Linha[] | null; error: null }
   }
 
   then<TResult>(
-    onfulfilled?: ((v: { data: Linha[] | null; error: null }) => TResult | PromiseLike<TResult>) | null,
+    onfulfilled?: ((v: { data: Linha[] | null; error: { message: string } | null }) => TResult | PromiseLike<TResult>) | null,
   ): PromiseLike<TResult> {
     return this.executar().then(onfulfilled ?? ((v) => v as unknown as TResult));
   }
 
-  private async executar(): Promise<{ data: Linha[] | null; error: null }> {
+  private async executar(): Promise<{ data: Linha[] | null; error: { message: string } | null }> {
     const linhas = this.mundo.linhas(this.tabela);
+    if (this.tabela === "event_log" && this.acao === "select") {
+      if (this.mundo.historicoFalhou()) return { data: null, error: { message: "statement timeout" } };
+      // No banco o `id` nunca é nulo; as sementes dos casos não o escrevem.
+      for (const l of linhas) l.id ??= this.mundo.novoId();
+    }
     if (this.acao === "insert") {
       const nova = { id: this.mundo.novoId(), ...this.dados };
       linhas.push(nova);
@@ -247,7 +264,10 @@ class ConsultaFalsa implements PromiseLike<{ data: Linha[] | null; error: null }
     }
     const casam = linhas.filter((l) => this.filtros.every((f) => f(l)));
     if (this.acao === "update") for (const linha of casam) Object.assign(linha, this.dados);
-    return { data: this.teto === null ? casam : casam.slice(0, this.teto), error: null };
+    const coluna = this.ordenarPor;
+    if (coluna) casam.sort((a, b) => (String(a[coluna]) < String(b[coluna]) ? -1 : 1));
+    // O teto do PostgREST: sem `limit`, corta em 1000 sem erro.
+    return { data: casam.slice(0, Math.min(this.teto ?? MAX_ROWS, MAX_ROWS)), error: null };
   }
 }
 
@@ -465,6 +485,60 @@ describe("a janela de 200 dos gatilhos por tempo (item 1)", () => {
 
     expect(eventosDoCron(GATILHO_SILENCIO)).toHaveLength(205);
     expect(resposta.data.examinados).toBe(205);
+  });
+});
+
+describe("o histórico que não foi lido inteiro não vira «ainda não avisou»", () => {
+  /** 101 negócios em silêncio (dois lotes); o primeiro já recebeu o aviso. */
+  function semear() {
+    const leads = Array.from({ length: 101 }, (_, i) => leadSilencioso(i + 1, Date.now()));
+    mundo.linhas("crm_leads").push(...leads);
+    mundo.linhas("event_log").push({
+      organization_id: ORG,
+      event_type: GATILHO_SILENCIO,
+      entity_id: leads[0]!.id,
+      payload: { rule_id: REGRA, ancora: leads[0]!.created_at },
+    });
+    return leads;
+  }
+  const avisados = () => eventosDoCron(GATILHO_SILENCIO).map((e) => e.p_entity_id);
+
+  it("falha passageira: a leitura é refeita e a rodada sai inteira", async () => {
+    const leads = semear();
+    mundo.historicoFalhaEm.add(1);
+    const r = await varrerSilencio();
+    expect(avisados()).toEqual(leads.slice(1).map((l) => l.id));
+    expect(r.data.pulados).toEqual({ ja_emitido: 1 });
+  });
+
+  it("falha repetida: só aquele lote espera, e a rodada seguinte o avalia sem repetir ninguém", async () => {
+    const leads = semear();
+    mundo.historicoFalhaEm.add(1).add(2);
+    const primeira = await varrerSilencio();
+    expect(avisados()).toEqual([leads[100]!.id]);
+    expect(primeira.data.pulados).toEqual({ historico_falhou: 100 });
+
+    const segunda = await varrerSilencio();
+    expect(avisados().sort()).toEqual(leads.slice(1).map((l) => l.id).sort());
+    expect(segunda.data.pulados).toEqual({ ja_emitido: 2 });
+  });
+
+  it("histórico com mais de 1.000 linhas no lote: o aviso da página seguinte também vale", async () => {
+    const lead = leadSilencioso(1, Date.now());
+    mundo.linhas("crm_leads").push(lead);
+    const anterior = (ancora: unknown): Linha => ({
+      organization_id: ORG,
+      event_type: GATILHO_SILENCIO,
+      entity_id: lead.id,
+      payload: { rule_id: REGRA, ancora },
+    });
+    // Mil episódios antigos antes do atual: sem paginar, o atual fica fora da resposta.
+    for (let i = 0; i < 1000; i++) mundo.linhas("event_log").push(anterior(`episodio-${i}`));
+    mundo.linhas("event_log").push(anterior(lead.created_at));
+
+    const r = await varrerSilencio();
+    expect(avisados()).toEqual([]);
+    expect(r.data.pulados).toEqual({ ja_emitido: 1 });
   });
 });
 

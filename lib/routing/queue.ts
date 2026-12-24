@@ -37,17 +37,28 @@ export interface QueueStatus {
   online_eligible_count: number;
 }
 
+/**
+ * LANÇA quando a fila não pôde ser lida (como já faz a leitura dos elegíveis):
+ * um snapshot com zero diria "ninguém esperando" no lugar de "não sei".
+ */
 export async function getQueueStatus(
   supabase: SupabaseClient,
   organizationId: string,
   now: Date,
 ): Promise<QueueStatus> {
   const naFila = comandosDaFila(await orgTemAutomatico(supabase, organizationId));
-  const { data: queueRows } = await supabase
+  const { data: queueRows, error } = await supabase
     .from("conversations")
     .select("awaiting_since")
     .eq("organization_id", organizationId)
     .in("comando_da_conversa", naFila);
+  if (error) {
+    logger.error("[routing/queue] a fila não foi lida", {
+      organization_id: organizationId,
+      error: error.message,
+    });
+    throw new Error(`queue_read_failed: ${error.message}`);
+  }
 
   const rows = (queueRows ?? []) as Array<{ awaiting_since: string | null }>;
   const queueSize = rows.length;
@@ -77,19 +88,30 @@ export async function getQueueStatus(
  * número que a tool MCP devolve é EXATAMENTE o índice desta lista — bate com a
  * posição da fila do atendente. Uma query só (a fila é limitada) — evita N+1 numa
  * listagem.
+ *
+ * `null` quando a leitura falhou: mapa vazio é fila vazia, e não é isso que se
+ * sabe. Não lança, porque o número é um complemento da conversa: sem ele, a
+ * lista da Fila e as tools continuam respondendo.
  */
 export async function getQueuePositions(
   supabase: SupabaseClient,
   organizationId: string,
-): Promise<Map<string, number>> {
+): Promise<Map<string, number> | null> {
   const naFila = comandosDaFila(await orgTemAutomatico(supabase, organizationId));
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("conversations")
     .select("id")
     .eq("organization_id", organizationId)
     .in("comando_da_conversa", naFila)
     .order(ORDEM_DA_ESPERA.coluna, ORDEM_DA_ESPERA.opcoes)
     .order("id", { ascending: true });
+  if (error) {
+    logger.error("[routing/queue] as posições da fila não foram lidas", {
+      organization_id: organizationId,
+      error: error.message,
+    });
+    return null;
+  }
 
   const rows = (data ?? []) as Array<{ id: string }>;
   const map = new Map<string, number>();
@@ -148,7 +170,8 @@ export async function getQueuePosition(
  * da página.
  *
  * `null` quando a conversa não está no mapa (saiu da fila entre as duas leituras,
- * ou a fila passou do teto de linhas do PostgREST).
+ * ou a fila passou do teto de linhas do PostgREST) e quando a leitura das posições
+ * falhou: a linha aparece na Fila, sem número.
  */
 export async function comPosicaoNaFila<T extends { id: string }>(
   supabase: SupabaseClient,
@@ -157,5 +180,5 @@ export async function comPosicaoNaFila<T extends { id: string }>(
 ): Promise<Array<T & { queue_position: number | null }>> {
   if (conversas.length === 0) return [];
   const mapa = await getQueuePositions(supabase, organizationId);
-  return conversas.map((c) => ({ ...c, queue_position: mapa.get(c.id) ?? null }));
+  return conversas.map((c) => ({ ...c, queue_position: mapa?.get(c.id) ?? null }));
 }

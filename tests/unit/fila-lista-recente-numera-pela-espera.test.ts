@@ -36,7 +36,7 @@ interface Chamada {
 }
 
 /** Dublê que registra a cadeia POR TABELA — o mesmo padrão de `nao-lidos-filtra-no-banco`. */
-function fakeSupabase(dados: unknown[] = []) {
+function fakeSupabase(dados: unknown[] = [], erro: { message: string } | null = null) {
   const chamadas: Chamada[] = [];
   const client = {
     from: (tabela: string) => {
@@ -45,7 +45,7 @@ function fakeSupabase(dados: unknown[] = []) {
         {
           get(_t, prop) {
             if (prop === "then") {
-              return (ok: (v: unknown) => unknown) => ok({ data: dados, error: null });
+              return (ok: (v: unknown) => unknown) => ok(erro ? { data: null, error: erro } : { data: dados, error: null });
             }
             return (...args: unknown[]) => {
               chamadas.push({ tabela, metodo: String(prop), args });
@@ -192,6 +192,15 @@ describe("a posição da linha é a ordem de ESPERA, não o índice da lista", (
     const { client } = fakeSupabase([{ id: "a" }]);
     const comPosicao = await comPosicaoNaFila(client, "org-1", [{ id: "x" }, { id: "a" }]);
     expect(comPosicao.map((c) => c.queue_position)).toEqual([null, 1]);
+  });
+
+  it("leitura das posições falhou: não é fila vazia, e as linhas continuam na tela, sem número", async () => {
+    const { client } = fakeSupabase([], { message: "statement timeout" });
+    expect(await getQueuePositions(client, "org-1")).toBeNull();
+    expect(await comPosicaoNaFila(client, "org-1", [{ id: "a" }, { id: "b" }])).toEqual([
+      { id: "a", queue_position: null },
+      { id: "b", queue_position: null },
+    ]);
   });
 
   it("página vazia não consulta o banco", async () => {

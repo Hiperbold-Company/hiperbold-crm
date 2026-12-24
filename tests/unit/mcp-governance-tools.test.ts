@@ -530,6 +530,16 @@ describe("crm_get_queue_status", () => {
     )).rejects.toThrow("membership unavailable");
   });
 
+  it("erro ao ler a fila não é publicado como fila vazia", async () => {
+    // Só a leitura da fila: a carga dos atendentes também lê `conversations` e já lança.
+    const failed: Resolver = (q) => q.table === "conversations" && q.select === "awaiting_since"
+      ? { data: null, error: { message: "statement timeout" } } : resolve(q);
+    await expect(getQueueStatus(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      makeSupabase(failed, makeCap()) as any, ORG, now,
+    )).rejects.toThrow("statement timeout");
+  });
+
   it("tool handler retorna o shape documentado", async () => {
     const cap = makeCap();
     const res = (await crmGetQueueStatus.handler({}, makeCtx(resolve, cap))) as Record<string, unknown>;
