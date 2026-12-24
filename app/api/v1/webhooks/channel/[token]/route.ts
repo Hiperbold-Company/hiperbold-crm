@@ -37,7 +37,7 @@ import { CHANNEL_SESSION_REF_COLUMNS, resolveSessionRef, type ChannelSessionRef 
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "@/lib/channels/archived";
 import { acceptsInboundWebhook } from "@/lib/channels/inbound";
 import { carregarComportamentoDaInstalacao } from "@/lib/instalacao/comportamento-servidor";
-import { lerCorpoDaRequisicao } from "@/lib/http/corpo-com-limite";
+import { lerCorpoDaRequisicao, TETO_DO_AVISO_DE_CANAL } from "@/lib/http/corpo-com-limite";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptWebhookSecret } from "@/lib/webhooks/secrets";
@@ -46,9 +46,6 @@ import { processarEntradaDoCanal, TEXTO_DA_REENTREGA } from "../../_entrada-do-c
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-/** Teto do corpo de uma entrega (pode trazer mídia inline em canal que a envia). */
-const TETO_CORPO_BYTES = 5 * 1024 * 1024;
 
 export async function POST(
   req: NextRequest,
@@ -124,7 +121,7 @@ export async function POST(
 
   // Teto de tamanho ANTES de ler: `req.text()` lê tudo o que o remetente mandar, e o
   // token desta rota vai na URL cadastrada em painel de terceiro.
-  const corpoLido = await lerCorpoDaRequisicao(req, TETO_CORPO_BYTES);
+  const corpoLido = await lerCorpoDaRequisicao(req, TETO_DO_AVISO_DE_CANAL);
   if (!corpoLido.ok) {
     logger.warn("[webhook-canal] corpo acima do teto", {
       organization_id: sessao.organization_id,

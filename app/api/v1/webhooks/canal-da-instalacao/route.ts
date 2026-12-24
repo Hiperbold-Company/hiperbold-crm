@@ -33,7 +33,7 @@ import type { NextRequest } from "next/server";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { resolverEntradaDaInstalacao } from "@/lib/channels/entrada-da-instalacao";
-import { lerCorpoDaRequisicao } from "@/lib/http/corpo-com-limite";
+import { lerCorpoDaRequisicao, TETO_DO_AVISO_DE_CANAL } from "@/lib/http/corpo-com-limite";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -42,13 +42,10 @@ import { processarEntradaDoCanal } from "../_entrada-do-canal";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** O mesmo teto das outras rotas de webhook de canal. */
-const TETO_CORPO_BYTES = 5 * 1024 * 1024;
-
 export async function POST(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
   // Antes da assinatura: a rota é pública, e `req.text()` lê tudo o que o remetente mandar.
-  const corpo = await lerCorpoDaRequisicao(req, TETO_CORPO_BYTES);
+  const corpo = await lerCorpoDaRequisicao(req, TETO_DO_AVISO_DE_CANAL);
   if (!corpo.ok) return fail("payload_too_large", "request body too large", 413, { requestId });
   const rawBody = corpo.texto;
   const admin = createAdminClient();

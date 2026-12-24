@@ -17,7 +17,7 @@ import type { NextRequest, NextResponse } from "next/server";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { lerCorpoDaRequisicao } from "@/lib/http/corpo-com-limite";
+import { lerCorpoDaRequisicao, TETO_DO_AVISO } from "@/lib/http/corpo-com-limite";
 import { slugToEvent } from "@/lib/nuvemshop/config";
 import {
   lojaEmMaisDeUmaEmpresa,
@@ -28,9 +28,6 @@ import { cabecalhosSemSegredo, hashDaAssinatura } from "@/lib/webhooks/arquivo-s
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-/** Evento da Nuvemshop é um ponteiro (loja, tipo, id): 1 MB é de sobra. */
-const TETO_CORPO_BYTES = 1024 * 1024;
 
 interface RouteCtx {
   params: Promise<{ event: string }>;
@@ -56,7 +53,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     return fail("not_found", `unknown nuvemshop event slug: ${slug}`, 404);
   }
 
-  const corpoLido = await lerCorpoDaRequisicao(req, TETO_CORPO_BYTES);
+  const corpoLido = await lerCorpoDaRequisicao(req, TETO_DO_AVISO);
   if (!corpoLido.ok) {
     return fail("payload_too_large", "request body too large", 413);
   }

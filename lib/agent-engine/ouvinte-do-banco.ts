@@ -49,6 +49,7 @@ import { randomUUID } from 'node:crypto';
 
 import pg from 'pg';
 
+import { tlsDaNuvemDoSupabase } from './db/pool';
 import type { Logger } from './obs/logger';
 
 export const CANAL_EVENT_LOG = 'hb_event_log';
@@ -122,6 +123,7 @@ function msg(err: unknown): string {
 export function clienteDeEscutaPg(databaseUrl: string): ClienteDeEscuta {
   const cliente = new pg.Client({
     connectionString: databaseUrl,
+    ssl: tlsDaNuvemDoSupabase(databaseUrl),
     keepAlive: true,
     keepAliveInitialDelayMillis: 10_000,
     query_timeout: 10_000,

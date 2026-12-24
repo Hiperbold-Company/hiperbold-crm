@@ -19,6 +19,7 @@
  *    da bolha de voz. E a Meta **não converte** — quem manda mp3 com `voice:true` erra;
  *    o outro canal converte por nós, este não.
  */
+import { assertDestinoResolvidoSeguro } from "@/lib/automation/outbound-ip";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { metaContactsPayload } from "@/lib/channels/meta/contact-card";
 import { graphBaseUrl } from "@/lib/channels/meta/graph-base";
@@ -49,6 +50,9 @@ export function toE164Digits(raw: string): string {
  */
 import { metaCredsFromEnv } from "../meta/credentials";
 export { metaCredsFromEnv as getMetaCreds };
+
+/** Quantos redirecionamentos ainda são "a mesma mídia". */
+const MAXIMO_DE_SALTOS_DA_MIDIA = 3;
 
 /**
  * `kind: "contact"` → objeto `contacts` da Cloud API.
@@ -302,21 +306,35 @@ export const metaCloudAdapter: ChannelAdapter = {
     // Se algum dia a lista precisar crescer de novo, cresça por SUFIXO de
     // domínio da Meta — nunca para host arbitrário, e nunca sem `https:`.
     const HOSTS_DE_MIDIA_DA_META = [".fbsbx.com", ".fbcdn.net"] as const;
-    const mediaUrl = new URL(metadata.url);
-    const hostPermitido = HOSTS_DE_MIDIA_DA_META.some(
-      (sufixo) => mediaUrl.hostname === sufixo.slice(1) || mediaUrl.hostname.endsWith(sufixo),
-    );
-    if (mediaUrl.protocol !== "https:" || !hostPermitido) {
-      throw new Error(
-        `meta_media_lookup_failed: host de mídia inesperado (${mediaUrl.protocol}//${mediaUrl.hostname}).`,
+    //
+    // O redirecionamento é seguido À MÃO: cada salto passa pela mesma allowlist e
+    // tem o IP resolvido conferido, e a chave só acompanha a origem que a Graph
+    // anunciou. O prazo é um só, para os saltos e o corpo.
+    const signal = AbortSignal.timeout(30_000);
+    const buscarMidia = async (alvo: URL, comChave: boolean): Promise<Response> => {
+      const hostPermitido = HOSTS_DE_MIDIA_DA_META.some(
+        (sufixo) => alvo.hostname === sufixo.slice(1) || alvo.hostname.endsWith(sufixo),
       );
+      if (alvo.protocol !== "https:" || !hostPermitido) {
+        throw new Error(
+          `meta_media_lookup_failed: host de mídia inesperado (${alvo.protocol}//${alvo.hostname}).`,
+        );
+      }
+      await assertDestinoResolvidoSeguro(alvo.hostname);
+      return fetch(alvo.toString(), { ...(comChave ? { headers } : {}), redirect: "manual", signal });
+    };
+    const mediaUrl = new URL(metadata.url);
+    let atual = mediaUrl;
+    let download = await buscarMidia(atual, true);
+    for (let salto = 0; salto < MAXIMO_DE_SALTOS_DA_MIDIA; salto += 1) {
+      const desvio = download.status >= 300 && download.status < 400 ? download.headers.get("location") : null;
+      if (!desvio) break;
+      await download.body?.cancel().catch(() => undefined);
+      atual = new URL(desvio, atual);
+      download = await buscarMidia(atual, atual.origin === mediaUrl.origin);
     }
-
-    const download = await fetch(mediaUrl.toString(), {
-      headers,
-      signal: AbortSignal.timeout(30_000),
-    });
     if (!download.ok) {
+      await download.body?.cancel().catch(() => undefined);
       throw new Error(`meta_media_download_failed: ${download.status} ${download.statusText}`.trim());
     }
 

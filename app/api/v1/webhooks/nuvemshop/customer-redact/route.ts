@@ -21,6 +21,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { lerCorpoDaRequisicao, TETO_DO_AVISO } from "@/lib/http/corpo-com-limite";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cabecalhosSemSegredo, hashDaAssinatura } from "@/lib/webhooks/arquivo-sem-segredo";
 import { createLgpdRequest, findContactByExternalId } from "@/lib/lgpd/repository";
@@ -89,7 +90,11 @@ function verifyHmacSha256(
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   // 1. Read raw body for HMAC
-  const rawBody = await req.text();
+  const corpoLido = await lerCorpoDaRequisicao(req, TETO_DO_AVISO);
+  if (!corpoLido.ok) {
+    return fail("payload_too_large", "request body too large", 413);
+  }
+  const rawBody = corpoLido.texto;
 
   // 2. Parse JSON
   let body: NuvemshopCustomerRedactPayload;

@@ -52,18 +52,11 @@ import {
   telefoneDoEmbed,
   type EmbedDoContato,
 } from "@/lib/messaging/falha-de-entrega";
-import { lerCorpoDaRequisicao } from "@/lib/http/corpo-com-limite";
+import { lerCorpoDaRequisicao, TETO_DO_AVISO_DE_CANAL } from "@/lib/http/corpo-com-limite";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-/**
- * Uma entrega comum da Meta é de poucos KB, mas um lote do HISTÓRICO do app (campo `history`,
- * coexistência, D-172) pode trazer milhares de mensagens num corpo só. 5 MB, o mesmo teto das
- * outras rotas de webhook de canal: um lote recusado por tamanho não volta.
- */
-const TETO_CORPO_BYTES = 5 * 1024 * 1024;
 
 interface RouteCtx {
   params: Promise<{ token: string }>;
@@ -135,7 +128,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
 
   // Teto de tamanho ANTES da assinatura: `req.text()` lê tudo o que o remetente mandar,
   // e esta rota é alcançável por quem conhece o token (ele está na URL do painel da Meta).
-  const corpoLido = await lerCorpoDaRequisicao(req, TETO_CORPO_BYTES);
+  const corpoLido = await lerCorpoDaRequisicao(req, TETO_DO_AVISO_DE_CANAL);
   if (!corpoLido.ok) {
     return fail("payload_too_large", "request body too large", 413, { requestId });
   }

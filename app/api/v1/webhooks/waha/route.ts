@@ -27,7 +27,7 @@ import { chegouPelaBorda } from "@/lib/http/ip-do-cliente";
 import { carregarComportamentoDaInstalacao } from "@/lib/instalacao/comportamento-servidor";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
-import { lerCorpoDaRequisicao } from "@/lib/http/corpo-com-limite";
+import { lerCorpoDaRequisicao, TETO_DO_AVISO_DE_CANAL } from "@/lib/http/corpo-com-limite";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { conferirContratoWaha, lerRoteamentoWaha } from "@/lib/waha/envelope";
 import { processarEventoWaha, REENTREGA_EM_SEGUNDOS } from "@/lib/waha/desfecho-do-webhook";
@@ -37,9 +37,6 @@ import { authenticateWahaWebhook } from "@/lib/waha/webhook-auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-/** Teto do corpo de uma entrega do WAHA (pode trazer mídia inline em instalação que a liga). */
-const TETO_CORPO_BYTES = 5 * 1024 * 1024;
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const requestId = randomUUID();
@@ -59,8 +56,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return fail("not_found", "not found", 404, { requestId });
   }
 
-  // Teto de 5 MB em fluxo, ANTES de autenticar e de tocar o banco (mesmo da rota por token).
-  const corpoLido = await lerCorpoDaRequisicao(req, TETO_CORPO_BYTES);
+  // Teto de 10 MB em fluxo, ANTES de autenticar e de tocar o banco (mesmo da rota por token).
+  const corpoLido = await lerCorpoDaRequisicao(req, TETO_DO_AVISO_DE_CANAL);
   if (!corpoLido.ok) {
     return fail("payload_too_large", "request body too large", 413, { requestId });
   }

@@ -1,6 +1,10 @@
+// @vitest-environment node
 // lib/propostas/pdf-da-proposta.test.ts
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { TAMANHO_MAXIMO_DA_FOTO } from "@/lib/catalogo/fotos";
+
+import type * as PdfDoDocumento from "./documento/pdf-do-documento";
 import type { CampoFaltando } from "./documento/documento-da-proposta";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -20,6 +24,13 @@ vi.mock("./documento/pdf-do-documento", () => ({ renderDocumentoPdf: mocks.rende
 vi.mock("./marca-da-organizacao-para-pdf", () => ({
   marcaDaOrganizacaoParaPdf: mocks.marcaDaOrganizacaoParaPdf,
 }));
+
+/** DNS falso: público por padrão. */
+const dns = vi.hoisted(() => ({ nomes: {} as Record<string, string> }));
+vi.mock("node:dns/promises", () => {
+  const lookup = async (host: string) => [{ address: dns.nomes[host] ?? "93.184.216.34", family: 4 }];
+  return { lookup, default: { lookup } };
+});
 
 import { montarPdfDaProposta, type PropostaParaPdf } from "./pdf-da-proposta";
 
@@ -43,7 +54,7 @@ function propostaBase(slug: string | null): PropostaParaPdf {
   };
 }
 
-function montarAdmin() {
+function montarAdmin(imagemUrl: string | null = null) {
   return {
     from: vi.fn((tabela: string) => {
       if (tabela === "crm_proposal_items") {
@@ -58,7 +69,7 @@ function montarAdmin() {
                       quantidade: 1,
                       preco_unitario_cents: 350000,
                       desconto_cents: 0,
-                      product_id: null,
+                      product_id: imagemUrl ? "prod-1" : null,
                     },
                   ],
                   error: null,
@@ -79,6 +90,13 @@ function montarAdmin() {
                 }),
               }),
             }),
+          }),
+        };
+      }
+      if (tabela === "catalog_products") {
+        return {
+          select: () => ({
+            eq: () => ({ in: async () => ({ data: [{ id: "prod-1", imagem_url: imagemUrl }], error: null }) }),
           }),
         };
       }
@@ -154,5 +172,87 @@ describe("montarPdfDaProposta", () => {
     expect(comOpcao.ok).toBe(false);
     if (!comOpcao.ok) expect(comOpcao.motivo).toContain("modelo da proposta");
     expect(mocks.renderDocumentoPdf).not.toHaveBeenCalled();
+  });
+});
+
+describe("a foto do item é baixada aqui, com a guarda, e o PDF recebe os bytes", () => {
+  // PNG 1x1 válido: o renderizador de verdade precisa conseguir abri-lo.
+  const PNG = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const EM_BYTES = `data:image/png;base64,${PNG.toString("base64")}`;
+  const URL_DA_FOTO = "https://cdn.exemplo.com/foto.png";
+
+  afterEach(() => {
+    dns.nomes = {};
+    vi.unstubAllGlobals();
+  });
+
+  async function fotoNoPdf(imagemUrl: string, rede: typeof fetch) {
+    const spy = vi.fn(rede);
+    vi.stubGlobal("fetch", spy);
+    const r = await montarPdfDaProposta(montarAdmin(imagemUrl) as never, ORG_ID, propostaBase("site"), {
+      numero: 1,
+      ano: 2026,
+      t: (texto: string) => texto,
+    });
+    // A foto nunca barra o envio.
+    expect(r.ok).toBe(true);
+    return { foto: mocks.renderDocumentoPdf.mock.calls[0][0].itens[0].imagemUrl as string | null, spy };
+  }
+
+  it("foto pública entra em bytes, inclusive depois de um desvio público", async () => {
+    expect((await fotoNoPdf(URL_DA_FOTO, async () => new Response(PNG))).foto).toBe(EM_BYTES);
+    mocks.renderDocumentoPdf.mockClear();
+    const { foto } = await fotoNoPdf(URL_DA_FOTO, async (alvo) =>
+      String(alvo) === URL_DA_FOTO
+        ? new Response(null, { status: 302, headers: { location: "https://img.exemplo.com/f.png" } })
+        : new Response(PNG),
+    );
+    expect(foto).toBe(EM_BYTES);
+  });
+
+  it("nome público que resolve para IP interno: item sem foto e nenhuma requisição", async () => {
+    dns.nomes = { "cdn.exemplo.com": "169.254.169.254" };
+    const { foto, spy } = await fotoNoPdf(URL_DA_FOTO, async () => new Response(PNG));
+    expect(foto).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("desvio para a rede interna: item sem foto, e o endereço interno não é buscado", async () => {
+    const { foto, spy } = await fotoNoPdf(
+      URL_DA_FOTO,
+      async () => new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest" } }),
+    );
+    expect(foto).toBeNull();
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("arquivo acima do teto, que não é imagem ou queda de rede: item sem foto", async () => {
+    const casos: Array<typeof fetch> = [
+      async () => new Response(Buffer.concat([PNG, Buffer.alloc(TAMANHO_MAXIMO_DA_FOTO)])),
+      async () => new Response("<html>"),
+      async () => Promise.reject(new Error("caiu")),
+    ];
+    for (const caso of casos) {
+      mocks.renderDocumentoPdf.mockClear();
+      expect((await fotoNoPdf(URL_DA_FOTO, caso)).foto).toBeNull();
+    }
+  });
+
+  it("o renderizador de verdade desenha a foto recebida em bytes", async () => {
+    const { renderDocumentoPdf } = await vi.importActual<typeof PdfDoDocumento>(
+      "./documento/pdf-do-documento",
+    );
+    const pdf = (imagemUrl: string | null) =>
+      renderDocumentoPdf({
+        titulo: "P", numero: 1, ano: 2026, versao: 1, destinatario: { nome: "Maria" }, secoes: [],
+        itens: [{ descricao: "Item", quantidade: 1, precoUnitarioCents: 100, descontoCents: 0, imagemUrl }],
+        totalCents: 100, moeda: "BRL", validUntil: null, condicoes: null,
+        marca: { app_name: "Loja", accent_hex: null, logoUrl: null },
+      });
+    expect((await pdf(EM_BYTES)).includes("/Subtype /Image")).toBe(true);
+    expect((await pdf(null)).includes("/Subtype /Image")).toBe(false);
   });
 });

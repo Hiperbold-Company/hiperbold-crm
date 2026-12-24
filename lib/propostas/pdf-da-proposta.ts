@@ -14,7 +14,7 @@
 // que NÃO passa pela RLS.
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { assertSafeOutboundUrl } from "@/lib/automation/outbound-url";
+import { baixarFotoPorUrl } from "@/lib/catalogo/fotos-por-url";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import {
   montarDocumentoDaProposta,
@@ -58,6 +58,11 @@ interface ItemDaPropostaParaPdf {
   desconto_cents: number;
   product_id: string | null;
 }
+
+/** As fotos de uma proposta, somadas: o que passar disto sai como item sem foto. */
+const PRAZO_DAS_FOTOS_MS = 30_000;
+const TETO_DAS_FOTOS_BYTES = 40 * 1024 * 1024;
+const FOTOS_POR_VEZ = 4;
 
 /**
  * Monta o PDF de uma proposta — o mesmo arquivo para o envio e para a prévia.
@@ -114,32 +119,39 @@ export async function montarPdfDaProposta(
   // Só leitura, filtrada pela organização; item manual (sem product_id)
   // contribui com null e o layout fecha sem buraco.
   const idsDeProduto = listaDeItens.map((it) => it.product_id).filter((id): id is string => id !== null);
-  const imagensPorProduto = new Map<string, string | null>();
+  const imagensPorProduto = new Map<string, string>();
   if (idsDeProduto.length > 0) {
     const { data: produtos } = await admin
       .from("catalog_products")
       .select("id, imagem_url")
       .eq("organization_id", orgId)
       .in("id", idsDeProduto);
-    // Achado Importante da revisão C4: `imagem_url` é gravável por qualquer
-    // manager+ da organização (rota de produto) e o schema só exige "é uma
-    // URL", sem restringir protocolo/destino — `file://`, IP privado/
-    // link-local e host inalcançável chegavam direto ao `<Image src>` do
-    // react-pdf, que busca no SERVIDOR (leitura de arquivo local do
-    // contêiner, SSRF para a rede interna, ou trava o envio até o timeout).
-    // Mesmo guard textual que `call-webhook.ts` já usa para egress outbound;
-    // falha = trata como "sem imagem" (null), nunca lança nem barra o envio.
-    for (const p of (produtos ?? []) as Array<{ id: string; imagem_url: string | null }>) {
-      if (p.imagem_url === null) {
-        imagensPorProduto.set(p.id, null);
-        continue;
-      }
-      try {
-        assertSafeOutboundUrl(p.imagem_url);
-        imagensPorProduto.set(p.id, p.imagem_url);
-      } catch {
-        imagensPorProduto.set(p.id, null);
-      }
+    // `imagem_url` é gravável por qualquer manager+ da organização e o schema só
+    // exige "é uma URL". Quem baixa é este módulo, com a guarda de destino em cada
+    // salto, teto e prazo, e o react-pdf recebe os BYTES: com a URL no `<Image src>`
+    // ele a buscaria no SERVIDOR (arquivo local, rede interna, download sem fim).
+    // Falha é item sem foto: nunca barra o envio.
+    const comFoto = ((produtos ?? []) as Array<{ id: string; imagem_url: string | null }>).filter(
+      (p) => p.imagem_url,
+    );
+    const prazo = AbortSignal.timeout(PRAZO_DAS_FOTOS_MS);
+    let recebido = 0;
+    for (
+      let i = 0;
+      i < comFoto.length && !prazo.aborted && recebido < TETO_DAS_FOTOS_BYTES;
+      i += FOTOS_POR_VEZ
+    ) {
+      await Promise.all(
+        comFoto.slice(i, i + FOTOS_POR_VEZ).map(async (p) => {
+          const foto = await baixarFotoPorUrl(p.imagem_url!, prazo);
+          if (!foto) return;
+          recebido += foto.bytes.byteLength;
+          imagensPorProduto.set(
+            p.id,
+            `data:${foto.tipo};base64,${Buffer.from(foto.bytes).toString("base64")}`,
+          );
+        }),
+      );
     }
   }
 

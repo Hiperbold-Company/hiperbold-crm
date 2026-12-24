@@ -17,7 +17,7 @@ import { audit } from "@/lib/audit";
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "@/lib/channels/archived";
 import { carregarComportamentoDaInstalacao } from "@/lib/instalacao/comportamento-servidor";
 import { logger } from "@/lib/logger";
-import { lerCorpoDaRequisicao } from "@/lib/http/corpo-com-limite";
+import { lerCorpoDaRequisicao, TETO_DO_AVISO_DE_CANAL } from "@/lib/http/corpo-com-limite";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 import { checkRateLimit, peekRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -29,9 +29,6 @@ import { authenticateWahaWebhook } from "@/lib/waha/webhook-auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-/** Teto do corpo de uma entrega do WAHA (pode trazer mídia inline em instalação que a liga). */
-const TETO_CORPO_BYTES = 5 * 1024 * 1024;
 
 /** Tokens desconhecidos por IP e por minuto antes do 429 (só a resposta a token desconhecido). */
 const RECUSAS_POR_MINUTO = 30;
@@ -118,9 +115,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     return recusarTokenDesconhecido();
   }
 
-  // O corpo (até 5 MB) só é lido DEPOIS de o token achar uma conexão: token
+  // O corpo (até 10 MB) só é lido DEPOIS de o token achar uma conexão: token
   // desconhecido custa uma consulta indexada, nunca a leitura do corpo (D-240).
-  const corpoLido = await lerCorpoDaRequisicao(req, TETO_CORPO_BYTES);
+  const corpoLido = await lerCorpoDaRequisicao(req, TETO_DO_AVISO_DE_CANAL);
   if (!corpoLido.ok) {
     return fail("payload_too_large", "request body too large", 413, { requestId });
   }
