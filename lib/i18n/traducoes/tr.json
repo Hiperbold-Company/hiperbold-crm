@@ -13237,5 +13237,6 @@
   "interno\nequipe\nfamilia": "dahili\nekip\naile",
   "socio\nequipe": "ortak\nekip",
   "O CSV terminou com aspas abertas. Feche as aspas do campo e tente novamente.": "CSV açık bir tırnak işaretiyle bitti. Alanın tırnağını kapatıp tekrar deneyin.",
-  "Não foi possível copiar a imagem da campanha, então a cópia não foi criada. Tente novamente.": "Kampanya görseli kopyalanamadı, bu yüzden kopya oluşturulmadı. Tekrar deneyin."
+  "Não foi possível copiar a imagem da campanha, então a cópia não foi criada. Tente novamente.": "Kampanya görseli kopyalanamadı, bu yüzden kopya oluşturulmadı. Tekrar deneyin.",
+  "A imagem da campanha original não existe mais. A cópia foi criada sem imagem.": "Orijinal kampanyanın görseli artık yok. Kopya görselsiz oluşturuldu."
 }

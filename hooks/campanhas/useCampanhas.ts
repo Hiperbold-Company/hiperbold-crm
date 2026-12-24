@@ -8,7 +8,9 @@
  */
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { toast } from "sonner";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
+import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import type { ContagemDaCampanha, TaxasDaCampanha } from "@/lib/campanhas/metricas";
 import type { FonteDaCampanha } from "@/lib/campanhas/modelo";
@@ -188,6 +190,7 @@ export type AcaoDeCampanha =
   | "testar";
 
 export function useAcaoDeCampanha(id: string) {
+  const t = useT();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (entrada: { acao: AcaoDeCampanha; corpo?: Record<string, unknown> }) =>
@@ -195,7 +198,11 @@ export function useAcaoDeCampanha(id: string) {
         `/api/v1/campaigns/${id}/${entrada.acao}`,
         entrada.corpo ?? {},
       ),
-    onSuccess: () => {
+    onSuccess: (resposta) => {
+      // Duplicação de campanha cuja imagem já foi apagada: a cópia saiu sem ela.
+      if (resposta.data.sem_imagem) {
+        toast.warning(t("A imagem da campanha original não existe mais. A cópia foi criada sem imagem."));
+      }
       void qc.invalidateQueries({ queryKey: ["campanha", id] });
       void qc.invalidateQueries({ queryKey: ["campanha-metricas", id] });
       void qc.invalidateQueries({ queryKey: ["campanha-destinatarios", id] });
