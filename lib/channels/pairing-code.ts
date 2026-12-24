@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { buscarNoWaha } from "@/lib/waha/buscar-no-waha";
 import { getWahaClient } from "@/lib/waha/client";
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "./archived";
 import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
@@ -90,7 +91,7 @@ export async function requestChannelPairingCode(
         "A conexão ainda não está pronta. Aguarde ou use Reconectar e tente novamente.",
         409,
       );
-    const response = await fetch(
+    const response = await buscarNoWaha(
       `${process.env.WAHA_API_BASE_URL}/api/${encodeURIComponent(session.waha_session_name)}/auth/request-code`,
       {
         method: "POST",

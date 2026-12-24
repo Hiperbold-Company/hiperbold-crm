@@ -1,6 +1,7 @@
 /**
- * Todo webhook público recusa com 413 o corpo acima do teto, lendo em FLUXO: 10 MB
- * nos canais de mensagem, 1 MB em loja e cobrança. O corpo dentro do teto chega à
+ * Todo webhook público recusa com 413 o corpo acima do teto, lendo em FLUXO: 9 MB
+ * nos canais de mensagem, 5 MB no canal da instalação, 4 MB no Instagram e no Messenger,
+ * 1 MB em loja e cobrança. O corpo dentro do teto chega à
  * conferência da assinatura byte a byte igual ao que o remetente mandou.
  *
  * O cliente do banco lança ao ser usado: a recusa por tamanho nas rotas de loja vem
@@ -43,6 +44,7 @@ import { POST as evento } from "@/app/api/v1/webhooks/nuvemshop/[event]/route";
 import { POST as dataRequest } from "@/app/api/v1/webhooks/nuvemshop/customer-data-request/route";
 import { POST as customerRedact } from "@/app/api/v1/webhooks/nuvemshop/customer-redact/route";
 import { POST as storeRedact } from "@/app/api/v1/webhooks/nuvemshop/store-redact/route";
+import { TETO_DO_AVISO_DE_CANAL } from "@/lib/http/corpo-com-limite";
 
 const MB = 1024 * 1024;
 
@@ -67,8 +69,8 @@ const ROTAS: Array<[string, number, (req: never) => Promise<Response>]> = [
   ["nuvemshop/customer-data-request", 1, (r) => dataRequest(r)],
   ["nuvemshop/store-redact", 1, (r) => storeRedact(r)],
   ["cobranca/[provedor]", 1, (r) => cobranca(r, ctx({ provedor: "stripe" }))],
-  ["canal-da-instalacao", 10, (r) => canalDaInstalacao(r)],
-  ["meta-social", 10, (r) => metaSocial(r)],
+  ["canal-da-instalacao", 5, (r) => canalDaInstalacao(r)],
+  ["meta-social", 4, (r) => metaSocial(r)],
 ];
 
 beforeEach(() => {
@@ -107,9 +109,12 @@ describe("corpo dentro do teto", () => {
     expect(h.recebido).toBe(CRU);
   });
 
-  it("um lote de 9 MB passa no canal de mensagem (antes o teto era 5 MB)", async () => {
-    const lote = "x".repeat(9 * MB);
-    expect((await canalDaInstalacao(pedido(lote))).status).toBe(401);
-    expect(h.recebido).toHaveLength(9 * MB);
+  it("exatamente 5 MB ainda passa no canal da instalação", async () => {
+    expect((await canalDaInstalacao(pedido("x".repeat(5 * MB)))).status).toBe(401);
+    expect(h.recebido).toHaveLength(5 * MB);
+  });
+
+  it("o teto de canal fica abaixo dos 10 MB em que o Next corta o corpo em silêncio", () => {
+    expect(TETO_DO_AVISO_DE_CANAL).toBeLessThan(10 * MB);
   });
 });

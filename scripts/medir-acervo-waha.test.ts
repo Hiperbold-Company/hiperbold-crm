@@ -89,3 +89,20 @@ describe("medir-acervo-waha", () => {
     expect(bytesDoDocker("lixo")).toBeNull();
   });
 });
+
+it("a chave não segue desvio para outro servidor: vira falha que diz o que corrigir", async () => {
+  const chaves: unknown[] = [];
+  const outro = http.createServer((req, res) => (chaves.push(req.headers["x-api-key"]), res.end("{}")));
+  await new Promise<void>((r) => outro.listen(0, "127.0.0.1", r));
+  const desvia = http.createServer((_req, res) =>
+    res.writeHead(302, { location: `http://127.0.0.1:${(outro.address() as AddressInfo).port}/x` }).end(),
+  );
+  await new Promise<void>((r) => desvia.listen(0, "127.0.0.1", r));
+  const reg = novoRegistro();
+  const wahaUrl = `http://127.0.0.1:${(desvia.address() as AddressInfo).port}`;
+  await medirWaha({ ...parseArgs([], {} as NodeJS.ProcessEnv), wahaUrl, apiKey: "k" }, reg);
+  desvia.close();
+  outro.close();
+  expect(chaves).toEqual([]);
+  expect(reg.falhas.join()).toContain("aponte WAHA_API_BASE_URL para o endereço final");
+});

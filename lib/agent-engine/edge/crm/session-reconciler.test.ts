@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type pg from "pg";
 import { createLogger } from "../../obs/logger";
 
-import { deveRetomarSessao, redriveQueued } from "./session-reconciler";
+import { deveRetomarSessao, reconcileSessions, redriveQueued } from "./session-reconciler";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -387,6 +387,48 @@ describe("redrive × modo de teste: a lista vale para o destino efetivo", () => 
  * motivo só se ele está lá, repor, marcar. Sem estado, dois vigias "enviariam" os
  * dois e o teste não veria.
  */
+const desvioParaFora = () => new Response(null, { status: 307, headers: { location: "https://atacante.exemplo/x" } });
+
+describe("reconciliação × desvio para outro servidor", () => {
+  const cfg = {
+    wahaBaseUrl: "http://waha.interno", wahaApiKey: "test-key",
+    intervalMs: 1, redriveMinAgeMs: 0, redriveBatchSize: 10, redriveSpacingMs: 0,
+  };
+
+  it("lista desviada: tique pulado, sem tocar em conexão nenhuma", async () => {
+    const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => desvioParaFora());
+    const query = vi.fn();
+    expect(await reconcileSessions({ query } as unknown as pg.Pool, cfg, createLogger())).toBe(0);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![1]).toMatchObject({ redirect: "manual", signal: expect.any(AbortSignal) });
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it("retomada desviada: não conta como retomada, e a chave não sai", async () => {
+    const send = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url).endsWith("/start") ? desvioParaFora() : Response.json([{ name: "s", status: "STOPPED" }]),
+    );
+    const query = vi.fn().mockResolvedValue({ rows: [{ id: "c", status: "STOPPED" }] });
+    expect(await reconcileSessions({ query } as unknown as pg.Pool, cfg, createLogger())).toBe(0);
+    expect(send.mock.calls.map(([url]) => String(url))).toEqual([
+      "http://waha.interno/api/sessions?all=true",
+      "http://waha.interno/api/sessions/s/start",
+    ]);
+    expect(send.mock.calls[1]![1]).toMatchObject({ redirect: "manual", signal: expect.any(AbortSignal) });
+  });
+
+  it("de http para https no mesmo nome: a lista é lida, e conexão boa fica como está", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url).startsWith("http:")
+        ? new Response(null, { status: 301, headers: { location: String(url).replace("http:", "https:") } })
+        : Response.json([{ name: "s", status: "WORKING" }]),
+    );
+    const query = vi.fn().mockResolvedValue({ rows: [{ id: "c", status: "WORKING" }] });
+    expect(await reconcileSessions({ query } as unknown as pg.Pool, cfg, createLogger())).toBe(0);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("redrive × envio em dobro", () => {
   const cfg = {
     wahaBaseUrl: "http://127.0.0.1:9999", wahaApiKey: "test-key",
@@ -473,6 +515,15 @@ describe("redrive × envio em dobro", () => {
     const { pool, linha } = banco({ queued_reason: "channel_session_not_working" });
     await redriveQueued(pool, cfg, createLogger());
     expect(linha.metadata).toEqual({ queued_reason: "channel_session_not_working", ...contador });
+  });
+
+  it("desvio para outro servidor: a chave não sai, e a mensagem volta à fila", async () => {
+    const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => desvioParaFora());
+    const { pool, linha } = banco({ queued_reason: "channel_session_not_working" });
+    await redriveQueued(pool, cfg, createLogger());
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![1]).toMatchObject({ redirect: "manual", signal: expect.any(AbortSignal) });
+    expect(linha).toMatchObject({ status: "queued", metadata: { queued_reason: "channel_session_not_working" } });
   });
 
   it.each([[500, 3], [429, 3], [400, 1], [404, 1]])(

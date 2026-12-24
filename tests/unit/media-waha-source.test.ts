@@ -153,11 +153,70 @@ describe("fetchWahaMedia", () => {
       },
     );
 
+    it("depois de sair, voltar ao endereço do WAHA não devolve a chave", async () => {
+      vi.stubEnv("WAHA_API_BASE_URL", "https://waha.exemplo.com");
+      const spy = vi
+        .fn()
+        .mockResolvedValueOnce(desvio("https://cdn.exemplo.com/x.jpg"))
+        .mockResolvedValueOnce(desvio("https://waha.exemplo.com/api/files/x.jpg"))
+        .mockResolvedValueOnce(arquivo());
+      vi.stubGlobal("fetch", spy);
+      await fetchWahaMedia("https://waha.exemplo.com/api/files/x.jpg");
+      expect(chamadas(spy).map(([, headers]) => headers)).toEqual([{ "X-Api-Key": "hash123" }, {}, {}]);
+    });
+
+    it("depois de sair, voltar ao WAHA da rede interna é recusado", async () => {
+      const spy = vi
+        .fn()
+        .mockResolvedValueOnce(desvio("https://cdn.exemplo.com/x.jpg"))
+        .mockResolvedValueOnce(desvio(`${WAHA_BASE}/api/sessions`))
+        .mockResolvedValueOnce(arquivo());
+      vi.stubGlobal("fetch", spy);
+      await expect(fetchWahaMedia(`${WAHA_BASE}/api/files/x.jpg`)).rejects.toThrow(/unsafe_url:/);
+      expect(spy).toHaveBeenCalledTimes(2);
+    });
+
     it("para depois de três desvios", async () => {
       const spy = vi.fn(async () => desvio("/de-novo"));
       vi.stubGlobal("fetch", spy);
       await expect(fetchWahaMedia(`${WAHA_BASE}/api/files/x.jpg`)).rejects.toThrow("waha_media_302");
       expect(spy).toHaveBeenCalledTimes(4);
+    });
+  });
+
+  describe("endereço anunciado", () => {
+    it.each([
+      "http://x//evil.com/a",
+      "http://x//evil.com/api/files/a.jpg",
+      "http://x/\\evil.com/a",
+      "foo://x/\\evil.com/a",
+      "http://x/a/..//evil.com/b",
+      "http://x/api/files/../sessions",
+      "http://x/api/files/%2e%2e/sessions",
+      "foo://x/api/files/..\\sessions",
+      "http://x/api/files/..%2fsessions",
+      "http://x/api/files/..%5Csessions",
+      "http://x/api/sessions?all=true",
+      "http://x/api/filesx/a.jpg",
+      "data:image/png;base64,AAAA",
+    ])("%s é recusado sem nenhuma requisição", async (anunciado) => {
+      const spy = vi.fn(async () => new Response(new Uint8Array([1])));
+      vi.stubGlobal("fetch", spy);
+      await expect(fetchWahaMedia(anunciado)).rejects.toThrow("waha_media_untrusted_host");
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["http://waha.interno", "http://x//api/files/s/a.jpg?q=1", "http://waha.interno/api/files/s/a.jpg?q=1"],
+      ["http://waha.interno", "http://x/api/files/s/true_55%40c.us_A.jpg", "http://waha.interno/api/files/s/true_55%40c.us_A.jpg"],
+      ["https://host/waha", "http://localhost:3000/api/files/s/a.jpg", "https://host/waha/api/files/s/a.jpg"],
+      ["https://host/waha/", "https://host/waha/api/files/s/a.jpg", "https://host/waha/api/files/s/a.jpg"],
+    ])("base %s, anúncio %s: busca %s com a chave", async (base, anunciado, esperado) => {
+      vi.stubEnv("WAHA_API_BASE_URL", base);
+      const spy = vi.fn(async (_url: string, _init: RequestInit) => new Response(new Uint8Array([1])));
+      vi.stubGlobal("fetch", spy);
+      await fetchWahaMedia(anunciado);
+      expect(spy.mock.calls[0]).toEqual([esperado, expect.objectContaining({ headers: { "X-Api-Key": "hash123" } })]);
     });
   });
 

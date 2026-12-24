@@ -176,9 +176,9 @@ describe("auditoria: o evento fica amarrado à sessão do token", () => {
 });
 
 describe("auditoria: rota global lê o corpo com teto e não ecoa o nome da sessão", () => {
-  it("corpo acima de 10 MB é 413 antes de autenticar, de consultar sessão ou de arquivar", async () => {
+  it("corpo acima de 9 MB é 413 antes de autenticar, de consultar sessão ou de arquivar", async () => {
     envMock.WAHA_GLOBAL_WEBHOOK_ENABLED = "true";
-    const grande = JSON.stringify({ ...CORPO, payload: { ...CORPO.payload, body: "x".repeat(10 * 1024 * 1024 + 10) } });
+    const grande = JSON.stringify({ ...CORPO, payload: { ...CORPO.payload, body: "x".repeat(9 * 1024 * 1024 + 10) } });
     const from = vi.spyOn(banco, "from");
 
     // Sem Content-Length: quem recusa é a leitura em fluxo, não o cabeçalho.

@@ -202,7 +202,12 @@ function extrairChatId(c: unknown): string {
 async function getJson(url: string, apiKey: string): Promise<unknown> {
   const headers: Record<string, string> = { accept: "application/json" };
   if (apiKey) headers["X-Api-Key"] = apiKey;
-  const res = await fetch(url, { headers, signal: AbortSignal.timeout(30000) });
+  // Sem seguir redirecionamento: o `fetch` levaria a chave junto. Não usa o
+  // `buscarNoWaha` porque a receita monta só a pasta `scripts/` no contêiner.
+  const res = await fetch(url, { headers, redirect: "manual", signal: AbortSignal.timeout(30000) });
+  if (res.status >= 300 && res.status < 400) {
+    throw new Error(`HTTP ${res.status}: o endereço redireciona; aponte WAHA_API_BASE_URL para o endereço final`);
+  }
   if (!res.ok) {
     const corpo = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200);
     throw new Error(corpo ? `HTTP ${res.status}: ${corpo}` : `HTTP ${res.status}`);

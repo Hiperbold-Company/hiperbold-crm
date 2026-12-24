@@ -306,13 +306,20 @@ export const metaCloudAdapter: ChannelAdapter = {
     // Se algum dia a lista precisar crescer de novo, cresça por SUFIXO de
     // domínio da Meta — nunca para host arbitrário, e nunca sem `https:`.
     const HOSTS_DE_MIDIA_DA_META = [".fbsbx.com", ".fbcdn.net"] as const;
+    // Só nos SALTOS: um desvio para outro domínio da própria Meta não pode perder a
+    // mídia, e ele nunca leva a chave (que fica na origem anunciada).
+    const HOSTS_DE_DESVIO_DA_META = [...HOSTS_DE_MIDIA_DA_META, ".whatsapp.net", ".facebook.com"] as const;
     //
-    // O redirecionamento é seguido À MÃO: cada salto passa pela mesma allowlist e
+    // O redirecionamento é seguido À MÃO: cada salto passa por uma allowlist e
     // tem o IP resolvido conferido, e a chave só acompanha a origem que a Graph
     // anunciou. O prazo é um só, para os saltos e o corpo.
     const signal = AbortSignal.timeout(30_000);
-    const buscarMidia = async (alvo: URL, comChave: boolean): Promise<Response> => {
-      const hostPermitido = HOSTS_DE_MIDIA_DA_META.some(
+    const buscarMidia = async (
+      alvo: URL,
+      comChave: boolean,
+      hosts: readonly string[],
+    ): Promise<Response> => {
+      const hostPermitido = hosts.some(
         (sufixo) => alvo.hostname === sufixo.slice(1) || alvo.hostname.endsWith(sufixo),
       );
       if (alvo.protocol !== "https:" || !hostPermitido) {
@@ -325,13 +332,13 @@ export const metaCloudAdapter: ChannelAdapter = {
     };
     const mediaUrl = new URL(metadata.url);
     let atual = mediaUrl;
-    let download = await buscarMidia(atual, true);
+    let download = await buscarMidia(atual, true, HOSTS_DE_MIDIA_DA_META);
     for (let salto = 0; salto < MAXIMO_DE_SALTOS_DA_MIDIA; salto += 1) {
       const desvio = download.status >= 300 && download.status < 400 ? download.headers.get("location") : null;
       if (!desvio) break;
       await download.body?.cancel().catch(() => undefined);
       atual = new URL(desvio, atual);
-      download = await buscarMidia(atual, atual.origin === mediaUrl.origin);
+      download = await buscarMidia(atual, atual.origin === mediaUrl.origin, HOSTS_DE_DESVIO_DA_META);
     }
     if (!download.ok) {
       await download.body?.cancel().catch(() => undefined);

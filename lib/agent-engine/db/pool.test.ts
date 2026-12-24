@@ -6,6 +6,7 @@
  * laço do drain da IA ficou dias esperando uma query que nunca voltou. Sem o
  * teto de leitura, este teste estoura o timeout do vitest em vez de reprovar.
  */
+import { readFileSync } from 'node:fs';
 import net from 'node:net';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -230,4 +231,17 @@ describe('TLS da conexão com o banco', () => {
       espiao.mockRestore();
     }
   });
+});
+
+// Os scripts conectam ao serem importados, então aqui se confere a chamada, não a conexão.
+describe('scripts que falam direto com o banco', () => {
+  it.each(['ativar-gate-elegibilidade-ia', 'demandas-derivadas-de-arquivada', 'observar-escalacao-turno-real'])(
+    '%s completa o TLS da nuvem do Supabase',
+    (nome) => {
+      const fonte = readFileSync(`scripts/${nome}.ts`, 'utf8');
+      const conexoes = [...fonte.matchAll(/new pg\.(?:Pool|Client)\(\{[^}]*\}\)/g)].map(([trecho]) => trecho);
+      expect(conexoes).toHaveLength(1);
+      expect(conexoes[0]).toMatch(/ssl: tlsDaNuvemDoSupabase\(/);
+    },
+  );
 });

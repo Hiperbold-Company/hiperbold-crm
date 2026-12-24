@@ -56,7 +56,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return fail("not_found", "not found", 404, { requestId });
   }
 
-  // Teto de 10 MB em fluxo, ANTES de autenticar e de tocar o banco (mesmo da rota por token).
+  // Teto de 9 MB em fluxo, ANTES de autenticar e de tocar o banco (mesmo da rota por token).
   const corpoLido = await lerCorpoDaRequisicao(req, TETO_DO_AVISO_DE_CANAL);
   if (!corpoLido.ok) {
     return fail("payload_too_large", "request body too large", 413, { requestId });

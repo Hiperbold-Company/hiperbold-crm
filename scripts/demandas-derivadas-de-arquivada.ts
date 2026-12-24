@@ -40,6 +40,7 @@ import { join } from "node:path";
 
 import pg from "pg";
 
+import { tlsDaNuvemDoSupabase } from "../lib/agent-engine/db/pool";
 import {
   conferirColunas,
   conferirSomenteLeitura,
@@ -82,7 +83,7 @@ const consulta = lerConsultaDeArquivo(caminho);
 // ANTES da conexão: termo com escrita não chega a rodar.
 conferirSomenteLeitura(consulta.sql);
 
-const cliente = new pg.Client({ connectionString: url });
+const cliente = new pg.Client({ connectionString: url, ssl: tlsDaNuvemDoSupabase(url) });
 
 async function medir(): Promise<void> {
   await cliente.connect();

@@ -23,6 +23,7 @@ import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import pg from "pg";
 
+import { tlsDaNuvemDoSupabase } from "../lib/agent-engine/db/pool";
 import { bufToBytea, encryptKey } from "../lib/crypto/aes_gcm";
 import { carregarEnvLocal } from "../scripts/lib/env-de-teste";
 
@@ -31,7 +32,10 @@ const env = carregarEnvLocal();
 const admin = createClient(env.NEXT_PUBLIC_SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
-const pool = new pg.Pool({ connectionString: env.SUPABASE_DB_URL! });
+const pool = new pg.Pool({
+  connectionString: env.SUPABASE_DB_URL!,
+  ssl: tlsDaNuvemDoSupabase(env.SUPABASE_DB_URL!),
+});
 
 const SESSAO = "w3-observacao";
 const TELEFONE = "+5531955554444";
