@@ -12129,6 +12129,7 @@
   "A cada N dias": "N günde bir",
   "Quantos dias entre um envio e outro": "İki gönderim arasında kaç gün",
   "Termina em (opcional)": "Bitiş tarihi (isteğe bağlı)",
+  "Data de término incompleta ou inválida.": "Bitiş tarihi eksik veya geçersiz.",
   "Cada envio passa pelas mesmas regras do envio na hora: horário do canal, opt-out e janela de 24 horas. Fora da janela, sem modelo aprovado, aquele envio é pulado e a repetição segue.": "Her gönderim, anında gönderimle aynı kurallardan geçer: kanal saatleri, abonelikten çıkma ve 24 saatlik pencere. Pencere dışında, onaylı şablon yoksa o gönderim atlanır ve tekrar devam eder.",
   "Repete: {repeticao}, até {data}": "Tekrar: {repeticao}, {data} tarihine kadar",
   "Repete: {repeticao}": "Tekrar: {repeticao}",

@@ -7290,6 +7290,7 @@
   "A cada N dias": "每 N 天",
   "Quantos dias entre um envio e outro": "两次发送之间相隔几天",
   "Termina em (opcional)": "结束日期（可选）",
+  "Data de término incompleta ou inválida.": "结束日期不完整或无效。",
   "Cada envio passa pelas mesmas regras do envio na hora: horário do canal, opt-out e janela de 24 horas. Fora da janela, sem modelo aprovado, aquele envio é pulado e a repetição segue.": "每次发送都遵循与立即发送相同的规则：渠道时段、退订和 24 小时窗口。窗口关闭且没有已批准模板时，该次发送会被跳过，重复继续。",
   "Repete: {repeticao}, até {data}": "重复：{repeticao}，直到 {data}",
   "Repete: {repeticao}": "重复：{repeticao}",

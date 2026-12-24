@@ -6,6 +6,9 @@
  * só conta a diferença em `validity.badInput`, que o jsdom não calcula — por
  * isso o teste o informa.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -45,5 +48,16 @@ describe("agendar com repetição — término", () => {
     const { onEscolher } = abrirComRepeticao();
     fireEvent.click(screen.getByRole("button", { name: "Escolher horário" }));
     expect(onEscolher).toHaveBeenCalledWith(expect.any(Date), expect.objectContaining({ termino: null }));
+  });
+});
+
+describe("o aviso do término incompleto nos catálogos", () => {
+  it.each(["tr", "zh-CN"])("%s tem tradução própria", (idioma) => {
+    const chave = "Data de término incompleta ou inválida.";
+    const catalogo = JSON.parse(
+      readFileSync(join(process.cwd(), "lib/i18n/traducoes", `${idioma}.json`), "utf8"),
+    ) as Record<string, string>;
+    expect(catalogo[chave]).toBeTruthy();
+    expect(catalogo[chave]).not.toBe(chave);
   });
 });

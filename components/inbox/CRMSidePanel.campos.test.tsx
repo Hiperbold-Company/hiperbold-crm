@@ -95,24 +95,26 @@ function conversaDe(contactId: string, nome: string, dono: string | null) {
 
 cenario.get.mockImplementation(async (url?: string) => {
   if (String(url ?? "").includes("crm-summary")) {
+    // Mesmo funil nos três negócios: só o id separa um formulário do outro.
+    const negocio = (id: string, campos: Record<string, unknown>) => ({
+      id,
+      title: `Negócio ${id}`,
+      status: "open",
+      value_cents: 150000,
+      currency: "BRL",
+      updated_at: "2026-11-14T12:00:00Z",
+      pipeline_id: "p-1",
+      custom_fields: { ...campos },
+      field_defs: [
+        { key: "origem", label: "Origem", type: "text" },
+        { key: "porte", label: "Porte", type: "text" },
+      ],
+    });
     return {
       data: {
-        leads: [
-          {
-            id: "lead-1",
-            title: "Negócio do Zé",
-            status: "open",
-            value_cents: 150000,
-            currency: "BRL",
-            updated_at: "2026-11-14T12:00:00Z",
-            pipeline_id: "p-1",
-            custom_fields: { ...cenario.campos },
-            field_defs: [
-              { key: "origem", label: "Origem", type: "text" },
-              { key: "porte", label: "Porte", type: "text" },
-            ],
-          },
-        ],
+        leads: String(url).includes(OUTRO_CONTATO)
+          ? [negocio("lead-3", { origem: "loja", porte: "médio" })]
+          : [negocio("lead-1", cenario.campos), negocio("lead-2", { origem: "evento", porte: "micro" })],
         orders: [],
         activities: [],
         demandas: [],
@@ -153,5 +155,38 @@ describe("campos do negócio no painel · releitura com o painel aberto", () => 
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(cenario.patch).toHaveBeenCalled());
     expect(cenario.patch.mock.calls[0]![1]).toEqual({ custom_fields: { origem: "indicação" } });
+  });
+
+  it("o rascunho aberto não passa para outro negócio nem para outro contato", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tela = (contato: string) => (
+      <QueryClientProvider client={qc}>
+        <CRMSidePanel conversation={conversaDe(contato, "Cliente", null)} />
+      </QueryClientProvider>
+    );
+    const salvar = async () => {
+      cenario.patch.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+      await waitFor(() => expect(cenario.patch).toHaveBeenCalled());
+      return cenario.patch.mock.calls[0]!;
+    };
+    const painel = render(tela(CONTATO));
+    await screen.findByDisplayValue("pequeno");
+
+    fireEvent.change(campo("Origem"), { target: { value: "indicação" } });
+    fireEvent.click(screen.getByTestId("inbox-lead-lead-2"));
+    expect(campo("Origem").value).toBe("evento");
+    const [urlDoSegundo, corpoDoSegundo] = await salvar();
+    expect(urlDoSegundo).toContain("lead-2");
+    expect(corpoDoSegundo).toEqual({ custom_fields: {} });
+
+    fireEvent.change(campo("Origem"), { target: { value: "parceria" } });
+    painel.rerender(tela(OUTRO_CONTATO));
+    await screen.findByDisplayValue("médio");
+    expect(campo("Origem").value).toBe("loja");
+    fireEvent.change(campo("Porte"), { target: { value: "grande" } });
+    const [urlDoOutro, corpoDoOutro] = await salvar();
+    expect(urlDoOutro).toContain("lead-3");
+    expect(corpoDoOutro).toEqual({ custom_fields: { porte: "grande" } });
   });
 });
