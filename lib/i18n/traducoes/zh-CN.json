@@ -8789,5 +8789,7 @@
   "não foram excluídos: têm negócio em aberto, compromisso na agenda ou outras fichas unidas.": "未被删除：存在未结商机、日程预约或其他已合并的资料。",
   "contato@suaempresa.com": "contact@yourcompany.com",
   "interno\nequipe\nfamilia": "内部\n团队\n家人",
-  "socio\nequipe": "合伙人\n团队"
+  "socio\nequipe": "合伙人\n团队",
+  "O CSV terminou com aspas abertas. Feche as aspas do campo e tente novamente.": "CSV 文件末尾有未闭合的引号。请闭合该字段的引号后重试。",
+  "Não foi possível copiar a imagem da campanha, então a cópia não foi criada. Tente novamente.": "无法复制活动图片，因此未创建副本。请重试。"
 }

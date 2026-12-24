@@ -74,6 +74,8 @@ function supabaseFake({ contatosComNegocio = [] as string[] } = {}) {
 
     cadeia.select = () => cadeia;
     cadeia.eq = () => cadeia;
+    cadeia.is = () => cadeia;
+    cadeia.not = () => cadeia;
     cadeia.limit = () => cadeia;
     cadeia.order = () => cadeia;
     cadeia.in = (_coluna: string, ids: string[]) => {

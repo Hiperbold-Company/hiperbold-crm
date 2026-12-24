@@ -117,7 +117,7 @@ function fazerSupabase(existente: { id: string } | null) {
   const inseridos: Record<string, unknown>[] = [];
   const from = (tabela: string) => {
     const elo: Record<string, unknown> = {};
-    for (const m of ["select", "eq", "in", "limit", "order"]) elo[m] = () => elo;
+    for (const m of ["select", "eq", "is", "not", "in", "limit", "order"]) elo[m] = () => elo;
     elo.insert = (linha: Record<string, unknown>) => {
       if (tabela === "contacts") inseridos.push(linha);
       return elo;
