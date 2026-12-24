@@ -800,9 +800,12 @@ export function TiposDeAgendamentoClient({
                   if (feito) setEditandoId(null);
                 }}
               >
-                <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_minmax(0,18rem)]">
+                {/* As colunas seguem a largura do FORMULÁRIO, não a da tela: ele também abre no painel lateral
+                    estreito, onde três colunas pela tela deixavam "Nome" e "Preço padrão" com largura zero. */}
+                <div className="@container min-w-0">
+                <div className="grid min-w-0 gap-3 @2xl:grid-cols-[minmax(0,1fr)_8rem_minmax(0,18rem)]">
                   <label className="flex flex-col gap-1 text-xs text-text-muted">
-                    Nome
+                    {t("Nome")}
                     <input
                       name="name"
                       defaultValue={tipo.name}
@@ -857,6 +860,7 @@ export function TiposDeAgendamentoClient({
                       {t("Opcional. Vira o valor sugerido na comanda, e pode ser mudado lá.")}
                     </span>
                   </label>
+                </div>
                 </div>
                 <SeletorDeCorDoTipoNoFormulario
                   inicial={tipo.color_slot ?? null}

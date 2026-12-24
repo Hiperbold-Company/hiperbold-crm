@@ -104,4 +104,32 @@ describe("edição do tipo — lembretes dinâmicos", () => {
     expect(screen.getByTestId(`editar-lembrete-texto-${ID}-2`)).toBeInTheDocument();
     expect(screen.getByTestId(`editar-lembrete-texto-${ID}-2`)).toHaveValue("");
   });
+
+  // O jsdom não mede largura: a medição foi feita no navegador. Aqui fica a régua que a causou, que é
+  // escolher as colunas pela TELA (`sm:`) num formulário que também abre no painel lateral estreito.
+  it("as colunas de nome e preço seguem a largura do formulário, não a da tela", async () => {
+    render(
+      <TiposDeAgendamentoClient
+        tiposIniciais={[TIPO]}
+        pessoas={[{ id: "user-1", papel: "admin", nome: "Secretária" }]}
+        podeEditar
+        usuarioAtualId="user-1"
+        podeConfigurarGoogle={false}
+        clientePelaAgendaLigado={false}
+        colegasPodemMexerNaAgendaLigado={true}
+        podeMudarAgendaDosColegas={false}
+        podeLigarClientePelaAgenda={false}
+        meetAbertoLigado={false}
+        podeMudarMeetAberto={false}
+      />,
+    );
+
+    await userEvent.click(screen.getByTestId(`editar-${ID}`));
+
+    const grade = screen.getByTestId(`editar-nome-${ID}`).closest(".grid");
+    expect(grade).toContainElement(screen.getByTestId(`editar-preco-${ID}`));
+    expect(grade?.className).not.toMatch(/(^|\s)(sm|md|lg|xl|2xl):grid-cols/);
+    expect(grade?.className).toContain("@2xl:grid-cols-");
+    expect(grade?.closest(".\\@container"), "sem o contêiner a régua @2xl não vale nada").toBeTruthy();
+  });
 });
