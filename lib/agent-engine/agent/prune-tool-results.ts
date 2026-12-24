@@ -164,13 +164,17 @@ export function toolPartsAsText(messages: ModelMessage[], maxResultTokens?: numb
 }
 
 /**
- * Tira SÓ o raciocínio da fita, para reenviá-la numa chamada cuja lista de `tools` difere
- * da que a gerou (a correção do turno mudo acrescenta `finish_without_reply`).
+ * Tira SÓ o raciocínio DA ANTHROPIC da fita, para reenviá-la numa chamada cuja lista de `tools`
+ * difere da que a gerou (a correção do turno mudo acrescenta `finish_without_reply`).
  *
  * Por quê: o bloco de raciocínio é assinado contra a conversa em que nasceu (system + tools +
  * prefixo). Reenviado com outra lista de ferramentas, a Anthropic recusa com HTTP 400
  * ("Invalid signature in thinking block ... The tools list differs"), o job tenta de novo e
  * morre. Tool-call e tool-result ficam como estão: a correção TEM ferramentas.
+ *
+ * Só a Anthropic (`providerOptions.anthropic`, que traz `signature` ou `redactedData`): na
+ * OpenAI o texto e o tool-call levam `itemId` e viram referência a um item que exige o item de
+ * raciocínio junto. Os demais provedores ficam com a fita intacta.
  */
 export function semRaciocinio(messages: ModelMessage[]): ModelMessage[] {
   const out: ModelMessage[] = [];
@@ -179,8 +183,11 @@ export function semRaciocinio(messages: ModelMessage[]): ModelMessage[] {
       out.push(m);
       continue;
     }
-    const content = m.content.filter((part) => part.type !== 'reasoning' && part.type !== 'reasoning-file');
-    if (content.length > 0) out.push({ ...m, content });
+    const content = m.content.filter(
+      (part) => !(part.type === 'reasoning' && part.providerOptions?.anthropic !== undefined),
+    );
+    if (content.length === m.content.length) out.push(m);
+    else if (content.length > 0) out.push({ ...m, content });
   }
   return out;
 }

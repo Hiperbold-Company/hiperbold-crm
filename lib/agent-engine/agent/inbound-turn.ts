@@ -7162,7 +7162,7 @@ async function executarTurnoDoAgente(
           agentId: agentConfig?.agentId ?? null,
           purpose: preview ? 'agent_preview' : 'agent_turn',
           system,
-          // O raciocínio sai: a lista de tools abaixo difere da do turno, e o bloco assinado seria recusado (HTTP 400).
+          // O raciocínio da Anthropic sai: a lista de tools abaixo difere da do turno, e o bloco assinado seria recusado (HTTP 400).
           messages: [...openingMessages, ...semRaciocinio(turn.result.responseMessages), pedidoDeCorrecao],
           // No pedido humano da prévia a instrução é outra e não oferece o silêncio.
           tools: pedidoHumano ? tools : { ...tools, finish_without_reply: encerramento.ferramenta },

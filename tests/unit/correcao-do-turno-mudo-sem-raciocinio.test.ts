@@ -34,7 +34,7 @@ const fita = [
 ] as unknown as ModelMessage[];
 
 describe("semRaciocinio — a fita que a correção do turno mudo reenvia", () => {
-  it("tira o raciocínio e mantém tool-call, tool-result e texto como estão", () => {
+  it("Anthropic: tira o raciocínio (assinado e redacted) e mantém tool-call, tool-result e texto como estão", () => {
     const out = semRaciocinio(fita);
     const tipos = out.map((m) => [m.role, (m.content as { type: string }[]).map((p) => p.type)]);
     expect(tipos).toEqual([
@@ -46,9 +46,33 @@ describe("semRaciocinio — a fita que a correção do turno mudo reenvia", () =
   });
 
   it("mensagem do assistant só com raciocínio é omitida, e a fita original não é alterada", () => {
-    const so = [{ role: "assistant", content: [{ type: "reasoning", text: "x" }] }] as unknown as ModelMessage[];
+    const so = [
+      {
+        role: "assistant",
+        content: [{ type: "reasoning", text: "x", providerOptions: { anthropic: { signature: "s" } } }],
+      },
+    ] as unknown as ModelMessage[];
     expect(semRaciocinio(so)).toEqual([]);
     expect((fita[0]!.content as unknown[]).length).toBe(2);
+  });
+
+  it.each([
+    ["openai", { itemId: "rs_1", reasoningEncryptedContent: "cifrado" }, { itemId: "msg_1" }],
+    ["google", { thoughtSignature: "assinatura-g" }, { thoughtSignature: "assinatura-g2" }],
+  ])("%s: a fita sai idêntica, com raciocínio e metadados na mesma ordem", (provedor, doRaciocinio, doResto) => {
+    const original = [
+      {
+        role: "assistant",
+        content: [
+          { type: "reasoning", text: "pensando...", providerOptions: { [provedor]: doRaciocinio } },
+          { type: "text", text: "Vou anotar.", providerOptions: { [provedor]: doResto } },
+          { type: "tool-call", toolCallId: "t1", toolName: "crm_add_note", input: {}, providerOptions: { [provedor]: doResto } },
+        ],
+      },
+      { role: "assistant", content: [{ type: "reasoning", text: "só pensou", providerOptions: { [provedor]: doRaciocinio } }] },
+    ] as unknown as ModelMessage[];
+
+    expect(semRaciocinio(original)).toEqual(structuredClone(original));
   });
 });
 
