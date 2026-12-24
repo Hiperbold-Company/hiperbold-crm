@@ -91,12 +91,16 @@ function bancoEmMemoria(tabelas: Record<string, Linha[]>, opts: { falharUpdate?:
 }
 
 const ORG = "org-1";
+const COMECA = "2026-12-24T15:00:00+00:00";
+/** O que toda linha confirmada tem, e o que a rodada leu dela. */
+const CONFIRMADO = { status: "confirmed", starts_at: COMECA };
+const LIDO = { enviadoEmLido: null, comecaEmLido: COMECA };
 
 describe("D-115: reserva do degrau antes do envio", () => {
   it("duas rodadas que leram a mesma linha: só uma reserva, a outra não envia", async () => {
-    const compromissos = [{ id: "a1", organization_id: ORG, reminder_sent_offsets_minutes: null, reminder_sent_at: null }];
+    const compromissos = [{ ...CONFIRMADO, id: "a1", organization_id: ORG, reminder_sent_offsets_minutes: null, reminder_sent_at: null }];
     const admin = bancoEmMemoria({ calendar_appointments: compromissos });
-    const reserva = { appointmentId: "a1", organizationId: ORG, lidos: null, pendentes: [60] };
+    const reserva = { appointmentId: "a1", organizationId: ORG, ...LIDO, lidos: null, pendentes: [60] };
 
     const primeira = await reservarDegraus(admin, reserva);
     const segunda = await reservarDegraus(admin, reserva);
@@ -108,9 +112,9 @@ describe("D-115: reserva do degrau antes do envio", () => {
   });
 
   it("com degrau já enviado: o compare-and-swap vale sobre o array lido", async () => {
-    const compromissos = [{ id: "a1", organization_id: ORG, reminder_sent_offsets_minutes: [1440], reminder_sent_at: "x" }];
+    const compromissos = [{ ...CONFIRMADO, id: "a1", organization_id: ORG, reminder_sent_offsets_minutes: [1440], reminder_sent_at: "x" }];
     const admin = bancoEmMemoria({ calendar_appointments: compromissos });
-    const reserva = { appointmentId: "a1", organizationId: ORG, lidos: [1440], pendentes: [180] };
+    const reserva = { appointmentId: "a1", organizationId: ORG, ...LIDO, enviadoEmLido: "x", lidos: [1440], pendentes: [180] };
 
     expect((await reservarDegraus(admin, reserva)).reservado).toBe(true);
     expect(compromissos[0]!.reminder_sent_offsets_minutes).toEqual([1440, 180]);
@@ -118,26 +122,26 @@ describe("D-115: reserva do degrau antes do envio", () => {
   });
 
   it("outra organização com o mesmo id de compromisso não é tocada", async () => {
-    const compromissos = [{ id: "a1", organization_id: "outra", reminder_sent_offsets_minutes: null }];
+    const compromissos = [{ ...CONFIRMADO, id: "a1", organization_id: "outra", reminder_sent_offsets_minutes: null }];
     const admin = bancoEmMemoria({ calendar_appointments: compromissos });
-    const r = await reservarDegraus(admin, { appointmentId: "a1", organizationId: ORG, lidos: null, pendentes: [60] });
+    const r = await reservarDegraus(admin, { appointmentId: "a1", organizationId: ORG, ...LIDO, lidos: null, pendentes: [60] });
     expect(r.reservado).toBe(false);
     expect(compromissos[0]!.reminder_sent_offsets_minutes).toBeNull();
   });
 
   it("erro no update NÃO libera o envio (falha fechada)", async () => {
     const admin = bancoEmMemoria(
-      { calendar_appointments: [{ id: "a1", organization_id: ORG, reminder_sent_offsets_minutes: null }] },
+      { calendar_appointments: [{ ...CONFIRMADO, id: "a1", organization_id: ORG, reminder_sent_offsets_minutes: null }] },
       { falharUpdate: true },
     );
-    const r = await reservarDegraus(admin, { appointmentId: "a1", organizationId: ORG, lidos: null, pendentes: [60] });
+    const r = await reservarDegraus(admin, { appointmentId: "a1", organizationId: ORG, ...LIDO, lidos: null, pendentes: [60] });
     expect(r.reservado).toBe(false);
   });
 
   it("liberar devolve o degrau para a próxima rodada, mas não pisa em rodada que veio depois", async () => {
-    const compromissos = [{ id: "a1", organization_id: ORG, reminder_sent_offsets_minutes: null, reminder_sent_at: null }];
+    const compromissos = [{ ...CONFIRMADO, id: "a1", organization_id: ORG, reminder_sent_offsets_minutes: null, reminder_sent_at: null }];
     const admin = bancoEmMemoria({ calendar_appointments: compromissos });
-    const reserva = { appointmentId: "a1", organizationId: ORG, lidos: null, pendentes: [60] };
+    const reserva = { appointmentId: "a1", organizationId: ORG, ...LIDO, lidos: null, pendentes: [60] };
 
     const { gravados } = await reservarDegraus(admin, reserva);
     await liberarReserva(admin, reserva, gravados);
@@ -216,6 +220,38 @@ describe("D-115: fuso e portões", () => {
     expect(fusoDoLembrete(null, "America/Cuiaba")).toBe("America/Cuiaba");
     expect(fusoDoLembrete("Marte/Olympus", "America/Cuiaba")).toBe("America/Cuiaba");
     expect(fusoDoLembrete(undefined, undefined)).toBe("America/Sao_Paulo");
+  });
+
+  it("remarcado depois do envio: o degrau rearmado sai uma vez, e só por uma das duas rodadas", async () => {
+    // O array gravado fica IGUAL ao lido: só `reminder_sent_at` separa as duas.
+    const enviadoEm = "2026-12-20T12:00:00.123456+00:00";
+    const compromissos = [
+      { ...CONFIRMADO, id: "a1", organization_id: ORG, reminder_sent_offsets_minutes: [60], reminder_sent_at: enviadoEm },
+    ];
+    const admin = bancoEmMemoria({ calendar_appointments: compromissos });
+    const reserva = {
+      appointmentId: "a1",
+      organizationId: ORG,
+      ...LIDO,
+      enviadoEmLido: enviadoEm,
+      lidos: [60],
+      pendentes: [60],
+    };
+    expect((await reservarDegraus(admin, reserva)).reservado).toBe(true);
+    expect((await reservarDegraus(admin, reserva)).reservado).toBe(false);
+  });
+
+  it.each([
+    ["cancelado", { status: "cancelled" }],
+    ["remarcado", { starts_at: "2026-12-26T15:00:00+00:00" }],
+  ])("%s entre a leitura e o envio: não reserva", async (_nome, mudou) => {
+    const compromissos = [
+      { ...CONFIRMADO, id: "a1", organization_id: ORG, reminder_sent_offsets_minutes: null, reminder_sent_at: null, ...mudou },
+    ];
+    const admin = bancoEmMemoria({ calendar_appointments: compromissos });
+    const r = await reservarDegraus(admin, { appointmentId: "a1", organizationId: ORG, ...LIDO, lidos: null, pendentes: [60] });
+    expect(r).toMatchObject({ reservado: false, falhou: false });
+    expect(compromissos[0]!.reminder_sent_at).toBeNull();
   });
 
   it("só organização ativa recebe lembrete", () => {

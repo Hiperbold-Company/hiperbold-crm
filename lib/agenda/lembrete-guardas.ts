@@ -28,6 +28,9 @@ export interface ReservaDoLembrete {
   organizationId: string;
   /** O que a linha tinha quando a rodada a leu: é a condição do compare-and-swap. */
   lidos: number[] | null;
+  /** `reminder_sent_at` e `starts_at` lidos, como vieram do banco: a outra parte da condição. */
+  enviadoEmLido: string | null;
+  comecaEmLido: string;
   /** Os degraus vencidos que esta rodada vai cumprir com UMA mensagem. */
   pendentes: number[];
 }
@@ -39,6 +42,11 @@ export interface ReservaDoLembrete {
  * primeiro (ou o update falhou): NÃO enviar. Falhar fechado é o lado barato: o
  * degrau não reservado volta na rodada seguinte, e lembrete repetido é o que
  * faz o cliente bloquear o número.
+ *
+ * O array sozinho não basta: remarcado o compromisso, um degrau já carimbado sai
+ * de novo, o array gravado fica IGUAL ao lido e duas rodadas ganhavam as duas.
+ * `reminder_sent_at` muda a cada carimbo. `starts_at` e `status` barram o
+ * compromisso remarcado ou cancelado entre a leitura e o envio.
  */
 export async function reservarDegraus(
   admin: SupabaseClient,
@@ -52,7 +60,13 @@ export async function reservarDegraus(
       reminder_sent_offsets_minutes: gravados,
     })
     .eq("id", reserva.appointmentId)
-    .eq("organization_id", reserva.organizationId);
+    .eq("organization_id", reserva.organizationId)
+    .eq("status", "confirmed")
+    .eq("starts_at", reserva.comecaEmLido);
+  q =
+    reserva.enviadoEmLido === null
+      ? q.is("reminder_sent_at", null)
+      : q.eq("reminder_sent_at", reserva.enviadoEmLido);
   q =
     reserva.lidos === null
       ? q.is("reminder_sent_offsets_minutes", null)

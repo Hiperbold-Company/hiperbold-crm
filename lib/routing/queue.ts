@@ -18,6 +18,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { orgTemAutomatico } from "@/lib/ai/agents/org-tem-automatico";
 import { ORDEM_DA_ESPERA, comandosDaFila } from "@/lib/inbox/comando-da-conversa";
+import { logger } from "@/lib/logger";
 
 import { loadEligibleAttendants } from "./eligibles";
 
@@ -106,22 +107,33 @@ export async function getQueuePositions(
  * O referencial tem de ser o MESMO que ordena a lista (`ORDEM_DA_ESPERA`): com
  * `last_inbound_at` aqui, o cliente que insistia ouvia uma posição contada por
  * outro relógio que o da fila que o atendente vê (#990).
+ *
+ * `null` quando a leitura não respondeu: posição 1 é a de quem espera há mais
+ * tempo, e não pode ser o nome de uma falha. Não lança, porque quem chama já
+ * registrou a passagem e a conversa já está na fila.
  */
 export async function getQueuePosition(
   supabase: SupabaseClient,
   organizationId: string,
   awaitingSince: string | null,
   now: Date,
-): Promise<number> {
+): Promise<number | null> {
   const naFila = comandosDaFila(await orgTemAutomatico(supabase, organizationId));
   const ref = awaitingSince ?? now.toISOString();
-  const { count } = await supabase
+  const { count, error } = await supabase
     .from("conversations")
     .select("id", { count: "exact", head: true })
     .eq("organization_id", organizationId)
     .in("comando_da_conversa", naFila)
     .lte("awaiting_since", ref);
-  return count ?? 1;
+  if (error || count === null) {
+    logger.error("[routing/queue] a posição na fila não foi lida", {
+      organization_id: organizationId,
+      error: error?.message ?? "sem contagem",
+    });
+    return null;
+  }
+  return count;
 }
 
 /**

@@ -230,6 +230,90 @@ describe("GET /api/v1/pipelines/[id]/stages/win-rates", () => {
     expect(proposta?.ganhos).toBe(20);
   });
 
+  type Taxa = { etapa_id: string; total: number; ganhos: number; percentual: number | null };
+  const taxasDe = async () => {
+    const { GET } = await import("./route");
+    const body = (await (await GET(reqGet(), ctx)).json()) as { data: { taxas: Taxa[] } };
+    return (id: string) => body.data.taxas.find((t) => t.etapa_id === id)!;
+  };
+  /** O fecho pelos botões Ganhar e Perder (`encerraDemanda`). */
+  const fecho = (lead: string, de: string, para: string, diasAtras: number, extra = {}) => ({
+    ...atividade(lead, de, para, diasAtras),
+    type: "demand_closed",
+    payload: { desfecho: para === "e3" ? "won" : "lost", from_stage_id: de, to_stage_id: para, ...extra },
+  });
+
+  it("negócio fechado pelos botões Ganhar e Perder conta como encerrado", async () => {
+    authOk();
+    const db = makeDb({ stages: funil() });
+    db.tabelas.crm_lead_activities.push(
+      atividade("g", "e1", "e2", 30),
+      fecho("g", "e2", "e3", 10),
+      atividade("p", "e1", "e2", 30),
+      fecho("p", "e2", "e4", 10),
+    );
+    expect((await taxasDe())("e2")).toMatchObject({ total: 2, ganhos: 1, percentual: 50 });
+  });
+
+  it("encerramento do ATENDIMENTO não é fecho do negócio e nem é lido", async () => {
+    authOk();
+    const db = makeDb({ stages: funil() });
+    // 6.000 encerramentos mais novos que o ganho: lidos, estourariam o teto de linhas.
+    for (let i = 0; i < 6000; i++) {
+      db.tabelas.crm_lead_activities.push({
+        ...atividade("g", "e2", "e3", 1),
+        type: "demand_closed",
+        payload: { demanda_id: `d${i}`, desfecho: "convertida" },
+      } as never);
+    }
+    db.tabelas.crm_lead_activities.push(atividade("g", "e1", "e2", 30), fecho("g", "e2", "e3", 10));
+    expect((await taxasDe())("e2")).toMatchObject({ total: 1, ganhos: 1 });
+  });
+
+  it("perda em lote grava dois registros do mesmo fechamento e conta uma vez", async () => {
+    authOk();
+    const db = makeDb({ stages: funil() });
+    db.tabelas.crm_lead_activities.push(...trajetoria("p", "e2", "e4"), fecho("p", "e2", "e4", 10));
+    expect((await taxasDe())("e2")).toMatchObject({ total: 1, ganhos: 0 });
+  });
+
+  it("reaberto fica de fora; ganho depois da reabertura conta uma vez, como ganho", async () => {
+    authOk();
+    const db = makeDb({ stages: funil() });
+    for (const lead of ["aberto", "ganho"]) {
+      db.tabelas.crm_lead_activities.push(
+        atividade(lead, "e1", "e2", 30),
+        fecho(lead, "e2", "e4", 20),
+        atividade(lead, "e4", "e2", 15),
+      );
+    }
+    db.tabelas.crm_lead_activities.push(fecho("ganho", "e2", "e3", 5));
+    expect((await taxasDe())("e2")).toMatchObject({ total: 1, ganhos: 1, percentual: 100 });
+  });
+
+  it("negócio levado para outro funil não é perda, nem pela cópia nem pela troca", async () => {
+    authOk();
+    const db = makeDb({ stages: funil() });
+    db.tabelas.crm_lead_activities.push(
+      ...trajetoria("g", "e2", "e3"),
+      atividade("copiado", "e1", "e2", 30),
+      fecho("copiado", "e2", "e4", 10, { to_pipeline_id: "outro", to_lead_id: "novo" }),
+      atividade("movido", "e1", "e2", 30),
+      {
+        ...atividade("movido", "e2", "etapa-de-outro-funil", 10),
+        payload: {
+          from_stage_id: "e2",
+          to_stage_id: "etapa-de-outro-funil",
+          to_pipeline_id: "outro",
+          troca_de_funil: true,
+        },
+      } as never,
+    );
+    const taxa = await taxasDe();
+    expect(taxa("e2")).toMatchObject({ total: 1, ganhos: 1, percentual: 100 });
+    expect(taxa("e4").total).toBe(0);
+  });
+
   /** A proposta inteira: «nada escreve sem confirmação humana». */
   it("só lê — nenhuma escrita em nenhuma tabela", async () => {
     authOk();

@@ -59,6 +59,7 @@ import {
   aniversariosAlvo,
   configDoAniversario,
 } from "@/lib/automation/aniversario-do-contato";
+import { lerHistoricoComNovaTentativa } from "@/lib/automation/cron-de-data";
 import { audit } from "@/lib/audit";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -273,6 +274,17 @@ async function handle(req: NextRequest): Promise<Response> {
 
         const ids = contatos.map((c) => c.id as string);
         const jaEmitidos = new Set<string>();
+        // Lote cujo histórico não pôde ser lido: não se sabe se já saiu, então não sai.
+        const naoVerificados = new Set<string>();
+        const historicoFalhou = (lote: string[], mensagem: string) => {
+          logger.error("[contact-birthdays] consulta do histórico falhou", {
+            organization_id: org,
+            rule_id: regraId,
+            error: mensagem,
+            requestId,
+          });
+          for (const id of lote) naoVerificados.add(id);
+        };
 
         // A trava ANUAL: mesmo contato, MESMA REGRA, MESMO aniversário. O ano é o
         // do aniversário celebrado (não o do disparo), então o aviso de 10 dias
@@ -280,14 +292,20 @@ async function handle(req: NextRequest): Promise<Response> {
         // reaberto por ele mesmo na rodada seguinte, nem na virada do ano.
         for (let i = 0; i < ids.length; i += TAMANHO_DO_LOTE) {
           const lote = ids.slice(i, i + TAMANHO_DO_LOTE);
-          const { data: anteriores } = await admin
-            .from("event_log")
-            .select("entity_id")
-            .eq("organization_id", org)
-            .eq("event_type", "contact.birthday")
-            .eq("payload->>rule_id", regraId)
-            .eq("payload->>ano_do_aniversario", String(anoDoAviso))
-            .in("entity_id", lote);
+          const { data: anteriores, error: erroAnual } = await lerHistoricoComNovaTentativa(() =>
+            admin
+              .from("event_log")
+              .select("entity_id")
+              .eq("organization_id", org)
+              .eq("event_type", "contact.birthday")
+              .eq("payload->>rule_id", regraId)
+              .eq("payload->>ano_do_aniversario", String(anoDoAviso))
+              .in("entity_id", lote),
+          );
+          if (erroAnual) {
+            historicoFalhou(lote, erroAnual.message);
+            continue;
+          }
           for (const anterior of anteriores ?? []) jaEmitidos.add(anterior.entity_id as string);
         }
 
@@ -297,13 +315,19 @@ async function handle(req: NextRequest): Promise<Response> {
         // desta versão já estão cobertas pela trava anual acima.
         for (let i = 0; i < ids.length; i += TAMANHO_DO_LOTE) {
           const lote = ids.slice(i, i + TAMANHO_DO_LOTE);
-          const { data: recentes } = await admin
-            .from("event_log")
-            .select("entity_id, payload")
-            .eq("organization_id", org)
-            .eq("event_type", "contact.birthday")
-            .in("entity_id", lote)
-            .gte("created_at", desde);
+          const { data: recentes, error: erroRecentes } = await lerHistoricoComNovaTentativa(() =>
+            admin
+              .from("event_log")
+              .select("entity_id, payload")
+              .eq("organization_id", org)
+              .eq("event_type", "contact.birthday")
+              .in("entity_id", lote)
+              .gte("created_at", desde),
+          );
+          if (erroRecentes) {
+            historicoFalhou(lote, erroRecentes.message);
+            continue;
+          }
           for (const recente of recentes ?? []) {
             // `Json` → objeto: o payload do `event_log` não tem esquema, e a
             // asserção dupla é o que o tipo gerado exige para ler uma chave.
@@ -315,6 +339,10 @@ async function handle(req: NextRequest): Promise<Response> {
 
         for (const contato of contatos) {
           const id = contato.id as string;
+          if (naoVerificados.has(id)) {
+            pular("historico_falhou");
+            continue;
+          }
           if (jaEmitidos.has(id)) {
             pular("ja_emitido");
             continue;
