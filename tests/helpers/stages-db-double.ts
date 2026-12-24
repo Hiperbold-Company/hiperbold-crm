@@ -571,6 +571,11 @@ export function makeDb(opts: DbOpts = {}): Registro {
       },
       /** `.is(col, null)` — o único uso real no repo é "convite não revogado". */
       is: (c: string, v: unknown) => {
+        // Chave ausente num jsonb é NULL no Postgres (`payload->>x is null`).
+        if (v === null && c.includes("->")) {
+          cursores.push((l) => (valorDaColuna(l, c) ?? null) === null);
+          return b;
+        }
         filtros.push([c, v]);
         return b;
       },

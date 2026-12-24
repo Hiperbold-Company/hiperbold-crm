@@ -61,6 +61,7 @@ import {
   TETO_POR_ORGANIZACAO,
   eHoraDoDisparoDaAgenda,
   fusoDaOrganizacao,
+  lerHistoricoComNovaTentativa,
 } from "@/lib/automation/cron-de-data";
 import {
   GATILHO_ETAPA_PARADA,
@@ -89,6 +90,9 @@ type Regra = {
 };
 
 type Candidato = { leadId: string; contactId: string | null; ancora: string };
+
+/** Página do histórico: o teto de linhas por resposta do PostgREST. */
+const PAGINA_DO_HISTORICO = 1_000;
 
 /** A mesma divisão dos crons irmãos: lotes de 50, teto por organização. */
 function emLotes<T>(itens: T[], tamanho: number): T[][] {
@@ -355,24 +359,60 @@ async function handle(req: NextRequest): Promise<Response> {
       examinados += candidatos.length;
 
       // Quem já disparou ESTA regra COM A MESMA ÂNCORA não dispara de novo.
+      //
+      // O histórico guarda uma linha por EPISÓDIO e nunca é apagado: um lote de
+      // negócios antigos passa do teto de linhas do PostgREST, que corta sem
+      // erro. Por isso pagina, e só a página VAZIA é o fim: a instalação pode
+      // ter um teto menor que o pedido.
+      //
+      // Lote cujo histórico não pôde ser lido não emite. Nada é gravado sobre
+      // ele, então a rodada seguinte o reavalia.
       const jaEmitidos = new Set<string>();
+      const verificados: Candidato[] = [];
       for (const lote of emLotes(candidatos, TAMANHO_DO_LOTE)) {
-        const { data: anteriores } = await admin
-          .from("event_log")
-          .select("entity_id, payload")
-          .eq("organization_id", org)
-          .eq("event_type", regra.trigger_event)
-          .eq("payload->>rule_id", regra.id)
-          .in("entity_id", lote.map((c) => c.leadId));
-        for (const anterior of anteriores ?? []) {
-          const payload = anterior.payload as { ancora?: unknown } | null;
-          if (typeof payload?.ancora !== "string" || !payload.ancora) continue;
-          jaEmitidos.add(chaveDeDisparoTemporal(regra.id, anterior.entity_id as string, payload.ancora));
+        let ultimoId: string | null = null;
+        let mensagemDoErro: string | null = null;
+        for (;;) {
+          const aPartirDe: string | null = ultimoId;
+          const { data: anteriores, error: erroHistorico } = await lerHistoricoComNovaTentativa(() => {
+            const consulta = admin
+              .from("event_log")
+              .select("id, entity_id, payload")
+              .eq("organization_id", org)
+              .eq("event_type", regra.trigger_event)
+              .eq("payload->>rule_id", regra.id)
+              .in("entity_id", lote.map((c) => c.leadId))
+              .order("id", { ascending: true })
+              .limit(PAGINA_DO_HISTORICO);
+            return aPartirDe ? consulta.gt("id", aPartirDe) : consulta;
+          });
+          if (erroHistorico) {
+            mensagemDoErro = erroHistorico.message;
+            break;
+          }
+          if (!anteriores?.length) break;
+          for (const anterior of anteriores) {
+            const payload = anterior.payload as { ancora?: unknown } | null;
+            if (typeof payload?.ancora !== "string" || !payload.ancora) continue;
+            jaEmitidos.add(chaveDeDisparoTemporal(regra.id, anterior.entity_id as string, payload.ancora));
+          }
+          ultimoId = anteriores[anteriores.length - 1]!.id as string;
         }
+        if (mensagemDoErro !== null) {
+          logger.error("[lead-time-triggers] consulta do histórico falhou", {
+            organization_id: org,
+            rule_id: regra.id,
+            error: mensagemDoErro,
+            requestId,
+          });
+          pular("historico_falhou", lote.length);
+          continue;
+        }
+        verificados.push(...lote);
       }
 
-      const novos = naoDisparadosTemporais(candidatos, jaEmitidos, regra.id);
-      if (novos.length < candidatos.length) pular("ja_emitido", candidatos.length - novos.length);
+      const novos = naoDisparadosTemporais(verificados, jaEmitidos, regra.id);
+      if (novos.length < verificados.length) pular("ja_emitido", verificados.length - novos.length);
 
       for (const candidato of novos) {
         const { error: erroEvento } = await admin.rpc("emit_event" as never, {

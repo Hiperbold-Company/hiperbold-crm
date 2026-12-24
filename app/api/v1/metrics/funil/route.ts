@@ -5,7 +5,7 @@
  * a seguinte, quanto tempo leva do primeiro contato ao fechamento, e de que
  * origem vêm os que fecham. A conta é `lib/metrics/funil.ts`; aqui só se lê e
  * se monta — nenhuma tabela nova, nenhum SQL em banco de produção: as
- * passagens saem das atividades `stage_changed` que o relógio de etapa já
+ * passagens saem das atividades (`TIPOS_DE_PASSAGEM`) que o relógio de etapa já
  * grava (dependência declarada no corpo da issue).
  *
  * Escopo = a PRÓPRIA RLS, igual às rotas irmãs de métricas: leitura com o
@@ -44,6 +44,11 @@ import {
   type LeadDaJanela,
   montarRelatorioDeFunil,
 } from "@/lib/metrics/funil";
+import {
+  CHAVE_DO_ATENDIMENTO,
+  TIPOS_DE_PASSAGEM,
+  ehIdaParaOutroFunil,
+} from "@/lib/metrics/passagem-de-etapa";
 import { type NegocioComValor, separarValoresDoPeriodo } from "@/lib/metrics/valores-do-periodo";
 import { lerPaginado } from "@/lib/supabase/pagina";
 import { createClient } from "@/lib/supabase/server";
@@ -73,6 +78,7 @@ interface LeadCru {
   currency: string | null;
   created_at: string;
   closed_at: string | null;
+  lost_reason: string | null;
   /** A mensalidade do negócio (fatia 1 da #3602) — a segunda parcela do período. */
   recurring_value_cents: number | null;
   recurring_period: string | null;
@@ -171,7 +177,8 @@ export async function GET(req: NextRequest): Promise<Response> {
         .from("crm_lead_activities")
         .select("lead_id, payload, performed_at", contar ? { count: "exact" } : undefined)
         .eq("organization_id", orgId)
-        .eq("type", "stage_changed")
+        .in("type", TIPOS_DE_PASSAGEM)
+        .is(CHAVE_DO_ATENDIMENTO, null)
         .gte("performed_at", de)
         .lt("performed_at", ate)
         .order("performed_at", { ascending: false })
@@ -182,7 +189,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       supabase
         .from("crm_leads")
         .select(
-          "id, pipeline_id, stage_id, status, source, value_cents, currency, created_at, closed_at, recurring_value_cents, recurring_period",
+          "id, pipeline_id, stage_id, status, source, value_cents, currency, created_at, closed_at, lost_reason, recurring_value_cents, recurring_period",
           contar ? { count: "exact" } : undefined,
         )
         .eq("organization_id", orgId)
@@ -196,7 +203,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       supabase
         .from("crm_leads")
         .select(
-          "id, pipeline_id, stage_id, status, source, value_cents, currency, created_at, closed_at, recurring_value_cents, recurring_period",
+          "id, pipeline_id, stage_id, status, source, value_cents, currency, created_at, closed_at, lost_reason, recurring_value_cents, recurring_period",
           contar ? { count: "exact" } : undefined,
         )
         .eq("organization_id", orgId)
@@ -263,6 +270,7 @@ export async function GET(req: NextRequest): Promise<Response> {
         de: p.from_stage_id ?? p.de ?? null,
         para: p.to_stage_id ?? p.para ?? "",
         quando: a.performed_at,
+        idaParaOutroFunil: ehIdaParaOutroFunil(a.payload),
       };
     })
     .filter((a) => Boolean(a.lead_id) && Boolean(a.para));
@@ -280,6 +288,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     currency: l.currency,
     created_at: l.created_at,
     closed_at: l.closed_at,
+    lost_reason: l.lost_reason,
   }));
 
   const etapas: EtapaReferencia[] = (

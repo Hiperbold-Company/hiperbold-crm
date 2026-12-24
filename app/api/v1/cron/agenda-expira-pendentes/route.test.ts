@@ -45,24 +45,58 @@ function admin(pendentes: Array<Record<string, unknown>>, capturado: Record<stri
       }
       // calendar_appointments
       return {
-        select: () => ({
-          eq: (col: string, val: string) => {
-            capturado.selectEq = { col, val };
-            return {
-              order: () => ({ limit: async () => ({ data: pendentes, error: null }) }),
-            };
-          },
-        }),
+        select: () => {
+          let corte = "9999";
+          let depois: { quando: string; id: string } | null = null;
+          const leitura = {
+            eq: (col: string, val: string) => {
+              capturado.selectEq = { col, val };
+              return leitura;
+            },
+            lte: (_col: string, valor: string) => {
+              corte = valor;
+              return leitura;
+            },
+            or: (filtro: string) => {
+              const m = /^created_at\.gt\.([^,]+),and\(created_at\.eq\.\1,id\.gt\.([^,)]+)\)$/.exec(filtro);
+              if (!m) throw new Error(`cursor inesperado: ${filtro}`);
+              depois = { quando: m[1]!, id: m[2]! };
+              return leitura;
+            },
+            order: () => leitura,
+            limit: async (n: number) => ({
+              data: pendentes
+                .map((p) => p as { id: string; created_at: string })
+                .filter((p) => p.created_at <= corte)
+                .sort((a, b) => (a.created_at + a.id < b.created_at + b.id ? -1 : 1))
+                .filter(
+                  (p) =>
+                    !depois ||
+                    p.created_at > depois.quando ||
+                    (p.created_at === depois.quando && p.id > depois.id),
+                )
+                .slice(0, n),
+              error: null,
+            }),
+          };
+          return leitura;
+        },
         update: (patch: Record<string, unknown>) => {
           capturado.patch = patch;
           return {
             in: (_c: string, ids: string[]) => {
-              capturado.ids = ids;
+              const lotes = (capturado.lotes ??= []) as string[][];
+              lotes.push(ids);
+              capturado.ids = lotes.flat();
+              // A constraint `calendar_appointments_cancelamento_coerente` do banco.
+              const recusa = patch.cancelled_at ? null : { message: "cancelamento_coerente" };
+              const falhou = recusa ?? (capturado.falharNoLote === lotes.length ? { message: "falhou" } : null);
               return {
                 eq: (col: string, val: string) => {
                   capturado.updateEq = { col, val };
                   return {
-                    select: async () => ({ data: ids.map((id) => ({ id })), error: null }),
+                    select: async () =>
+                      falhou ? { data: null, error: falhou } : { data: ids.map((id) => ({ id })), error: null },
                   };
                 },
               };
@@ -91,7 +125,7 @@ describe("agenda-expira-pendentes", () => {
           // 2h de vida numa org com prazo de 1h → expira.
           { id: "a", organization_id: ORG_RAPIDA, created_at: hAtras(2), starts_at: hAtras(-48) },
           // 2h de vida numa org com prazo de 24h (default) → fica.
-          { id: "b", organization_id: ORG_LENTA, created_at: hAtras(2), starts_at: hAtras(-48) },
+          { id: "b", organization_id: ORG_LENTA, created_at: hAtras(2.5), starts_at: hAtras(-48) },
           // 30h de vida na org lenta → expira.
           { id: "c", organization_id: ORG_LENTA, created_at: hAtras(30), starts_at: hAtras(-48) },
         ],
@@ -103,7 +137,45 @@ describe("agenda-expira-pendentes", () => {
     const body = (await (await POST(req())).json()) as { data: Record<string, number> };
 
     expect(body.data).toMatchObject({ examinados: 3, expirados: 2, mantidos: 1 });
-    expect(capturado.ids).toEqual(["a", "c"]);
+    expect((capturado.ids as string[]).sort()).toEqual(["a", "c"]);
+  });
+
+  it("vencido atrás de uma página cheia de pedidos ainda no prazo também é liberado", async () => {
+    const capturado: Record<string, unknown> = {};
+    const mesmoInstante = hAtras(3);
+    const pendentes = Array.from({ length: 500 }, (_, i) => ({
+      id: `a-${String(i).padStart(3, "0")}`,
+      organization_id: ORG_LENTA,
+      created_at: mesmoInstante,
+    }));
+    // Mesmo `created_at`: só o `id` do cursor o separa da página anterior.
+    pendentes.push({ id: "z-vencido", organization_id: ORG_RAPIDA, created_at: mesmoInstante });
+    vi.mocked(createAdminClient).mockReturnValue(admin(pendentes, capturado) as never);
+
+    const { POST } = await import("./route");
+    const body = (await (await POST(req())).json()) as { data: Record<string, number> };
+
+    expect(body.data).toEqual({ examinados: 501, expirados: 1, mantidos: 500 });
+    expect(capturado.ids).toEqual(["z-vencido"]);
+  });
+
+  it("para em 500 por rodada, grava em lotes, e um lote recusado não segura os seguintes", async () => {
+    const capturado: Record<string, unknown> = { falharNoLote: 2 };
+    const pendentes = Array.from({ length: 600 }, (_, i) => ({
+      id: `v-${String(i).padStart(3, "0")}`,
+      organization_id: ORG_RAPIDA,
+      created_at: hAtras(3),
+    }));
+    vi.mocked(createAdminClient).mockReturnValue(admin(pendentes, capturado) as never);
+
+    const { POST } = await import("./route");
+    const res = await POST(req());
+
+    expect(res.status).toBe(500);
+    expect((capturado.lotes as string[][]).map((l) => l.length)).toEqual([100, 100, 100, 100, 100]);
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({ metadata: { expirados: 400, examinados: 500 } }),
+    );
   });
 
   it("a leitura pede só pendentes, e o UPDATE repete a guarda", async () => {
@@ -123,6 +195,8 @@ describe("agenda-expira-pendentes", () => {
     expect(capturado.selectEq).toEqual({ col: "status", val: "pending" });
     expect(capturado.updateEq).toEqual({ col: "status", val: "pending" });
     expect((capturado.patch as Record<string, string>).status).toBe("cancelled");
+    // O banco recusa `cancelled` sem `cancelled_at`: sem ele nada era liberado.
+    expect((capturado.patch as Record<string, string>).cancelled_at).toBeTruthy();
   });
 
   it("rodada que não expirou nada NÃO audita", async () => {

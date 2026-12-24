@@ -42,6 +42,7 @@ function lead(parcial: Partial<LeadDaJanela> & { id: string }): LeadDaJanela {
     currency: null,
     created_at: "2026-09-10T12:00:00.000Z",
     closed_at: null,
+    lost_reason: null,
     ...parcial,
   };
 }
@@ -312,5 +313,31 @@ describe("reconstrução das passagens (#1750)", () => {
     // B→C só conta se o lead chegou a B DEPOIS de sair de A.
     expect(b?.entraram).toBe(1);
     expect(b?.passaram).toBe(1);
+  });
+
+  it("a perda em lote (dois registros do mesmo fecho) não vira desvio da última etapa", () => {
+    const conversao = calcularConversao(
+      [
+        passagem("l1", "A", "C", "2026-09-20T10:00:00.000Z"),
+        passagem("l1", "A", "C", "2026-09-20T10:00:01.000Z"),
+      ],
+      [lead({ id: "l1", stage_id: "C" })],
+      ETAPAS,
+      JANELA,
+    );
+    const c = conversao.etapas.find((l) => l.etapa.id === "C");
+    expect(c).toMatchObject({ entraram: 1, desvios: 0 });
+    expect(conversao.etapas.find((l) => l.etapa.id === "A")?.desvios).toBe(1);
+  });
+
+  it("ida para outro funil não entra na etapa de perda, e a etapa de nascimento segue certa", () => {
+    const conversao = calcularConversao(
+      [{ ...passagem("l1", "A", "C", "2026-09-20T10:00:00.000Z"), idaParaOutroFunil: true }],
+      [lead({ id: "l1", stage_id: "C", status: "lost" })],
+      ETAPAS,
+      JANELA,
+    );
+    expect(conversao.etapas.find((l) => l.etapa.id === "A")).toMatchObject({ entraram: 1, desvios: 0 });
+    expect(conversao.etapas.find((l) => l.etapa.id === "C")?.entraram).toBe(0);
   });
 });
