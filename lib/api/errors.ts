@@ -284,6 +284,7 @@ export const ApiErrorCodes = {
   external_db_label_em_uso: "external_db_label_em_uso",
   external_db_desativada: "external_db_desativada",
   external_db_sem_chave: "external_db_sem_chave",
+  external_db_senha_obrigatoria: "external_db_senha_obrigatoria",
 
   // ─── CHAMADA DE VOZ (spec 18, migration 0234) ───
   //

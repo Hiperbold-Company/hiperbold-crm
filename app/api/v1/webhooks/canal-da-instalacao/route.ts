@@ -42,7 +42,6 @@ import { processarEntradaDoCanal } from "../_entrada-do-canal";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** O mesmo teto das outras rotas de webhook de canal. */
 const TETO_CORPO_BYTES = 5 * 1024 * 1024;
 
 export async function POST(req: NextRequest): Promise<Response> {

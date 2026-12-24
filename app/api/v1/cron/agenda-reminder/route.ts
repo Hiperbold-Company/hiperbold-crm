@@ -834,6 +834,8 @@ async function handle(req: NextRequest): Promise<Response> {
       appointmentId: linha.id,
       organizationId: org,
       lidos: linha.reminder_sent_offsets_minutes,
+      enviadoEmLido: linha.reminder_sent_at,
+      comecaEmLido: linha.starts_at,
       pendentes,
     });
     if (!reservado) {

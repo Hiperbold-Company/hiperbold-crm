@@ -144,8 +144,8 @@ export async function POST(req: NextRequest): Promise<Response> {
   const redacao = await completarRedacaoDoContato(
     supabase as unknown as ClienteDaCascata,
     { id: existing.id, organizationId: existing.organization_id },
-    // A transcrição da mensagem anonimizada sai pelo client de serviço (migration 1269: a sessão
-    // não tem UPDATE em messages). A organização é a do contato lido pela sessão, sob RLS, e o papel
+    // A transcrição, a memória e o estado do contato saem pelo client de serviço (migrations 1269 e
+    // 1314: a sessão não tem UPDATE em messages, lead_notes nem lead_state). A organização é a do contato lido pela sessão, sob RLS, e o papel
     // `admin` já foi exigido acima.
     createAdminClient() as unknown as ClienteDaCascata,
   );

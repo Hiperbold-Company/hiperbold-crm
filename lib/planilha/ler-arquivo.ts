@@ -19,7 +19,8 @@
  */
 import { strFromU8, unzipSync } from "fflate";
 
-import { decodificarCsv, parseCsv } from "@/lib/contacts/csv";
+import { decodificarCsv } from "@/lib/contacts/csv";
+import { lerCsvDeImportacao } from "@/lib/csv/texto";
 
 export type SheetMatrix = { headers: string[]; rows: string[][] };
 
@@ -80,7 +81,9 @@ function matrizParaPlanilha(matrix: string[][], maxLinhas: number): Leitura {
 function parseCsvBytes(bytes: ArrayBuffer, maxLinhas: number): Leitura {
   const decoded = decodificarCsv(bytes);
   if ("erro" in decoded) return { ok: false, error: decoded.erro };
-  return matrizParaPlanilha(parseCsv(decoded.texto), maxLinhas);
+  const csv = lerCsvDeImportacao(decoded.texto);
+  if (csv.erro !== undefined) return { ok: false, error: csv.erro };
+  return matrizParaPlanilha(csv.linhas.map(({ cells }) => cells), maxLinhas);
 }
 
 const ENTIDADES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };

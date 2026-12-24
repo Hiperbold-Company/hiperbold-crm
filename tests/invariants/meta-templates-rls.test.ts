@@ -97,13 +97,15 @@ describe("0088 · o espelho de templates da Meta chega ao clone", () => {
     );
   });
 
-  it("membro da org A escreve na própria org e lê de volta", () => {
-    expect(
-      writeCountAs(
-        MT_MEMBER_A,
-        `insert into public.meta_templates ${COLS} values ${values(MT_ORG_A, "pedido_confirmado", "pt_BR")}`,
-      ),
-    ).toBe(1);
+  it("o servidor grava o espelho; o gerente da org A lê e não grava, altera nem apaga (migration 1313)", () => {
+    sql(`insert into public.meta_templates ${COLS} values ${values(MT_ORG_A, "pedido_confirmado", "pt_BR")};`);
+    for (const dml of [
+      `insert into public.meta_templates ${COLS} values ${values(MT_ORG_A, "forjado", "pt_BR")}`,
+      `update public.meta_templates set status = 'APPROVED' where organization_id = '${MT_ORG_A}'`,
+      `delete from public.meta_templates where organization_id = '${MT_ORG_A}'`,
+    ]) {
+      expect(erroDe(() => writeCountAs(MT_MEMBER_A, dml))).toContain("permission denied");
+    }
     expect(
       countAs(
         MT_MEMBER_A,
@@ -121,13 +123,15 @@ describe("0088 · o espelho de templates da Meta chega ao clone", () => {
     ).toBe(0);
   });
 
-  it("membro da org B NÃO escreve COM o organization_id da org A (o lado `with check`)", () => {
+  it("membro da org B NÃO escreve COM o organization_id da org A", () => {
     expect(
-      writeCountAs(
-        MT_MEMBER_B,
-        `insert into public.meta_templates ${COLS} values ${values(MT_ORG_A, "invadido", "pt_BR")}`,
+      erroDe(() =>
+        writeCountAs(
+          MT_MEMBER_B,
+          `insert into public.meta_templates ${COLS} values ${values(MT_ORG_A, "invadido", "pt_BR")}`,
+        ),
       ),
-    ).toBe(0);
+    ).toContain("permission denied");
     // E a linha não existe nem para quem bypassa RLS — 0 aqui separa "foi barrado"
     // de "foi gravado e o SELECT é que não enxerga".
     expect(sql(`select count(*) from public.meta_templates where name = 'invadido'`)).toBe("0");

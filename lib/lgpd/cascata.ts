@@ -214,11 +214,11 @@ export async function completarRedacaoDoContato(
   db: ClienteDaCascata,
   contato: { id: string; organizationId: string },
   /**
-   * Quem escreve em `messages` (o passo da transcrição). Desde a migration 1269 a sessão
-   * (`authenticated`) não tem UPDATE em `messages`: a rota de anonimização, que chama com o client
-   * da sessão, passa o admin aqui. O cron já chama com o service role e não passa nada.
+   * Quem escreve nas tabelas que a sessão (`authenticated`) só lê: `messages` (migration 1269, o passo
+   * da transcrição), `ai_agent_runs` (0926), `lead_notes` e `lead_state` (1314). A rota de anonimização, que
+   * chama com o client da sessão, passa o admin aqui. O cron já chama com o service role e não passa nada.
    */
-  escritaDeMensagens: ClienteDaCascata = db,
+  escritaDoServidor: ClienteDaCascata = db,
 ): Promise<ResultadoDaRedacao> {
   const leadsRedigidas: string[] = [];
   const falhas: string[] = [];
@@ -352,7 +352,7 @@ export async function completarRedacaoDoContato(
     (n) => n.headline !== NOTA_REDIGIDA || n.body !== NOTA_REDIGIDA,
   );
   for (const nota of notasPendentes) {
-    const { error } = await db
+    const { error } = await escritaDoServidor
       .from("lead_notes")
       .update({ headline: NOTA_REDIGIDA, body: NOTA_REDIGIDA, embedding: null })
       .eq("organization_id", contato.organizationId)
@@ -384,7 +384,7 @@ export async function completarRedacaoDoContato(
     toolCallsPendentes(run.tool_calls),
   );
   for (const run of runs) {
-    const { error } = await db
+    const { error } = await escritaDoServidor
       .from("ai_agent_runs")
       .update({ tool_calls: redigirToolCalls(run.tool_calls) })
       .eq("organization_id", contato.organizationId)
@@ -415,7 +415,7 @@ export async function completarRedacaoDoContato(
     (e) => e.next_action !== null || JSON.stringify(e.qualification) !== "{}",
   );
   if (estados.length > 0) {
-    const { error } = await db
+    const { error } = await escritaDoServidor
       .from("lead_state")
       .update({ next_action: null, qualification: {} })
       .eq("organization_id", contato.organizationId)
@@ -483,7 +483,7 @@ export async function completarRedacaoDoContato(
 
   const comTranscricao = ((transcData ?? []) as { id: string }[]).length;
   if (comTranscricao > 0) {
-    const { error } = await escritaDeMensagens
+    const { error } = await escritaDoServidor
       .from("messages")
       .update({ media_derived_text: null })
       .eq("organization_id", contato.organizationId)

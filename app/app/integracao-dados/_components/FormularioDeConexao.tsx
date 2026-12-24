@@ -132,6 +132,11 @@ export function FormularioDeConexao({ open, onOpenChange, conexao }: Props) {
   const [salvando, setSalvando] = useState(false);
   const [erros, setErros] = useState<Record<string, string | undefined>>({});
 
+  // A senha guardada só vale para o servidor e o usuário com que foi cadastrada (a rota recusa o contrário).
+  const pedeSenhaDeNovo =
+    Boolean(conexao) &&
+    (host.trim() !== conexao?.host || Number(port) !== conexao?.port || username.trim() !== conexao?.username);
+
   function trocarMotor(proximo: string) {
     const novo = MOTORES.find((m) => m.valor === proximo);
     const antigo = MOTORES.find((m) => m.valor === dbType);
@@ -187,6 +192,11 @@ export function FormularioDeConexao({ open, onOpenChange, conexao }: Props) {
     // senha é obrigatória. A rota recusa o contrário — barrar aqui explica antes.
     if (!editando && parsed.data.password.length === 0) {
       setErros({ password: t("Informe a senha do banco.") });
+      return;
+    }
+
+    if (pedeSenhaDeNovo && parsed.data.password.length === 0) {
+      setErros({ password: t("Para mudar o host, a porta ou o usuário, informe de novo a senha do banco.") });
       return;
     }
 
@@ -351,9 +361,18 @@ export function FormularioDeConexao({ open, onOpenChange, conexao }: Props) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="new-password"
-                placeholder={editando ? t("Guardada — preencha só para trocar") : undefined}
+                placeholder={editando && !pedeSenhaDeNovo ? t("Guardada — preencha só para trocar") : undefined}
               />
-              {erros.password && <p className="text-xs text-destructive">{erros.password}</p>}
+              {erros.password ? (
+                <p className="text-xs text-destructive">{erros.password}</p>
+              ) : (
+                pedeSenhaDeNovo &&
+                password.length === 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    {t("Para mudar o host, a porta ou o usuário, informe de novo a senha do banco.")}
+                  </p>
+                )
+              )}
             </div>
           </div>
 

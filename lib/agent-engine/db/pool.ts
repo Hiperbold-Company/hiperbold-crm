@@ -22,6 +22,36 @@ import { createLogger } from '../obs/logger';
 export const QUERY_TIMEOUT_MS = 60_000;
 const KEEPALIVE_INITIAL_DELAY_MS = 10_000;
 
+/** Os parâmetros com que a própria URL decide o TLS (`pg-connection-string`). */
+const TLS_NA_URL = /^(ssl.*|uselibpqcompat)$/i;
+
+/**
+ * TLS na conexão com a nuvem do Supabase (direta e pooler). Sem isto o `pg`
+ * conecta em texto puro: o servidor aceita os dois jeitos e ninguém avisa.
+ *
+ * Só completa o que não foi dito: URL com parâmetro de TLS, ou `PGSSLMODE` no
+ * ambiente, decidem sozinhos; e banco próprio (localhost, rede do compose, outro
+ * provedor) segue o que a URL diz, porque pode não ter TLS e a conexão falharia.
+ *
+ * `rejectUnauthorized: false` porque a cadeia do Supabase é assinada por uma CA
+ * dele, que não está na lista padrão do Node: exigir a conferência derrubaria a
+ * conexão. O tráfego vai cifrado, mas o certificado não é conferido; quem quiser
+ * conferir declara `sslmode=verify-full` e `sslrootcert` na URL.
+ */
+export function tlsDaNuvemDoSupabase(databaseUrl: string): { rejectUnauthorized: false } | undefined {
+  if (process.env.PGSSLMODE) return undefined;
+  let url: URL;
+  try {
+    url = new URL(databaseUrl);
+  } catch {
+    return undefined; // forma que só o pg entende (ou inválida): ele decide, como antes
+  }
+  if ([...url.searchParams.keys()].some((chave) => TLS_NA_URL.test(chave))) return undefined;
+  // `?host=` vence o host da URL no pg.
+  const host = (url.searchParams.get('host') || url.hostname).toLowerCase();
+  return /\.supabase\.(co|com|in)$/.test(host) ? { rejectUnauthorized: false } : undefined;
+}
+
 export function createPool(
   databaseUrl: string,
   onError?: (err: Error) => void,
@@ -45,6 +75,7 @@ export function createPool(
   // erro"). O socket mudo já é fechado pelas duas peças acima.
   const pool = new pg.Pool({
     connectionString: databaseUrl,
+    ssl: tlsDaNuvemDoSupabase(databaseUrl),
     max,
     query_timeout: QUERY_TIMEOUT_MS,
     keepAlive: true,

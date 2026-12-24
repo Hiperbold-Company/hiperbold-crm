@@ -25,6 +25,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 // A rota passa pelo gate único `requireRole("viewer")` (D-092, Hiperbold).
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/auth/server", () => ({
@@ -34,7 +35,10 @@ vi.mock("@/lib/auth/server", () => ({
   })),
 }));
 
-import { PIPE, authOk, funilRow, makeDb, negocio } from "@/tests/helpers/stages-db-double";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+import { requireRole } from "@/lib/auth/require-role";
+import { ORG_ID, PIPE, USER_ID, authOk, funilRow, makeDb, negocio } from "@/tests/helpers/stages-db-double";
 
 const STAGE = "e2";
 const DIA = 24 * 60 * 60 * 1000;
@@ -233,5 +237,60 @@ describe("GET /board — a ordem do quadro é ESTÁVEL (#3461)", () => {
       .filter((linha) => !linha.trim().startsWith("//"))
       .join("\n");
     expect(codigo).toMatch(/\.order\("position_in_stage"\)[\s\S]{0,200}\.order\("id"\)/);
+  });
+});
+
+describe("GET /board: aviso de proposta ambígua (migration 1314)", () => {
+  const CONTATO = "99999999-9999-4999-8999-999999999999";
+
+  /** Dois negócios abertos do mesmo contato, sem funil padrão que desempate: a proposta não tem dono. */
+  function montar() {
+    const admin = makeDb();
+    const sessao = makeDb({
+      pipelines: [funilRow({ id: PIPE, name: "Pedidos" })],
+      leads: [1, 2].map((n) =>
+        negocio(`ambiguo-${n}`, STAGE, { status: "open", contact_id: CONTATO, created_at: haDias(3), position_in_stage: n }),
+      ),
+    });
+    Object.assign(sessao.tabelas, {
+      lead_state: [
+        { organization_id: ORG_ID, contact_id: CONTATO, next_action: "Ligar", next_action_seq: 1, updated_at: haDias(1) },
+      ],
+    });
+    vi.mocked(createClient).mockResolvedValue(sessao.client as never);
+    vi.mocked(createAdminClient).mockReset().mockReturnValue(admin.client as never);
+    return { admin, sessao };
+  }
+
+  it("abre o aviso pelo servidor, na organização do funil, e a sessão não grava nada", async () => {
+    const { admin, sessao } = montar();
+    expect((await quadroDoBoard()).status).toBe(200);
+    expect(sessao.escritas).toEqual([]);
+    expect(admin.escritas).toHaveLength(1);
+    expect(admin.escritas[0]).toMatchObject({
+      tipo: "insert",
+      table: "agent_inbox_items",
+      patch: [{ organization_id: ORG_ID, kind: "next_action_ambiguous", ref_id: CONTATO }],
+    });
+  });
+
+  it("no acompanhamento de somente leitura o quadro abre e nenhum aviso é gravado", async () => {
+    montar();
+    authOk();
+    const autorizado = await vi.mocked(requireRole)("viewer", {} as never);
+    if (!autorizado.ok) throw new Error("o dublê não autorizou");
+    vi.mocked(requireRole).mockResolvedValue({
+      ...autorizado,
+      user: {
+        ...autorizado.user,
+        support: { status: "active", access_mode: "support_readonly", organization_id: ORG_ID, actor_user_id: USER_ID },
+      },
+    } as never);
+    const { GET } = await import("./route");
+    const res = await GET(new NextRequest(`http://localhost/api/v1/pipelines/${PIPE}/board`), {
+      params: Promise.resolve({ id: PIPE }),
+    });
+    expect(res.status).toBe(200);
+    expect(createAdminClient).not.toHaveBeenCalled();
   });
 });

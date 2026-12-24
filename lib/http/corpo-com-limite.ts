@@ -16,6 +16,19 @@ import "server-only";
  * nesse ponto corrompe o acento (ver nota de memória "Node: nunca
  * `d += chunk` em resposta HTTP").
  */
+
+/** Aviso de loja, cobrança ou pagamento: ids e um pedido em JSON. 1 MB é folga larga. */
+export const TETO_DO_AVISO = 1024 * 1024;
+
+/**
+ * Aviso de canal de mensagem. A mídia vem por URL ou id; no JSON vai no máximo a
+ * miniatura, e a Meta documenta cargas de até 3 MB (um lote do histórico do app,
+ * D-172, traz milhares de mensagens, e lote recusado por tamanho não volta).
+ * Fica ABAIXO dos 10 MB em que o Next, com `proxy.ts`, corta o corpo sem avisar: com o
+ * teto igual, um corpo maior sem tamanho declarado chegava cortado em vez de levar 413.
+ */
+export const TETO_DO_AVISO_DE_CANAL = 9 * 1024 * 1024;
+
 export interface ResultadoCorpoComLimite {
   /** `false` quando o corpo (em bytes) passou do teto; `texto` fica vazio. */
   ok: boolean;

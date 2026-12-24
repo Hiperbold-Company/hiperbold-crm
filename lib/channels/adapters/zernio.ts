@@ -52,6 +52,9 @@ import type {
   RecipientInput,
 } from "../types";
 
+/** Prazo do download da mídia recebida, o mesmo do canal oficial e do WAHA. */
+const PRAZO_DA_MIDIA_MS = 30_000;
+
 /** Só dígitos. `+595 (99) 173-3685` → `595991733685`. */
 function toE164Digits(raw: string): string {
   return raw.replace(/\D/g, "");
@@ -373,11 +376,15 @@ export const zernioAdapter: ChannelAdapter = {
     //      (`creds.baseUrl`), como em `lib/channels/social/adapter.ts`. Mídia de
     //      outro host (CDN) é baixada SEM a credencial.
     //   3. TETO: o corpo é lido em pedaços até `MAX_MEDIA_BYTES`; um fluxo maior
-    //      falha esta mídia sem derrubar o processo.
+    //      falha esta mídia sem derrubar o processo. E há prazo: servidor que
+    //      pendura não segura o worker.
     const doProvedor = mesmaOrigem(input.url, creds.baseUrl);
     const res = await fetchParaDestinoDaOrganizacao()(
       input.url,
-      doProvedor ? zernioMediaFetchInit(creds.apiKey) : {},
+      {
+        ...(doProvedor ? zernioMediaFetchInit(creds.apiKey) : {}),
+        signal: AbortSignal.timeout(PRAZO_DA_MIDIA_MS),
+      },
     );
     if (!res.ok) {
       // 400 costuma ser mídia já descartada pela plataforma, e 401 credencial —

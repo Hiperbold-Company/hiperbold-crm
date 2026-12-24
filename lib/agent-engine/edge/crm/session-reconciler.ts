@@ -27,6 +27,7 @@
  */
 import type pg from 'pg';
 
+import { buscarNoWaha } from '@/lib/waha/buscar-no-waha';
 import { canonicalWahaExternalId, chatIdFromWaMessageId, parseWahaMessageId, wahaEchoExternalIds } from '@/lib/waha/message-id';
 import { telefoneDoDestino } from '@/lib/messaging/telefone-do-destino';
 import { chatIndividualDaMensagem } from '@/lib/waha/ultima-recebida';
@@ -79,7 +80,7 @@ export function deveRetomarSessao(status: string): boolean {
 
 async function startWahaSession(cfg: WatchdogConfig, name: string): Promise<boolean> {
   try {
-    const res = await fetch(
+    const res = await buscarNoWaha(
       `${cfg.wahaBaseUrl}/api/sessions/${encodeURIComponent(name)}/start`,
       {
         method: 'POST',
@@ -97,7 +98,7 @@ async function startWahaSession(cfg: WatchdogConfig, name: string): Promise<bool
 
 async function fetchWahaSessions(cfg: WatchdogConfig): Promise<WahaSession[] | null> {
   try {
-    const res = await fetch(`${cfg.wahaBaseUrl}/api/sessions?all=true`, {
+    const res = await buscarNoWaha(`${cfg.wahaBaseUrl}/api/sessions?all=true`, {
       headers: { 'X-Api-Key': cfg.wahaApiKey },
       signal: AbortSignal.timeout(10_000),
     });
@@ -920,7 +921,7 @@ export async function redriveQueued(
         continue;
       }
       chamouProvedor = true;
-      const res = await fetch(`${cfg.wahaBaseUrl}/api/sendText`, {
+      const res = await buscarNoWaha(`${cfg.wahaBaseUrl}/api/sendText`, {
         method: 'POST',
         headers: { 'X-Api-Key': cfg.wahaApiKey, 'Content-Type': 'application/json' },
         body: JSON.stringify({ session: m.waha_session_name, chatId, text: m.body }),

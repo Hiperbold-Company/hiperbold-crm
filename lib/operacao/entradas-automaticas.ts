@@ -48,9 +48,9 @@ type SB = SupabaseClient;
 export interface DepsDaOperacao {
   supabase: SB;
   /**
-   * Cliente de SERVIDOR que lê o `path_token` (D-128). A coluna não é legível pela sessão do usuário
-   * (migration 0948): quem chama com a sessão (as rotas REST) passa o cliente admin aqui, depois de
-   * conferir o papel. Ausente, vale `supabase`: o agente de IA já chega com o cliente admin.
+   * Cliente de SERVIDOR que lê o `path_token` (D-128) e se há segredo. As duas colunas não são legíveis
+   * pela sessão do usuário (migrations 0948 e 1314): quem chama com a sessão (as rotas REST) passa o
+   * cliente admin aqui, depois de conferir o papel. Ausente, vale `supabase`: o agente de IA já chega com o cliente admin.
    */
   leitorDeTokens?: SB;
   organizationId: string;
@@ -89,42 +89,52 @@ export interface FonteVisivel {
 
 /**
  * ⚠️ LISTA EXPLÍCITA, E NÃO `*`, MAS COBRINDO O QUE A TELA JÁ USA. Enumerar é o
- * que garante que `secret_encrypted` só chega aqui para virar `has_secret` e
- * nunca escapa por descuido num `select("*")`. E a lista cobre `field_map`,
- * `redirect_to` e `kind` porque a tela de fontes os consome — trocar a projeção
+ * que garante que `secret_encrypted` nunca escapa por descuido num `select("*")`. E a lista
+ * cobre `field_map`, `redirect_to` e `kind` porque a tela de fontes os consome — trocar a projeção
  * "de passagem" numa refatoração é como uma tela quebra em silêncio.
  */
 /**
- * ⚠️ SEM `path_token`: o SELECT dessa coluna foi revogado para a sessão do usuário (D-128, migration
- * 0948). O token entra depois, lido por `tokensDasFontes` com o cliente de servidor.
+ * ⚠️ SEM `path_token` NEM `secret_encrypted`: o SELECT dessas colunas é negado à sessão do usuário (D-128,
+ * migrations 0948 e 1314). Os dois entram depois, lidos por `soDoServidor` com o cliente de servidor.
  */
 export const COLUNAS_DA_FONTE =
   "id, organization_id, name, is_active, kind, default_pipeline_id, default_stage_id, " +
-  "redirect_to, field_map, form_fields, last_received_at, secret_encrypted, created_at, updated_at, " +
+  "redirect_to, field_map, form_fields, last_received_at, created_at, updated_at, " +
   "last_change_actor_kind, last_change_at, authorize_ai_on_capture, update_existing_lead_on_capture, " +
   "reuse_open_lead_on_capture, confirms_contact_identity";
 
-/** O `path_token` das fontes DESTA organização, lido pelo servidor. */
-export async function tokensDasFontes(deps: DepsDaOperacao, ids: string[]): Promise<Map<string, string>> {
-  const tokens = new Map<string, string>();
-  if (ids.length === 0) return tokens;
+interface SoDoServidor {
+  path_token: string;
+  has_secret: boolean;
+}
+
+/** A fonte apagada entre a leitura da sessão e a do servidor. */
+const SEM_LINHA: SoDoServidor = { path_token: "", has_secret: false };
+
+/** O `path_token` das fontes DESTA organização e se cada uma tem segredo, lidos pelo servidor. */
+async function soDoServidor(deps: DepsDaOperacao, ids: string[]): Promise<Map<string, SoDoServidor>> {
+  const porFonte = new Map<string, SoDoServidor>();
+  if (ids.length === 0) return porFonte;
   const { data, error } = await (deps.leitorDeTokens ?? deps.supabase)
     .from("webhook_sources")
-    .select("id, path_token")
+    .select("id, path_token, secret_encrypted")
     .eq("organization_id", deps.organizationId)
     .in("id", ids);
   if (error) throw new ApiError(500, "internal_error", undefined, deps.requestId, error.message);
-  for (const l of (data ?? []) as unknown as Array<{ id: string; path_token: string }>) tokens.set(l.id, l.path_token);
-  return tokens;
+  for (const l of (data ?? []) as unknown as Array<{ id: string; path_token: string; secret_encrypted: unknown }>) {
+    porFonte.set(l.id, { path_token: l.path_token, has_secret: l.secret_encrypted !== null });
+  }
+  return porFonte;
 }
 
-function semSegredo(linha: Record<string, unknown>, pathToken: string): FonteVisivel {
-  const { secret_encrypted, ...resto } = linha;
+function fonteVisivel(linha: Record<string, unknown>, doServidor: SoDoServidor): FonteVisivel {
+  // A lista de colunas já não o pede; fora daqui ele não sai nem se alguém o recolocar lá.
+  const { secret_encrypted: _segredo, ...resto } = linha;
   return {
     ...(resto as unknown as Omit<FonteVisivel, "has_secret" | "path_token" | "form_fields">),
-    path_token: pathToken,
+    path_token: doServidor.path_token,
     form_fields: Array.isArray(resto.form_fields) ? (resto.form_fields as WebhookFormField[]) : [],
-    has_secret: secret_encrypted !== null,
+    has_secret: doServidor.has_secret,
   };
 }
 
@@ -142,15 +152,15 @@ export async function listarEntradasAutomaticas(
   const { data, error } = await q;
   if (error) throw new ApiError(500, "internal_error", undefined, deps.requestId, error.message);
   const linhas = (data ?? []) as unknown as Array<Record<string, unknown>>;
-  const tokens = await tokensDasFontes(deps, linhas.map((l) => l.id as string));
-  return linhas.map((l) => semSegredo(l, tokens.get(l.id as string) ?? ""));
+  const doServidor = await soDoServidor(deps, linhas.map((l) => l.id as string));
+  return linhas.map((l) => fonteVisivel(l, doServidor.get(l.id as string) ?? SEM_LINHA));
 }
 
 /** A fonte desta organização, ou a recusa — `null` de outro tenant vira 404. */
 async function fonteDaOrg(
   deps: DepsDaOperacao,
   id: string,
-): Promise<{ id: string; name: string; path_token: string; is_active: boolean }> {
+): Promise<{ id: string; name: string; is_active: boolean } & SoDoServidor> {
   const { data, error } = await deps.supabase
     .from("webhook_sources")
     .select("id, name, is_active")
@@ -168,8 +178,8 @@ async function fonteDaOrg(
     );
   }
   const fonte = data as unknown as { id: string; name: string; is_active: boolean };
-  const tokens = await tokensDasFontes(deps, [fonte.id]);
-  return { ...fonte, path_token: tokens.get(fonte.id) ?? "" };
+  const doServidor = await soDoServidor(deps, [fonte.id]);
+  return { ...fonte, ...(doServidor.get(fonte.id) ?? SEM_LINHA) };
 }
 
 /**
@@ -290,8 +300,11 @@ export async function criarEntradaAutomatica(
     metadata: { name: input.name, actor_type: deps.actor.type },
   });
 
-  // O token acabou de ser gerado aqui: não há por que pedi-lo de volta ao banco.
-  return semSegredo(created as unknown as Record<string, unknown>, pathToken);
+  // O token acabou de ser gerado aqui e o segredo é o do pedido: não há por que pedi-los de volta ao banco.
+  return fonteVisivel(created as unknown as Record<string, unknown>, {
+    path_token: pathToken,
+    has_secret: (input.secret_encrypted ?? null) !== null,
+  });
 }
 
 /**
@@ -337,7 +350,7 @@ export async function definirEntradaAtiva(
     },
   });
 
-  return semSegredo(updated as unknown as Record<string, unknown>, antes.path_token);
+  return fonteVisivel(updated as unknown as Record<string, unknown>, antes);
 }
 
 export interface EdicaoDeEntradaAutomatica {
@@ -423,8 +436,8 @@ export async function atualizarEntradaAutomatica(
     metadata: { ...resto, ...(segredo !== undefined ? { secret_changed: true } : {}), actor_type: deps.actor.type },
   });
 
-  const tokens = await tokensDasFontes(deps, [id]);
-  return semSegredo(atualizada as unknown as Record<string, unknown>, tokens.get(id) ?? "");
+  const doServidor = await soDoServidor(deps, [id]);
+  return fonteVisivel(atualizada as unknown as Record<string, unknown>, doServidor.get(id) ?? SEM_LINHA);
 }
 
 /**
@@ -532,7 +545,7 @@ export async function girarSegredoDaEntrada(
     metadata: { name: antes.name, actor_type: deps.actor.type },
   });
 
-  return { fonte: semSegredo(atualizada as unknown as Record<string, unknown>, antes.path_token), segredo: claro };
+  return { fonte: fonteVisivel(atualizada as unknown as Record<string, unknown>, { path_token: antes.path_token, has_secret: true }), segredo: claro };
 }
 
 export interface RecebimentoDaEntrada {

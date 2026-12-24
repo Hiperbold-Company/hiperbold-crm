@@ -517,6 +517,12 @@ describe("fetchInboundMedia: redirect, chave e teto (D-084, B2)", () => {
     expect(r.mime).toBe("image/png");
   });
 
+  it.each([DO_PROVEDOR, DE_CDN])("o download tem prazo: %s", async (url) => {
+    fetchMock.mockResolvedValueOnce(new Response(new Uint8Array([1])));
+    await busca(url);
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).signal).toBeInstanceOf(AbortSignal);
+  });
+
   it("URL de OUTRO host (CDN): baixa SEM a chave", async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(new Uint8Array([9, 9]), { status: 200, headers: { "content-type": "image/png" } }),

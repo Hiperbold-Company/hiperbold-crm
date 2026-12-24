@@ -265,6 +265,23 @@ describe("crm_get_conversation — governança + shape", () => {
     expect(res.queue_position).toBe(2);
   });
 
+  it("NA FILA, e a leitura das posições falhou: a conversa abre e diz que a posição não foi lida", async () => {
+    const row = convRow({ id: CONV_MID, status: "open", assigned_to_user_id: null, bot_silenced_until: "infinity" });
+    const semPosicoes: Resolver = (q) =>
+      q.table === "conversations" && q.select === "id"
+        ? { data: null, error: { message: "statement timeout" } }
+        : convResolver(row)(q);
+    const aberta = await crmGetConversation.handler({ conversation_id: CONV_MID }, makeCtx(semPosicoes));
+    expect(aberta).toMatchObject({ id: CONV_MID, queue_position: null, queue_position_unavailable: true });
+
+    const lista = (await crmListConversations.handler({ limit: 10 } as never, makeCtx(semPosicoes))) as {
+      conversations: unknown[];
+    };
+    expect(lista.conversations).toEqual([
+      expect.objectContaining({ id: CONV_MID, queue_position: null, queue_position_unavailable: true }),
+    ]);
+  });
+
   it("IA ATENDENDO: assignee_kind='ai', sem nome, sem queue_position", async () => {
     const row = convRow({
       id: CONV_NEW,

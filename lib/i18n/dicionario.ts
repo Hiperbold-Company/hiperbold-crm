@@ -123,6 +123,7 @@ export const DICIONARIO: Traducoes = {
   "A cada N dias": { es: "Cada N días" },
   "Quantos dias entre um envio e outro": { es: "Cuántos días entre un envío y otro" },
   "Termina em (opcional)": { es: "Termina el (opcional)" },
+  "Data de término incompleta ou inválida.": { es: "Fecha de término incompleta o no válida.", en: "The end date is incomplete or invalid." },
   "Cada envio passa pelas mesmas regras do envio na hora: horário do canal, opt-out e janela de 24 horas. Fora da janela, sem modelo aprovado, aquele envio é pulado e a repetição segue.": { es: "Cada envío pasa por las mismas reglas del envío inmediato: horario del canal, opt-out y ventana de 24 horas. Fuera de la ventana, sin plantilla aprobada, ese envío se omite y la repetición sigue." },
   "Repete: {repeticao}, até {data}": { es: "Se repite: {repeticao}, hasta {data}" },
   "Repete: {repeticao}": { es: "Se repite: {repeticao}" },
@@ -12996,6 +12997,9 @@ export const DICIONARIO: Traducoes = {
   "contato(s) importado(s)": { es: "contacto(s) importado(s)" },
   "linha(s) com problema": { es: "fila(s) con problema" },
   "Não foi possível importar o arquivo.": { es: "No se pudo importar el archivo." },
+  "O CSV terminou com aspas abertas. Feche as aspas do campo e tente novamente.": { es: "El CSV terminó con comillas abiertas. Cierra las comillas del campo e inténtalo de nuevo." },
+  "Não foi possível copiar a imagem da campanha, então a cópia não foi criada. Tente novamente.": { es: "No se pudo copiar la imagen de la campaña, así que la copia no se creó. Inténtalo de nuevo." },
+  "A imagem da campanha original não existe mais. A cópia foi criada sem imagem.": { es: "La imagen de la campaña original ya no existe. La copia se creó sin imagen." },
   "Importar contatos de planilha": { es: "Importar contactos de una hoja de cálculo" },
   "Envie um arquivo .csv com cabeçalho — colunas reconhecidas: nome, telefone, email, cpf, nascimento, tags. Excel: use “Salvar como” → “CSV UTF-8”. Máximo de 500 linhas por arquivo.":
     {
@@ -32568,6 +32572,7 @@ export const DICIONARIO: Traducoes = {
   "Erro ao carregar a conexão.": { es: "Error al cargar la conexión.", en: "Error loading the connection." },
   "Muitas consultas em pouco tempo. Tente de novo em instantes.": { es: "Demasiadas consultas en poco tiempo. Inténtalo de nuevo en unos instantes.", en: "Too many queries in a short time. Try again in a moment." },
   "Não foi possível ler o catálogo do banco externo agora.": { es: "No fue posible leer el catálogo de la base externa ahora.", en: "Could not read the external database catalog right now." },
+  "Para mudar o host, a porta ou o usuário, informe de novo a senha do banco.": { es: "Para cambiar el host, el puerto o el usuario, escribe de nuevo la contraseña de la base de datos.", en: "To change the host, port or username, enter the database password again." },
   "Nada para atualizar.": { es: "Nada que actualizar.", en: "Nothing to update." },
   "Já existe uma conexão com este nome.": { es: "Ya existe una conexión con este nombre.", en: "There is already a connection with this name." },
   "Parâmetros de leitura inválidos.": { es: "Parámetros de lectura no válidos.", en: "Invalid read parameters." },

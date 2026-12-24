@@ -37,6 +37,20 @@ export const TETO_POR_ORGANIZACAO = 200;
 /** O PostgREST monta a lista do `in` dentro da URL, e URL tem fim. */
 export const TAMANHO_DO_LOTE = 100;
 
+/**
+ * Lê o histórico de avisos, tentando mais uma vez se a consulta falhar.
+ *
+ * A varredura age uma hora por dia: sem a segunda tentativa, uma falha de
+ * instante deixaria o lote sem aviso até o dia seguinte. Repete só a LEITURA; se
+ * ela falhar de novo, quem chama pula o lote. Falha nunca é "ainda não avisou".
+ */
+export async function lerHistoricoComNovaTentativa<T extends { error: unknown }>(
+  consultar: () => PromiseLike<T>,
+): Promise<T> {
+  const resultado = await consultar();
+  return resultado.error ? consultar() : resultado;
+}
+
 /** O relógio de parede da organização neste instante. */
 export function relogioDaOrganizacao(agora: Date, fuso: string): ReturnType<typeof partesNoFuso> {
   return partesNoFuso(agora, fuso);

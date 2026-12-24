@@ -7290,6 +7290,7 @@
   "A cada N dias": "每 N 天",
   "Quantos dias entre um envio e outro": "两次发送之间相隔几天",
   "Termina em (opcional)": "结束日期（可选）",
+  "Data de término incompleta ou inválida.": "结束日期不完整或无效。",
   "Cada envio passa pelas mesmas regras do envio na hora: horário do canal, opt-out e janela de 24 horas. Fora da janela, sem modelo aprovado, aquele envio é pulado e a repetição segue.": "每次发送都遵循与立即发送相同的规则：渠道时段、退订和 24 小时窗口。窗口关闭且没有已批准模板时，该次发送会被跳过，重复继续。",
   "Repete: {repeticao}, até {data}": "重复：{repeticao}，直到 {data}",
   "Repete: {repeticao}": "重复：{repeticao}",
@@ -8534,6 +8535,7 @@
   "Erro ao carregar a conexão.": "加载连接时出错。",
   "Muitas consultas em pouco tempo. Tente de novo em instantes.": "短时间内查询过多。请稍后再试。",
   "Não foi possível ler o catálogo do banco externo agora.": "暂时无法读取外部数据库目录。",
+  "Para mudar o host, a porta ou o usuário, informe de novo a senha do banco.": "要更改主机、端口或用户名，请重新输入数据库密码。",
   "Nada para atualizar.": "没有可更新的内容。",
   "Já existe uma conexão com este nome.": "已存在同名连接。",
   "Parâmetros de leitura inválidos.": "读取参数无效。",
@@ -8789,5 +8791,8 @@
   "não foram excluídos: têm negócio em aberto, compromisso na agenda ou outras fichas unidas.": "未被删除：存在未结商机、日程预约或其他已合并的资料。",
   "contato@suaempresa.com": "contact@yourcompany.com",
   "interno\nequipe\nfamilia": "内部\n团队\n家人",
-  "socio\nequipe": "合伙人\n团队"
+  "socio\nequipe": "合伙人\n团队",
+  "O CSV terminou com aspas abertas. Feche as aspas do campo e tente novamente.": "CSV 文件末尾有未闭合的引号。请闭合该字段的引号后重试。",
+  "Não foi possível copiar a imagem da campanha, então a cópia não foi criada. Tente novamente.": "无法复制活动图片，因此未创建副本。请重试。",
+  "A imagem da campanha original não existe mais. A cópia foi criada sem imagem.": "原活动的图片已不存在。副本已在没有图片的情况下创建。"
 }

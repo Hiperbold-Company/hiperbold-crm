@@ -11,7 +11,7 @@
  *      `..`, `//`, barra invertida, `%` e outra organização são recusados;
  *      linha antiga com caminho fora do prefixo continua atualizável por outra coluna;
  *   3. D-110: `ai-policy` não tem policy de escrita para authenticated, e a leitura
- *      de `lgpd-exports` é só do admin da organização.
+ *      de `lgpd-exports` é só do servidor (migration 1313).
  *
  * Roda via `pnpm test:db tests/invariants/midia-e-storage-isolamento.test.ts`.
  */
@@ -199,13 +199,16 @@ describe("D-110: buckets ai-policy e lgpd-exports", () => {
     expect(motivo).toContain("row-level security");
   });
 
-  it("lgpd-exports: agent e viewer não enxergam o export; admin enxerga (controle positivo)", () => {
+  it("lgpd-exports: nenhum papel enxerga o export pela sessão, nem o admin (1313); o servidor enxerga (controle positivo)", () => {
     const vistos = (quem: string) =>
       como(quem, `select count(*) from storage.objects where bucket_id = 'lgpd-exports' and name like '${ORG}/%';`)
         .split("\n")
         .pop();
     expect(vistos(VIEWER)).toBe("0");
     expect(vistos(AGENT)).toBe("0");
-    expect(vistos(ADMIN)).toBe("1");
+    expect(vistos(ADMIN)).toBe("0");
+    expect(
+      sql(`select count(*) from storage.objects where bucket_id = 'lgpd-exports' and name like '${ORG}/%';`),
+    ).toBe("1");
   });
 });

@@ -9,6 +9,7 @@ import { ok, fail, falhaInterna } from "@/lib/api/wrappers";
 import type { NextRequest } from "next/server";
 
 import { autorizarAdministracao, traducaoDe } from "@/lib/api/auth-dual-admin";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +43,8 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   if (sourceErr) return falhaInterna("internal_error", sourceErr, { requestId });
   if (!source) return fail("not_found", t("Fonte não encontrada."), 404, { requestId });
 
-  const { data, error } = await supabase
+  // O arquivo é só do servidor (migration 1314): lido depois do papel e da fonte conferidos, e preso à organização.
+  const { data, error } = await createAdminClient()
     .from("webhook_events_log")
     .select("id, created_at:received_at, valid_signature, payload_parsed, status")
     .eq("organization_id", activeOrg.orgId)

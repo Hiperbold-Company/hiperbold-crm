@@ -46,7 +46,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const TETO_CORPO_BYTES = 1024 * 1024;
+/** A Meta documenta cargas de até 3 MB. */
+const TETO_CORPO_BYTES = 4 * 1024 * 1024;
 /** Por IP: a Meta entrega em rajadas, mas de poucos IPs; folga larga. */
 const LIMITE_POR_IP_POR_MIN = 600;
 

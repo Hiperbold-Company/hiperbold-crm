@@ -470,3 +470,13 @@ describe("canal parceiro (mesma ingestão, pela entrada genérica)", () => {
     expect(arquivadas()[0]).toMatchObject({ error_message: "mensagem_nao_gravada" });
   });
 });
+
+describe("tamanho do corpo", () => {
+  it("lote de 8 MB assinado entra (a assinatura confere sobre o corpo cru); acima de 9 MB é 413", async () => {
+    const com = (id: string, mb: number) =>
+      JSON.stringify({ ...JSON.parse(mensagens(texto(id))), folga: "x".repeat(mb * 1024 * 1024) });
+    expect((await entregar(com("wamid.G", 8))).status).toBe(200);
+    expect((await entregar(com("wamid.H", 9))).status).toBe(413);
+    expect(gravadas()).toEqual(["wamid.G"]);
+  });
+});

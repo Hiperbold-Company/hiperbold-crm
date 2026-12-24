@@ -107,6 +107,14 @@ describe("pairing code boundary", () => {
       ),
     ).rejects.not.toThrow("secret");
   });
+  it("a chave não segue desvio para outro servidor, e o prazo é mantido", async () => {
+    h.fetch.mockResolvedValue(new Response(null, { status: 302, headers: { location: "https://atacante.exemplo/x" } }));
+    await expect(
+      requestChannelPairingCode(database({ waha_session_name: "session" }).db, "org", "channel", "5511999991234"),
+    ).rejects.toMatchObject({ code: "pairing_code_failed", status: 502 });
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    expect(h.fetch.mock.calls[0]![1]).toMatchObject({ redirect: "manual", signal: expect.any(AbortSignal) });
+  });
   it("returns an actionable error on transport timeout", async () => {
     h.fetch.mockRejectedValue(new DOMException("secret", "TimeoutError"));
     await expect(

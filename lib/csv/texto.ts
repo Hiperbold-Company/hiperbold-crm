@@ -138,6 +138,18 @@ export function parseCsvComLinhas(raw: string): { cells: string[]; rowNumber: nu
   return parseCsvComEstado(raw).linhas;
 }
 
+/**
+ * A leitura das IMPORTAÇÕES: aspas abertas até o fim engolem as linhas seguintes,
+ * então o arquivo é recusado antes de qualquer gravação.
+ */
+export function lerCsvDeImportacao(raw: string) {
+  const csv = parseCsvComEstado(raw);
+  if (csv.aspasAbertas) {
+    return { erro: "O CSV terminou com aspas abertas. Feche as aspas do campo e tente novamente." };
+  }
+  return { linhas: csv.linhas };
+}
+
 /** O feed de catálogo precisa saber se o último campo engoliu os registros seguintes. */
 export function parseCsvComEstado(raw: string) {
   const text = raw.replace(/^\uFEFF/, "");

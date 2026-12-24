@@ -41,6 +41,7 @@ import { validarConfigRedisRest } from "@/lib/redis-config";
 import { estadoDoServico } from "@/lib/system/batimento-app";
 import type { ServicoDeFundo } from "@/lib/system/batimento";
 import { urlDoSupabaseNoServidor } from "@/lib/supabase/url-do-servidor";
+import { buscarNoWaha } from "@/lib/waha/buscar-no-waha";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -393,14 +394,16 @@ async function checkWahaNoServico(): Promise<Check> {
     // /api/sessions valida conectividade E autenticação num tiro só. O WAHA Core não
     // expõe /api/health (daria 404 mesmo autenticado).
     const res = await withTimeout(
-      fetch(`${base.replace(/\/$/, "")}/api/sessions`, {
+      buscarNoWaha(`${base.replace(/\/$/, "")}/api/sessions`, {
         headers: env.WAHA_API_KEY ? { "X-Api-Key": env.WAHA_API_KEY } : {},
         cache: "no-store",
       }),
     );
     if (!res.ok) {
       return {
-        status: "down",
+        // Desvio para outro endereço: há quem responda, mas a chave não vai até lá.
+        // É endereço a corrigir (`degraded`), não serviço caído.
+        status: res.status < 400 ? "degraded" : "down",
         latency_ms: Date.now() - t0,
         error: `http_${res.status}`,
         reason: motivoDoStatusHttp(res.status),
@@ -421,9 +424,9 @@ async function checkWahaNoServico(): Promise<Check> {
 
 async function checkWaha(): Promise<Check> {
   const check = await checkWahaNoServico();
-  // Só a QUEDA é relativizada. "Não configurado" já sai como degraded e não
-  // derruba o health, e não vale uma ida ao banco.
-  if (check.status !== "down") return check;
+  // Só a FALHA (queda ou desvio) é relativizada. "Não configurado" já sai como
+  // degraded e não derruba o health, e não vale uma ida ao banco.
+  if (check.status === "ok" || check.reason === "nao_configurado") return check;
   if (await canalPorQrEmUso()) return check;
   return { status: "ok", latency_ms: check.latency_ms, reason: "sem_conexao_ativa" };
 }

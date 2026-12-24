@@ -8,6 +8,58 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.35.5] — 2026-12-24
+
+### Alterado
+
+- **Mudar o endereço do banco externo pede a senha de novo** Em Integração de dados, ao trocar o host, a porta ou o usuário de uma conexão já salva, o sistema pede a senha do banco outra vez. Assim a senha guardada nunca é enviada para um endereço diferente daquele em que foi cadastrada. Mudar o nome, os limites ou desativar a conexão continua sem pedir a senha.
+
+### Corrigido
+
+- **A anotação do cliente não perde o que é digitado enquanto salva** No Chat, o que a pessoa escrevia na anotação do cliente enquanto o salvar anterior ainda estava em andamento sumia quando ele terminava. Agora o texto fica no campo, pronto para salvar de novo. Não é preciso mudar nada para atualizar.
+
+- **Campanha respeita todas as recusas de marketing** A campanha lia no máximo mil recusas de marketing registradas pela plataforma, e quem vinha depois podia receber de novo. Agora a lista é lida inteira. Não é preciso mudar nada para atualizar.
+
+- **Contato em outra campanha é reconhecido em listas grandes** Com mais de mil destinatários em campanhas não concluídas, parte dos contatos deixava de aparecer como já comprometida e podia entrar em duas campanhas. Agora a conferência lê todos. Não é preciso mudar nada para atualizar.
+
+- **Os campos do negócio no Chat acompanham o que foi mudado por outra pessoa** Na lateral do Chat, os campos do funil continuavam mostrando o valor antigo depois que outra pessoa ou o agente de IA os mudava. Agora eles mostram o valor novo, sem apagar o que você está digitando, e o salvar leva só o que você mudou. Não é preciso mudar nada para atualizar.
+
+- **Campos do tipo de agendamento aparecem inteiros no painel de edição** Ao editar um tipo de agendamento no painel lateral, os campos Nome e Preço padrão apareciam espremidos e sobrepostos. Agora cada campo ocupa a largura do painel, e as três colunas só aparecem quando há espaço para elas. Não é preciso fazer nada.
+
+- **O agente de IA não trava ao tentar de novo uma resposta** Quando o agente terminava um atendimento sem responder, a segunda tentativa podia ser recusada pelo provedor de IA em modelos da Anthropic com raciocínio. Agora ela é enviada no formato aceito. Os modelos Claude Sonnet 5.6 e Opus 5.6 também passam a ter o custo calculado. Não é preciso mudar nada para atualizar.
+
+- **Duplicar campanha leva a imagem junto** A cópia de uma campanha saía sem a imagem. Agora ela ganha uma cópia própria do arquivo. Se a imagem não puder ser copiada por uma falha passageira, a duplicação é recusada e a tela explica o motivo. Se o arquivo original já tiver sido apagado, a cópia é criada sem a imagem, com um aviso. Não é preciso mudar nada para atualizar.
+
+- **Uma falha ao consultar avisos anteriores não repete automações de aniversário, de data e de tempo parado** Se a consulta aos avisos já enviados falhar, o sistema tenta mais uma vez. Se falhar de novo, só aquele grupo fica sem aviso na rodada, em vez de receber a mensagem repetida. Vale para aniversário, data de um campo do negócio, tempo sem mensagem e tempo na mesma etapa; nestes dois últimos, o grupo é avaliado de novo na rodada seguinte, e um histórico longo de avisos agora é lido até o fim.
+
+- **O negócio levado para outro funil não conta como perda na taxa por etapa nem na análise do funil** Quando a troca de funil encerra o negócio na origem e abre uma cópia no destino, esse encerramento não é uma perda. Agora a taxa de ganho por etapa, a conversão entre etapas e o resultado por origem da análise do funil deixam esse encerramento de fora, como já faziam os relatórios de Desempenho e de Perdas.
+
+- **Importar negócios usa a ficha que ficou depois da união** Na importação de negócios, um telefone que pertencia a uma ficha já unida podia ligar o negócio à ficha antiga. Agora o negócio vai para a ficha que ficou. Não é preciso mudar nada para atualizar.
+
+- **Importação recusa planilha CSV com aspas abertas** Uma célula com aspas sem fechamento juntava as linhas seguintes e deixava registros de fora sem aviso. Agora a importação de contatos, negócios, empresas, produtos e listas de prospecção recusa o arquivo e pede para fechar as aspas. Células com quebra de linha e aspas fechadas continuam valendo. Não é preciso mudar nada para atualizar.
+
+- **O lembrete da agenda não sai duas vezes depois de uma remarcação** Quando um compromisso era remarcado depois do lembrete e duas rodadas de envio aconteciam ao mesmo tempo, o cliente podia receber o mesmo aviso duas vezes. Agora só uma rodada envia. O lembrete também não sai mais se o compromisso for cancelado ou remarcado no instante do envio, e a remarcação continua gerando o lembrete do novo horário.
+
+- **Mensagens com texto muito longo não deixam o sistema lento** Uma mensagem com milhares de espaços depois de um pedido para parar, ou um erro muito longo devolvido pelo canal, ocupava o sistema por vários segundos. Agora são lidos na hora, com o mesmo resultado. Não é preciso mudar nada para atualizar.
+
+- **Pedidos de horário vencidos voltam a liberar a agenda** O pedido de agendamento que ninguém confirmava dentro do prazo continuava segurando o horário, porque o cancelamento automático era recusado. Agora ele é cancelado e o horário volta a ficar livre, mesmo quando há muitos outros pedidos aguardando. Na primeira rodada depois da atualização, os pedidos antigos que já passaram do prazo são cancelados de uma vez.
+
+- **Uma falha ao ler a fila de atendimento não aparece mais como fila vazia nem como posição 1** Quando a leitura da fila falhava, a passagem para humano dizia que a conversa era a primeira, e o resumo da fila para o agente de IA dizia que não havia ninguém esperando. Agora a posição vem vazia, o resumo informa a falha, e a aba Fila continua mostrando as conversas, só sem o número de ordem naquele momento.
+
+- **Mensagem repetida não fica sem fim quando a data de término está incompleta** Ao agendar uma mensagem que se repete, uma data de término preenchida pela metade (ou uma data que não existe) era ignorada, e a repetição ficava sem fim. Agora a tela avisa e pede para completar ou apagar a data. Não é preciso mudar nada para atualizar.
+
+- **Mais proteção para senhas, avisos e histórico guardados no sistema** As senhas e chaves das conexões, a memória da IA sobre cada contato, os avisos da Central e o pacote de dados da LGPD agora só são acessados pelo próprio sistema, depois de conferir quem pediu. Antes, quem tinha um login na empresa ainda conseguia alcançar parte disso por fora das telas. Nas telas nada muda: cada pessoa continua fazendo o que já fazia.
+
+- **Conexões mais protegidas com o banco, nos arquivos recebidos e nos avisos de outros sistemas** A conexão com o banco na nuvem do Supabase agora vai sempre criptografada. Banco próprio, local ou de outro provedor conecta como antes, e quem já escolheu o modo de criptografia no endereço do banco continua com a escolha.
+
+  Ao baixar uma foto, um áudio, um vídeo ou um documento recebido, o sistema confere cada redirecionamento, não manda a chave da conexão para outro servidor, nem quando o endereço do arquivo vem adulterado, e limita tamanho e tempo. Todas as chamadas ao WAHA (QR Code, código de pareamento, envio, reenvio, gestão das conexões e verificação de saúde) seguem a mesma regra da chave; quem redireciona de http para https no mesmo endereço continua funcionando.
+
+  A foto de produto no PDF da proposta segue a mesma regra: foto que não é JPG ou PNG, ou que passa de 5 MB, sai como item sem foto, e a proposta é enviada normalmente.
+
+  Avisos recebidos de outros sistemas têm tamanho máximo: 9 MB no WhatsApp, 5 MB no canal da instalação, 4 MB no Instagram e no Messenger e 1 MB em lojas e cobrança. Não é preciso mudar nada para atualizar.
+
+- **A taxa de ganho por etapa conta os negócios fechados pelos botões Ganhar e Perder** A taxa de ganho sugerida em cada etapa (Configurações › Funis) e a conversão entre etapas só contavam o negócio arrastado ou movido em lote até a etapa de ganho ou de perda. O negócio fechado pelos botões Ganhar e Perder, ou pelo agente de IA, ficava de fora, como se ainda estivesse aberto. Agora todos contam, uma vez cada, inclusive os que já foram fechados. As taxas podem mudar ao abrir a tela; a probabilidade que você já gravou numa etapa não muda sozinha.
+
 ## [2.35.4] — 2026-12-23
 
 ### Corrigido
@@ -16335,7 +16387,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.4...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.5...HEAD
+[2.35.5]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.4...v2.35.5
 [2.35.4]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.3...v2.35.4
 [2.35.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.2...v2.35.3
 [2.35.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.1...v2.35.2

@@ -60,7 +60,7 @@ async function main(): Promise<void> {
   }));
   const origem = await abrir(createServer((req, res) => {
     void (async () => {
-      if (req.method === "GET" && req.url === "/audio.ogg") {
+      if (req.method === "GET" && req.url === "/api/files/e2e/audio.ogg") {
         assert.equal(req.headers["x-api-key"], "e2e-canal-sintetico-3408");
         downloadsDoCanal++;
         res.writeHead(200, { "content-type": "audio/ogg; codecs=opus", "content-length": ogg.length });
@@ -138,7 +138,7 @@ async function main(): Promise<void> {
       timestamp: Math.floor(Date.now() / 1000),
       type: "ptt",
       hasMedia: true,
-      media: { url: `${origem}/audio.ogg`, mimetype: "audio/ogg; codecs=opus", filename: null },
+      media: { url: `${origem}/api/files/e2e/audio.ogg`, mimetype: "audio/ogg; codecs=opus", filename: null },
     },
   }, randomUUID());
   const { data: msg, error: eMsg } = await admin.from("messages")

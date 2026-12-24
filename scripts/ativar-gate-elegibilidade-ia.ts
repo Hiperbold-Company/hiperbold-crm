@@ -46,6 +46,7 @@
  */
 import pg from "pg";
 
+import { tlsDaNuvemDoSupabase } from "../lib/agent-engine/db/pool";
 import { carregarEnvLocal, credenciaisSupabaseDeTeste, anunciarDestino } from "./lib/env-de-teste";
 import {
   metadataComGate,
@@ -84,7 +85,7 @@ if (DB_URL === "") {
   console.error("\n❌ SUPABASE_DB_URL ausente — este script fala direto com o Postgres.\n");
   process.exit(2);
 }
-const pool = new pg.Pool({ connectionString: DB_URL, max: 3 });
+const pool = new pg.Pool({ connectionString: DB_URL, max: 3, ssl: tlsDaNuvemDoSupabase(DB_URL) });
 
 const RAIZ = process.cwd();
 const TTL_MS = ttlDaAutorizacaoMs(process.env);

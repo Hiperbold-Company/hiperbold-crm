@@ -101,22 +101,39 @@ function fakeSupabase(dados: Record<string, Linha[]>, rpc: Resposta, erroEm?: st
         const base = linhasDe(dados, tabela).filter((l) => filtros.every((f) => f(l)));
         const fatia = faixa ? base.slice(faixa[0], faixa[1] + 1) : base;
         return {
-          data: fatia.slice(0, MAX_ROWS),
+          // Só as colunas pedidas, como o PostgREST: coluna esquecida no `select` falta aqui.
+          data: fatia
+            .slice(0, MAX_ROWS)
+            .map((l) => Object.fromEntries(Object.entries(l).filter(([c]) => pedidas.includes(c)))),
           count: pediuCount ? base.length : null,
           error: null,
         };
       };
 
       const builder: Record<string, unknown> = {};
-      builder.select = (_colunas: string, opcoes?: { count?: string }) => {
+      let pedidas: string[] = [];
+      builder.select = (colunas: string, opcoes?: { count?: string }) => {
         pediuCount = opcoes?.count === "exact";
         registro.contou = pediuCount;
+        pedidas = colunas.split(",").map((c) => c.trim());
         return builder;
       };
       builder.eq = (coluna: string, valor: unknown) => {
         registro.filtros.push([coluna, valor]);
         // Coluna ausente no dataset (ex.: `organization_id` de teste) não filtra.
         filtros.push((l) => !(coluna in l) || l[coluna] === valor);
+        return builder;
+      };
+      builder.in = (coluna: string, valores: readonly unknown[]) => {
+        registro.filtros.push([`${coluna} in`, [...valores]]);
+        filtros.push((l) => !(coluna in l) || valores.includes(l[coluna]));
+        return builder;
+      };
+      // `payload->>chave is null`: chave ausente é NULL, como no Postgres.
+      builder.is = (coluna: string, valor: null) => {
+        registro.filtros.push([`${coluna} is`, valor]);
+        const [coluna_, chave] = coluna.split("->>") as [string, string];
+        filtros.push((l) => ((l[coluna_] as Linha | undefined)?.[chave] ?? null) === valor);
         return builder;
       };
       builder.gte = (coluna: string, valor: unknown) => {
@@ -330,7 +347,8 @@ describe("GET /api/v1/metrics/funil", () => {
     const atividades = consultas.find((c) => c.tabela === "crm_lead_activities");
     expect(atividades?.filtros).toEqual([
       ["organization_id", ORG_ID],
-      ["type", "stage_changed"],
+      ["type in", ["stage_changed", "demand_closed"]],
+      ["payload->>demanda_id is", null],
       ["performed_at >=", "2026-09-01T00:00:00.000Z"],
       ["performed_at <", "2026-10-01T00:00:00.000Z"],
     ]);
@@ -666,6 +684,43 @@ describe("GET /api/v1/metrics/funil", () => {
     expect(valores.unico.negocios).toBe(1);
     expect(valores.recorrente_mensal.centavos).toBe(0);
     expect(valores.negocios_com_recorrencia).toBe(0);
+  });
+
+  it("fecho pelo botão entra na conversão; ida para outro funil não conta como perda", async () => {
+    permitido();
+    const quando = "2026-09-15T10:00:00.000Z";
+    const fecho = (lead_id: string, payload: Linha): Linha => ({
+      lead_id,
+      type: "demand_closed",
+      payload,
+      performed_at: quando,
+    });
+    const encerrado = { closed_at: quando, stage_id: "P", status: "lost" };
+    const { client } = fakeSupabase(
+      {
+        crm_stages: [...ETAPAS, { id: "P", name: "Perdido", pipeline_id: "f1", position: 3 }],
+        crm_pipelines: FUNIS,
+        crm_leads: [
+          lead("perdido", { ...encerrado, lost_reason: "price" }),
+          lead("levado", { ...encerrado, lost_reason: "moved_to_another_pipeline" }),
+        ],
+        crm_lead_activities: [
+          fecho("perdido", { desfecho: "lost", from_stage_id: "B", to_stage_id: "P" }),
+          fecho("levado", { desfecho: "lost", from_stage_id: "B", to_stage_id: "P", to_pipeline_id: "f2" }),
+          fecho("perdido", { desfecho: "resolvida", demanda_id: "d1" }),
+        ],
+      },
+      RPC_OK,
+    );
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    const corpo = ((await (await chamar()).json()) as { data: Record<string, unknown> }).data;
+    const etapas = (corpo.conversao as { etapas: Array<Record<string, unknown> & { etapa: { id: string } }> }).etapas;
+    expect(etapas.find((l) => l.etapa.id === "B")).toMatchObject({ entraram: 2, passaram: 1 });
+    expect(etapas.find((l) => l.etapa.id === "P")).toMatchObject({ entraram: 1, desvios: 0 });
+    expect((corpo.origem as { linhas: unknown[] }).linhas).toEqual([
+      expect.objectContaining({ status: "lost", quantidade: 1 }),
+    ]);
   });
 
   it("leitura recusada para quem não é agent", async () => {

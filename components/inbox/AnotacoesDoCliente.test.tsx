@@ -8,7 +8,7 @@
  *  4. no 409 (outra pessoa salvou no meio) a tela relê e o próximo salvar parte
  *     da anotação nova, mantendo o texto digitado.
  */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const estado = vi.hoisted(() => ({
@@ -129,5 +129,26 @@ describe("Anotações do cliente — apagar o texto", () => {
 
     await waitFor(() => expect(estado.atualizar).toHaveBeenCalled());
     expect(estado.atualizar).toHaveBeenCalledWith({ anotacao: { texto: "   ", anterior: "Antiga." } });
+  });
+});
+
+describe("Anotações do cliente — digitar enquanto grava", () => {
+  it("o que foi digitado durante a gravação fica no campo, e o próximo salvar parte do que foi gravado", async () => {
+    let terminar!: (v: unknown) => void;
+    estado.atualizar.mockReturnValueOnce(new Promise((resolve) => { terminar = resolve; })).mockResolvedValueOnce({});
+    render(<AnotacoesDoCliente contactId={CONTATO} podeEditar />);
+
+    fireEvent.click(screen.getByTestId("adicionar-anotacao"));
+    fireEvent.change(screen.getByTestId("texto-da-anotacao"), { target: { value: "Primeira parte." } });
+    fireEvent.click(screen.getByTestId("salvar-anotacao"));
+    fireEvent.change(screen.getByTestId("texto-da-anotacao"), { target: { value: "Primeira parte. E a segunda." } });
+    await act(async () => terminar({ data: { custom_fields: { diag_observacoes: "Primeira parte." } } }));
+
+    expect((screen.getByTestId("texto-da-anotacao") as HTMLTextAreaElement).value).toBe("Primeira parte. E a segunda.");
+    fireEvent.click(screen.getByTestId("salvar-anotacao"));
+    await waitFor(() => expect(estado.atualizar).toHaveBeenCalledTimes(2));
+    expect(estado.atualizar).toHaveBeenNthCalledWith(2, {
+      anotacao: { texto: "Primeira parte. E a segunda.", anterior: "Primeira parte." },
+    });
   });
 });

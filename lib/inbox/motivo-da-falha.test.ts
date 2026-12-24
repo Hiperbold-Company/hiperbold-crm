@@ -152,3 +152,15 @@ describe("motivoDaFalhaDaMensagem: o texto cru do canal não aparece", () => {
     expect(motivo(null, null)).toBe(GENERICA);
   });
 });
+
+describe("motivoDaFalhaDaMensagem: texto longo de fora não trava", () => {
+  // Teto folgado: a regex antiga levava segundos nestas duas formas.
+  it.each([
+    ["host sem porta repetido", "a.".repeat(50_000)],
+    ["quebras de linha", `x${"\n".repeat(50_000)}x`],
+  ])("%s termina rápido", (_nome, texto) => {
+    const inicio = performance.now();
+    motivo(null, texto);
+    expect(performance.now() - inicio).toBeLessThan(500);
+  });
+});

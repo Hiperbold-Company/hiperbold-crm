@@ -13,9 +13,9 @@ import { describe, expect, it } from "vitest";
 import { motivoDoErro, sql } from "./psql-transporte";
 
 const TABELAS = [
-  { tabela: "channel_sessions", token: "webhook_path_token" },
-  { tabela: "webhook_sources", token: "path_token" },
-  { tabela: "tenant_integrations", token: "webhook_path_token" },
+  { tabela: "channel_sessions", token: "webhook_path_token", segredos: ["meta_token_encrypted", "meta_webhook_override_uri"] },
+  { tabela: "webhook_sources", token: "path_token", segredos: ["secret_encrypted"] },
+  { tabela: "tenant_integrations", token: "webhook_path_token", segredos: ["oauth_access_token_encrypted"] },
 ] as const;
 
 /** Roda `consulta` como `authenticated` numa transação que sempre desfaz. */
@@ -37,7 +37,14 @@ function recusa(consulta: string): string {
   return "";
 }
 
-describe.each(TABELAS)("0948: $tabela", ({ tabela, token }) => {
+describe.each(TABELAS)("0948: $tabela", ({ tabela, token, segredos }) => {
+  it.each(segredos)("1313/1314: authenticated também não lê %s; o service_role lê", (segredo) => {
+    expect(recusa(`select ${segredo} from public.${tabela} limit 1;`)).toContain("permission denied");
+    expect(() =>
+      sql(`begin; set local role service_role; select ${segredo} from public.${tabela} limit 1; rollback;`),
+    ).not.toThrow();
+  });
+
   it(`authenticated não lê ${token}`, () => {
     expect(recusa(`select ${token} from public.${tabela} limit 1;`)).toContain("permission denied");
   });
@@ -60,12 +67,13 @@ describe.each(TABELAS)("0948: $tabela", ({ tabela, token }) => {
     ).not.toThrow();
   });
 
-  it("nenhuma coluna da tabela ficou de fora do grant além do token (coluna nova precisa de decisão)", () => {
+  it("nenhuma coluna da tabela ficou de fora do grant além do token e dos segredos (coluna nova precisa de decisão)", () => {
     const sobra = sql(`
       select coalesce(string_agg(a.attname, ',' order by a.attnum), '')
         from pg_attribute a
        where a.attrelid = 'public.${tabela}'::regclass and a.attnum > 0 and not a.attisdropped
-         and a.attname <> '${token}'
+         and a.attname not in ('${token}', 'meta_webhook_override_uri')
+         and a.attname !~ '_encrypted$'
          and not has_column_privilege('authenticated', 'public.${tabela}', a.attname, 'select');
     `);
     expect(sobra, "coluna sem SELECT para authenticated: entre no grant da 0948 ou decida que é segredo").toBe("");

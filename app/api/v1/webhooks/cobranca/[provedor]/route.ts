@@ -18,6 +18,7 @@ import type { NextRequest } from "next/server";
 import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { segredoDoWebhook } from "@/lib/cobranca/configuracao";
+import { lerCorpoDaRequisicao, TETO_DO_AVISO } from "@/lib/http/corpo-com-limite";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 import { adaptador } from "@/lib/cobranca/provedores";
 import type { SinalDoWebhook } from "@/lib/cobranca/provedores/contrato";
@@ -28,7 +29,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
-const LIMITE_DO_CORPO = 1_048_576;
 const RECUSAS_POR_MINUTO = 120;
 /** Avisos VÁLIDOS do Asaas de cliente que não existe aqui, por IP: o teto do token vazado. */
 const DESCONHECIDOS_POR_MINUTO = 120;
@@ -51,13 +51,10 @@ export async function POST(req: NextRequest, { params }: Rota) {
   // que quem chamou quisesse.
   const assinatura = provedor === "stripe" ? req.headers.get("stripe-signature") : null;
 
-  if (Number(req.headers.get("content-length") ?? "0") > LIMITE_DO_CORPO) {
-    return fail("payload_too_large", "Aviso grande demais.", 413, { requestId });
-  }
-  const corpo = await req.text();
-  if (Buffer.byteLength(corpo, "utf8") > LIMITE_DO_CORPO) {
-    return fail("payload_too_large", "Aviso grande demais.", 413, { requestId });
-  }
+  // Em fluxo: `req.text()` lia o corpo inteiro antes de o tamanho ser olhado.
+  const corpoLido = await lerCorpoDaRequisicao(req, TETO_DO_AVISO);
+  if (!corpoLido.ok) return fail("payload_too_large", "Aviso grande demais.", 413, { requestId });
+  const corpo = corpoLido.texto;
 
   const sinal = adaptador(provedor).verificarWebhook(corpo, req.headers, segredo, new Date());
   if (!sinal) {

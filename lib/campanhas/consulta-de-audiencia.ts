@@ -677,24 +677,68 @@ export async function campanhasQuePrendem(
   );
   if (porId.size === 0) return presos;
 
-  let destinos = admin
-    .from("campaign_recipients")
-    .select("contact_id, campaign_id, created_at")
-    .eq("organization_id", organizationId)
-    .in("campaign_id", [...porId.keys()])
-    // Ordem crescente: quem entrou primeiro é quem a legenda nomeia.
-    .order("created_at", { ascending: true });
-  if (opts.contactIds) destinos = destinos.in("contact_id", [...opts.contactIds]);
-  const { data, error: erroDest } = await destinos;
-  if (erroDest) throw new Error(`audiência: comprometidos — ${erroDest.message}`);
+  const linhas = await lerDestinatarios<{ contact_id: string; campaign_id: string }>(
+    () => {
+      let destinos = admin
+        .from("campaign_recipients")
+        .select("id, contact_id, campaign_id, created_at")
+        .eq("organization_id", organizationId)
+        .in("campaign_id", [...porId.keys()]);
+      if (opts.contactIds) destinos = destinos.in("contact_id", [...opts.contactIds]);
+      return destinos;
+    },
+    "comprometidos",
+  );
 
-  for (const linha of (data ?? []) as Array<{ contact_id: string; campaign_id: string }>) {
+  // Ordem crescente: quem entrou primeiro é quem a legenda nomeia.
+  for (const linha of linhas) {
     if (presos.has(linha.contact_id)) continue;
     const campanha = porId.get(linha.campaign_id);
     if (!campanha) continue;
     presos.set(linha.contact_id, { id: campanha.id, nome: campanha.name, status: campanha.status });
   }
   return presos;
+}
+
+/**
+ * TODOS os destinatários da consulta, em ordem (`created_at`, `id`): o PostgREST
+ * corta cada resposta em `max_rows`, então só a página VAZIA prova o fim. Erro em
+ * qualquer página LANÇA: meia lista deixaria passar quem não pode receber.
+ *
+ * `consulta` monta a consulta do zero a cada página, com o `select` trazendo
+ * `id` e `created_at`.
+ */
+async function lerDestinatarios<T>(
+  consulta: () => {
+    order(coluna: string, opcoes: { ascending: boolean }): unknown;
+  },
+  rotulo: string,
+): Promise<T[]> {
+  type Linha = T & CursorDeLeitura;
+  interface Pagina extends PromiseLike<{ data: Linha[] | null; error: { message: string } | null }> {
+    order(coluna: string, opcoes: { ascending: boolean }): Pagina;
+    limit(quantas: number): Pagina;
+    or(filtro: string): Pagina;
+  }
+  const linhas: Linha[] = [];
+  let cursor: CursorDeLeitura | null = null;
+  for (;;) {
+    let pagina = (consulta() as unknown as Pagina)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .limit(PAGINA_DO_POSTGREST);
+    if (cursor) pagina = pagina.or(filtroDepoisDoCursor(cursor, "asc"));
+    const { data, error } = await pagina;
+    if (error) throw new Error(`audiência: ${rotulo} — ${error.message}`);
+    if (!data || data.length === 0) return linhas;
+    const ultima: Linha = data[data.length - 1]!;
+    const novo: CursorDeLeitura = { created_at: ultima.created_at, id: ultima.id };
+    if (cursor && !avancou(cursor, novo, "asc")) {
+      throw new Error("audiência: audiencia_page_did_not_advance");
+    }
+    cursor = novo;
+    linhas.push(...data);
+  }
 }
 
 function ordinal(a: string, b: string): number {
@@ -722,13 +766,15 @@ export async function contatosQueRecusaramMarketingNaPlataforma(
   admin: SupabaseClient,
   organizationId: string,
 ): Promise<Set<string>> {
-  const { data, error } = await admin
-    .from("campaign_recipients")
-    .select("contact_id")
-    .eq("organization_id", organizationId)
-    .eq("status", "failed")
-    .or("last_error_code.eq.131050,last_error_detail.like.131050*")
-    .limit(10_000);
-  if (error) throw new Error(`audiência: recusas de marketing na plataforma — ${error.message}`);
-  return new Set(((data ?? []) as Array<{ contact_id: string }>).map((l) => l.contact_id));
+  const linhas = await lerDestinatarios<{ contact_id: string }>(
+    () =>
+      admin
+        .from("campaign_recipients")
+        .select("id, contact_id, created_at")
+        .eq("organization_id", organizationId)
+        .eq("status", "failed")
+        .or("last_error_code.eq.131050,last_error_detail.like.131050*"),
+    "recusas de marketing na plataforma",
+  );
+  return new Set(linhas.map((l) => l.contact_id));
 }

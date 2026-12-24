@@ -35,6 +35,17 @@ vi.mock("@/lib/auth/require-role", () => ({
   }),
 }));
 vi.mock("@/lib/audit", () => ({ audit: async () => undefined }));
+// A conferência lê a fonte pelo servidor: `secret_encrypted` não é legível pela sessão (migration 1314).
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => {
+    const cadeia: Record<string, unknown> = {
+      select: () => cadeia,
+      eq: () => cadeia,
+      maybeSingle: async () => ({ data: rota.fonte, error: null }),
+    };
+    return { from: () => cadeia };
+  },
+}));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => {
     const cadeia: Record<string, unknown> = {

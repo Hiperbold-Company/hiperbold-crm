@@ -98,25 +98,25 @@ const MAPA: Record<string, readonly string[]> = {
   crm_lead_scores: SO_LE,
   demanda_conversas: SO_LE,
   demandas: SO_LE,
-  external_db_connections: DML,
+  external_db_connections: NADA, // Hiperbold (1313, 1314): leitura por coluna, sem a senha; grava o servidor.
   financial_accounts: DML,
   financial_entries: DML,
   lead_field_proposals: DML,
-  meta_templates: DML,
+  meta_templates: SO_LE, // Hiperbold (1313): quem grava o espelho da Meta é o servidor.
   org_guardrail_layers: DML,
   org_voice_calls: DML,
   payment_methods: DML,
   phone_numbers: DML,
   recurring_entries: DML,
   voice_calls: DML,
-  voip_trunk_settings: DML,
+  voip_trunk_settings: NADA, // Hiperbold (1313, 1314): leitura por coluna, sem a senha; grava o servidor.
   // Hiperbold (0948, D-128; reafirmado pela 0992): a leitura é por coluna e não inclui
   // `path_token`; `revoke all` da 9037 apagaria esse recorte.
   webhook_sources: ESCREVE_SEM_LER_A_TABELA,
   automation_rule_runs: DML, // excesso declarado: ver EXCESSO_DECLARADO
   calendar_locations: LE_E_CRIA,
   calendar_connection_calendars: SO_LE,
-  calendar_connections: SO_LE,
+  calendar_connections: NADA, // Hiperbold (1313): só a leitura por coluna, sem os tokens do Google.
   calendar_resources: SO_LE,
   calendar_service_blocks: SO_LE,
   calendar_service_calendar_sources: SO_LE,
@@ -136,6 +136,14 @@ const MAPA: Record<string, readonly string[]> = {
   system_version: NADA,
 };
 const TABELAS = Object.keys(MAPA).sort();
+
+/** Hiperbold: tabelas que a sessão lê coluna a coluna, e as colunas fechadas de cada uma (0948, 1313, 1314). */
+const FECHADAS_NA_LEITURA_POR_COLUNA: Record<string, readonly string[]> = {
+  calendar_connections: ["oauth_access_token_encrypted", "oauth_refresh_token_encrypted"],
+  external_db_connections: ["password_encrypted", "password_iv", "password_tag"],
+  voip_trunk_settings: ["password_encrypted", "password_iv", "password_tag"],
+  webhook_sources: ["path_token", "secret_encrypted"],
+};
 
 /** Criadas pelo apêndice sem `grant` próprio, de propósito — cada uma com o porquê. */
 const EXCECOES: Record<string, string> = {
@@ -218,36 +226,36 @@ function blocoDoApendice(): string {
 }
 
 /**
- * Hiperbold: o bloco da 0992 que repõe, depois da 9037, as restrições do fork nas tabelas do
- * mapa (escrita só do servidor em quatro delas, leitura por coluna em `webhook_sources`). Extraído
- * do baseline (última ocorrência, a que vale), não copiado. A atualização roda os dois, nessa ordem.
+ * Hiperbold: os blocos da 0992, da 1313 e da 1314 que repõem, depois da 9037, as restrições do fork
+ * nas tabelas do mapa (escrita só do servidor, leitura por coluna). Extraídos do baseline (última
+ * ocorrência, a que vale), não copiados. A atualização roda todos, nessa ordem.
  */
 function blocoDoFork(): string {
-  const abre = "do $hb_0992_grants$";
-  const fecha = "$hb_0992_grants$;";
-  const inicio = SQL_DO_BASELINE.lastIndexOf(abre);
-  if (inicio === -1) throw new Error(`bloco ${abre} da 0992 não encontrado no baseline.`);
-  const fim = SQL_DO_BASELINE.indexOf(fecha, inicio);
-  if (fim === -1) throw new Error(`fim do bloco ${abre} não encontrado no baseline.`);
-  return SQL_DO_BASELINE.slice(inicio, fim + fecha.length);
+  return ["hb_0992_grants", "hb_1313_grants", "hb_1314_grants"]
+    .map((rotulo) => {
+      const abre = `do $${rotulo}$`;
+      const fecha = `$${rotulo}$;`;
+      const inicio = SQL_DO_BASELINE.lastIndexOf(abre);
+      if (inicio === -1) throw new Error(`bloco ${abre} não encontrado no baseline.`);
+      const fim = SQL_DO_BASELINE.indexOf(fecha, inicio);
+      if (fim === -1) throw new Error(`fim do bloco ${abre} não encontrado no baseline.`);
+      return SQL_DO_BASELINE.slice(inicio, fim + fecha.length);
+    })
+    .join("\n");
 }
 
-/** A leitura por coluna de `webhook_sources` para `authenticated`: todas menos `path_token`. */
-function leituraDeWebhookSources(db: string): string {
-  return psql(
-    db,
-    `select (count(*) filter (where has_column_privilege('authenticated', 'public.webhook_sources', attname, 'select')))::text
-         || '|' || (count(*) filter (where attname <> 'path_token'))::text
-         || '|' || has_column_privilege('authenticated', 'public.webhook_sources', 'path_token', 'select')::text
-       from pg_attribute
-      where attrelid = 'public.webhook_sources'::regclass and attnum > 0 and not attisdropped;`,
-  );
-}
-
-function confereLeituraDeWebhookSources(db: string): void {
-  const [lidas, semToken, token] = leituraDeWebhookSources(db).split("|");
-  expect(lidas, "authenticated lê exatamente as colunas de webhook_sources menos path_token").toBe(semToken);
-  expect(token, "authenticated não lê webhook_sources.path_token").toBe("false");
+/** As colunas que `authenticated` NÃO lê são exatamente as declaradas: nem uma a mais, nem uma a menos. */
+function confereLeituraPorColuna(db: string): void {
+  for (const [tabela, fechadas] of Object.entries(FECHADAS_NA_LEITURA_POR_COLUNA)) {
+    const semLeitura = psql(
+      db,
+      `select attname from pg_attribute
+        where attrelid = 'public.${tabela}'::regclass and attnum > 0 and not attisdropped
+          and not has_column_privilege('authenticated', attrelid, attname, 'select')
+        order by attname;`,
+    );
+    expect(semLeitura.split("\n"), `colunas de ${tabela} fechadas à sessão`).toEqual([...fechadas].sort());
+  }
 }
 
 // ── banco ───────────────────────────────────────────────────────────────────────
@@ -309,7 +317,8 @@ function colunasComAcl(db: string): string {
     `select count(*) from pg_attribute at
        join pg_class c on c.oid = at.attrelid
        join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
-      where c.relname in (${LISTA_SQL}) and c.relname <> 'webhook_sources' and at.attacl is not null;`,
+      where c.relname in (${LISTA_SQL}) and c.relname not in (${Object.keys(FECHADAS_NA_LEITURA_POR_COLUNA).map((t) => `'${t}'`).join(",")})
+        and at.attacl is not null;`,
   );
 }
 
@@ -378,14 +387,14 @@ describe("grants explícitos das tabelas do apêndice (9037)", () => {
     ).toBe("1");
     expect(aclMedido(BANCO_UMA_APLICACAO)).toEqual(aclEsperado());
     expect(colunasComAcl(BANCO_UMA_APLICACAO)).toBe("0");
-    confereLeituraDeWebhookSources(BANCO_UMA_APLICACAO);
+    confereLeituraPorColuna(BANCO_UMA_APLICACAO);
   });
 
   it("atualização (baseline aplicado DUAS vezes): o ACL é exatamente o do mapa", () => {
     expect(sql("select count(*) from test_db.aplicacoes_do_baseline;")).toBe("2");
     expect(aclMedido("postgres")).toEqual(aclEsperado());
     expect(colunasComAcl("postgres")).toBe("0");
-    confereLeituraDeWebhookSources("postgres");
+    confereLeituraPorColuna("postgres");
   });
 
   it("controle negativo: depois do corte, sem o bloco, authenticated e service_role não alcançam nada", () => {
@@ -406,7 +415,7 @@ describe("grants explícitos das tabelas do apêndice (9037)", () => {
     sql(SQL_DA_MIGRATION);
     sql(blocoDoFork());
     expect(aclMedido("postgres")).toEqual(aclEsperado());
-    confereLeituraDeWebhookSources("postgres");
+    confereLeituraPorColuna("postgres");
   });
 
   it("⭐ o BLOCO do apêndice (extraído do baseline) devolve, depois do corte, exatamente o mapa", () => {
@@ -417,7 +426,7 @@ describe("grants explícitos das tabelas do apêndice (9037)", () => {
     sql(blocoDoApendice());
     sql(blocoDoFork());
     expect(aclMedido("postgres")).toEqual(aclEsperado());
-    confereLeituraDeWebhookSources("postgres");
+    confereLeituraPorColuna("postgres");
   });
 
   it("anon é negado no comportamento: select como anon recebe permission denied", () => {

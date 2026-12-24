@@ -45,6 +45,12 @@ function adminFalso(tabelas: { campaigns: Linha[]; campaign_recipients: Linha[] 
         return fila;
       },
       order: () => fila,
+      limit: () => fila,
+      // Cursor da segunda página: tudo já veio na primeira.
+      or: () => {
+        filtros.push(() => false);
+        return fila;
+      },
       then: (resolver: (v: { data: Linha[]; error: null }) => unknown) =>
         Promise.resolve({
           data: tabelas[nome].filter((l) => filtros.every((f) => f(l))),

@@ -8,8 +8,8 @@
  * atendente; `lib/metrics/perdas.ts` agrupa os motivos de quem perdeu.
  *
  * Dependência declarada (corpo da issue): "o relógio de etapa que já existe" —
- * as passagens são reconstruídas das atividades `stage_changed` já gravadas
- * (`crm_lead_activities.payload.from_stage_id/to_stage_id`), sem tabela nova e
+ * as passagens são reconstruídas das atividades já gravadas (`TIPOS_DE_PASSAGEM`,
+ * `crm_lead_activities.payload.from_stage_id/to_stage_id`), sem tabela nova e
  * sem SQL em banco de produção. Este arquivo é só a conta; quem lê e quem
  * exibe estão na rota e no painel.
  *
@@ -33,8 +33,13 @@
  * 4. DIAS SÓ DE GANHOS: a mediana de `closed_at − created_at` ignora abertos
  *    e perdidos (critério de aceite da issue) e DIZ que é mediana (`medida`),
  *    porque média puxada por um lead parado no funil há um ano mente.
+ *
+ * 5. IDA PARA OUTRO FUNIL NÃO É PERDA (migration 0266): a origem que o `/clone`
+ *    encerra não entra na etapa de perda nem na matriz por origem; o negócio
+ *    segue, e conta, no funil de destino.
  */
 
+import { MOTIVO_DA_TRANSFERENCIA } from "@/lib/leads/motivo-da-perda";
 import { SEM_MOEDA } from "@/lib/metrics/perdas";
 
 export interface Janela {
@@ -42,12 +47,17 @@ export interface Janela {
   to: string;
 }
 
-/** Uma linha de `crm_lead_activities` com `type = 'stage_changed'`. */
+/** Uma linha de `crm_lead_activities` de um dos `TIPOS_DE_PASSAGEM`. */
 export interface AtividadeDeEtapa {
   lead_id: string;
   de: string | null;
   para: string;
   quando: string;
+  /**
+   * O fecho veio de levar o negócio para outro funil. Diz de que etapa ele saiu
+   * (`de`), mas não conta como entrada na etapa de perda: ele não foi perdido.
+   */
+  idaParaOutroFunil?: boolean;
 }
 
 /** Negócio lido na janela (criado nela OU encerrado nela). */
@@ -61,6 +71,7 @@ export interface LeadDaJanela {
   currency: string | null;
   created_at: string;
   closed_at: string | null;
+  lost_reason: string | null;
 }
 
 export interface EtapaReferencia {
@@ -197,7 +208,7 @@ function percentil(ordenados: readonly number[], p: number): number | null {
 }
 
 /**
- * Conversão etapa a etapa, reconstruída das atividades `stage_changed`.
+ * Conversão etapa a etapa, reconstruída das passagens (`TIPOS_DE_PASSAGEM`).
  *
  * Para CADA negócio se monta a sequência de etapas que ele ocupou DENTRO da
  * janela: a etapa de criação (só se ele nasceu na janela) e depois a etapa de
@@ -256,7 +267,12 @@ export function calcularConversao(
       const nascimento = transicoes[0]?.de ?? lead.stage_id;
       if (nascimento) sequencia.push(nascimento);
     }
-    for (const t of transicoes) sequencia.push(t.para);
+    for (const t of transicoes) {
+      if (t.idaParaOutroFunil) continue;
+      // Mesmo destino em seguida é o mesmo lugar: a perda em lote grava
+      // `stage_changed` e `demand_closed`, e o par viraria um desvio inventado.
+      if (sequencia[sequencia.length - 1] !== t.para) sequencia.push(t.para);
+    }
 
     for (const etapa of new Set(sequencia)) conta(entradas, etapa, id);
     for (let i = 0; i + 1 < sequencia.length; i += 1) {
@@ -416,7 +432,10 @@ export function calcularOrigem(
   janela: Janela,
 ): LinhaDeOrigem[] {
   const naJanela = leads.filter(
-    (l) => dentro(l.created_at, janela) || dentro(l.closed_at, janela),
+    (l) =>
+      (dentro(l.created_at, janela) || dentro(l.closed_at, janela)) &&
+      // A origem da troca de funil: quem conta é a cópia, no funil de destino.
+      !(l.status === "lost" && l.lost_reason?.trim() === MOTIVO_DA_TRANSFERENCIA),
   );
 
   const quantidade = new Map<string, Map<LeadDaJanela["status"], number>>();

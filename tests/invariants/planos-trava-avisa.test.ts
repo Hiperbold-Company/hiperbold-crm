@@ -1240,47 +1240,42 @@ describe("23. M2: ninguém além do servidor forja, apaga ou reescreve o aviso d
     expect(avisoRealId).not.toBe("");
   });
 
-  it("um viewer NÃO insere um aviso billing_limite forjado (policy restrictive de insert)", () => {
+  it("um viewer NÃO insere um aviso billing_limite forjado (a sessão não escreve na Central desde a 1314)", () => {
     const erro = erroDe(`
       ${comoMembro(USER_AVISO_FORJA)}
       insert into public.agent_inbox_items (organization_id, kind, severity, title, body, ref_kind, ref_id)
         values ('${ORG_AVISO_FORJA}', 'other', 'warn', 'Limite de funis do plano atingido', 'forjado', 'billing_limite', '${ORG_AVISO_FORJA}');
     `);
     expect(erro).not.toBeNull();
-    expect(erro).toContain("row-level security");
+    expect(erro).toContain("permission denied");
   });
 
-  it("um viewer NÃO apaga o aviso real (policy restrictive de delete: filtra a linha, sem erro, sem apagar)", () => {
-    membro(USER_AVISO_FORJA, `delete from public.agent_inbox_items where id = '${avisoRealId}';`);
+  it("um viewer NÃO apaga o aviso real (sem privilégio de escrita)", () => {
+    esperaBarrado(USER_AVISO_FORJA, `delete from public.agent_inbox_items where id = '${avisoRealId}'`, "apagar o aviso");
     expect(avisosDe(ORG_AVISO_FORJA)).toBe(1);
   });
 
-  it("um viewer NÃO reescreve o título do aviso real (gatilho de update)", () => {
+  it("um viewer NÃO reescreve o título do aviso real (sem privilégio de escrita)", () => {
     const erro = erroDe(`
       ${comoMembro(USER_AVISO_FORJA)}
       update public.agent_inbox_items set title = 'hackeado' where id = '${avisoRealId}';
     `);
     expect(erro).not.toBeNull();
-    expect(erro).toContain("só status e resolved_at podem mudar");
+    expect(erro).toContain("permission denied");
   });
 
-  it("um viewer CONSEGUE encerrar o aviso real (status é coluna de estado permitida)", () => {
-    const erro = erroDe(`
-      ${comoMembro(USER_AVISO_FORJA)}
-      update public.agent_inbox_items set status = 'resolved' where id = '${avisoRealId}';
-    `);
-    expect(erro).toBeNull();
-    const linhas = comoServico(`select 'SONDA|' || status from public.agent_inbox_items where id = '${avisoRealId}';`);
+  it("um viewer NÃO encerra direto no banco; o servidor, que é quem a rota da Central usa, encerra", () => {
+    const encerrar = `update public.agent_inbox_items set status = 'resolved' where id = '${avisoRealId}'`;
+    esperaBarrado(USER_AVISO_FORJA, encerrar, "encerrar o aviso pela sessão");
+    const linhas = comoServico(`${encerrar}; select 'SONDA|' || status from public.agent_inbox_items where id = '${avisoRealId}';`);
     expect(linhas).toEqual(["resolved"]);
   });
 
-  it("itens de OUTRO tipo (não billing_limite) continuam graváveis pelo membro como antes", () => {
-    const erro = erroDe(`
-      ${comoMembro(USER_AVISO_FORJA)}
-      insert into public.agent_inbox_items (organization_id, kind, severity, title, ref_kind)
-        values ('${ORG_AVISO_FORJA}', 'other', 'info', 'Aviso comum do membro', null);
-    `);
-    expect(erro).toBeNull();
+  it("aviso de OUTRO tipo também não é gravável pela sessão (1314); o servidor grava", () => {
+    const comum = `insert into public.agent_inbox_items (organization_id, kind, severity, title, ref_kind)
+        values ('${ORG_AVISO_FORJA}', 'other', 'info', 'Aviso comum', null)`;
+    esperaBarrado(USER_AVISO_FORJA, comum, "aviso comum pela sessão");
+    expect(erroDe(`${comum};`)).toBeNull();
   });
 });
 
@@ -1429,63 +1424,58 @@ describe("26. billing_carteira (achado baixo 9, revisão F3): a mesma proteção
     expect(avisoRealId).not.toBe("");
   });
 
-  it("um viewer NÃO insere um aviso billing_carteira forjado (policy restrictive de insert)", () => {
+  it("um viewer NÃO insere um aviso billing_carteira forjado (a sessão não escreve na Central desde a 1314)", () => {
     const erro = erroDe(`
       ${comoMembro(USER_AVISO_CARTEIRA)}
       insert into public.agent_inbox_items (organization_id, kind, severity, title, body, ref_kind, ref_id)
         values ('${ORG_AVISO_CARTEIRA}', 'other', 'critical', 'Saldo de tokens de IA esgotado', 'forjado', 'billing_carteira', '${ORG_AVISO_CARTEIRA}');
     `);
     expect(erro).not.toBeNull();
-    expect(erro).toContain("row-level security");
+    expect(erro).toContain("permission denied");
   });
 
-  it("um viewer NÃO apaga o aviso real (policy restrictive de delete: filtra a linha, sem erro, sem apagar)", () => {
-    membro(USER_AVISO_CARTEIRA, `delete from public.agent_inbox_items where id = '${avisoRealId}';`);
+  it("um viewer NÃO apaga o aviso real (sem privilégio de escrita)", () => {
+    esperaBarrado(USER_AVISO_CARTEIRA, `delete from public.agent_inbox_items where id = '${avisoRealId}'`, "apagar o aviso");
     const linhas = comoServico(
       `select 'SONDA|' || count(*) from public.agent_inbox_items where id = '${avisoRealId}';`,
     );
     expect(linhas).toEqual(["1"]);
   });
 
-  it("um viewer NÃO reescreve título, corpo nem ref_kind do aviso real (gatilho de update)", () => {
+  it("um viewer NÃO reescreve título, corpo nem ref_kind do aviso real (sem privilégio de escrita)", () => {
     const erroTitulo = erroDe(`
       ${comoMembro(USER_AVISO_CARTEIRA)}
       update public.agent_inbox_items set title = 'hackeado' where id = '${avisoRealId}';
     `);
     expect(erroTitulo).not.toBeNull();
-    expect(erroTitulo).toContain("só status e resolved_at podem mudar");
+    expect(erroTitulo).toContain("permission denied");
 
     const erroCorpo = erroDe(`
       ${comoMembro(USER_AVISO_CARTEIRA)}
       update public.agent_inbox_items set body = 'hackeado' where id = '${avisoRealId}';
     `);
     expect(erroCorpo).not.toBeNull();
-    expect(erroCorpo).toContain("só status e resolved_at podem mudar");
+    expect(erroCorpo).toContain("permission denied");
 
     const erroRefKind = erroDe(`
       ${comoMembro(USER_AVISO_CARTEIRA)}
       update public.agent_inbox_items set ref_kind = 'other' where id = '${avisoRealId}';
     `);
     expect(erroRefKind).not.toBeNull();
-    expect(erroRefKind).toContain("só status e resolved_at podem mudar");
+    expect(erroRefKind).toContain("permission denied");
   });
 
-  it("um viewer CONSEGUE encerrar o aviso real (status é coluna de estado permitida)", () => {
-    const erro = erroDe(`
-      ${comoMembro(USER_AVISO_CARTEIRA)}
-      update public.agent_inbox_items set status = 'resolved' where id = '${avisoRealId}';
-    `);
-    expect(erro).toBeNull();
-    const linhas = comoServico(`select 'SONDA|' || status from public.agent_inbox_items where id = '${avisoRealId}';`);
+  it("um viewer NÃO encerra direto no banco; o servidor, que é quem a rota da Central usa, encerra", () => {
+    const encerrar = `update public.agent_inbox_items set status = 'resolved' where id = '${avisoRealId}'`;
+    esperaBarrado(USER_AVISO_CARTEIRA, encerrar, "encerrar o aviso pela sessão");
+    const linhas = comoServico(`${encerrar}; select 'SONDA|' || status from public.agent_inbox_items where id = '${avisoRealId}';`);
     expect(linhas).toEqual(["resolved"]);
   });
 
-  it("um item de OUTRO tipo (não billing_carteira) continua gravável pelo membro como antes", () => {
-    const erro = erroDe(`
-      ${comoMembro(USER_AVISO_CARTEIRA)}
-      insert into public.agent_inbox_items (organization_id, kind, severity, title, ref_kind)
-        values ('${ORG_AVISO_CARTEIRA}', 'other', 'info', 'Aviso comum do membro', null);
-    `);
-    expect(erro).toBeNull();
+  it("um aviso de OUTRO tipo também não é gravável pela sessão (1314); o servidor grava", () => {
+    const comum = `insert into public.agent_inbox_items (organization_id, kind, severity, title, ref_kind)
+        values ('${ORG_AVISO_CARTEIRA}', 'other', 'info', 'Aviso comum', null)`;
+    esperaBarrado(USER_AVISO_CARTEIRA, comum, "aviso comum pela sessão");
+    expect(erroDe(`${comum};`)).toBeNull();
   });
 });

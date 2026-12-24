@@ -17,6 +17,8 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { ApiErrorCode } from "@/lib/api/errors";
+import { isCampaignMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
+import { logger } from "@/lib/logger";
 import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
 import { PACING_DEFAULTS } from "@/lib/agent-engine/pacing/defaults";
 import { beginServiceAtOrigin } from "@/lib/atendimento/origem";
@@ -36,7 +38,14 @@ import {
   textoDoModeloParaAConversa,
   variaveisDaCampanhaSchema,
 } from "./modelo";
-import { legendaDoTextoPassaDoTeto, TETO_DA_LEGENDA } from "./imagem";
+import {
+  BUCKET_DA_IMAGEM_DA_CAMPANHA,
+  extensaoDaImagem,
+  legendaDoTextoPassaDoTeto,
+  TETO_DA_LEGENDA,
+  type MimeDaImagemDaCampanha,
+} from "./imagem";
+import { apagarImagemQueSaiu } from "./imagem-no-storage";
 import {
   conteudoComCabecalhoDeImagem,
   imagemDaCampanha,
@@ -44,6 +53,7 @@ import {
   pedidoDoBalao,
 } from "./imagem-no-envio";
 import { conferirModeloDaCampanha } from "./modelo-da-conexao";
+import { erroDeObjetoInexistente } from "@/lib/inbox/midia-do-encaminhamento";
 import type { ModeloPreparado } from "./preparacao";
 import { renderizar } from "./renderizador";
 import { mascararTelefoneDoTeste, type ImagemDoTeste, type PortasDoTesteParaMim } from "./teste-para-mim";
@@ -509,14 +519,77 @@ export async function cancelarAcao(
   return { ok: true, cancelados: (cancelados ?? []).length };
 }
 
+/**
+ * Copia o arquivo da imagem para a pasta da campanha nova. `"inexistente"` = o
+ * arquivo de origem não existe mais; `null` = qualquer outra falha.
+ */
+async function copiarImagemDaCampanha(
+  admin: SupabaseClient,
+  c: CampanhaCarregada,
+  novoId: string,
+): Promise<string | null | "inexistente"> {
+  const origem = c.media_storage_path!;
+  if (!isCampaignMediaPathOwnedBy(origem, c.organization_id, c.id)) return null;
+  const extensao = extensaoDaImagem(c.media_mime as MimeDaImagemDaCampanha);
+  const destino = `${c.organization_id}/campanhas/${novoId}/${randomUUID()}.${extensao}`;
+  try {
+    const { error } = await admin.storage.from(BUCKET_DA_IMAGEM_DA_CAMPANHA).copy(origem, destino);
+    if (!error) return destino;
+    logger.warn("[campanha] imagem não copiada na duplicação", { campanha: c.id, erro: error.message });
+    if (erroDeObjetoInexistente(error)) return "inexistente";
+  } catch (erro) {
+    logger.warn("[campanha] imagem não copiada na duplicação", {
+      campanha: c.id,
+      erro: erro instanceof Error ? erro.message : String(erro),
+    });
+  }
+  return null;
+}
+
 export async function duplicarAcao(
   admin: SupabaseClient,
   c: CampanhaCarregada,
   autorId: string,
-): Promise<Desfecho<{ id: string }>> {
+): Promise<Desfecho<{ id: string; sem_imagem?: true }>> {
+  // A IMAGEM é um ARQUIVO PRÓPRIO da cópia: o CHECK da 1091 prende o caminho à
+  // pasta da campanha dona, e a poda de uma não pode apagar a imagem da outra.
+  // Copiado antes do insert: se falhar, nada foi gravado.
+  const novoId = randomUUID();
+  let imagem: Pick<
+    CampanhaCarregada,
+    "media_storage_path" | "media_mime" | "media_filename" | "media_size_bytes"
+  > = {};
+  // Arquivo que não existe mais não volta: a cópia nasce sem a imagem (e a tela
+  // avisa). Falha passageira recusa, porque tentar de novo resolve.
+  let semImagem = false;
+  if (c.media_storage_path) {
+    const destino = await copiarImagemDaCampanha(admin, c, novoId);
+    if (!destino) {
+      return {
+        ok: false,
+        // Código sem frase fixa em `ApiErrorToast`: a tela mostra esta.
+        codigo: "campanha_estado_invalido",
+        mensagem: "Não foi possível copiar a imagem da campanha, então a cópia não foi criada. Tente novamente.",
+        status: 422,
+      };
+    }
+    if (destino === "inexistente") {
+      semImagem = true;
+    } else {
+      imagem = {
+        media_storage_path: destino,
+        media_mime: c.media_mime,
+        media_filename: c.media_filename,
+        media_size_bytes: c.media_size_bytes,
+      };
+    }
+  }
+
   const { data, error } = await admin
     .from("campaigns")
     .insert({
+      ...imagem,
+      id: novoId,
       organization_id: c.organization_id,
       name: `${c.name} (cópia)`.slice(0, 160),
       description: c.description,
@@ -537,9 +610,6 @@ export async function duplicarAcao(
       velocidade: c.velocidade,
       split_messages: c.split_messages,
       intervalo_variacao_segundos: c.intervalo_variacao_segundos ?? 0,
-      // A IMAGEM não vem junto (1091): o CHECK prende o caminho à pasta da
-      // campanha dona, e apontar a cópia para o arquivo da original faria a
-      // poda de uma apagar a imagem da outra. Quem quer a imagem sobe de novo.
       created_by: autorId,
       // Nada de destinatário, resultado, agenda ou carimbo de execução: a cópia
       // é uma INTENÇÃO nova, e herdar números faria a tela mostrar entrega de
@@ -548,6 +618,9 @@ export async function duplicarAcao(
     .select("id")
     .single();
   if (error || !data) {
+    if (imagem.media_storage_path) {
+      await apagarImagemQueSaiu(admin, imagem.media_storage_path, novoId);
+    }
     return {
       ok: false,
       codigo: "campanha_estado_invalido",
@@ -555,7 +628,7 @@ export async function duplicarAcao(
       status: 422,
     };
   }
-  return { ok: true, id: (data as { id: string }).id };
+  return { ok: true, id: (data as { id: string }).id, ...(semImagem ? { sem_imagem: true as const } : {}) };
 }
 
 /**
