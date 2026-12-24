@@ -102,14 +102,15 @@ describe("D-113 segunda metade: escrita das tabelas da sessão pede papel", () =
     }
   });
 
-  it("cron_jobs: viewer não cria; agent só cria o follow-up único (não o recorrente de turno)", () => {
+  it("cron_jobs: desde a 1314 nenhuma sessão agenda, nem o follow-up único (a escrita é do servidor)", () => {
     const job = (kind: string, jobKind: string, extra = "") =>
       `insert into public.cron_jobs (organization_id, contact_id, kind, job_kind, next_run_at${extra ? ", interval_ms" : ""})
        values ('${GOV_ORG}', '${GOV_CONTACT_1}', '${kind}', '${jobKind}', now()${extra ? ", 60000" : ""});`;
-    expect(recusado(() => como(GOV_VIEWER, job("at", "followup_turn")))).toContain(RLS);
-    expect(recusado(() => como(GOV_AGENT_A, job("every", "inbound_turn", "x")))).toContain(RLS);
-    expect(recusado(() => como(GOV_AGENT_A, job("at", "inbound_turn")))).toContain(RLS);
-    expect(recusado(() => como(GOV_AGENT_A, job("at", "followup_turn")))).toBe("");
+    for (const quem of [GOV_VIEWER, GOV_AGENT_A, GOV_MANAGER]) {
+      expect(recusado(() => como(quem, job("at", "followup_turn")))).toContain(NEGADO);
+      expect(recusado(() => como(quem, job("every", "inbound_turn", "x")))).toContain(NEGADO);
+    }
+    expect(recusado(() => sql(job("at", "followup_turn")))).toBe("");
   });
 
   it("atividade e vínculo de negócio: viewer barrado, agent passa", () => {
@@ -122,11 +123,12 @@ describe("D-113 segunda metade: escrita das tabelas da sessão pede papel", () =
     }
   });
 
-  it("onde nenhuma rota grava com a sessão, só manager: lead_notes", () => {
+  it("lead_notes: desde a 1314 nenhuma sessão grava, nem a do gerente", () => {
     const nota = `insert into public.lead_notes (organization_id, contact_id, headline, body) values ('${GOV_ORG}', '${GOV_CONTACT_1}', 'h', 'b');`;
-    expect(recusado(() => como(GOV_VIEWER, nota))).toContain(RLS);
-    expect(recusado(() => como(GOV_AGENT_A, nota))).toContain(RLS);
-    expect(recusado(() => como(GOV_MANAGER, nota))).toBe("");
+    for (const quem of [GOV_VIEWER, GOV_AGENT_A, GOV_MANAGER]) {
+      expect(recusado(() => como(quem, nota))).toContain(NEGADO);
+    }
+    expect(recusado(() => sql(nota))).toBe("");
   });
 
   it("idempotency_keys: desde a 0969 nenhum papel de sessão grava o recibo (é do servidor); o servidor grava", () => {

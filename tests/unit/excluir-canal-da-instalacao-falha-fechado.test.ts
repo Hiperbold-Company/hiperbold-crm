@@ -21,6 +21,7 @@ const CANAL = "22222222-2222-4222-8222-222222222222";
 const h = vi.hoisted(() => ({
   sessao: {} as Record<string, unknown>,
   escritas: [] as string[],
+  filtros: [] as Array<Record<string, unknown>>,
   desfazer: vi.fn(),
 }));
 
@@ -47,13 +48,15 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from() {
       let op = "select";
+      const filtros: Record<string, unknown> = {};
       const q = {
         select: () => q,
-        eq: () => q,
+        eq: (coluna: string, valor: unknown) => ((filtros[coluna] = valor), q),
         update: () => ((op = "update"), q),
         delete: () => ((op = "delete"), q),
-        // A leitura de `criada_pelo_crm` (migration 0953): conexão que o cliente trouxe.
-        maybeSingle: async () => ({ data: { criada_pelo_crm: false }, error: null }),
+        // A linha da conexão é lida pelo servidor (migration 1314), com `criada_pelo_crm` falso (0953): conexão
+        // que o cliente trouxe.
+        maybeSingle: async () => (h.filtros.push(filtros), { data: { ...h.sessao, criada_pelo_crm: false }, error: null }),
         then: (ok: (r: unknown) => unknown) => {
           if (op !== "select") h.escritas.push(`admin:${op}`);
           return Promise.resolve({ count: 0, data: null, error: null }).then(ok);
@@ -109,6 +112,7 @@ function sessao(pelaInstalacao: boolean): Record<string, unknown> {
 beforeEach(() => {
   vi.clearAllMocks();
   h.escritas = [];
+  h.filtros = [];
 });
 
 describe("exclusão de canal do provedor parceiro com o provedor fora do ar", () => {
@@ -126,6 +130,8 @@ describe("exclusão de canal do provedor parceiro com o provedor fora do ar", ()
     const r = await excluir();
     expect(r.status).toBe(200);
     expect(h.escritas).toEqual(["admin:delete"]);
+    // O servidor ignora a RLS: quem isola a leitura da linha é o filtro de organização.
+    expect(h.filtros[0]).toEqual({ organization_id: ORG, id: CANAL });
   });
 
   it("chave própria: a falha do provedor não segura a exclusão (o número é da conta da organização)", async () => {

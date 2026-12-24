@@ -33,6 +33,9 @@ function semComentariosEBrancas(sql: string): string {
     .join("\n");
 }
 
+/** A 1313 fechou de vez a leitura de `lgpd-exports`: a migration 0919 ainda cria a policy, o baseline não. */
+const CRIA_LEITURA_DE_LGPD = /create policy "tenant_read_lgpd_exports" on storage\.objects for select[^;]*;\n/;
+
 describe("0919: posição e igualdade", () => {
   it("o bloco do baseline vem depois do da 0918 e antes da VARREDURA anon, uma vez só", () => {
     const inicio0918 = BASELINE.lastIndexOf(MARCADOR_0918);
@@ -44,8 +47,10 @@ describe("0919: posição e igualdade", () => {
     expect(BASELINE.split(MARCADOR_0919).length - 1).toBe(1);
   });
 
-  it("o SQL da migração e o do bloco do baseline são iguais, ignorando comentários e linhas em branco", () => {
-    expect(semComentariosEBrancas(extraiBloco(MARCADOR_0919))).toBe(semComentariosEBrancas(MIGRATION));
+  it("o SQL da migração e o do bloco do baseline são iguais, ignorando comentários, linhas em branco e a policy que a 1313 fechou", () => {
+    const migration = semComentariosEBrancas(MIGRATION);
+    expect(migration).toMatch(CRIA_LEITURA_DE_LGPD);
+    expect(semComentariosEBrancas(extraiBloco(MARCADOR_0919))).toBe(migration.replace(CRIA_LEITURA_DE_LGPD, ""));
   });
 
   it("está registrada no MANIFEST, depois da 0918", () => {
@@ -82,12 +87,10 @@ describe("0919: reaplicável com o app no ar e fechando o que diz", () => {
         );
       });
 
-      it("D-110: sem policy de escrita em ai-policy e leitura de lgpd-exports só do admin", () => {
+      it("D-110: sem policy de escrita em ai-policy, e a leitura frouxa de lgpd-exports sai", () => {
         expect(codigo).toMatch(/drop policy if exists "tenant_write_ai_policy" on storage\.objects;/);
         expect(codigo).toMatch(/drop policy if exists "tenant_delete_ai_policy" on storage\.objects;/);
-        expect(codigo).toMatch(
-          /bucket_id = 'lgpd-exports'\s+and public\.fn_role_at_least\(\(split_part\(name, '\/', 1\)\)::uuid, 'admin'\)/,
-        );
+        expect(codigo).toMatch(/drop policy if exists "tenant_read_lgpd_exports" on storage\.objects;/);
         expect(codigo).not.toMatch(/create policy "tenant_(write|delete)_ai_policy"/);
       });
 
@@ -116,6 +119,10 @@ describe("0919: reaplicável com o app no ar e fechando o que diz", () => {
     const definicao = BASELINE.indexOf('CREATE OR REPLACE FUNCTION "public"."fn_role_at_least"');
     expect(definicao).toBeGreaterThan(-1);
     expect(definicao).toBeLessThan(BASELINE.lastIndexOf(MARCADOR_0919));
+  });
+
+  it("1313: o baseline não cria a leitura de lgpd-exports em lugar nenhum", () => {
+    expect(BASELINE).not.toMatch(/create policy "tenant_read_lgpd_exports"/i);
   });
 
   it("os blocos originais do baseline (0014 e 0017) não recriam mais as policies frouxas", () => {

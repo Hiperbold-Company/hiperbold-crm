@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/propostas/porta", () => ({ sePropostasDesligadas: vi.fn(async () => null) }));
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: mocks.requireRole }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
+// Quem escreve a Central e a agenda da IA é o servidor (migration 1314): o dublê é reconhecível no `toHaveBeenCalledWith`.
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => "cliente-do-servidor" }));
 vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: mocks.requireSupportWrite }));
 vi.mock("@/lib/propostas/aviso-de-revisao", () => ({ resolverAvisoDeRevisaoSeProntaOuEncerrada: mocks.resolverAvisoDeRevisaoSeProntaOuEncerrada }));
@@ -250,7 +252,7 @@ describe("PATCH /api/v1/proposals/[id]", () => {
     const mundo = montarMundoDeEdicao();
     const res = await mundo.PATCH({ revision: 1, itens: [item] });
     expect(res.status).toBe(200);
-    expect(mocks.resolverAvisoDeRevisaoSeProntaOuEncerrada).toHaveBeenCalledWith(expect.anything(), ORG_ID, PROPOSAL_ID);
+    expect(mocks.resolverAvisoDeRevisaoSeProntaOuEncerrada).toHaveBeenCalledWith("cliente-do-servidor", ORG_ID, PROPOSAL_ID);
   });
 
   it("revision desatualizada retorna 409 e não altera proposta nem itens", async () => {
@@ -402,7 +404,7 @@ describe("DELETE /api/v1/proposals/[id]", () => {
     const mundo = montarMundoDeEdicao({ status: "rascunho" });
     const res = await mundo.DELETE();
     expect(res.status).toBe(200);
-    expect(mocks.resolverAvisoDeRevisaoSeProntaOuEncerrada).toHaveBeenCalledWith(expect.anything(), ORG_ID, PROPOSAL_ID, { forcar: true });
+    expect(mocks.resolverAvisoDeRevisaoSeProntaOuEncerrada).toHaveBeenCalledWith("cliente-do-servidor", ORG_ID, PROPOSAL_ID, { forcar: true });
   });
 });
 

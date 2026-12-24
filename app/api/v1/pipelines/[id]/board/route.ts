@@ -18,6 +18,7 @@ import { type NextRequest } from "next/server";
 import { fail, ok, falhaInterna } from "@/lib/api/wrappers";
 import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import { requireRole } from "@/lib/auth/require-role";
+import { supportWriteError } from "@/lib/impersonate/support";
 import { chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
 import {
   chavesRestritasDosCampos,
@@ -57,6 +58,7 @@ import {
 import { ehUuid } from "@/lib/query/cursor-seguro";
 import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 import { lerPaginadoEmLotes } from "@/lib/supabase/pagina";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { idsDeContatosPessoaisCompletos } from "@/app/api/v1/conversations/_handler";
 import type { BoardData, Pipeline, Stage } from "@/lib/kanban/types";
@@ -168,16 +170,18 @@ async function withOwnerAgents(
  * do handler — o que não pode é o usuário perder o board por causa do aviso.
  */
 async function avisaAmbiguas(
-  supabase: Awaited<ReturnType<typeof createClient>>,
   organizationId: string,
   ambiguas: PropostaAmbigua[],
 ): Promise<void> {
   if (ambiguas.length === 0) return;
 
+  // A Central é escrita só pelo servidor (migration 1314); a organização é a do funil, já lido pela RLS.
+  const admin = createAdminClient();
+
   const { data: jaAbertos } = await buscaEmLotes(
     ambiguas.map((a) => a.contact_id),
     (lote) =>
-      supabase
+      admin
         .from("agent_inbox_items")
         .select("ref_id")
         .eq("organization_id", organizationId)
@@ -203,7 +207,7 @@ async function avisaAmbiguas(
     }));
   if (novos.length === 0) return;
 
-  await supabase.from("agent_inbox_items").insert(novos);
+  await admin.from("agent_inbox_items").insert(novos);
 }
 
 /**
@@ -452,6 +456,8 @@ async function withNextActions(
   organizationId: string,
   leads: Lead[],
   defaultPipelineId: string | null,
+  /** Aviso de ambiguidade é escrita: só a sessão que pode escrever o abre. */
+  abreAvisos: boolean,
 ): Promise<{ leads: Lead[]; error: string | null }> {
   const contactIds = [
     ...new Set(leads.map((l) => l.contact_id).filter((c): c is string => !!c)),
@@ -500,7 +506,8 @@ async function withNextActions(
   // de negócios abertos AGORA, e é aqui que esse olhar acontece. Fazer no
   // momento da escrita da proposta perderia o caso em que o segundo negócio
   // nasce depois dela.
-  await avisaAmbiguas(supabase, organizationId, ambiguas);
+  // O acompanhamento administrativo de somente leitura também só lê.
+  if (abreAvisos) await avisaAmbiguas(organizationId, ambiguas);
 
   if (porLead.size === 0) return { leads, error: null };
 
@@ -755,6 +762,7 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     (pipeline as Pipeline).organization_id,
     leadsWithOwner.leads,
     (pipelinePadrao as { id: string } | null)?.id ?? null,
+    supportWriteError(authUser.support) === null,
   );
   if (leadsComAcao.error) {
     return falhaInterna("internal_error", leadsComAcao.error, { requestId });

@@ -266,6 +266,28 @@ async function retomar(
 }
 
 describe("devolver o atendimento ao agente", () => {
+  it("conversa já sem dono: o checkpoint sai pelo serviço, e a sessão não grava em lead_checkpoints (1314)", async () => {
+    const cenario = cenarioComAtendimentoHumano({ conversa: conversaPassadaAHumano({ assigned_to_user_id: null }) });
+    const [daSessao, doServico] = [novaCaptura(), novaCaptura()];
+    const res = await devolverAtendimentoAoAgente(
+      {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        supabase: fazerSupabase(cenario, daSessao) as any,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        servico: () => fazerSupabase(cenario, doServico) as any,
+        organizationId: ORG,
+        actor: USUARIO,
+        requestId: "req-1",
+      },
+      { conversationId: CONV },
+    );
+    expect(res.ok).toBe(true);
+    expect(daSessao.inserts.filter((i) => i.tabela === "lead_checkpoints")).toEqual([]);
+    expect(doServico.inserts.filter((i) => i.tabela === "lead_checkpoints")).toEqual([
+      { tabela: "lead_checkpoints", valores: expect.objectContaining({ organization_id: ORG, contact_id: CONTATO }) },
+    ]);
+  });
+
   it("limpa force_human do contato — a trava que ninguém soltava", async () => {
     const cap = novaCaptura();
     const res = await retomar(cenarioComAtendimentoHumano(), cap);

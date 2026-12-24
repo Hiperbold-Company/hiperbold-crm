@@ -81,8 +81,9 @@ export async function PATCH(req: NextRequest, ctx: RouteCtx): Promise<Response> 
   }
 
   // Conferência do upstream (#2316, #3101) antes da regra de `atualizarEntradaAutomatica`: vale para a
-  // sessão e para o token `dsk_`. Lida pelo cliente da porta, presa à organização dela.
-  const { data: existing, error: fetchErr } = await authz.supabase
+  // sessão e para o token `dsk_`. Lida pelo servidor, porque `secret_encrypted` não é legível pela sessão
+  // (migration 1314), depois do papel conferido e presa à organização da porta.
+  const { data: existing, error: fetchErr } = await createAdminClient()
     .from("webhook_sources")
     .select("id, authorize_ai_on_capture, update_existing_lead_on_capture, reuse_open_lead_on_capture, confirms_contact_identity, secret_encrypted")
     .eq("id", id)
