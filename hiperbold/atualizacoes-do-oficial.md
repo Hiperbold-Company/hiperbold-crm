@@ -9,6 +9,7 @@ Controle de até onde o Hiperbold CRM acompanhou o repositório oficial (`melgar
 | **Última versão do oficial analisada e trazida** | **1.142.0** (09/12/2026) |
 | **Último PR do oficial analisado** | #5897, commit `16239369fc` |
 | **Entrou no Hiperbold CRM** | 2.19.0, em 14/12/2026 (PR #114) |
+| **Leva seguinte** | 1.168.0 a 1.175.0: triada em 24/12/2026, espera o OK do Filipe ([`triagem`](planos/2026-12-24-oficial-1.168-a-1.175.md)) |
 | **Próxima leva** | 1.143.0 a 1.167.0 (depois de `16239369fc`): triada, porte não iniciado |
 
 "Analisada" não quer dizer que tudo entrou: cada leva é triada, e o que ficou de fora está em "Pendências da 1.142".
