@@ -98,8 +98,7 @@ const MAPA: Record<string, readonly string[]> = {
   crm_lead_scores: SO_LE,
   demanda_conversas: SO_LE,
   demandas: SO_LE,
-  // Hiperbold (1313): a senha cifrada não é legível pela sessão, então a leitura é por coluna.
-  external_db_connections: ESCREVE_SEM_LER_A_TABELA,
+  external_db_connections: NADA, // Hiperbold (1313, 1314): leitura por coluna, sem a senha; grava o servidor.
   financial_accounts: DML,
   financial_entries: DML,
   lead_field_proposals: DML,
@@ -110,7 +109,7 @@ const MAPA: Record<string, readonly string[]> = {
   phone_numbers: DML,
   recurring_entries: DML,
   voice_calls: DML,
-  voip_trunk_settings: ESCREVE_SEM_LER_A_TABELA, // Hiperbold (1313): leitura por coluna, sem a senha.
+  voip_trunk_settings: NADA, // Hiperbold (1313, 1314): leitura por coluna, sem a senha; grava o servidor.
   // Hiperbold (0948, D-128; reafirmado pela 0992): a leitura é por coluna e não inclui
   // `path_token`; `revoke all` da 9037 apagaria esse recorte.
   webhook_sources: ESCREVE_SEM_LER_A_TABELA,

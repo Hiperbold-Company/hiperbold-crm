@@ -4640,6 +4640,7 @@
   "Informe a chave de API do Asaas para começar.": "Başlamak için Asaas API anahtarını girin.",
   "Informe a chave de acesso do servidor.": "Sunucunun erişim anahtarını girin.",
   "Informe a referência real da avaliação que fundamenta esta prospecção. Isso não registra consentimento dos contatos.": "Bu müşteri adayı bulma çalışmasını dayanak gösteren değerlendirmenin gerçek referansını girin. Bu, kişilerin rızasını kaydetmez.",
+  "Para mudar o host, a porta ou o usuário, informe de novo a senha do banco.": "Sunucuyu, bağlantı noktasını veya kullanıcıyı değiştirmek için veritabanı şifresini yeniden girin.",
   "Informe a senha do banco.": "Veritabanı şifresini girin.",
   "Informe ao menos uma regra CSS.": "En az bir CSS kuralı girin.",
   "Informe metadata.shared_contact_id ou metadata.shared_contact com telefone.": "Telefon numarasıyla birlikte metadata.shared_contact_id veya metadata.shared_contact girin.",

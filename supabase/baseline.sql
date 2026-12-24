@@ -130952,7 +130952,6 @@ grant execute on function public.fn_excluir_contatos_em_lote(uuid, uuid[]) to au
 -- ---- foto do contato, vínculos e exclusão da conversa só pelo servidor (migration 1313) ----
 -- As outras partes da 1313 estão no bloco dela depois do da 0998 (privilégios) e, no lugar de origem, a leitura
 -- de `webhook_sources` (bloco da 0038) e a do bucket `lgpd-exports` (bloco da 0919), que já nascem fechadas.
-set lock_timeout = '3s';
 
 -- 1. O caminho da foto do contato é gravado só pelo servidor (a rota da foto e o cron), sempre em
 -- `{organização}/avatars/...`. Mesmo molde de `fn_contacts_carteira_so_pelo_servidor`: o alvo é o papel
@@ -130971,17 +130970,22 @@ end;
 $$;
 revoke execute on function public.fn_contacts_foto_so_pelo_servidor() from public, anon, authenticated, service_role;
 
-create or replace trigger trg_contacts_foto_so_pelo_servidor
-  before update on public.contacts
-  for each row
-  when (old.avatar_storage_path is distinct from new.avatar_storage_path)
-  execute function public.fn_contacts_foto_so_pelo_servidor();
+do $hb_1313_contacts$
+begin
+  perform set_config('lock_timeout', '3s', true);
+  create or replace trigger trg_contacts_foto_so_pelo_servidor
+    before update on public.contacts
+    for each row
+    when (old.avatar_storage_path is distinct from new.avatar_storage_path)
+    execute function public.fn_contacts_foto_so_pelo_servidor();
 
-create or replace trigger trg_contacts_foto_so_pelo_servidor_ao_criar
-  before insert on public.contacts
-  for each row
-  when (new.avatar_storage_path is not null)
-  execute function public.fn_contacts_foto_so_pelo_servidor();
+  create or replace trigger trg_contacts_foto_so_pelo_servidor_ao_criar
+    before insert on public.contacts
+    for each row
+    when (new.avatar_storage_path is not null)
+    execute function public.fn_contacts_foto_so_pelo_servidor();
+end
+$hb_1313_contacts$;
 
 -- 2. O contato e o canal da conversa gravada pela sessão são da organização da linha (em `messages` isso já
 -- é conferido por `fn_messages_vinculos_da_organizacao`). Security definer: a ficha pode estar fora do
@@ -131008,28 +131012,36 @@ $$;
 revoke execute on function public.fn_conversations_vinculos_da_sessao() from public, anon, authenticated, service_role;
 
 -- A `when` é avaliada com o papel de quem grava: o caminho do servidor segue sem custo.
-create or replace trigger trg_conversations_vinculos_da_sessao_ao_criar
-  after insert on public.conversations
-  for each row
-  when (current_user in ('authenticated', 'anon'))
-  execute function public.fn_conversations_vinculos_da_sessao();
+do $hb_1313_conversations$
+begin
+  perform set_config('lock_timeout', '3s', true);
+  create or replace trigger trg_conversations_vinculos_da_sessao_ao_criar
+    after insert on public.conversations
+    for each row
+    when (current_user in ('authenticated', 'anon'))
+    execute function public.fn_conversations_vinculos_da_sessao();
 
-create or replace trigger trg_conversations_vinculos_da_sessao
-  after update on public.conversations
-  for each row
-  when (current_user in ('authenticated', 'anon')
-    and (old.organization_id, old.contact_id, old.channel_session_id)
-      is distinct from (new.organization_id, new.contact_id, new.channel_session_id))
-  execute function public.fn_conversations_vinculos_da_sessao();
+  create or replace trigger trg_conversations_vinculos_da_sessao
+    after update on public.conversations
+    for each row
+    when (current_user in ('authenticated', 'anon')
+      and (old.organization_id, old.contact_id, old.channel_session_id)
+        is distinct from (new.organization_id, new.contact_id, new.channel_session_id))
+    execute function public.fn_conversations_vinculos_da_sessao();
+end
+$hb_1313_conversations$;
 
 -- 3. A conversa é apagada só pelo servidor: apagá-la leva as mensagens em cascata, e a sessão já não apaga
 -- mensagem (1269). Excluir contato segue pelas funções security definer, com os mesmos papéis.
-drop policy if exists exclusao_so_do_servidor on public.conversations;
-create policy exclusao_so_do_servidor on public.conversations
-  as restrictive for delete to authenticated
-  using (false);
-
-reset lock_timeout;
+do $hb_1313_conversations_exclusao$
+begin
+  perform set_config('lock_timeout', '3s', true);
+  drop policy if exists exclusao_so_do_servidor on public.conversations;
+  create policy exclusao_so_do_servidor on public.conversations
+    as restrictive for delete to authenticated
+    using (false);
+end
+$hb_1313_conversations_exclusao$;
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
@@ -136693,6 +136705,7 @@ do $hb_1313_grants$
 declare
   alvo record;
   v_colunas text;
+  v_tabela text;
 begin
   perform set_config('lock_timeout', '3s', true);
 
@@ -136700,6 +136713,14 @@ begin
   revoke insert, update, delete, truncate, references, trigger on public.meta_templates from authenticated, anon;
   -- O arquivo de recebimentos também: aqui sai a escrita que sobrava; a leitura sai na 1314.
   revoke insert, update, delete, truncate, references, trigger on public.webhook_events_log from authenticated, anon;
+
+  -- Tabela que a sessão não grava não tem as três travas do modo de suporte: o mesmo resultado de
+  -- `fn_aplicar_travas_de_suporte()`, que recriaria as de todas as tabelas (e travaria as quentes).
+  foreach v_tabela in array array['meta_templates', 'webhook_events_log'] loop
+    execute format('drop policy if exists support_write_insert on public.%I', v_tabela);
+    execute format('drop policy if exists support_write_update on public.%I', v_tabela);
+    execute format('drop policy if exists support_write_delete on public.%I', v_tabela);
+  end loop;
 
   -- Leitura por coluna: a sessão lê tudo menos o segredo. Coluna nova: `grant select (<coluna>)` na migration dela.
   for alvo in
@@ -136728,6 +136749,7 @@ do $hb_1314_grants$
 declare
   alvo record;
   v_colunas text;
+  v_tabela text;
 begin
   perform set_config('lock_timeout', '3s', true);
 
@@ -136735,9 +136757,21 @@ begin
   revoke insert, update, delete, truncate, references, trigger
     on public.agent_inbox_items, public.cron_jobs, public.lead_checkpoints, public.lead_notes, public.lead_state
     from authenticated, anon;
+  -- Banco externo, integrações da loja e da agenda e linha SIP: a rota confere o papel e grava pelo servidor.
+  revoke insert, update, delete, truncate, references, trigger
+    on public.external_db_connections, public.tenant_integrations, public.voip_trunk_settings
+    from authenticated, anon;
   -- O arquivo de recebimentos é só do servidor: a rota lê depois de conferir o papel e a fonte.
   revoke all on public.webhook_events_log from public, anon, authenticated;
   grant select, insert, update, delete on public.webhook_events_log to service_role;
+
+  -- Tabela que a sessão não grava não tem as três travas do modo de suporte: o mesmo resultado de
+  -- `fn_aplicar_travas_de_suporte()`, que recriaria as de todas as tabelas (e travaria as quentes).
+  foreach v_tabela in array array['agent_inbox_items', 'cron_jobs', 'lead_checkpoints', 'lead_notes', 'lead_state', 'external_db_connections', 'tenant_integrations', 'voip_trunk_settings'] loop
+    execute format('drop policy if exists support_write_insert on public.%I', v_tabela);
+    execute format('drop policy if exists support_write_update on public.%I', v_tabela);
+    execute format('drop policy if exists support_write_delete on public.%I', v_tabela);
+  end loop;
 
   -- Leitura por coluna: a sessão lê tudo menos o segredo. Coluna nova: `grant select (<coluna>)` na migration dela.
   for alvo in
@@ -136758,8 +136792,6 @@ begin
   end loop;
 end
 $hb_1314_grants$;
-
-do $f$ begin perform public.fn_aplicar_travas_de_suporte(); end $f$;
 
 -- ---- avisos da automação ao atendente fora do chat (migration 1271, D-261) ----
 -- Espelho idempotente da 1271; racional no arquivo da migration. Antes do bloco da 1006, que tem de vir depois
