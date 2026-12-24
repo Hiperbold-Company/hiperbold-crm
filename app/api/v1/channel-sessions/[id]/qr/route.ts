@@ -26,6 +26,8 @@ import { NextResponse } from "next/server";
 import { requirePapelOuDonaDaConexao } from "@/lib/channels/dona-da-conexao";
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "@/lib/channels/archived";
 import { createClient } from "@/lib/supabase/server";
+import { lerComTeto } from "@/lib/messaging/media/ler-com-teto";
+import { buscarNoWaha, TETO_DO_QR } from "@/lib/waha/buscar-no-waha";
 
 export const dynamic = "force-dynamic";
 
@@ -93,20 +95,23 @@ export async function GET(
     return new NextResponse(null, { status: 503 });
   }
 
-  const upstream = await fetch(
+  const upstream = await buscarNoWaha(
     `${baseUrl}/api/${encodeURIComponent(session.waha_session_name)}/auth/qr?format=image`,
     { headers: { "X-Api-Key": apiKey }, cache: "no-store" },
   );
   if (!upstream.ok) {
+    await upstream.body?.cancel().catch(() => undefined);
     return new NextResponse(null, {
-      status: upstream.status,
+      // Desvio para fora do WAHA não é repassado ao navegador: é falha do outro lado.
+      status: upstream.status < 400 ? 502 : upstream.status,
       headers: { "x-waha-status": String(upstream.status) },
     });
   }
 
   const ct = upstream.headers.get("content-type") ?? "image/png";
-  const buf = await upstream.arrayBuffer();
-  return new NextResponse(buf, {
+  const buf = await lerComTeto(upstream, TETO_DO_QR);
+  if (!buf) return new NextResponse(null, { status: 502 });
+  return new NextResponse(new Uint8Array(buf), {
     status: 200,
     headers: { "content-type": ct, "cache-control": "no-store, max-age=0" },
   });

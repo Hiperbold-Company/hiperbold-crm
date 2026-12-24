@@ -115,7 +115,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     return recusarTokenDesconhecido();
   }
 
-  // O corpo (até 10 MB) só é lido DEPOIS de o token achar uma conexão: token
+  // O corpo (até 9 MB) só é lido DEPOIS de o token achar uma conexão: token
   // desconhecido custa uma consulta indexada, nunca a leitura do corpo (D-240).
   const corpoLido = await lerCorpoDaRequisicao(req, TETO_DO_AVISO_DE_CANAL);
   if (!corpoLido.ok) {

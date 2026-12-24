@@ -715,6 +715,24 @@ describe("adapter meta_cloud: redirecionamento e destino da mídia recebida", ()
     ]);
   });
 
+  it.each(["https://mmg.whatsapp.net/v/x.enc", "https://lookaside.facebook.com/x", "https://facebook.com/x"])(
+    "desvio para %s baixa a mídia SEM a chave",
+    async (destino) => {
+      const spy = rede(desvio(destino), arquivo());
+      expect([...(await a().fetchInboundMedia!(entrada)).buffer]).toEqual([1, 2, 3]);
+      expect(downloads(spy).map(([url, init]) => [url, chaveDe(init)])[1]).toEqual([destino, undefined]);
+    },
+  );
+
+  it("a lista larga vale só no desvio: endereço inicial fora de fbsbx/fbcdn é recusado", async () => {
+    configurar();
+    sessaoNoBanco.token = "token-da-sessao";
+    const spy = vi.fn().mockResolvedValueOnce(Response.json({ url: "https://mmg.whatsapp.net/x" })).mockResolvedValueOnce(arquivo());
+    vi.stubGlobal("fetch", spy);
+    await expect(a().fetchInboundMedia!(entrada)).rejects.toThrow("https://mmg.whatsapp.net");
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
   it("desvio relativo, na mesma origem, continua com a chave", async () => {
     const spy = rede(desvio("/outra?mid=1"), arquivo());
     await a().fetchInboundMedia!(entrada);
@@ -724,7 +742,7 @@ describe("adapter meta_cloud: redirecionamento e destino da mídia recebida", ()
     ]);
   });
 
-  it.each(["https://atacante.exemplo/x", "http://lookaside.fbsbx.com/x", "http://169.254.169.254/latest"])(
+  it.each(["https://atacante.exemplo/x", "https://evilfacebook.com/x", "http://mmg.whatsapp.net/x", "http://lookaside.fbsbx.com/x", "http://169.254.169.254/latest"])(
     "desvio para %s é recusado antes da requisição",
     async (destino) => {
       const spy = rede(desvio(destino), arquivo());

@@ -182,12 +182,12 @@ describe("token antes do corpo e freio de recusas (D-240.3)", () => {
 });
 
 describe("tamanho do corpo", () => {
-  it("9 MB assinado entra; acima de 10 MB é 413 e nada é arquivado", async () => {
+  it("8 MB assinado entra; acima de 9 MB é 413 e nada é arquivado", async () => {
     const com = (mb: number) => JSON.stringify({ ...JSON.parse(evento), folga: "x".repeat(mb * 1024 * 1024) });
     const mandar = async (corpo: string) => (await entregar(TOKEN, corpo, { ip: novoIp(), assinatura: assinar(corpo) })).status;
-    expect(await mandar(com(9))).toBe(200);
+    expect(await mandar(com(8))).toBe(200);
     arquivados.length = 0;
-    expect(await mandar(com(10))).toBe(413);
+    expect(await mandar(com(9))).toBe(413);
     expect(arquivados).toHaveLength(0);
   });
 });

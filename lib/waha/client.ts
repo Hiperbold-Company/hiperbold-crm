@@ -17,6 +17,7 @@ import {
   recusaDoDestinoDoProxy,
   type ProxyDeSaida,
 } from "@/lib/channels/proxy-de-saida";
+import { buscarNoWaha } from "@/lib/waha/buscar-no-waha";
 import { wahaPayloadSchema, type WahaPayload } from "@/lib/waha/envelope";
 import { classificarFalhaDeAlcance, explicarFalhaDeAlcance } from "@/lib/net/alcance";
 
@@ -477,7 +478,7 @@ export class WahaClient {
   ): Promise<Response> {
     const teto = tetoMs ?? this.tetoMs;
     try {
-      return await fetch(url, { ...init, signal: AbortSignal.timeout(teto) });
+      return await buscarNoWaha(url, { ...init, signal: AbortSignal.timeout(teto) });
     } catch (e) {
       const nome = e instanceof Error ? e.name : "";
       if (nome === "TimeoutError" || nome === "AbortError") {

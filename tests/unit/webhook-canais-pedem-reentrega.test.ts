@@ -486,11 +486,11 @@ describe("tamanho do corpo na rota por token (UAZAPI)", () => {
       )
     ).status;
 
-  it("lote de 9 MB é recebido; acima de 10 MB é 413 e nada é arquivado", async () => {
+  it("lote de 8 MB é recebido; acima de 9 MB é 413 e nada é arquivado", async () => {
     const grande = JSON.parse(uazapi("3EB0G")) as Record<string, unknown>;
-    expect(await mandar(JSON.stringify({ ...grande, folga: "x".repeat(9 * 1024 * 1024) }))).toBe(200);
+    expect(await mandar(JSON.stringify({ ...grande, folga: "x".repeat(8 * 1024 * 1024) }))).toBe(200);
     const antes = arquivadas().length;
-    expect(await mandar(JSON.stringify({ ...grande, folga: "x".repeat(10 * 1024 * 1024) }))).toBe(413);
+    expect(await mandar(JSON.stringify({ ...grande, folga: "x".repeat(9 * 1024 * 1024) }))).toBe(413);
     expect(arquivadas()).toHaveLength(antes);
   });
 });

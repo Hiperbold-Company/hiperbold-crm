@@ -38,7 +38,7 @@ import {
   envelopeMetaSocial,
   lerEventosMetaSocial,
 } from "@/lib/channels/meta-social/webhook";
-import { lerCorpoDaRequisicao, TETO_DO_AVISO_DE_CANAL } from "@/lib/http/corpo-com-limite";
+import { lerCorpoDaRequisicao } from "@/lib/http/corpo-com-limite";
 import { ipDoClienteParaInet } from "@/lib/http/ip-do-cliente";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -46,6 +46,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+/** A Meta documenta cargas de até 3 MB. */
+const TETO_CORPO_BYTES = 4 * 1024 * 1024;
 /** Por IP: a Meta entrega em rajadas, mas de poucos IPs; folga larga. */
 const LIMITE_POR_IP_POR_MIN = 600;
 
@@ -81,7 +83,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
   }
 
-  const corpo = await lerCorpoDaRequisicao(req, TETO_DO_AVISO_DE_CANAL);
+  const corpo = await lerCorpoDaRequisicao(req, TETO_CORPO_BYTES);
   if (!corpo.ok) return fail("payload_too_large", "request body too large", 413, { requestId });
 
   const cfg = await configOuNada(requestId);

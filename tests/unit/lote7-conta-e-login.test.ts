@@ -270,6 +270,33 @@ describe("D-120: QR de pareamento do WhatsApp só para admin", () => {
     },
   ];
 
+  describe.each(chamadas)("$nome: a chave não segue desvio", ({ chamar }) => {
+    const desvio = (location: string) => new Response(null, { status: 302, headers: { location } });
+    beforeEach(() => {
+      h.papelDoUsuario = "admin";
+    });
+
+    it("para outro servidor: 502, sem uma segunda requisição", async () => {
+      fetchSpy.mockResolvedValueOnce(desvio("https://atacante.exemplo/qr"));
+      expect((await chamar()).status).toBe(502);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy.mock.calls[0]![1]).toMatchObject({ redirect: "manual" });
+    });
+
+    it("de http para https no mesmo nome: o QR aparece", async () => {
+      fetchSpy.mockResolvedValueOnce(desvio("https://waha.interno/api/sessao-1/auth/qr?format=image"));
+      const res = await chamar();
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe("png");
+      expect(fetchSpy.mock.calls[1]![1]).toMatchObject({ headers: { "X-Api-Key": "chave-de-teste-do-waha" } });
+    });
+
+    it("resposta acima de 1 MB: 502, sem repassar", async () => {
+      fetchSpy.mockResolvedValueOnce(new Response(new Uint8Array(1024 * 1024 + 1)));
+      expect((await chamar()).status).toBe(502);
+    });
+  });
+
   for (const { nome, chamar } of chamadas) {
     for (const papel of ["viewer", "agent", "manager"] as const) {
       it(`${nome}: ${papel} recebe 403 e o WAHA nem é chamado`, async () => {

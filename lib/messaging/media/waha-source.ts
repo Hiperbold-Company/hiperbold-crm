@@ -21,46 +21,66 @@ import {
   MediaTooLargeError,
   type FetchedMedia,
 } from "@/lib/messaging/media/types";
+import { ehOProprioWaha } from "@/lib/waha/buscar-no-waha";
 
 const FETCH_TIMEOUT_MS = 30_000;
 const MAXIMO_DE_SALTOS = 3;
 
-/** A mesma origem, ou o mesmo nome subindo de http para https nas portas padrão. */
-function ehOProprioWaha(alvo: URL, base: URL): boolean {
-  if (alvo.origin === base.origin) return true;
-  return (
-    base.protocol === "http:" &&
-    alvo.protocol === "https:" &&
-    alvo.hostname === base.hostname &&
-    base.port === "" &&
-    alvo.port === ""
-  );
+/** Único caminho em que o WAHA serve mídia; o resto da API dele não é arquivo. */
+const CAMINHO_DOS_ARQUIVOS = "/api/files/";
+
+/**
+ * O arquivo anunciado, no endereço da instalação. Só caminho e query vêm de
+ * fora, e são ATRIBUÍDOS à URL da base: resolver `//outro.host/p` com
+ * `new URL(caminho, base)` trocava o servidor, e a chave ia junto.
+ */
+function enderecoDoArquivo(mediaUrl: string, raiz: URL): URL {
+  const anunciada = new URL(mediaUrl);
+  const prefixo = raiz.pathname.replace(/\/+$/, "");
+  let caminho = anunciada.pathname.replace(/^[\\/]+/, "/");
+  // Atrás de um subcaminho, o WAHA anuncia com ou sem ele.
+  if (prefixo && caminho.startsWith(`${prefixo}/`)) caminho = caminho.slice(prefixo.length);
+  const url = new URL(raiz);
+  url.pathname = prefixo + caminho;
+  url.search = anunciada.search;
+  url.hash = "";
+  // Conferido DEPOIS de atribuir, quando `..` já foi resolvido. Barra escondida
+  // (`%2f`, `%5c`) poderia ser resolvida por um proxy no meio do caminho.
+  if (
+    url.origin !== raiz.origin ||
+    !url.pathname.startsWith(prefixo + CAMINHO_DOS_ARQUIVOS) ||
+    /%2f|%5c/i.test(url.pathname)
+  ) {
+    throw new Error("waha_media_untrusted_host");
+  }
+  return url;
 }
 
 export async function fetchWahaMedia(
   mediaUrl: string,
   hintMime?: string | null,
 ): Promise<FetchedMedia> {
-  const base = process.env.WAHA_API_BASE_URL;
+  let raiz: URL;
   let url: URL;
   try {
-    const advertised = new URL(mediaUrl);
-    // Host/porta descartados: só path+query sobrevivem, resolvidos na base.
-    url = new URL(advertised.pathname + advertised.search, base ?? "");
+    raiz = new URL(process.env.WAHA_API_BASE_URL ?? "");
+    url = enderecoDoArquivo(mediaUrl, raiz);
   } catch {
     throw new Error("waha_media_untrusted_host");
   }
 
   const apiKey = process.env.WAHA_API_KEY;
   const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  // Saiu do WAHA, não volta: daí em diante quem escolhe o endereço é outro servidor.
+  let saiu = false;
   const buscar = async (alvo: URL): Promise<Response> => {
-    const proprio = ehOProprioWaha(alvo, url);
-    if (!proprio) {
+    saiu ||= !ehOProprioWaha(alvo, raiz);
+    if (saiu) {
       assertSafeOutboundUrl(alvo.toString());
       await assertDestinoResolvidoSeguro(alvo.hostname);
     }
     return fetch(alvo.toString(), {
-      headers: apiKey && proprio ? { "X-Api-Key": apiKey } : {},
+      headers: apiKey && !saiu ? { "X-Api-Key": apiKey } : {},
       redirect: "manual",
       signal,
     });
