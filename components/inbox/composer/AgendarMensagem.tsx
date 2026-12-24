@@ -7,7 +7,7 @@
  * aparece no campo, e o Enviar passa a agendar. O X do selo volta ao envio
  * imediato.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -70,6 +70,10 @@ export function AgendarMensagemButton({
   const [recorrencia, setRecorrencia] = useState<RecorrenciaDaAgendada>("nenhuma");
   const [intervalo, setIntervalo] = useState("2");
   const [termino, setTermino] = useState("");
+  // Data pela metade (ou 31/02) chega como valor VAZIO, igual a "sem término":
+  // só o navegador sabe a diferença, em `validity.badInput` (oficial #6867).
+  const campoDoTermino = useRef<HTMLInputElement>(null);
+  const [terminoIncompleto, setTerminoIncompleto] = useState(false);
 
   const quando = instanteDaParede(data, hora, fuso);
   const intervaloDias = Number(intervalo);
@@ -91,6 +95,7 @@ export function AgendarMensagemButton({
       setRecorrencia("nenhuma");
       setIntervalo("2");
       setTermino("");
+      setTerminoIncompleto(false);
     }
     setAberto(proximo);
   }
@@ -131,7 +136,10 @@ export function AgendarMensagemButton({
           {t("Repetir")}
           <select
             value={recorrencia}
-            onChange={(e) => setRecorrencia(e.target.value as RecorrenciaDaAgendada)}
+            onChange={(e) => {
+              setRecorrencia(e.target.value as RecorrenciaDaAgendada);
+              setTerminoIncompleto(false);
+            }}
             className={CAMPO}
             data-testid="agendar-repeticao"
           >
@@ -163,8 +171,22 @@ export function AgendarMensagemButton({
           <>
             <label className="flex flex-col gap-1 text-xs text-muted-foreground">
               {t("Termina em (opcional)")}
-              <input type="date" value={termino} onChange={(e) => setTermino(e.target.value)} className={CAMPO} />
+              <input
+                ref={campoDoTermino}
+                type="date"
+                value={termino}
+                onChange={(e) => {
+                  setTermino(e.target.value);
+                  setTerminoIncompleto(false);
+                }}
+                className={CAMPO}
+              />
             </label>
+            {terminoIncompleto && (
+              <p role="alert" className="text-xs text-destructive">
+                {t("Data de término incompleta ou inválida.")}
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">
               {t(
                 "Cada envio passa pelas mesmas regras do envio na hora: horário do canal, opt-out e janela de 24 horas. Fora da janela, sem modelo aprovado, aquele envio é pulado e a repetição segue.",
@@ -179,6 +201,10 @@ export function AgendarMensagemButton({
           disabled={!valido}
           onClick={() => {
             if (!quando || !valido) return;
+            if (campoDoTermino.current?.validity.badInput) {
+              setTerminoIncompleto(true);
+              return;
+            }
             onEscolher(
               quando,
               recorrencia === "nenhuma"

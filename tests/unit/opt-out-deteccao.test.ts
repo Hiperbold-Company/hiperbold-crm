@@ -987,3 +987,20 @@ describe("a assinatura da atendente na primeira linha não esconde o pedido (#30
     expect(semAssinaturaDaAtendente(": nota\nPARAR")).toBe(": nota\nPARAR");
   });
 });
+
+describe("corrida longa de espaços depois do pedido não trava (#6818)", () => {
+  // O determinante opcional e o espaço disputavam a mesma corrida: texto de
+  // fora, tempo quadrático. O teto é folgado de propósito (antes: segundos).
+  it.each([
+    "para de mandar",
+    "nao me manda mais",
+    "no quiero mandar",
+    "no me mande mas",
+    "deja de enviarme",
+  ])("“%s” + 100 mil espaços termina rápido e bloqueia", (pedido) => {
+    const texto = `${pedido}${" ".repeat(100_000)}x`;
+    const inicio = performance.now();
+    expect(ehPedidoDeOptOut(texto)).toBe(true);
+    expect(performance.now() - inicio).toBeLessThan(1_000);
+  });
+});

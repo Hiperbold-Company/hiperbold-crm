@@ -562,7 +562,7 @@ function InboxLeadEditor({
         leadId={ativo.id}
         pipelineId={ativo.pipeline_id}
         fieldDefs={ativo.field_defs ?? []}
-        valores={ativo.custom_fields ?? {}}
+        valores={ativo.custom_fields}
         onSalvo={onSalvo}
       />
     </div>
@@ -767,16 +767,27 @@ function CamposDoFunil({
   leadId: string;
   pipelineId: string;
   fieldDefs: CustomFieldDef[];
-  valores: Record<string, unknown>;
+  valores: Record<string, unknown> | null;
   onSalvo: () => void;
 }) {
   const t = useT();
   const rd = useMarcaDoChat();
   const edit = useEditLead(pipelineId);
-  const [customFields, setCustomFields] = useState(valores);
-  // A RÉGUA do diff (issue #2132): o valor carregado quando o painel abriu.
-  // Só o que a pessoa mudar daqui vai viajar — o merge é do servidor.
-  const [camposCarregados, setCamposCarregados] = useState(valores);
+  const [customFields, setCustomFields] = useState(valores ?? {});
+  // A RÉGUA do diff (issue #2132): o último valor lido do servidor. Só o que a
+  // pessoa mudar daqui vai viajar — o merge é do servidor.
+  const [camposCarregados, setCamposCarregados] = useState(valores ?? {});
+  const [valoresRecebidos, setValoresRecebidos] = useState(valores);
+
+  // O resumo relido traz o que outra pessoa ou o agente gravou (oficial #6871):
+  // adota o dado novo e mantém o que está sendo digitado aqui. `valores` chega
+  // sem `?? {}`: um objeto novo a cada render faria este ajuste girar sem fim.
+  if (valoresRecebidos !== valores) {
+    const rascunho = soChavesAlteradas(camposCarregados, customFields);
+    setValoresRecebidos(valores);
+    setCamposCarregados(valores ?? {});
+    setCustomFields({ ...valores, ...rascunho });
+  }
 
   if (fieldDefs.length === 0) {
     // Redesign (onda 7): sem campos, nada de "Campos do funil" recolhível vazio.
@@ -788,9 +799,9 @@ function CamposDoFunil({
     const payload = soChavesAlteradas(camposCarregados, customFields);
     try {
       await edit.mutateAsync({ leadId, patch: { custom_fields: payload } });
-      // O que acabou de gravar vira a nova régua: o próximo salvamento não
-      // reenvia este, e uma limpeza alheia no intervalo não é atropelada.
-      setCamposCarregados({ ...customFields });
+      // Só o que foi enviado vira a nova régua: uma releitura ou mais digitação
+      // podem ter chegado enquanto a gravação estava em andamento.
+      setCamposCarregados((atual) => ({ ...atual, ...payload }));
       toast.success(t("Campos atualizados"));
       onSalvo();
     } catch {

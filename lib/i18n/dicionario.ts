@@ -123,6 +123,7 @@ export const DICIONARIO: Traducoes = {
   "A cada N dias": { es: "Cada N días" },
   "Quantos dias entre um envio e outro": { es: "Cuántos días entre un envío y otro" },
   "Termina em (opcional)": { es: "Termina el (opcional)" },
+  "Data de término incompleta ou inválida.": { es: "Fecha de término incompleta o no válida.", en: "The end date is incomplete or invalid." },
   "Cada envio passa pelas mesmas regras do envio na hora: horário do canal, opt-out e janela de 24 horas. Fora da janela, sem modelo aprovado, aquele envio é pulado e a repetição segue.": { es: "Cada envío pasa por las mismas reglas del envío inmediato: horario del canal, opt-out y ventana de 24 horas. Fuera de la ventana, sin plantilla aprobada, ese envío se omite y la repetición sigue." },
   "Repete: {repeticao}, até {data}": { es: "Se repite: {repeticao}, hasta {data}" },
   "Repete: {repeticao}": { es: "Se repite: {repeticao}" },
