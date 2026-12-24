@@ -130,6 +130,7 @@ class MundoFalso {
       this.linhas("event_log").push({
         organization_id: args.p_organization_id,
         event_type: args.p_event_type,
+        entity_kind: args.p_entity_kind,
         entity_id: args.p_entity_id,
         payload: args.p_payload,
       });
@@ -435,6 +436,7 @@ describe("a janela de 200 dos gatilhos por tempo (item 1)", () => {
       mundo.linhas("event_log").push({
         organization_id: ORG,
         event_type: GATILHO_SILENCIO,
+        entity_kind: "crm_lead",
         entity_id: lead.id,
         payload: { rule_id: REGRA, ancora: lead.created_at },
       });
@@ -462,6 +464,7 @@ describe("a janela de 200 dos gatilhos por tempo (item 1)", () => {
       mundo.linhas("event_log").push({
         organization_id: ORG,
         event_type: GATILHO_ETAPA_PARADA,
+        entity_kind: "crm_lead",
         entity_id: lead.id,
         payload: { rule_id: REGRA, ancora: lead.stage_changed_at },
       });
@@ -474,6 +477,12 @@ describe("a janela de 200 dos gatilhos por tempo (item 1)", () => {
       "a etapa parada tem o mesmo `limit` sem cursor: o card parado há mais tempo no fim da fila nunca sai",
     ).toEqual([leads[200]!.id]);
     expect(resposta.data.emitidos).toBe(1);
+  });
+
+  it("o histórico é lido pelo tipo de entidade, a primeira coluna do índice", async () => {
+    mundo.linhas("crm_leads").push(leadSilencioso(1, Date.now()));
+    await varrerSilencio();
+    expect(mundo.consultas).toContainEqual({ tabela: "event_log", caminho: "entity_kind", valor: "crm_lead" });
   });
 
   it("controle: sem trava nenhuma, o conjunto inteiro é examinado numa rodada só", async () => {
@@ -496,6 +505,7 @@ describe("o histórico que não foi lido inteiro não vira «ainda não avisou»
     mundo.linhas("event_log").push({
       organization_id: ORG,
       event_type: GATILHO_SILENCIO,
+      entity_kind: "crm_lead",
       entity_id: leads[0]!.id,
       payload: { rule_id: REGRA, ancora: leads[0]!.created_at },
     });
@@ -529,6 +539,7 @@ describe("o histórico que não foi lido inteiro não vira «ainda não avisou»
     const anterior = (ancora: unknown): Linha => ({
       organization_id: ORG,
       event_type: GATILHO_SILENCIO,
+      entity_kind: "crm_lead",
       entity_id: lead.id,
       payload: { rule_id: REGRA, ancora },
     });

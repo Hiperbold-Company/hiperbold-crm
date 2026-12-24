@@ -84,7 +84,8 @@ export const crmRequestHumanHandoff: McpToolDefinition<typeof inputShape> = {
     "Aciona handoff bot→humano. Marca a conversa como pending, silencia o bot e escolhe o " +
     "destino pelo roteamento G5: atende o target_user_id se elegível agora, senão rodízio " +
     "entre os disponíveis; sem ninguém elegível vai para a fila. Registra activity + " +
-    "event_log + audit. Retorna assigned_to OU queued+position. Use quando o cliente pedir " +
+    "event_log + audit. Retorna assigned_to OU queued+position; position pode vir nula " +
+    "(com queue_position_unavailable: true, está na fila e a posição não pôde ser lida). Use quando o cliente pedir " +
     "atendente humano ou o agente identificar limite da automação.",
   inputSchema: inputShape,
   category: "handoff",
@@ -237,6 +238,7 @@ export const crmRequestHumanHandoff: McpToolDefinition<typeof inputShape> = {
       assigned_to: assignedUserId,
       queued,
       position,
+      ...(queued && position === null ? { queue_position_unavailable: true } : {}),
       // Compat com o contrato anterior (callers que liam assigned_to_user_id).
       assigned_to_user_id: assignedUserId,
       idempotent: !result.triggered && result.reason === "idempotent_5s",
