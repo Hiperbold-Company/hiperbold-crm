@@ -215,8 +215,8 @@ export async function completarRedacaoDoContato(
   contato: { id: string; organizationId: string },
   /**
    * Quem escreve nas tabelas que a sessão (`authenticated`) só lê: `messages` (migration 1269, o passo
-   * da transcrição), `lead_notes` e `lead_state` (migration 1314). A rota de anonimização, que chama com
-   * o client da sessão, passa o admin aqui. O cron já chama com o service role e não passa nada.
+   * da transcrição), `ai_agent_runs` (0926), `lead_notes` e `lead_state` (1314). A rota de anonimização, que
+   * chama com o client da sessão, passa o admin aqui. O cron já chama com o service role e não passa nada.
    */
   escritaDoServidor: ClienteDaCascata = db,
 ): Promise<ResultadoDaRedacao> {
@@ -384,7 +384,7 @@ export async function completarRedacaoDoContato(
     toolCallsPendentes(run.tool_calls),
   );
   for (const run of runs) {
-    const { error } = await db
+    const { error } = await escritaDoServidor
       .from("ai_agent_runs")
       .update({ tool_calls: redigirToolCalls(run.tool_calls) })
       .eq("organization_id", contato.organizationId)

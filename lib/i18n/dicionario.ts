@@ -32568,6 +32568,7 @@ export const DICIONARIO: Traducoes = {
   "Erro ao carregar a conexão.": { es: "Error al cargar la conexión.", en: "Error loading the connection." },
   "Muitas consultas em pouco tempo. Tente de novo em instantes.": { es: "Demasiadas consultas en poco tiempo. Inténtalo de nuevo en unos instantes.", en: "Too many queries in a short time. Try again in a moment." },
   "Não foi possível ler o catálogo do banco externo agora.": { es: "No fue posible leer el catálogo de la base externa ahora.", en: "Could not read the external database catalog right now." },
+  "Para mudar o host, a porta ou o usuário, informe de novo a senha do banco.": { es: "Para cambiar el host, el puerto o el usuario, escribe de nuevo la contraseña de la base de datos.", en: "To change the host, port or username, enter the database password again." },
   "Nada para atualizar.": { es: "Nada que actualizar.", en: "Nothing to update." },
   "Já existe uma conexão com este nome.": { es: "Ya existe una conexión con este nombre.", en: "There is already a connection with this name." },
   "Parâmetros de leitura inválidos.": { es: "Parámetros de lectura no válidos.", en: "Invalid read parameters." },

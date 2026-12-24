@@ -9,7 +9,9 @@
  *
  * Roda via `pnpm test:db tests/invariants/sessao-nao-alcanca-o-que-e-do-servidor.test.ts`.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const container = process.env.TEST_DB_CONTAINER;
@@ -58,10 +60,17 @@ const POR_COLUNA: ReadonlyArray<readonly [string, RegExp]> = [
   ["voip_trunk_settings", /^password_(encrypted|iv|tag)$/],
 ];
 
-function psql(db: string, script: string): string {
+/** Gravadas só pelo servidor, com a leitura da sessão por coluna (sem o segredo). */
+const SO_LEITURA_POR_COLUNA = ["external_db_connections", "tenant_integrations", "voip_trunk_settings"];
+
+const DIR = join(process.cwd(), "supabase", "migrations");
+const migration = (numero: string) =>
+  readFileSync(join(DIR, readdirSync(DIR).find((f) => f.includes(`_${numero}_`))!), "utf8");
+
+function psql(db: string, script: string, opcoes: string[] = []): string {
   return execFileSync(
     "docker",
-    ["exec", "-i", container as string, "psql", "-U", "postgres", "-d", db, "-v", "ON_ERROR_STOP=1", "-qtA", "-f", "-"],
+    ["exec", "-i", container as string, "psql", "-U", "postgres", "-d", db, "-v", "ON_ERROR_STOP=1", "-qtA", ...opcoes, "-f", "-"],
     { input: script, encoding: "utf8", stdio: "pipe" },
   ).trim();
 }
@@ -140,6 +149,18 @@ describe.each([["instalação", INSTALADO], ["atualização", "postgres"]])("cat
            || '|' || (select bool_and(has_table_privilege('service_role', 'public.${t}', p)) from unnest(array['select','insert','update','delete']) p);`,
     ).split("|");
     expect({ leitura, escrita, anon, servidor }).toEqual({ leitura: "true", escrita: "false", anon: "false", servidor: "true" });
+  });
+
+  it.each(SO_LEITURA_POR_COLUNA)("%s: a sessão não escreve, nem por coluna; o servidor faz os quatro", (t) => {
+    const algum = (papel: string) =>
+      `has_table_privilege('${papel}', 'public.${t}', 'insert, update, delete, truncate') or has_any_column_privilege('${papel}', 'public.${t}', 'insert, update')`;
+    expect(
+      psql(
+        db,
+        `select (${algum("authenticated")}) || '|' || (${algum("anon")}) || '|' || (select bool_and(has_table_privilege('service_role', 'public.${t}', p))
+           from unnest(array['select','insert','update','delete']) p);`,
+      ),
+    ).toBe("false|false|true");
   });
 
   it("webhook_events_log é só do servidor", () => {
@@ -327,5 +348,75 @@ describe("quem atende continua atendendo depois da 1314", () => {
           values ('${ORG_A}', '${CONVERSA}', '${CANAL_A}', '${CONTATO_A}', 'text', 'outbound', 'queued', 'user', '${AGENT}', 'oi')`),
       ),
     ).toBe("1");
+  });
+});
+
+describe("aplicar as migrations 1313 e 1314 num banco em uso", () => {
+  const m1313 = migration("1313");
+  const m1314 = migration("1314");
+  const legiveis = "meta_token_encrypted, meta_webhook_override_uri";
+  const lerDaConexao = `
+    select 'R:' || has_column_privilege('authenticated', 'public.channel_sessions', 'meta_token_encrypted', 'select')
+        || '|' || has_column_privilege('authenticated', 'public.channel_sessions', 'meta_webhook_override_uri', 'select')
+        || '|' || has_column_privilege('authenticated', 'public.channel_sessions', 'webhook_secret_encrypted', 'select')
+        || '|' || has_column_privilege('authenticated', 'public.channel_sessions', 'status', 'select');`;
+  const aplicando = (...partes: string[]) =>
+    /^R:(.*)$/m.exec(psql("postgres", ["begin;", ...partes, "rollback;"].join("\n")))?.[1];
+
+  it("reaplicar a 1313 depois da 1314 não devolve à sessão o que a 1314 fechou", () => {
+    expect(aplicando(m1313, lerDaConexao)).toBe("false|false|false|true");
+  });
+
+  it("antes da 1314, a 1313 deixa legível o que o código anterior ainda lê; a 1314 fecha (CONTROLE)", () => {
+    const antes = `grant select (${legiveis}, webhook_secret_encrypted) on public.channel_sessions to authenticated;`;
+    expect(aplicando(antes, m1313, lerDaConexao)).toBe("true|true|false|true");
+    expect(aplicando(antes, m1313, m1314, lerDaConexao)).toBe("false|false|false|true");
+  });
+
+  it("as travas do modo de suporte ficam iguais às que fn_aplicar_travas_de_suporte() deixaria", () => {
+    const retrato = `select 'R:' || string_agg(tablename || '.' || policyname, ',' order by tablename, policyname)
+      from pg_policies where schemaname = 'public' and policyname like 'support\\_write\\_%';`;
+    // O ponto de partida é o banco de antes: a sessão gravava nestas tabelas e elas tinham as três travas.
+    const abertas = ["agent_inbox_items", "cron_jobs", "lead_checkpoints", "lead_notes", "lead_state", "meta_templates", "webhook_events_log", ...SO_LEITURA_POR_COLUNA];
+    const antes = `grant insert, update, delete on ${abertas.map((t) => `public.${t}`).join(", ")} to authenticated;
+      select public.fn_aplicar_travas_de_suporte();`;
+    const comAsTravas = aplicando(antes, retrato)!;
+    const depois = aplicando(antes, m1313, m1314, retrato)!;
+    expect(depois).toBe(aplicando(antes, m1313, m1314, "select public.fn_aplicar_travas_de_suporte();", retrato));
+    for (const t of abertas) {
+      expect(comAsTravas, t).toContain(`${t}.support_write_insert`);
+      expect(depois, t).not.toContain(`${t}.support_write_`);
+    }
+    expect(depois).toContain("contacts.support_write_insert");
+  });
+
+  it.each([
+    ["contacts", "comando a comando", []],
+    ["contacts", "numa transação só", ["-1"]],
+    ["conversations", "comando a comando", []],
+    ["conversations", "numa transação só", ["-1"]],
+  ])("com %s ocupada, a 1313 desiste em 3 s aplicada %s", async (tabela, _modo, opcoes) => {
+    // Quem atende está gravando: a transação aberta segura a tabela por mais tempo que a espera da migration.
+    const ocupante = spawn("docker", ["exec", "-i", container as string, "psql", "-U", "postgres", "-d", "postgres", "-qtA", "-f", "-"]);
+    try {
+      ocupante.stdin.end(
+        `set application_name = 'inv_1313_ocupante'; begin; lock table public.${tabela} in row exclusive mode; select pg_sleep(15); rollback;`,
+      );
+      const segurando = `select count(*) from pg_locks l join pg_stat_activity a using (pid)
+        where a.application_name = 'inv_1313_ocupante' and l.granted and l.relation = 'public.${tabela}'::regclass;`;
+      await expect.poll(() => psql("postgres", segurando), { timeout: 10_000, interval: 200 }).toBe("1");
+      const inicio = Date.now();
+      let motivo = "aplicou";
+      try {
+        psql("postgres", m1313, opcoes);
+      } catch (erro) {
+        motivo = (erro as { stderr?: string }).stderr ?? String(erro);
+      }
+      expect(motivo).toContain("lock timeout");
+      expect(Date.now() - inicio).toBeLessThan(10_000);
+    } finally {
+      psql("postgres", "select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'inv_1313_ocupante';");
+      ocupante.kill();
+    }
   });
 });

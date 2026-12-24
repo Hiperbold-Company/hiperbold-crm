@@ -99,7 +99,8 @@ describe("POST /leads/[id]/next-action", () => {
         tabela: "lead_state",
         operacao: "update",
         valores: { next_action: null },
-        filtros: { organization_id: ORG, contact_id: CONTATO },
+        // `next_action_seq`: a proposta que o agente escrever depois da leitura não é apagada junto.
+        filtros: { organization_id: ORG, contact_id: CONTATO, next_action_seq: 3 },
       },
     ]);
   });
@@ -145,8 +146,9 @@ describe("GET /webhook-sources/[id]/events", () => {
 });
 
 describe("redação do contato (LGPD)", () => {
-  it("nota e próxima ação são redigidas pelo servidor, presas à organização; a sessão não as grava", async () => {
+  it("execução da IA, nota e próxima ação são redigidas pelo servidor, presas à organização; a sessão não as grava", async () => {
     const linhas = {
+      ai_agent_runs: [{ id: "r1", tool_calls: [{ name: "buscar_contato", args: { nome: "Nome do titular" } }] }],
       lead_notes: [{ id: "n1", headline: "Nome do titular", body: "Telefone" }],
       lead_state: [{ id: "s1", next_action: "Ligar para o titular", qualification: {} }],
     };
@@ -155,10 +157,11 @@ describe("redação do contato (LGPD)", () => {
     await completarRedacaoDoContato(daSessao as never, { id: CONTATO, organizationId: ORG }, doServidor as never);
 
     const escritas = (c: { consultas: Consulta[] }) =>
-      c.consultas.filter((q) => q.operacao === "update" && ["lead_notes", "lead_state"].includes(q.tabela));
+      c.consultas.filter((q) => q.operacao === "update" && ["ai_agent_runs", "lead_notes", "lead_state"].includes(q.tabela));
     expect(escritas(daSessao)).toEqual([]);
     expect(escritas(doServidor).map((q) => [q.tabela, q.filtros.organization_id])).toEqual([
       ["lead_notes", ORG],
+      ["ai_agent_runs", ORG],
       ["lead_state", ORG],
     ]);
   });

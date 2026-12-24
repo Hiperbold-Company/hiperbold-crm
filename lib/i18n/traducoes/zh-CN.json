@@ -8534,6 +8534,7 @@
   "Erro ao carregar a conexão.": "加载连接时出错。",
   "Muitas consultas em pouco tempo. Tente de novo em instantes.": "短时间内查询过多。请稍后再试。",
   "Não foi possível ler o catálogo do banco externo agora.": "暂时无法读取外部数据库目录。",
+  "Para mudar o host, a porta ou o usuário, informe de novo a senha do banco.": "要更改主机、端口或用户名，请重新输入数据库密码。",
   "Nada para atualizar.": "没有可更新的内容。",
   "Já existe uma conexão com este nome.": "已存在同名连接。",
   "Parâmetros de leitura inválidos.": "读取参数无效。",

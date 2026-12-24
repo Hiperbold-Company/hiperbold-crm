@@ -119,13 +119,44 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
     }
   }
 
+  const admin = createAdminClient();
+
+  // A senha guardada só vai para o servidor e o usuário com que foi cadastrada: sem isto, trocar o host faria
+  // o CRM entregá-la ao endereço novo. A tela reenvia o cadastro inteiro, então o que conta é o valor mudar.
+  if (
+    input.password === undefined &&
+    (input.host !== undefined || input.port !== undefined || input.username !== undefined)
+  ) {
+    const { data: atual, error: atualErr } = await admin
+      .from("external_db_connections")
+      .select("host, port, username")
+      .eq("organization_id", activeOrg.orgId)
+      .eq("id", id)
+      .maybeSingle();
+    if (atualErr) {
+      return fail("internal_error", "Erro ao consultar a conexão.", 500, { requestId });
+    }
+    if (!atual) return fail("not_found", t("Conexão não encontrada."), 404, { requestId });
+    const mudou =
+      (input.host !== undefined && input.host !== atual.host) ||
+      (input.port !== undefined && input.port !== atual.port) ||
+      (input.username !== undefined && input.username !== atual.username);
+    if (mudou) {
+      return fail(
+        "external_db_senha_obrigatoria",
+        t("Para mudar o host, a porta ou o usuário, informe de novo a senha do banco."),
+        422,
+        { requestId },
+      );
+    }
+  }
+
   const { password, ...campos } = input;
   const patch: Record<string, unknown> = { ...campos };
   if (password !== undefined) {
     Object.assign(patch, cifrarSenha(password, { organizationId: activeOrg.orgId, connectionId: id }));
   }
 
-  const admin = createAdminClient();
   const { data: atualizado, error } = await admin
     .from("external_db_connections")
     .update(patch)

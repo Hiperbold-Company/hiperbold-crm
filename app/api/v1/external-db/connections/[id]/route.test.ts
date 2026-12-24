@@ -78,4 +78,80 @@ describe("PATCH /api/v1/external-db/connections/:id", () => {
     expect(selecionadas.join(",")).toContain("source_mode");
     expect(selecionadas.join(",")).toContain("db_type");
   });
+
+  describe("a senha guardada não vai para outro servidor nem outro usuário", () => {
+    const ATUAL = { host: "db.interno", port: 5432, username: "leitor" };
+    /** Banco em memória com UMA conexão da organização; guarda filtros e gravações. */
+    function banco(atual: Record<string, unknown> | null = ATUAL) {
+      const gravacoes: Record<string, unknown>[] = [];
+      const filtros: unknown[][] = [];
+      deps.admin.mockReturnValue({
+        from: () => {
+          let patch: Record<string, unknown> | null = null;
+          const q = {
+            select: () => q,
+            update: (p: Record<string, unknown>) => ((patch = p), q),
+            eq: (campo: string, valor: unknown) => (filtros.push([campo, valor]), q),
+            maybeSingle: async () => {
+              if (patch) gravacoes.push(patch);
+              return { data: atual && { id: ID, ...atual, ...patch }, error: null };
+            },
+          };
+          return q;
+        },
+      });
+      return { gravacoes, filtros };
+    }
+    const mudar = (corpo: Record<string, unknown>) =>
+      PATCH(
+        new NextRequest(`http://localhost/api/v1/external-db/connections/${ID}`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(corpo),
+        }),
+        { params: Promise.resolve({ id: ID }) },
+      );
+
+    it.each([
+      ["host", { host: "outro.exemplo" }],
+      ["porta", { port: 6543 }],
+      ["usuário", { username: "outro" }],
+    ])("mudar %s sem a senha é recusado e nada é gravado", async (_campo, corpo) => {
+      const { gravacoes, filtros } = banco();
+      const res = await mudar(corpo);
+      expect(res.status).toBe(422);
+      expect((await res.json()).error).toMatchObject({
+        code: "external_db_senha_obrigatoria",
+        message: "Para mudar o host, a porta ou o usuário, informe de novo a senha do banco.",
+      });
+      expect(gravacoes).toEqual([]);
+      expect(filtros).toContainEqual(["organization_id", ORG]);
+    });
+
+    it("com a senha, a mudança é gravada com a senha nova cifrada", async () => {
+      const { gravacoes } = banco();
+      expect((await mudar({ host: "outro.exemplo", password: "nova" })).status).toBe(200);
+      expect(gravacoes).toEqual([expect.objectContaining({ host: "outro.exemplo", password_encrypted: "\\x01" })]);
+    });
+
+    it("a tela que reenvia o cadastro inteiro sem mudar o acesso continua salvando sem a senha", async () => {
+      const { gravacoes } = banco();
+      expect((await mudar({ ...ATUAL, label: "Nome novo" })).status).toBe(200);
+      expect(gravacoes).toHaveLength(1);
+    });
+
+    it("a mensagem sai no idioma de quem chama", async () => {
+      deps.role.mockResolvedValue({ ok: true, user: { id: "u-1", idioma: "en" }, org: { orgId: ORG, role: "admin" } });
+      banco();
+      expect((await (await mudar({ port: 1 })).json()).error.message).toBe(
+        "To change the host, port or username, enter the database password again.",
+      );
+    });
+
+    it("conexão de outra organização: 404, sem gravar", async () => {
+      const { gravacoes } = banco(null);
+      expect((await mudar({ host: "outro.exemplo" })).status).toBe(404);
+      expect(gravacoes).toEqual([]);
+    });
+  });
 });
