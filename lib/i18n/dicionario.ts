@@ -12998,6 +12998,7 @@ export const DICIONARIO: Traducoes = {
   "Não foi possível importar o arquivo.": { es: "No se pudo importar el archivo." },
   "O CSV terminou com aspas abertas. Feche as aspas do campo e tente novamente.": { es: "El CSV terminó con comillas abiertas. Cierra las comillas del campo e inténtalo de nuevo." },
   "Não foi possível copiar a imagem da campanha, então a cópia não foi criada. Tente novamente.": { es: "No se pudo copiar la imagen de la campaña, así que la copia no se creó. Inténtalo de nuevo." },
+  "A imagem da campanha original não existe mais. A cópia foi criada sem imagem.": { es: "La imagen de la campaña original ya no existe. La copia se creó sin imagen." },
   "Importar contatos de planilha": { es: "Importar contactos de una hoja de cálculo" },
   "Envie um arquivo .csv com cabeçalho — colunas reconhecidas: nome, telefone, email, cpf, nascimento, tags. Excel: use “Salvar como” → “CSV UTF-8”. Máximo de 500 linhas por arquivo.":
     {

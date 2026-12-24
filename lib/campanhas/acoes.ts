@@ -53,6 +53,7 @@ import {
   pedidoDoBalao,
 } from "./imagem-no-envio";
 import { conferirModeloDaCampanha } from "./modelo-da-conexao";
+import { erroDeObjetoInexistente } from "@/lib/inbox/midia-do-encaminhamento";
 import type { ModeloPreparado } from "./preparacao";
 import { renderizar } from "./renderizador";
 import { mascararTelefoneDoTeste, type ImagemDoTeste, type PortasDoTesteParaMim } from "./teste-para-mim";
@@ -518,12 +519,15 @@ export async function cancelarAcao(
   return { ok: true, cancelados: (cancelados ?? []).length };
 }
 
-/** Copia o arquivo da imagem para a pasta da campanha nova; `null` = não copiou. */
+/**
+ * Copia o arquivo da imagem para a pasta da campanha nova. `"inexistente"` = o
+ * arquivo de origem não existe mais; `null` = qualquer outra falha.
+ */
 async function copiarImagemDaCampanha(
   admin: SupabaseClient,
   c: CampanhaCarregada,
   novoId: string,
-): Promise<string | null> {
+): Promise<string | null | "inexistente"> {
   const origem = c.media_storage_path!;
   if (!isCampaignMediaPathOwnedBy(origem, c.organization_id, c.id)) return null;
   const extensao = extensaoDaImagem(c.media_mime as MimeDaImagemDaCampanha);
@@ -532,6 +536,7 @@ async function copiarImagemDaCampanha(
     const { error } = await admin.storage.from(BUCKET_DA_IMAGEM_DA_CAMPANHA).copy(origem, destino);
     if (!error) return destino;
     logger.warn("[campanha] imagem não copiada na duplicação", { campanha: c.id, erro: error.message });
+    if (erroDeObjetoInexistente(error)) return "inexistente";
   } catch (erro) {
     logger.warn("[campanha] imagem não copiada na duplicação", {
       campanha: c.id,
@@ -545,7 +550,7 @@ export async function duplicarAcao(
   admin: SupabaseClient,
   c: CampanhaCarregada,
   autorId: string,
-): Promise<Desfecho<{ id: string }>> {
+): Promise<Desfecho<{ id: string; sem_imagem?: true }>> {
   // A IMAGEM é um ARQUIVO PRÓPRIO da cópia: o CHECK da 1091 prende o caminho à
   // pasta da campanha dona, e a poda de uma não pode apagar a imagem da outra.
   // Copiado antes do insert: se falhar, nada foi gravado.
@@ -554,22 +559,30 @@ export async function duplicarAcao(
     CampanhaCarregada,
     "media_storage_path" | "media_mime" | "media_filename" | "media_size_bytes"
   > = {};
+  // Arquivo que não existe mais não volta: a cópia nasce sem a imagem (e a tela
+  // avisa). Falha passageira recusa, porque tentar de novo resolve.
+  let semImagem = false;
   if (c.media_storage_path) {
     const destino = await copiarImagemDaCampanha(admin, c, novoId);
     if (!destino) {
       return {
         ok: false,
-        codigo: "internal_error",
+        // Código sem frase fixa em `ApiErrorToast`: a tela mostra esta.
+        codigo: "campanha_estado_invalido",
         mensagem: "Não foi possível copiar a imagem da campanha, então a cópia não foi criada. Tente novamente.",
-        status: 500,
+        status: 422,
       };
     }
-    imagem = {
-      media_storage_path: destino,
-      media_mime: c.media_mime,
-      media_filename: c.media_filename,
-      media_size_bytes: c.media_size_bytes,
-    };
+    if (destino === "inexistente") {
+      semImagem = true;
+    } else {
+      imagem = {
+        media_storage_path: destino,
+        media_mime: c.media_mime,
+        media_filename: c.media_filename,
+        media_size_bytes: c.media_size_bytes,
+      };
+    }
   }
 
   const { data, error } = await admin
@@ -615,7 +628,7 @@ export async function duplicarAcao(
       status: 422,
     };
   }
-  return { ok: true, id: (data as { id: string }).id };
+  return { ok: true, id: (data as { id: string }).id, ...(semImagem ? { sem_imagem: true as const } : {}) };
 }
 
 /**

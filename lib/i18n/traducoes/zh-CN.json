@@ -8791,5 +8791,6 @@
   "interno\nequipe\nfamilia": "内部\n团队\n家人",
   "socio\nequipe": "合伙人\n团队",
   "O CSV terminou com aspas abertas. Feche as aspas do campo e tente novamente.": "CSV 文件末尾有未闭合的引号。请闭合该字段的引号后重试。",
-  "Não foi possível copiar a imagem da campanha, então a cópia não foi criada. Tente novamente.": "无法复制活动图片，因此未创建副本。请重试。"
+  "Não foi possível copiar a imagem da campanha, então a cópia não foi criada. Tente novamente.": "无法复制活动图片，因此未创建副本。请重试。",
+  "A imagem da campanha original não existe mais. A cópia foi criada sem imagem.": "原活动的图片已不存在。副本已在没有图片的情况下创建。"
 }
