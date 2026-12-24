@@ -53,8 +53,8 @@ export function AnotacoesDoCliente({ contactId, podeEditar, contexto = "chat" }:
   const rdDoPipeline = useMarcaDoPipeline();
   const { data, isLoading, refetch } = useContact(contactId);
   const atualizar = useUpdateContact(contactId);
-  const [editando, setEditando] = useState(false);
-  const [texto, setTexto] = useState("");
+  // `null` = editor fechado. Texto vazio é um rascunho que apaga a anotação.
+  const [texto, setTexto] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   // A anotação que esta edição abriu — o servidor só grava se ela ainda for a vigente.
   const [anterior, setAnterior] = useState("");
@@ -72,15 +72,18 @@ export function AnotacoesDoCliente({ contactId, podeEditar, contexto = "chat" }:
   function abrir() {
     setTexto(anotacao);
     setAnterior(anotacao);
-    setEditando(true);
   }
 
   async function salvar() {
+    if (texto === null) return;
     setSalvando(true);
     try {
-      await atualizar.mutateAsync({ anotacao: { texto, anterior } });
+      const resposta = await atualizar.mutateAsync({ anotacao: { texto, anterior } });
       toast.success(t("Anotação salva."));
-      setEditando(false);
+      // O que foi digitado durante a gravação continua no campo (oficial #6870),
+      // e o próximo salvar parte do que o servidor acabou de gravar.
+      setAnterior(lerAnotacao(resposta?.data?.custom_fields));
+      setTexto((atual) => (atual === texto ? null : atual));
     } catch (err) {
       // `useUpdateContact` já mostrou o erro da API. No conflito, relê a ficha:
       // a anotação nova aparece, e o próximo salvar parte dela.
@@ -104,7 +107,7 @@ export function AnotacoesDoCliente({ contactId, podeEditar, contexto = "chat" }:
       <section data-testid="inbox-anotacoes" className="min-w-0">
         <div data-rd-chat={rd("secao-topo")} className="flex items-center justify-between gap-2">
           <h3 className="text-xs font-semibold text-text">{t("Anotações do cliente")}</h3>
-          {podeEditar && !editando && anotacao && (
+          {podeEditar && texto === null && anotacao && (
             <button
               type="button"
               onClick={abrir}
@@ -129,7 +132,7 @@ export function AnotacoesDoCliente({ contactId, podeEditar, contexto = "chat" }:
               {t("Tentar novamente")}
             </Button>
           </div>
-        ) : editando ? (
+        ) : texto !== null ? (
           <div className="mt-2 space-y-2">
             <Textarea
               autoFocus
@@ -148,7 +151,7 @@ export function AnotacoesDoCliente({ contactId, podeEditar, contexto = "chat" }:
                 {texto.length}/{TETO_DA_ANOTACAO}
               </span>
               <div className="flex gap-1">
-                <Button size="sm" variant="outline" onClick={() => setEditando(false)} disabled={salvando}>
+                <Button size="sm" variant="outline" onClick={() => setTexto(null)} disabled={salvando}>
                   {t("Cancelar")}
                 </Button>
                 <Button size="sm" onClick={() => void salvar()} disabled={salvando} data-testid="salvar-anotacao">
