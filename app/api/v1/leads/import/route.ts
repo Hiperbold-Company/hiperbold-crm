@@ -41,6 +41,7 @@ import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-vari
 import { CSV_MAX_BYTES, CSV_MAX_DATA_ROWS, decodificarCsv } from "@/lib/contacts/csv";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { lerPlanilhaDeLeads, type ErroDaLinha } from "@/lib/leads/planilha";
+import { fichaPrincipal } from "@/lib/lgpd/ficha-principal";
 import { createLeadHandler } from "@/app/api/v1/leads/_handler";
 import { logger } from "@/lib/logger";
 import { createClient } from "@/lib/supabase/server";
@@ -267,6 +268,8 @@ export async function POST(req: NextRequest): Promise<Response> {
             .from("contacts")
             .select("id")
             .eq("organization_id", orgId)
+            // A ficha unida guarda o número antigo, mas não recebe negócio.
+            .is("is_merged_into", null)
             .in("phone_number", phoneLookupVariants(linha.telefone))
             .limit(1)
             .maybeSingle();
@@ -279,10 +282,18 @@ export async function POST(req: NextRequest): Promise<Response> {
                 canonicalPhoneBR(linha.telefone),
               ) ?? null);
 
+          // Número que só ficou numa ficha unida: o negócio vai para a que ficou.
+          const queFicou =
+            existente || donaDoExtra
+              ? null
+              : await fichaQueFicou(supabase, orgId, linha.telefone);
+
           if (existente) {
             contactId = (existente as { id: string }).id;
           } else if (donaDoExtra) {
             contactId = donaDoExtra;
+          } else if (queFicou) {
+            contactId = queFicou;
           } else {
             const { data: criado, error: erroContato } = await supabase
               .from("contacts")
@@ -402,6 +413,39 @@ export async function POST(req: NextRequest): Promise<Response> {
   });
 
   return ok(resumo, { requestId });
+}
+
+/**
+ * A ficha VIVA em que virou a ficha unida que guarda este telefone, seguindo a
+ * cadeia dentro da organização. `null` quando não há ficha unida com o número ou
+ * a cadeia não termina numa ficha viva.
+ */
+async function fichaQueFicou(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  telefone: string,
+): Promise<string | null> {
+  const { data: unida, error } = await supabase
+    .from("contacts")
+    .select("id")
+    .eq("organization_id", orgId)
+    .not("is_merged_into", "is", null)
+    .in("phone_number", phoneLookupVariants(telefone))
+    .order("merged_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!unida) return null;
+  const fim = await fichaPrincipal(supabase, orgId, (unida as { id: string }).id);
+  const { data: viva, error: erroViva } = await supabase
+    .from("contacts")
+    .select("id")
+    .eq("organization_id", orgId)
+    .eq("id", fim)
+    .is("is_merged_into", null)
+    .maybeSingle();
+  if (erroViva) throw new Error(erroViva.message);
+  return viva ? fim : null;
 }
 
 /**

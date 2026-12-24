@@ -35,8 +35,8 @@ import {
   decodificarCsv,
   mapHeader,
   mapLinha,
-  parseCsv,
 } from "@/lib/contacts/csv";
+import { lerCsvDeImportacao } from "@/lib/csv/texto";
 import { contactCreateSchemaDoPais } from "@/lib/schemas";
 import { perfilDaOrganizacao, validaDocumentoDoContato } from "@/lib/legal/perfil-do-pais";
 import { contatosDonosDosExtras } from "@/lib/channels/contato-por-telefone";
@@ -143,8 +143,11 @@ export async function POST(req: NextRequest): Promise<Response> {
   if ("erro" in decodificado) {
     return fail("validation_failed", t(decodificado.erro), 422, { requestId });
   }
-  const text = decodificado.texto;
-  const rows = parseCsv(text);
+  const csv = lerCsvDeImportacao(decodificado.texto);
+  if (csv.erro !== undefined) {
+    return fail("validation_failed", t(csv.erro), 422, { requestId });
+  }
+  const rows = csv.linhas.map(({ cells }) => cells);
   if (rows.length < 2) {
     return fail("validation_failed", t("CSV vazio ou sem linhas de dados."), 422, { requestId });
   }
