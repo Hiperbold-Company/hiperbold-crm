@@ -11,6 +11,7 @@
  * A regra de busca NAO e reimplementada: vive em `lib/ai/knowledge/busca.ts` e
  * e a mesma para o agente e para a pessoa.
  */
+import { FalhaInternaError } from "@/lib/mcp/falha-interna";
 import { z } from "zod";
 
 import { logger } from "@/lib/logger";
@@ -118,7 +119,7 @@ export const crmListKnowledgeSources: McpToolDefinition<typeof listarMateriaisIn
     if (input.apenas_ativos) q = q.eq("is_active", true);
 
     const { data, error } = await q;
-    if (error) throw new Error(`listar_materiais_falhou: ${error.message}`);
+    if (error) throw new FalhaInternaError(`listar_materiais_falhou: ${error.message}`);
 
     return { materiais: data ?? [] };
   },
@@ -149,7 +150,7 @@ export const crmListImprovementProposals: McpToolDefinition<typeof propostasInpu
       .order("proposed_at", { ascending: false })
       .limit(input.limite);
 
-    if (error) throw new Error(`listar_propostas_falhou: ${error.message}`);
+    if (error) throw new FalhaInternaError(`listar_propostas_falhou: ${error.message}`);
     return { propostas: data ?? [] };
   },
 };
@@ -187,7 +188,7 @@ export const crmGetOrgMemory: McpToolDefinition<typeof lerMemoriaInputShape> = {
       .order("updated_at", { ascending: false })
       .limit(input.limite);
 
-    if (error) throw new Error(`ler_memoria_falhou: ${error.message}`);
+    if (error) throw new FalhaInternaError(`ler_memoria_falhou: ${error.message}`);
     return { anotacoes: data ?? [] };
   },
 };
@@ -275,7 +276,7 @@ export const crmSaveOrgMemory: McpToolDefinition<typeof gravarMemoriaInputShape>
       .eq("organization_id", ctx.organizationId)
       .eq("source", "agent")
       .eq("status", "proposed");
-    if (contagemErro) throw new Error(`gravar_memoria_falhou: ${contagemErro.message}`);
+    if (contagemErro) throw new FalhaInternaError(`gravar_memoria_falhou: ${contagemErro.message}`);
     if ((count ?? 0) >= MAXIMO_DE_SUGESTOES_PENDENTES) {
       throw new Error(
         `limite_de_sugestoes_pendentes: já há ${MAXIMO_DE_SUGESTOES_PENDENTES} sugestões aguardando ` +
@@ -299,7 +300,7 @@ export const crmSaveOrgMemory: McpToolDefinition<typeof gravarMemoriaInputShape>
       .select("id, title, status, created_at, valid_until")
       .single();
 
-    if (error) throw new Error(`gravar_memoria_falhou: ${error.message}`);
+    if (error) throw new FalhaInternaError(`gravar_memoria_falhou: ${error.message}`);
     return {
       anotacao: data,
       next_action:

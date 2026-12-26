@@ -53,6 +53,7 @@ function fakeDb(over: Partial<RetornoDb> = {}): Espiao {
   const inseridos: Espiao["inseridos"] = [];
   const cancelados: string[] = [];
   const db: RetornoDb = {
+    contatoBloqueado: async () => false,
     buscaRetornoVivo: async () => null,
     insere: async (_orgId, input) => {
       inseridos.push({ contactId: input.contactId, quando: input.quando, payload: input.payload });
@@ -147,6 +148,18 @@ describe("agendaRetorno", () => {
     expect(r.existente?.id).toBe("ret-existente");
     // O guard vale pelo que ele IMPEDE: sem esta asserção, uma implementação que
     // devolvesse a recusa E inserisse mesmo assim passaria.
+    expect(espiao.inseridos).toHaveLength(0);
+  });
+
+  it("contato que bloqueou o atendimento: recusa, e nada é gravado", async () => {
+    const espiao = fakeDb({ contatoBloqueado: async () => true });
+    const r = await agendaRetorno(
+      espiao.db,
+      { agora: AGORA, janela: JANELA },
+      { orgId: ORG, contactId: CONTATO },
+      { motivo: "x", prometidoPara: "2026-08-06T13:00:00Z", promessa: "y" },
+    );
+    expect(r).toMatchObject({ ok: false, codigo: "contato_bloqueado" });
     expect(espiao.inseridos).toHaveLength(0);
   });
 

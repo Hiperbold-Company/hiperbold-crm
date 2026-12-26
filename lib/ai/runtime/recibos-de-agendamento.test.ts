@@ -48,6 +48,41 @@ describe("recibos da agenda no coletor do turno", () => {
     expect(efeitos.recibosDeAgendamento()).toEqual([]);
   });
 
+  describe("mais de uma mutação no mesmo turno", () => {
+    const outra = { ...recibo, id: "22222222-2222-4222-8222-222222222222" };
+    const cancelou = (id: string) => ({ cancelado: true, compromisso: { id, status: "cancelled" } });
+    const turno = (...resultados: unknown[]) => {
+      const efeitos = criarEfeitoDasEscrituras();
+      for (const r of resultados) efeitos.registrarRecibosDeAgendamento(efeitos.iniciarAgendamento(), r);
+      return efeitos.recibosDeAgendamento();
+    };
+    const marcou = { marcado: true, compromisso: recibo };
+
+    it("marcou e cancelou OUTRA: a marcada continua comprovada, nas duas ordens", () => {
+      expect(turno(marcou, cancelou(outra.id))).toEqual([recibo]);
+      expect(turno(cancelou(outra.id), marcou)).toEqual([recibo]);
+    });
+
+    it("cancelou a própria reserva: não sobra comprovante", () => {
+      expect(turno(marcou, cancelou(recibo.id))).toEqual([]);
+    });
+
+    it("marcou duas: as duas valem; remarcada vale só pelo horário novo", () => {
+      expect(turno(marcou, { marcado: true, compromisso: outra })).toEqual([recibo, outra]);
+      const nova = { ...recibo, revision: 2, starts_at: "2026-12-11T13:00:00Z", ends_at: "2026-12-11T13:30:00Z" };
+      expect(turno(marcou, { remarcado: true, compromisso: nova })).toEqual([nova]);
+    });
+
+    it.each([
+      { cancelado: false, motivo: "agenda_ja_cancelado" },
+      { ...cancelou(outra.id), resultado_incerto: true },
+      { ...cancelou(outra.id), error: "falha" },
+      { cancelado: true, compromisso: { id: outra.id, status: "confirmed" } },
+    ])("cancelamento recusado ou incerto não devolve a prova anterior: %j", (r) => {
+      expect(turno(marcou, r)).toEqual([]);
+    });
+  });
+
   it("devolve cópias: editar o resultado ou a leitura não fabrica outro comprovante", () => {
     const efeitos = criarEfeitoDasEscrituras();
     const resultado = { marcado: true, compromisso: { ...recibo } };

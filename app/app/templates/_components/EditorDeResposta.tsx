@@ -147,7 +147,9 @@ export function EditorDeResposta({
 
   return (
     <section aria-label={t("Editor")} data-rd-respostas="editor">
-      <form onSubmit={f.onSubmit} data-rd-respostas="editor-form">
+      <form onSubmit={f.onSubmit} data-rd-respostas="editor-form" aria-busy={f.pending || undefined}>
+        {/* `contents`: trava os campos durante o salvar sem entrar no layout do formulário. */}
+        <fieldset disabled={f.pending} className="contents">
         <div data-rd-respostas="editor-topo">
           <h2>{f.isEdit ? t("Editar resposta") : t("Nova resposta")}</h2>
           {template && (
@@ -364,6 +366,7 @@ export function EditorDeResposta({
             {t("Salvar")}
           </Button>
         </div>
+        </fieldset>
       </form>
     </section>
   );
