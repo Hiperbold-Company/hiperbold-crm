@@ -26,6 +26,7 @@ import {
   listaTiposDeAtendimento,
   MAXIMO_DE_DIAS,
 } from "@/lib/agenda/consulta";
+import { atorEhChaveDeIntegracao, contatosPessoais } from "@/lib/api/recurso-pessoal";
 import { rotuloDoLocal } from "@/lib/agenda/locais";
 import { diaLocalISO } from "@/lib/agenda/fuso";
 import { somarDias } from "@/lib/automation/gatilho-de-data-do-funil";
@@ -634,6 +635,12 @@ export const crmListAppointments: McpToolDefinition<typeof listarShape> = {
       return { compromissos: [], motivo: r.codigo, mensagem: r.motivoParaCliente };
     }
 
+    // A chave de integração não alcança contato pessoal: o compromisso dele sai da página (o cursor segue igual).
+    const pessoais = atorEhChaveDeIntegracao(ctx.actor)
+      ? await contatosPessoais(ctx.supabase, ctx.organizationId, r.agendamentos.map((a) => a.contatoId))
+      : new Set<string>();
+    const visiveis = r.agendamentos.filter((a) => !a.contatoId || !pessoais.has(a.contatoId));
+
     // O NOME DO RESPONSÁVEL segue a mesma regra de exposição de #1528: sai pelo
     // helper (`lib/mcp/tools/_users.ts`), que devolve SÓ o `full_name` — nunca
     // e-mail, telefone ou o `user_metadata` inteiro — e é não-crítico: falha de
@@ -641,11 +648,11 @@ export const crmListAppointments: McpToolDefinition<typeof listarShape> = {
     // uma segunda fonte de verdade sobre quem é uma pessoa.
     const nomes = await resolveUserNames(
       ctx.supabase,
-      r.agendamentos.map((a) => a.donoId),
+      visiveis.map((a) => a.donoId),
     );
 
     return {
-      compromissos: r.agendamentos.map((a) => ({
+      compromissos: visiveis.map((a) => ({
         id: a.id,
         titulo: a.titulo,
         inicio: a.iniciaEm,

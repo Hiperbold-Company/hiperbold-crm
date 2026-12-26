@@ -46,7 +46,7 @@ import { autorParaCriacao, fecharOLaco } from "@/lib/agenda/laco-do-compromisso"
 import { ApiError } from "@/lib/api/types";
 import { comIdempotencia, hashDoCorpo, identidadeDoAtor } from "@/lib/api/idempotency";
 import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
-import { atorEhChaveDeIntegracao } from "@/lib/api/recurso-pessoal";
+import { atorEhChaveDeIntegracao, contatosPessoais } from "@/lib/api/recurso-pessoal";
 import { audit } from "@/lib/audit";
 import { colunasDeAtorNoAudit } from "@/lib/audit/ator";
 import { roleAtLeast } from "@/lib/auth/types";
@@ -945,6 +945,14 @@ async function exigeAgendamento(
     throw new ApiError(404, "not_found", undefined, ctx.requestId, "Agendamento não encontrado.");
   }
   const row = data as unknown as Record<string, unknown>;
+  // Compromisso de contato pessoal: a chave de integração recebe o mesmo 404 do que não existe.
+  if (
+    typeof row.contact_id === "string" &&
+    atorEhChaveDeIntegracao(ctx.actor) &&
+    (await contatosPessoais(supabase, ctx.organization_id, [row.contact_id])).size > 0
+  ) {
+    throw new ApiError(404, "not_found", undefined, ctx.requestId, "Agendamento não encontrado.");
+  }
   if (row.service_block) throw new ApiError(403, "forbidden", undefined, ctx.requestId, "Gerencie este bloqueio em Configurações da Agenda, com seu alcance explícito.");
   return row;
 }

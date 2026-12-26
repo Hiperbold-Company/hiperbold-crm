@@ -79,7 +79,7 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 - **A chave de integração não alcança contato pessoal** Contato marcado como pessoal deixa de aparecer nas listas da API REST lidas por chave, mesmo com `?pessoais=true`. A ficha, o
   negócio e a conversa dele respondem "não encontrado" ao token, tanto para ler quanto para alterar. O mesmo vale para mesclar
-  contatos, enviar mensagem, criar negócio e agendar com ele, e o aviso de cadastro repetido não informa qual é o contato. Para quem
+  contatos, enviar mensagem, criar negócio e agendar, listar, remarcar ou cancelar compromisso com ele, e o aviso de cadastro repetido não informa qual é o contato. Para quem
   usa o CRM pela tela, nada muda.
 
 - **Mensagem que não saiu pelo WAHA não consta mais como enviada** Quando o endereço do WAHA respondia com um redirecionamento, o envio virava uma simples consulta e a mensagem podia aparecer como enviada sem ter saído. Agora ela consta como falha. O QR de conexão também deixa de ficar esperando sem fim quando o WAHA não responde. Não é preciso mudar nada para atualizar.

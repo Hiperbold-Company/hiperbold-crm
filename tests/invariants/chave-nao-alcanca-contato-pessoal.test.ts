@@ -5,7 +5,11 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { marcarAgendamentoHandler } from "@/app/api/v1/agenda/agendamentos/_handler";
+import {
+  alterarAgendamentoHandler,
+  cancelarAgendamentoHandler,
+  marcarAgendamentoHandler,
+} from "@/app/api/v1/agenda/agendamentos/_handler";
 import { createLeadHandler } from "@/app/api/v1/leads/_handler";
 import type { HandlerCtx } from "@/lib/api/handlers/types";
 
@@ -81,5 +85,31 @@ describe("contato pessoal pela chave de integração", () => {
   it("a pessoa segue como antes", async () => {
     expect((await agendar(PESSOA, PESSOAL))?.code).not.toBe("not_found");
     expect(await abrirNegocio(PESSOA, PESSOAL)).toMatchObject({ status: 403, code: "forbidden" });
+  });
+
+  describe("compromisso já marcado", () => {
+    const [DO_COMUM, DO_PESSOAL, NENHUM] = [21, 22, 23].map(id) as [string, string, string];
+
+    beforeAll(() => {
+      for (const [n, compromisso, contato] of [[1, DO_COMUM, `'${COMUM}'`], [2, DO_PESSOAL, `'${PESSOAL}'`]] as const) {
+        sql(`insert into public.calendar_appointments
+               (id, organization_id, event_type_id, owner_user_id, contact_id, title, starts_at, ends_at, time_zone, status)
+             values ('${compromisso}', '${ORG}', '${TIPO}', '${DONA}', ${contato}, 'Compromisso',
+               '2027-10-0${n}T13:00:00Z', '2027-10-0${n}T13:30:00Z', 'America/Sao_Paulo', 'confirmed')`);
+      }
+    });
+
+    it.each([
+      ["remarcar", (actor: HandlerCtx["actor"], alvo: string) =>
+        recusa(alterarAgendamentoHandler(db, { organization_id: ORG, actor, requestId: "req-1316" }, { id: alvo, title: "Outro" } as never))],
+      ["cancelar", (actor: HandlerCtx["actor"], alvo: string) =>
+        recusa(cancelarAgendamentoHandler(db, { organization_id: ORG, actor, requestId: "req-1316" }, { id: alvo, reason: "teste", motivo: "teste" } as never))],
+    ] as const)("%s: a chave recebe o 404 do compromisso que não existe; a pessoa não", async (_nome, agir) => {
+      const inexistente = await agir(CHAVE, NENHUM);
+      expect(inexistente).toMatchObject({ status: 404, code: "not_found" });
+      expect(await agir(CHAVE, DO_PESSOAL)).toEqual(inexistente);
+      expect((await agir(CHAVE, DO_COMUM))?.code).not.toBe("not_found");
+      expect((await agir(PESSOA, DO_PESSOAL))?.code).not.toBe("not_found");
+    });
   });
 });
