@@ -246,10 +246,12 @@ describe("GET /board: aviso de proposta ambígua (migration 1314)", () => {
   /** Dois negócios abertos do mesmo contato, sem funil padrão que desempate: a proposta não tem dono. */
   function montar() {
     const admin = makeDb();
+    // Um instante só: um milissegundo entre os dois já desempataria pela atividade mais recente.
+    const criadoEm = haDias(3);
     const sessao = makeDb({
       pipelines: [funilRow({ id: PIPE, name: "Pedidos" })],
       leads: [1, 2].map((n) =>
-        negocio(`ambiguo-${n}`, STAGE, { status: "open", contact_id: CONTATO, created_at: haDias(3), position_in_stage: n }),
+        negocio(`ambiguo-${n}`, STAGE, { status: "open", contact_id: CONTATO, created_at: criadoEm, position_in_stage: n }),
       ),
     });
     Object.assign(sessao.tabelas, {
