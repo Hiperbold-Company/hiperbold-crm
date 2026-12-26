@@ -19,7 +19,12 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-async function run(minutes: number[], overdue = false, inbox: Record<string, unknown>[] = []) {
+async function run(
+  minutes: number[],
+  overdue = false,
+  inbox: Record<string, unknown>[] = [],
+  orgOf: (i: number) => string = () => "org",
+) {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-20T09:00:00Z"));
   const owner = "51520000-0000-4000-8000-000000000001";
@@ -28,7 +33,7 @@ async function run(minutes: number[], overdue = false, inbox: Record<string, unk
     title: "Call back",
     status: "pending",
     due_date: new Date(Date.now() + offset * 60_000).toISOString(),
-    organization_id: "org",
+    organization_id: orgOf(i),
     assigned_to: owner,
   }));
   admin = createClient("http://database.test", "test-key", {
@@ -53,7 +58,7 @@ async function run(minutes: number[], overdue = false, inbox: Record<string, unk
           return Response.json({ id: owner, user_metadata: { lembretes_de_tarefa: { task_overdue: overdue } } });
         }
         if (pathname.endsWith("/user_organizations")) {
-          return Response.json([{ organization_id: "org", user_id: owner }]);
+          return Response.json([...new Set(tasks.map((t) => t.organization_id))].map((organization_id) => ({ organization_id, user_id: owner })));
         }
         if (init?.method === "POST") {
           inbox.push(JSON.parse(String(init.body)));
@@ -102,4 +107,22 @@ it("reads past the 1,000-row response cap", async () => {
   const { inbox, tasks, result } = await run([...Array(1000).fill(120), 30]);
   expect(result).toMatchObject({ examinadas: 1001, avisadas: 1 });
   expect(inbox).toEqual([expect.objectContaining({ ref_id: tasks[1000]!.id })]);
+});
+
+it("takes turns between organizations when the cap cuts the round", async () => {
+  // The busy organization's 300 tasks are due earlier than the other one's single task.
+  const { inbox } = await run([...Array(300).fill(20), 30], false, [], (i) => (i < 300 ? "busy" : "small"));
+  expect(inbox).toHaveLength(200);
+  expect(inbox.filter((item) => item.organization_id === "small")).toHaveLength(1);
+});
+
+it("stops before the scheduler gives up, and leaves the rest for the next round", async () => {
+  vi.mocked(enviarPushAoUsuario).mockImplementation(async () => {
+    vi.setSystemTime(Date.now() + 1_000);
+    return undefined as never;
+  });
+  const { result } = await run(Array(100).fill(30));
+  vi.mocked(enviarPushAoUsuario).mockReset();
+  expect(result.avisadas).toBeLessThan(40);
+  expect(result.avisadas + result.pulados.proxima_rodada).toBe(100);
 });

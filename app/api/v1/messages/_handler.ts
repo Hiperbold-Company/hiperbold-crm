@@ -112,6 +112,7 @@ import { conversaSemMensagem } from "@/lib/messaging/ritmo-de-conversas-novas";
 import { nomeDoAgenteDeIA } from "@/lib/messaging/nome-do-agente-de-ia";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { nomesDosAtendentes } from "@/lib/users/nome-do-atendente";
+import { PRAZO_DA_RESPOSTA_PELO_CRM_MS } from "@/lib/escalacao/atendimento-manual";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { enderecoDaUltimaRecebida } from "@/lib/channels/endereco-da-ultima-recebida";
 import type { Message } from "@/lib/types/messaging";
@@ -473,7 +474,7 @@ export function previewFrom(input: {
  * (lib/agent-engine/agent/human-handoff.ts) só olhava `force_human`/`bot_silenced_until`,
  * e nenhum envio manual tocava nenhum dos dois.
  */
-const HUMAN_REPLY_SILENCE_MS = 5 * 60 * 1000;
+const HUMAN_REPLY_SILENCE_MS = PRAZO_DA_RESPOSTA_PELO_CRM_MS;
 
 /**
  * Postgres 'infinity' (handoff permanente — regex/tool/orquestrador) chega do PostgREST

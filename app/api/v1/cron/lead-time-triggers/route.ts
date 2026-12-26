@@ -57,6 +57,7 @@ import { protecaoAgendaSupabase } from "@/lib/agenda/protecao-followup";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import {
+  ORCAMENTO_DA_VARREDURA_MS,
   TAMANHO_DO_LOTE,
   TETO_POR_ORGANIZACAO,
   eHoraDoDisparoDaAgenda,
@@ -79,6 +80,7 @@ import {
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 import { TAMANHO_DA_PAGINA, lerPorCursor } from "@/lib/supabase/pagina";
 
 export const dynamic = "force-dynamic";
@@ -132,10 +134,22 @@ async function handle(req: NextRequest): Promise<Response> {
   }
 
   const orgsComRegra = [...new Set(todasAsRegras.map((r) => r.organization_id))];
-  const { data: organizacoes } = await admin
-    .from("organizations")
-    .select("id, timezone")
-    .in("id", orgsComRegra.slice(0, TAMANHO_DO_LOTE));
+  const { data: organizacoes, error: erroOrganizacoes } = await buscaEmLotes(orgsComRegra, (lote) =>
+    lerHistoricoComNovaTentativa(() => admin.from("organizations").select("id, timezone").in("id", lote)),
+  );
+  if (erroOrganizacoes) {
+    logger.error("[lead-time-triggers] consulta de organizações falhou", {
+      error: erroOrganizacoes.message,
+      requestId,
+    });
+    return fail("internal_error", "Falha ao buscar organizações.", 500, { requestId });
+  }
+  // A fila começa numa organização diferente a cada hora: com a rodada parando no
+  // tempo, começar sempre pela mesma deixaria as do fim sem varredura para sempre.
+  organizacoes.sort((a, b) => (a.id < b.id ? -1 : 1));
+  const primeira = Math.floor(agora.getTime() / 3_600_000) % Math.max(organizacoes.length, 1);
+  const daVez = [...organizacoes.slice(primeira), ...organizacoes.slice(0, primeira)];
+  let regrasAvaliadas = 0;
 
   let emitidos = 0;
   let examinados = 0;
@@ -144,7 +158,7 @@ async function handle(req: NextRequest): Promise<Response> {
     pulados[motivo] = (pulados[motivo] ?? 0) + quantos;
   };
 
-  for (const organizacao of organizacoes ?? []) {
+  for (const organizacao of daVez) {
     const org = organizacao.id as string;
     // O fuso é o da ORGANIZAÇÃO (#4595): a janela de relógio da regra é lida no
     // calendário de quem a escreveu, nunca no do contêiner — que em Docker é
@@ -153,6 +167,11 @@ async function handle(req: NextRequest): Promise<Response> {
 
     for (const regra of todasAsRegras) {
       if (regra.organization_id !== org) continue;
+      if (regrasAvaliadas > 0 && Date.now() - agora.getTime() > ORCAMENTO_DA_VARREDURA_MS) {
+        pular("sem_tempo");
+        continue;
+      }
+      regrasAvaliadas += 1;
 
       const ehSilencio = regra.trigger_event === GATILHO_SILENCIO;
       const silencio = ehSilencio ? configDoSilencio(regra.trigger_config) : null;
@@ -483,7 +502,7 @@ async function handle(req: NextRequest): Promise<Response> {
 
   return ok(
     {
-      organizacoes: (organizacoes ?? []).length,
+      organizacoes: organizacoes.length,
       regras: todasAsRegras.length,
       examinados,
       emitidos,

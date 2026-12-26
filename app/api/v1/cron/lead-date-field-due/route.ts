@@ -61,8 +61,8 @@ import type { NextRequest } from "next/server";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import {
+  ORCAMENTO_DA_VARREDURA_MS,
   TAMANHO_DO_LOTE,
-  TETO_POR_ORGANIZACAO,
   diaLocal,
   eHoraDaVarredura,
   fusoDaOrganizacao,
@@ -81,12 +81,21 @@ import { autorizaCron } from "@/lib/auth/cron-auth";
 import { createSupabaseDataDoNegocioDb, varrerDatasDasAutomacoes } from "@/lib/automacoes/varredura-de-data";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 import { TAMANHO_DA_PAGINA, lerPorCursor } from "@/lib/supabase/pagina";
 
 export const dynamic = "force-dynamic";
 
 /** A forma crua de `crm_leads.custom_fields` — jsonb sem esquema declarado. */
 type CamposDoNegocio = Record<string, unknown> | null;
+
+/**
+ * `organização:dia` que a rodada da hora marcada não terminou por falta de tempo. A
+ * hora só acontece uma vez por dia, então a rodada da hora seguinte as retoma; quem
+ * já foi avisado é barrado pelo `event_log`. Em memória: se o processo reiniciar
+ * nesse intervalo, elas ficam sem o aviso do dia, e o log do corte diz quais.
+ */
+const naoTerminadas = new Set<string>();
 
 async function handle(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
@@ -143,10 +152,17 @@ async function handle(req: NextRequest): Promise<Response> {
   }
 
   const orgsComRegra = [...new Set(todasAsRegras.map((r) => r.organization_id as string))];
-  const { data: organizacoes } = await admin
-    .from("organizations")
-    .select("id, timezone")
-    .in("id", orgsComRegra.slice(0, TAMANHO_DO_LOTE));
+  const { data: organizacoes, error: erroOrganizacoes } = await buscaEmLotes(orgsComRegra, (lote) =>
+    lerHistoricoComNovaTentativa(() => admin.from("organizations").select("id, timezone").in("id", lote)),
+  );
+  if (erroOrganizacoes) {
+    logger.error("[lead-date-field-due] consulta de organizações falhou", {
+      error: erroOrganizacoes.message,
+      requestId,
+    });
+    return fail("internal_error", "Falha ao buscar organizações.", 500, { requestId });
+  }
+  let regrasAvaliadas = 0;
 
   let emitidos = 0;
   let examinados = 0;
@@ -155,7 +171,7 @@ async function handle(req: NextRequest): Promise<Response> {
     pulados[motivo] = (pulados[motivo] ?? 0) + quantos;
   };
 
-  for (const organizacao of organizacoes ?? []) {
+  for (const organizacao of organizacoes) {
     const org = organizacao.id as string;
     const fuso = fusoDaOrganizacao(organizacao.timezone as string | null);
 
@@ -163,8 +179,10 @@ async function handle(req: NextRequest): Promise<Response> {
     try {
       // `partesNoFuso` lança em fuso inexistente, de propósito: uma organização
       // com o campo digitado errado não pode derrubar a varredura das outras.
-      if (!eHoraDaVarredura(agora, fuso)) continue;
       hojeLocal = diaLocal(agora, fuso);
+      // `delete` responde se ela tinha ficado da hora anterior.
+      const retomada = naoTerminadas.delete(`${org}:${hojeLocal}`);
+      if (!retomada && !eHoraDaVarredura(agora, fuso)) continue;
     } catch {
       pular("fuso_invalido");
       continue;
@@ -172,6 +190,16 @@ async function handle(req: NextRequest): Promise<Response> {
 
     for (const regra of todasAsRegras) {
       if (regra.organization_id !== org) continue;
+      if (regrasAvaliadas > 0 && Date.now() - agora.getTime() > ORCAMENTO_DA_VARREDURA_MS) {
+        naoTerminadas.add(`${org}:${hojeLocal}`);
+        pular("sem_tempo");
+        logger.warn("[lead-date-field-due] sem tempo, a organização continua na próxima hora", {
+          organization_id: org,
+          requestId,
+        });
+        break;
+      }
+      regrasAvaliadas += 1;
 
       const config = configDoGatilhoDeData(regra.trigger_config);
       if (!config) {
@@ -187,42 +215,43 @@ async function handle(req: NextRequest): Promise<Response> {
         continue;
       }
 
-      const { data: candidatos, error } = await admin
-        .from("crm_leads")
-        .select("id, custom_fields")
-        .eq("organization_id", org)
-        .eq("pipeline_id", config.pipeline_id)
-        // Só NEGÓCIOS ABERTOS (#1540): avançar uma data de um ganho ou perdido
-        // mandava o time cobrar quem já saiu do funil. É o padrão — quem quiser
-        // avisar sobre fechados escreve uma regra nova quando isso existir.
-        .eq("status", "open")
-        // O SQL ESTREITA; o TypeScript DECIDE. As duas formas que o produto
-        // grava — o ISO do formulário (e o timestamp de quem entrou por API) e
-        // o `dd/mm/aaaa` da importação — viram um superconjunto aqui, e
-        // `casaNaData` (a mesma função que os testes da parte pura exercitam)
-        // é quem diz sim ou não. Sem o `or`, toda a carteira do funil viria
-        // para a memória a cada rodada; com ele, o teto abaixo conta o que
-        // interessa.
-        .or(
-          `custom_fields->>${config.campo}.like.*${alvo}*,custom_fields->>${config.campo}.like.*${diaBrasileiro(alvo)}*`,
-        )
-        // Ordem determinística: o teto corta os mais antigos por ÚLTIMO, e não
-        // em ordem que o banco escolher.
-        .order("created_at", { ascending: true })
-        .limit(TETO_POR_ORGANIZACAO);
+      const { linhas: candidatos, erro } = await lerPorCursor<{ id: string; custom_fields: unknown }>((ultima) => {
+        const consulta = admin
+          .from("crm_leads")
+          .select("id, custom_fields")
+          .eq("organization_id", org)
+          .eq("pipeline_id", config.pipeline_id)
+          // Só NEGÓCIOS ABERTOS (#1540): avançar uma data de um ganho ou perdido
+          // mandava o time cobrar quem já saiu do funil. É o padrão — quem quiser
+          // avisar sobre fechados escreve uma regra nova quando isso existir.
+          .eq("status", "open")
+          // O SQL ESTREITA; o TypeScript DECIDE. As duas formas que o produto
+          // grava — o ISO do formulário (e o timestamp de quem entrou por API) e
+          // o `dd/mm/aaaa` da importação — viram um superconjunto aqui, e
+          // `casaNaData` (a mesma função que os testes da parte pura exercitam)
+          // é quem diz sim ou não. Sem o `or`, toda a carteira do funil viria
+          // para a memória a cada rodada.
+          .or(
+            `custom_fields->>${config.campo}.like.*${alvo}*,custom_fields->>${config.campo}.like.*${diaBrasileiro(alvo)}*`,
+          )
+          // Todos: a data só casa hoje, e quem ficasse fora de um teto perderia o aviso.
+          .order("id", { ascending: true })
+          .limit(TAMANHO_DA_PAGINA);
+        return ultima ? consulta.gt("id", ultima.id) : consulta;
+      });
 
-      if (error) {
+      if (erro !== null) {
         logger.error("[lead-date-field-due] consulta de negócios falhou", {
           organization_id: org,
           rule_id: regra.id,
-          error: error.message,
+          error: erro,
           requestId,
         });
         pular("consulta_falhou");
         continue;
       }
 
-      const casam = (candidatos ?? []).filter((lead) =>
+      const casam = candidatos.filter((lead) =>
         casaNaData(
           (lead.custom_fields as CamposDoNegocio)?.[config.campo],
           hojeLocal,
@@ -359,7 +388,7 @@ async function handle(req: NextRequest): Promise<Response> {
 
   return ok(
     {
-      organizacoes: (organizacoes ?? []).length,
+      organizacoes: organizacoes.length,
       regras: todasAsRegras.length,
       examinados,
       emitidos,
