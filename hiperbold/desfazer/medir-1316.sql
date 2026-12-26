@@ -1,9 +1,10 @@
+\set ON_ERROR_STOP on
 -- SÓ LEITURA. Três consultas.
 begin read only;
 -- 1. Todo tipo de aviso existente. Tipo com classe 'NAO CLASSIFICADO' some para o atendente (só gerente ou acima):
 --    avise antes de aplicar se aparecer algum além de `access_request` (pedido de acesso, endereçado a quem decide).
 select ref_kind, count(*) total, count(*) filter (where status = 'open') abertos,
-  case when ref_kind is null or ref_kind in ('organization','plano','ai_budget','ai_agent','ai_provider_credential','ai_knowledge_source','cache_hit_ratio','followup_flow','followup_flow_pointer','job_queue','cron_jobs','channel_session','number_health','janela_de_envio_fechada','agenda_reminder_sender','billing_limite','billing_carteira','billing_assinatura') then 'da empresa'
+  case when ref_kind is null or ref_kind in ('organization','plano','ai_budget','ai_agent','ai_provider_credential','ai_knowledge_source','cache_hit_ratio','followup_flow','followup_flow_pointer','job_queue','cron_jobs','channel_session','number_health','janela_de_envio_fechada','agenda_reminder_sender','catalog_feed_source','billing_limite','billing_carteira','billing_assinatura') then 'da empresa'
        when ref_kind in ('conversation','agent_case','proposal','lead','appointment','task','contact','jailbreak_escalation','lgpd_escalation','followup_enrollment') then 'de um cliente'
        else 'NAO CLASSIFICADO' end classe
   from public.agent_inbox_items group by 1, 4 order by 2 desc;

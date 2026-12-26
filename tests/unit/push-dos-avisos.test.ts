@@ -214,7 +214,7 @@ describe("aviso da Central → celular", () => {
     }) as never);
     await webPushInboundHandler.handle(evento("central.aviso_criado", { item_id: "i9" }));
     expect(PAPEL_MINIMO_DA_CENTRAL).toBe("agent");
-    expect(vi.mocked(enviarPushDaOrg).mock.calls[0]![2]).toEqual({ papelMinimo: PAPEL_MINIMO_DA_CENTRAL });
+    expect(vi.mocked(enviarPushDaOrg).mock.calls[0]![2]).toEqual({ papelMinimo: PAPEL_MINIMO_DA_CENTRAL, avisoDaCentral: "i9" });
   });
 
   it("aviso com destinatário vai só a ele, com o mesmo papel mínimo da Central", async () => {
@@ -225,6 +225,7 @@ describe("aviso da Central → celular", () => {
     await webPushInboundHandler.handle(evento("central.aviso_criado", { item_id: "i10" }));
     expect(vi.mocked(enviarPushDaOrg).mock.calls[0]![2]).toEqual({
       papelMinimo: PAPEL_MINIMO_DA_CENTRAL,
+      avisoDaCentral: "i10",
       soUsuario: "u-dono",
     });
   });
@@ -278,6 +279,6 @@ describe("aviso da Central → celular", () => {
     expect(enviarPushDaOrg).toHaveBeenCalledTimes(1);
     expect(enviarPushDaOrg).toHaveBeenCalledWith(ORG, expect.objectContaining({
       tag: "aviso:i1", href: "/app/inbox/c1",
-    }), { papelMinimo: PAPEL_MINIMO_DA_CENTRAL, soUsuario: "u-dono" });
+    }), { papelMinimo: PAPEL_MINIMO_DA_CENTRAL, avisoDaCentral: "i1", soUsuario: "u-dono" });
   });
 });

@@ -1,3 +1,4 @@
+\set ON_ERROR_STOP on
 -- Desfaz a 1318: volta a função e o gatilho da 1096.
 create or replace function public.fn_crm_tasks_vinculos_da_organizacao()
 returns trigger
@@ -66,7 +67,7 @@ begin
   return new;
 end;
 $$;
-revoke execute on function public.fn_crm_tasks_vinculos_da_organizacao() from public, anon, authenticated, service_role;
+revoke execute on function public.fn_crm_tasks_vinculos_da_organizacao() from public, anon, authenticated;
 
 do $hb_1318_vinculos$
 begin

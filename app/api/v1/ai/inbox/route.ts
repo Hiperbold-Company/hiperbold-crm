@@ -76,7 +76,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   }
   const data = resultados.flatMap((r) => r.data ?? []).slice(0, limit);
 
-  const { count: openCount } = await supabase
+  const { count: openCount, error: erroDaContagem } = await supabase
     .from("agent_inbox_items")
     .select("id", { count: "exact", head: true })
     .eq("organization_id", org.orgId)
@@ -85,7 +85,7 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   // O aviso aberto mais velho (KPI "mais antigo sem decisão"): a mesma visibilidade do `open_count` —
   // sem `visivel`, a idade de um aviso endereçado a outra pessoa vazaria para quem não o vê.
-  const { data: maisAntigo } = await supabase
+  const { data: maisAntigo, error: erroDoMaisAntigo } = await supabase
     .from("agent_inbox_items")
     .select("created_at")
     .eq("organization_id", org.orgId)
@@ -93,6 +93,10 @@ export async function GET(req: NextRequest): Promise<Response> {
     .eq("status", "open")
     .order("created_at", { ascending: true })
     .limit(1);
+  // "0 em aberto" por falha de leitura esconderia avisos que existem.
+  if (erroDaContagem || erroDoMaisAntigo) {
+    return fail("internal_error", t("Falha ao carregar os avisos."), 500, { requestId });
+  }
   const oldestOpenAt = (maisAntigo?.[0] as { created_at?: string } | undefined)?.created_at ?? null;
 
   // O idioma é o de QUEM LÊ: o título do aviso de negócio parado é montado aqui, com o nome lido ao

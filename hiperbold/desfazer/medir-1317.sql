@@ -1,3 +1,4 @@
+\set ON_ERROR_STOP on
 -- SÓ LEITURA. Empresas com chave de servidor MCP externo guardada, e quantas pessoas podiam ler a cifra.
 begin read only;
 select o.id, (select count(*) from public.user_organizations u where u.organization_id = o.id and u.revoked_at is null) pessoas

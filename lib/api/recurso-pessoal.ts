@@ -10,6 +10,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type { Actor } from "@/lib/api/handlers/types";
 import { fail } from "@/lib/api/wrappers";
 import { COLUNA_DA_MARCA_POR_TABELA } from "@/lib/supabase/sem-pessoal";
 
@@ -67,4 +68,32 @@ export async function recusaDeRecursoPessoal(
   if (error) return fail("internal_error", "Não foi possível conferir o recurso.", 500, { requestId });
   if (!data) return fail("not_found", recurso.naoEncontrado, 404, { requestId });
   return null;
+}
+
+/**
+ * Quem pede é uma chave de integração, pela API REST ou pelo MCP? O agente de IA do próprio CRM também age com
+ * token (efêmero), e é reconhecido pelo `agent_id`: para ele nada muda.
+ */
+export function atorEhChaveDeIntegracao(actor: Actor): boolean {
+  if (actor.type === "api_token") return true;
+  return actor.type === "ai_agent" && Boolean(actor.api_token_id) && !actor.agent_id;
+}
+
+/**
+ * O id deste contato pode sair numa resposta a este ator? À chave de integração, só o de quem não é pessoal; sem
+ * conseguir conferir, não sai.
+ */
+export async function podeApontarContato(
+  supabase: SupabaseClient,
+  ctx: { organization_id: string; actor: Actor },
+  contactId: string,
+): Promise<boolean> {
+  if (!atorEhChaveDeIntegracao(ctx.actor)) return true;
+  const { data, error } = await supabase
+    .from("contacts")
+    .select("is_personal")
+    .eq("organization_id", ctx.organization_id)
+    .eq("id", contactId)
+    .maybeSingle();
+  return !error && (data as { is_personal?: boolean } | null)?.is_personal === false;
 }

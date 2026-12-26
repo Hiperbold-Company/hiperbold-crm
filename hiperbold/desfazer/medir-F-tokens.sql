@@ -1,3 +1,4 @@
+\set ON_ERROR_STOP on
 -- SÓ LEITURA (item F). Tokens ativos que hoje configuram a IA só com mcp:* e parariam se config:* fosse exigido.
 begin read only;
 select organization_id, id, name, last_used_at, expires_at, scopes

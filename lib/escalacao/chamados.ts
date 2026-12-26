@@ -13,6 +13,8 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { buscaEmLotes } from "@/lib/supabase/em-lotes";
+
 export const ESTADOS_ABERTOS = ["awaiting_human", "awaiting_lead"] as const;
 export const ESTADOS_FECHADOS = ["resolved", "escalated", "cancelled"] as const;
 
@@ -97,14 +99,12 @@ export async function conversasVisiveisDosCasos(
   ];
   if (candidatas.length === 0) return [];
 
-  const { data: visiveis, error: erroVisiveis } = await sessao
-    .from("conversations")
-    .select("id")
-    .eq("organization_id", organizationId)
-    .in("id", candidatas);
+  const { data: visiveis, error: erroVisiveis } = await buscaEmLotes<{ id: string }>(candidatas, (lote) =>
+    sessao.from("conversations").select("id").eq("organization_id", organizationId).in("id", lote),
+  );
   if (erroVisiveis) throw new Error(erroVisiveis.message);
 
-  return ((visiveis ?? []) as Array<{ id: string }>).map((c) => c.id);
+  return visiveis.map((c) => c.id);
 }
 
 export interface ChamadoDaLista {

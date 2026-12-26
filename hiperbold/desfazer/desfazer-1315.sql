@@ -1,3 +1,4 @@
+\set ON_ERROR_STOP on
 -- Desfaz a 1315: volta à leitura por organização.
 drop policy if exists agent_case_events_segue_o_caso on public.agent_case_events;
 drop policy if exists crm_proposals_segue_o_negocio_ou_a_conversa on public.crm_proposals;

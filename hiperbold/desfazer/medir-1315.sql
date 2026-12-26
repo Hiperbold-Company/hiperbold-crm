@@ -1,3 +1,4 @@
+\set ON_ERROR_STOP on
 -- SÓ LEITURA. Quantas linhas saem da vista de cada atendente (papel agent) com a 1315. Sem linhas = ninguém perde nada.
 begin read only;
 with membro as (

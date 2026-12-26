@@ -45,6 +45,7 @@ interface LinhaContato {
   organization_id: string;
   phone_number: string | null;
   is_merged_into?: string | null;
+  is_personal?: boolean;
 }
 
 interface OpcoesFake {
@@ -139,7 +140,10 @@ function cadeiaDeContatos(opts?: OpcoesFake, gravados: LinhaContato[] = []): Cad
       limite = n;
       return cadeia;
     },
-    maybeSingle: async () => ({ data: null, error: null }),
+    maybeSingle: async () => ({
+      data: gravados.find((c) => filtros.every(([k, v]) => (c as unknown as Record<string, unknown>)[k] === v)) ?? null,
+      error: null,
+    }),
     single: async () => {
       if (!linhaDoInsert) return { data: null, error: null };
       const error = erroDeIndex(linhaDoInsert);
@@ -351,5 +355,24 @@ describe("POST /api/v1/contacts — o 409 chega inteiro ao corpo da resposta", (
     // É esta frase que o toast mostra: `contact_exists` não tem entrada própria
     // em `components/feedback/ApiErrorToast.tsx`, então passa o texto da rota.
     expect(corpo.error.message).toBe("Já existe um contato com este telefone.");
+  });
+});
+
+describe("a chave de integração não recebe o id de contato pessoal", () => {
+  const comAtor = async (actor: HandlerCtx["actor"], pessoal: boolean) => {
+    const { createContactHandler } = await import("@/app/api/v1/contacts/_handler");
+    const cliente = clienteFalso({ contatos: [{ ...contatoDaOrg(ORG), is_personal: pessoal }] });
+    return erroDe(
+      createContactHandler(cliente as never, { ...ctxFalso(), actor }, { phone_number: TELEFONE, name: "Ana" } as never),
+    );
+  };
+
+  it("pessoal: 409 sem o id; comum: com o id; a pessoa na tela recebe sempre", async () => {
+    const chave = { type: "api_token", id: "tok-1", role: "manager" } as const;
+    const pessoal = await comAtor(chave, true);
+    expect(pessoal).toMatchObject({ status: 409, code: "contact_exists" });
+    expect(pessoal.details).toBeUndefined();
+    expect(await comAtor(chave, false)).toMatchObject({ status: 409, details: { contact_id: EXISTENTE } });
+    expect(await comAtor({ type: "user", id: USUARIO }, true)).toMatchObject({ details: { contact_id: EXISTENTE } });
   });
 });

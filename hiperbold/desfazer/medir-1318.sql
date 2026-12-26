@@ -1,3 +1,4 @@
+\set ON_ERROR_STOP on
 -- SÓ LEITURA. Tarefas já ligadas à demanda de outra empresa (o esperado é 0). A 1318 não altera nenhuma.
 begin read only;
 select t.id tarefa, t.organization_id empresa_da_tarefa, d.organization_id empresa_da_demanda

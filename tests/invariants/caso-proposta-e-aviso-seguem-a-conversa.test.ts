@@ -10,6 +10,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { REFERENCIAS_DE_AVISO } from "@/lib/ai/inbox-destino";
 
 import { countAs, lastLine, sql, writeCountAs } from "./gov-helpers";
+import { tiposDeAvisoGravadosNoBanco, tiposDeAvisoGravadosNoCodigo } from "./tipos-de-aviso-gravados";
 
 const id = (n: number) => `13150000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const ORG = id(1);
@@ -45,7 +46,7 @@ const FICHAS = {
 const DA_EMPRESA = [
   "organization", "plano", "ai_budget", "ai_agent", "ai_provider_credential", "ai_knowledge_source",
   "cache_hit_ratio", "followup_flow", "followup_flow_pointer", "job_queue", "cron_jobs", "channel_session",
-  "number_health", "janela_de_envio_fechada", "agenda_reminder_sender",
+  "number_health", "janela_de_envio_fechada", "agenda_reminder_sender", "catalog_feed_source",
   "billing_limite", "billing_carteira", "billing_assinatura",
 ];
 /** De gerente ou acima: o pedido de acesso é endereçado a quem decide. */
@@ -221,6 +222,53 @@ describe("avisos da Central", () => {
   it("todo tipo com destino na Central está classificado aqui", () => {
     const classificados = [...DA_EMPRESA, ...DA_GESTAO, ...Object.keys(FICHAS), "conversation", "agent_case", "proposal"];
     expect(Object.keys(REFERENCIAS_DE_AVISO).filter((t) => !classificados.includes(t))).toEqual([]);
+  });
+
+  it("todo tipo que o código e as funções do banco GRAVAM está classificado aqui", () => {
+    const classificados = [...DA_EMPRESA, ...DA_GESTAO, ...Object.keys(FICHAS), "conversation", "agent_case", "proposal"];
+    const codigo = tiposDeAvisoGravadosNoCodigo();
+    const banco = tiposDeAvisoGravadosNoBanco();
+    // Controle: a varredura enxerga as três formas (literal, constante e SQL) e não deixou ponto sem ler.
+    expect(codigo.tipos).toEqual(expect.arrayContaining(["conversation", "catalog_feed_source", "access_request", "cache_hit_ratio", "ai_budget"]));
+    expect(banco.tipos).toEqual(expect.arrayContaining(["job_queue", "followup_flow_pointer"]));
+    expect([...codigo.semLeitura, ...banco.semLeitura]).toEqual([]);
+    expect([...codigo.tipos, ...banco.tipos].filter((t) => !classificados.includes(t))).toEqual([]);
+  });
+
+  describe("quem alcança o aviso, perguntado pelo servidor (push do celular)", () => {
+    const quemAlcanca = (aviso: string, org = ORG) =>
+      lastLine(
+        sql(`set role service_role;
+          select coalesce(string_agg(u::text, ',' order by u), '-')
+            from public.fn_quem_alcanca_o_aviso('${org}', '${aviso}', array['${ANA}','${BRUNO}','${GESTORA}']::uuid[]) u;`),
+      );
+
+    it("responde o mesmo que a Central mostra a cada pessoa", () => {
+      for (const aviso of Object.values(AVISO)) {
+        const pelaCentral = [ANA, BRUNO, GESTORA].filter((q) => ve(q, "agent_inbox_items", aviso) === 1);
+        expect(quemAlcanca(aviso), aviso).toBe(pelaCentral.join(",") || "-");
+      }
+      expect(quemAlcanca(AVISO.daConversa)).toBe([BRUNO, GESTORA].join(","));
+      expect(quemAlcanca(AVISO.daConversa, id(999))).toBe("-");
+    });
+
+    it("devolve o papel e os claims de quem chamou", () => {
+      const out = sql(`
+        begin;
+        set local role service_role;
+        select set_config('request.jwt.claims', '{"sub":"${BRUNO}"}', true);
+        select count(*) from public.fn_quem_alcanca_o_aviso('${ORG}', '${AVISO.daConversa}', array['${ANA}']::uuid[]);
+        select current_user || '|' || current_setting('request.jwt.claims');
+      `);
+      expect(lastLine(out)).toBe(`service_role|{"sub":"${BRUNO}"}`);
+    });
+
+    it("só o service role executa", () => {
+      expect(
+        sql(`select string_agg(r, ',') from unnest(array['anon','authenticated','service_role']) r
+              where has_function_privilege(r, 'public.fn_quem_alcanca_o_aviso(uuid, uuid, uuid[])', 'execute');`),
+      ).toBe("service_role");
+    });
   });
 
   it("a pergunta de existência responde só a quem é da organização", () => {
