@@ -191,6 +191,8 @@ export async function patchCompanyHandler(
       patch.enrichment_error = null;
       patch.enriched_at = null;
       patch.brasilapi_raw = null;
+      // A situação cadastral era a do CNPJ anterior.
+      if (!("registration_status" in patch)) patch.registration_status = null;
     }
   }
 

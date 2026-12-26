@@ -3,6 +3,7 @@
  * campos carregados na abertura e desfazia, sem aviso, o que outra pessoa gravou no intervalo.
  */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EditLeadDialog } from "@/components/kanban/EditLeadDialog";
@@ -231,4 +232,32 @@ it("ficha: a soma dos produtos que entra e sai do campo não conta como edição
   fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
   await waitFor(() => expect(estado.editarLead).toHaveBeenCalledTimes(1));
   expect(estado.editarLead.mock.calls[0]![0].patch).toEqual({ title: "Outro título" });
+});
+
+it("quem desfaz o que digitou volta a ver o que o colega gravou", async () => {
+  const { rerender } = render(<LeadFieldsForm lead={negocio} pipelineId={negocio.pipeline_id} />);
+  const titulo = () => screen.getByLabelText("Título");
+  fireEvent.change(titulo(), { target: { value: "Rascunho" } });
+  const doColega = { ...negocio, title: "Do colega", updated_at: "2027-01-01T00:00:01.000Z" };
+  rerender(<LeadFieldsForm lead={doColega} pipelineId={negocio.pipeline_id} />);
+  expect(titulo()).toHaveValue("Rascunho");
+  fireEvent.change(titulo(), { target: { value: negocio.title } });
+  rerender(<LeadFieldsForm lead={{ ...doColega }} pipelineId={negocio.pipeline_id} />);
+  expect(titulo()).toHaveValue("Do colega");
+});
+
+it("fechar o diálogo durante o envio não esconde que gravou", async () => {
+  let concluir: (valor: { data: Lead }) => void = () => {};
+  estado.editarLead.mockImplementationOnce(() => new Promise((resolve) => { concluir = resolve; }));
+  const dialogo = (open: boolean) => (
+    <EditLeadDialog open={open} onOpenChange={() => {}} lead={negocio} pipelineId={negocio.pipeline_id} />
+  );
+  const { rerender } = render(dialogo(true));
+  fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Outro" } });
+  fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  await waitFor(() => expect(estado.editarLead).toHaveBeenCalledTimes(1));
+  vi.mocked(toast.success).mockClear();
+  rerender(dialogo(false));
+  await act(async () => concluir({ data: { ...negocio, title: "Outro" } }));
+  expect(toast.success).toHaveBeenCalledWith("Negócio atualizado");
 });

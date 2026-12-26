@@ -288,7 +288,11 @@ export function Faturamento({
     mutationFn: (corpo: Record<string, unknown>) =>
       apiClient.post("/api/v1/financeiro/lancamentos", corpo),
     onSuccess: recarregar,
-    onError: showApiError,
+    // A resposta pode se perder depois de gravar: a lista relida mostra se o lançamento entrou.
+    onError: (erro) => {
+      showApiError(erro);
+      recarregar();
+    },
   });
 
   const pagar = useMutation({

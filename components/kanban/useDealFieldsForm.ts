@@ -107,7 +107,8 @@ export function useDealFieldsForm(
 
     const values = getValues();
     for (const group of groups) {
-      if (!changed(incoming, current.server, group)) continue;
+      // O adiado volta à fila: a pessoa pode ter desfeito o que digitou.
+      if (!changed(incoming, current.server, group) && !current.deferred.has(group)) continue;
       if (changed(values, current.baseline, group) || group.some((field) => current.pending?.has(field))) {
         current.deferred.add(group);
         continue;
@@ -172,6 +173,8 @@ export function useDealFieldsForm(
     current.pending = edited;
     try {
       const response = await edit.mutateAsync({ leadId: lead.id, patch: parsed.data });
+      // Antes da checagem abaixo: quem fechou o diálogo no meio também precisa saber que gravou.
+      toast.success(t("Negócio atualizado"));
       // Salvamento de outra abertura do diálogo (ou de outro card) não mexe neste.
       if (session.current !== current) return null;
       // A resposta traz também o que outras pessoas gravaram no intervalo; se já
@@ -213,7 +216,6 @@ export function useDealFieldsForm(
           }
         }
       }
-      toast.success(t("Negócio atualizado"));
       const hasDraft = groups.some((group) =>
         !(valorSomado && group.includes("valueReais")) && changed(getValues(), current.baseline, group),
       );
