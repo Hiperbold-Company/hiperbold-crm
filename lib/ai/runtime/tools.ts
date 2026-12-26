@@ -36,6 +36,7 @@ import type { CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
 import type { ModuloOpcional } from "@/lib/instalacao/modulos";
 import { higienizarUuidsDeAterro } from "@/lib/mcp/uuid-de-aterro";
 import { higienizarEmailsDeAterro } from "@/lib/mcp/email-de-aterro";
+import { falhaInternaParaOModelo } from "@/lib/mcp/falha-interna";
 import { recusaDeCapacidadeParaOModelo } from "@/lib/mcp/recusa-para-o-modelo";
 import { tamanhoDoResultado } from "@/lib/mcp/resultado-bytes";
 import type { McpContext, McpToolDefinition } from "@/lib/mcp/types";
@@ -743,7 +744,8 @@ function wrapMcpTool(
           return { error: recusaDeCapacidadeParaOModelo(def.name) };
         }
         // Return error to the model rather than throwing — keeps the loop alive.
-        return { error: message };
+        // Falha interna traz o texto cru do banco: ele fica no audit e no log.
+        return { error: falhaInternaParaOModelo(input.ctx, def.name, err) ?? message };
       }
     },
   });

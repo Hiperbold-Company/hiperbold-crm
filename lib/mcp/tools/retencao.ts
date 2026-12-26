@@ -38,6 +38,7 @@
  * como exceção (o wrapper do runtime a devolve como `{ error }` e o audit marca
  * a chamada como malsucedida).
  */
+import { FalhaInternaError } from "@/lib/mcp/falha-interna";
 import { z } from "zod";
 
 import { audit } from "@/lib/audit";
@@ -77,8 +78,6 @@ const ENSINO_DE_ALVO: Record<string, string> = {
     "esta oportunidade não tem cliente vinculado, então não há para quem voltar a falar. Vincule um cliente antes de marcar um retorno.",
   cliente_nao_encontrado:
     "informe o identificador da oportunidade (lead_id) ou do cliente (contact_id) — um dos dois é obrigatório e precisa existir nesta organização.",
-  contato_bloqueado:
-    "este cliente bloqueou o atendimento: nenhuma mensagem chega a ele, então não há retorno a marcar. Não tente de novo.",
 };
 
 // ---------------------------------------------------------------------------
@@ -193,6 +192,8 @@ export const crmScheduleFollowup: McpToolDefinition<typeof agendarShape> = {
           instante_fora_da_janela:
             `horário fora da janela aceitável. AGORA é ${agoraIso}; o retorno tem de cair entre ` +
             `${cedoDemais} e ${tardeDemais} (${duracaoLegivel(minAheadMs)} a ${duracaoLegivel(maxAheadMs)} a partir de agora).`,
+          contato_bloqueado:
+            "este cliente bloqueou o atendimento: nenhuma mensagem chega a ele, então não há retorno a marcar. Não tente de novo.",
           ja_existe_retorno:
             "este cliente JÁ tem um retorno marcado — não marque outro (evita insistir com a mesma pessoa " +
             "várias vezes). Se precisa mudar o horário, cancele o existente antes.",
@@ -525,7 +526,7 @@ export const crmProposeReactivation: McpToolDefinition<typeof reativacaoShape> =
       .eq("organization_id", ctx.organizationId)
       .eq("id", input.lead_id)
       .maybeSingle();
-    if (error) throw new Error(error.message);
+    if (error) throw new FalhaInternaError(error.message);
     if (!lead) {
       return {
         proposta_criada: false,

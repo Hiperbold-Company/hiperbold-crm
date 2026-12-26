@@ -35,3 +35,27 @@ export function intercalarFilas<T extends { id: string }>(
   }
   return [...escolhidos.values()];
 }
+
+/**
+ * A ORDEM DA RODADA quando a fila coube no lote, mas o tempo pode não alcançar
+ * todos. Pela chegada, o corte cairia sempre em quem chegou por último, enquanto
+ * os pedidos sem atendente voltam a cada minuto e tomam o tempo de novo.
+ *
+ * Uma vaga para quem nunca foi avaliado (na ordem de chegada), uma para quem
+ * espera reavaliação (o que venceu primeiro na frente, para eles se revezarem).
+ * Alternar, em vez de pôr todos os novos antes, é o que garante a vez dos
+ * antigos mesmo com conversa nova chegando sem parar.
+ */
+export function novosAntesDosReavaliados<
+  T extends { id: string; attempts: number; next_attempt_at?: string | null },
+>(porChegada: ReadonlyArray<T>): T[] {
+  const novos = porChegada.filter((e) => e.attempts === 0);
+  const reavaliados = porChegada
+    .filter((e) => e.attempts > 0)
+    .sort((a, b) => venceEm(a) - venceEm(b));
+  return intercalarFilas([novos, reavaliados], porChegada.length);
+}
+
+function venceEm(e: { next_attempt_at?: string | null }): number {
+  return e.next_attempt_at ? Date.parse(e.next_attempt_at) : 0;
+}

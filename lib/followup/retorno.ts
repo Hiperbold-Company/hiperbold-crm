@@ -75,6 +75,8 @@ export interface RetornoAgendado {
  * Supabase, e para os testes da REGRA não precisarem de Postgres.
  */
 export interface RetornoDb {
+  /** O contato bloqueou o atendimento? Lido pela organização, nunca só pelo id. */
+  contatoBloqueado(orgId: string, contactId: string): Promise<boolean>;
   /** O retorno VIVO do contato, se houver (o guard anti-empilhamento). */
   buscaRetornoVivo(orgId: string, contactId: string): Promise<RetornoAgendado | null>;
   /** Cria a linha. `quando` já vem com o stagger aplicado por quem chama. */
@@ -102,6 +104,7 @@ export type RecusaDeAgendamento =
   | "instante_invalido"
   | "instante_no_passado"
   | "instante_fora_da_janela"
+  | "contato_bloqueado"
   | "ja_existe_retorno";
 
 export interface InstanteAceito {
@@ -110,7 +113,7 @@ export interface InstanteAceito {
 }
 export interface InstanteRecusado {
   ok: false;
-  codigo: Exclude<RecusaDeAgendamento, "ja_existe_retorno">;
+  codigo: Exclude<RecusaDeAgendamento, "contato_bloqueado" | "ja_existe_retorno">;
 }
 
 /** Duração em português — só ordem de grandeza, nunca PII. */
@@ -186,6 +189,12 @@ export async function agendaRetorno(
 ): Promise<ResultadoDoAgendamento> {
   const instante = validaInstanteDoRetorno(input.prometidoPara, cfg.agora, cfg.janela);
   if (!instante.ok) return { ok: false, codigo: instante.codigo, janela: cfg.janela };
+
+  // Quem bloqueou o atendimento não recebe o retorno (o envio recusa): marcar
+  // só abriria um turno sem destino e ocuparia a vaga única do contato.
+  if (await db.contatoBloqueado(ids.orgId, ids.contactId)) {
+    return { ok: false, codigo: "contato_bloqueado", janela: cfg.janela };
+  }
 
   const vivo = await db.buscaRetornoVivo(ids.orgId, ids.contactId);
   if (vivo) {

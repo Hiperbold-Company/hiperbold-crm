@@ -84,6 +84,17 @@ export function criaRetornoDbSupabase(admin: SupabaseClient): RetornoDb {
     admin.from("cron_jobs").select(COLUNAS).eq("kind", "at").eq("job_kind", "followup_turn");
 
   return {
+    async contatoBloqueado(orgId, contactId) {
+      const { data, error } = await admin
+        .from("contacts")
+        .select("is_blocked")
+        .eq("organization_id", orgId)
+        .eq("id", contactId)
+        .maybeSingle();
+      if (error) throw new Error(`alvo_query_failed: ${error.message}`);
+      return data?.is_blocked === true;
+    },
+
     async buscaRetornoVivo(orgId, contactId) {
       const { data, error } = await base()
         .eq("organization_id", orgId)
@@ -378,22 +389,9 @@ export async function agendaRetornoNoCrm(
   deps: DepsDoRetorno,
   ref: { leadId?: string | null; contactId?: string | null },
   input: AgendaRetornoInput,
-): Promise<
-  (ResultadoDoAgendamento & { alvo?: AlvoDoRetorno }) | FalhaDeAlvo | { ok: false; codigo: "contato_bloqueado" }
-> {
+): Promise<(ResultadoDoAgendamento & { alvo?: AlvoDoRetorno }) | FalhaDeAlvo> {
   const alvo = await resolveAlvoDoRetorno(deps.admin, deps.orgId, ref);
   if (!alvo.ok) return { ok: false, codigo: alvo.codigo };
-
-  // Quem bloqueou o atendimento não recebe o retorno (o envio recusa): marcar
-  // só abriria um turno sem destino e ocuparia a vaga única do contato.
-  const { data: contato, error: contatoErr } = await deps.admin
-    .from("contacts")
-    .select("is_blocked")
-    .eq("organization_id", deps.orgId)
-    .eq("id", alvo.alvo.contactId)
-    .maybeSingle();
-  if (contatoErr) throw new Error(`alvo_query_failed: ${contatoErr.message}`);
-  if (contato?.is_blocked) return { ok: false, codigo: "contato_bloqueado" };
 
   const agora = deps.agora ?? new Date();
   const resultado = await agendaRetorno(

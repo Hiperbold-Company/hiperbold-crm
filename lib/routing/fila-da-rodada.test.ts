@@ -221,6 +221,43 @@ describe("rodada do roteamento com a fila cheia", () => {
   });
 });
 
+describe("fila que cabe no lote, mas não no tempo da rodada", () => {
+  /** Cada consulta do relógio custa 1 s: com 3 s, a rodada reclama dois pedidos. */
+  const relogioCaro = () => {
+    let relogio = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (relogio += 1000));
+  };
+  const reavaliadas = (total: number) => {
+    encher(total);
+    banco.eventos.forEach((e, i) => {
+      e.attempts = 3;
+      e.next_attempt_at = new Date(INICIO.getTime() - (total - i) * 1000).toISOString();
+    });
+  };
+
+  it("a conversa nova, última a chegar, é avaliada na primeira rodada", async () => {
+    reavaliadas(6);
+    banco.pedir(NOVA, INICIO);
+    relogioCaro();
+    const { resumo, reclamadas } = await rodada(0, { batchSize: 50, timeBudgetMs: 3000 });
+    expect(resumo.queue_saturated).toBe(false);
+    expect(resumo.time_budget_exhausted).toBe(true);
+    expect(reclamadas).toEqual([NOVA, idDe(0)]);
+  });
+
+  it("chegando conversa nova sem parar, todas as antigas ainda têm vez", async () => {
+    reavaliadas(6);
+    relogioCaro();
+    const vistas = new Set<string>();
+    for (let minuto = 0; minuto < 12; minuto += 1) {
+      for (const n of [0, 1]) banco.pedir(idDe(1000 + minuto * 2 + n), new Date(INICIO.getTime() + minuto * MINUTO));
+      const { reclamadas } = await rodada(minuto, { batchSize: 50, timeBudgetMs: 3000 });
+      reclamadas.forEach((id) => vistas.add(id));
+    }
+    expect([0, 1, 2, 3, 4, 5].every((n) => vistas.has(idDe(n)))).toBe(true);
+  });
+});
+
 describe("intercalarFilas", () => {
   const fila = (nome: string, n: number) => Array.from({ length: n }, (_, i) => ({ id: `${nome}${i}` }));
   const ids = (l: { id: string }[]) => l.map((x) => x.id);

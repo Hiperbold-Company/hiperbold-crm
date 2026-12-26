@@ -26,7 +26,7 @@ import {
 } from "@/lib/routing/decide";
 import { motivoParaNaoRotear, type MotivoDoCaso } from "@/lib/routing/caso-da-conversa";
 import { loadEligibleAttendants, InvalidRoutingChannel, InvalidRoutingSector } from "@/lib/routing/eligibles";
-import { intercalarFilas } from "@/lib/routing/fila-da-rodada";
+import { intercalarFilas, novosAntesDosReavaliados } from "@/lib/routing/fila-da-rodada";
 import { routingConfigSchema } from "@/lib/schemas/routing";
 
 export const ROUTING_WORKER_KEY = "worker.routing.v1";
@@ -80,6 +80,7 @@ interface EventRow {
   metadata: Record<string, unknown> | null;
   consumed_by: string[];
   attempts: number;
+  next_attempt_at?: string | null;
   claimed_at?: string;
   /** `next_attempt_at` gravado pelo claim: o carimbo deste processamento (ver `fecharProcessamento`). */
   ficha_do_claim?: string;
@@ -168,8 +169,8 @@ export async function runRoutingWorker(opts: RoutingWorkerOptions = {}): Promise
     return summary;
   }
 
-  // Coube tudo: vale a ordem de chegada, como sempre. Só a fila que ENCHE o lote
-  // paga as duas leituras a mais (`lib/routing/fila-da-rodada.ts` diz por quê).
+  // Só a fila que ENCHE o lote paga as duas leituras a mais
+  // (`lib/routing/fila-da-rodada.ts` diz por quê).
   let escolhidos = (maisAntigos ?? []) as EventRow[];
   if (escolhidos.length >= batchSize) {
     summary.queue_saturated = true;
@@ -188,6 +189,8 @@ export async function runRoutingWorker(opts: RoutingWorkerOptions = {}): Promise
       batchSize,
       Math.floor(now.getTime() / 60_000) % 3,
     );
+  } else {
+    escolhidos = novosAntesDosReavaliados(escolhidos);
   }
 
   const events = escolhidos.filter(
