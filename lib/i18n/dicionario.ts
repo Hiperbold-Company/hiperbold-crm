@@ -16583,6 +16583,7 @@ export const DICIONARIO: Traducoes = {
   "o item do feed não é um objeto": { es: "el artículo del feed no es un objeto" },
   "o item traz {quantidade} fotos — o produto aceita até {limite}": { es: "el artículo trae {quantidade} fotos — el producto acepta hasta {limite}" },
   "preço não reconhecido (\"{valor}\") — escreva assim: 5.499,00": { es: "precio no reconocido (\"{valor}\") — escríbalo así: 5.499,00" },
+  "preço em centavos inválido (\"{valor}\") — use um número inteiro não negativo": { es: "precio en centavos no válido (\"{valor}\") — use un número entero no negativo" },
   "quantidade inválida (\"{valor}\") — use um número inteiro": { es: "cantidad inválida (\"{valor}\") — use un número entero" },
   "sem mudança": { es: "sin cambios" },
   "Último motivo:": { es: "Último motivo:" },
