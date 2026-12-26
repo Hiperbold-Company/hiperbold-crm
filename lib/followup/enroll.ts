@@ -100,12 +100,17 @@ export async function enrollFollowupFlow(
 
   const { data: contact, error: contactErr } = await supabase
     .from("contacts")
-    .select("id")
+    .select("id, is_blocked")
     .eq("organization_id", organizationId)
     .eq("id", contactId)
     .maybeSingle();
   if (contactErr) return { ok: false, code: "internal_error", message: contactErr.message, status: 500 };
   if (!contact) return { ok: false, code: "not_found", message: "Contato não encontrado.", status: 404 };
+  // Antes de abrir o atendimento: a inscrição de quem bloqueou nunca entregaria
+  // nada (o envio recusa) e ocuparia a vaga única do contato.
+  if (contact.is_blocked) {
+    return { ok: false, code: "contact_blocked", message: "Contato bloqueou o atendimento.", status: 422 };
+  }
 
   const { data: version, error: versionErr } = await supabase
     .from("followup_flow_versions")

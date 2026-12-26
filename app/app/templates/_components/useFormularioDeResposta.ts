@@ -139,7 +139,13 @@ export function useFormularioDeResposta({
     onSuccess: () => qc.invalidateQueries({ queryKey: TEMPLATES_KEY }),
   });
   const upload = useUploadTemplateMedia();
-  const pending = create.isPending || update.isPending || upload.isPending;
+  /**
+   * O salvar INTEIRO, da primeira escrita ao último upload. Somar o `isPending`
+   * de cada mutação deixava vãos entre uma e outra: o formulário destravava no
+   * meio, e o que se digitava ali não era gravado.
+   */
+  const [pending, setPending] = React.useState(false);
+  const salvandoRef = React.useRef(false);
 
   /** A LISTA da linha, na ordem gravada — a posição é a URL da prévia. */
   const listaDa = midiasGravadas;
@@ -259,6 +265,7 @@ export function useFormularioDeResposta({
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (salvandoRef.current || estourou) return;
     /**
      * A RÉGUA, ANTES DE QUALQUER ESCRITA (#3009). As três seções são opcionais,
      * então o formulário pode chegar aqui sem conteúdo nenhum — e salvar isso
@@ -277,6 +284,8 @@ export function useFormularioDeResposta({
       return;
     }
 
+    salvandoRef.current = true;
+    setPending(true);
     try {
       if (isEdit) {
         let persistidas = midiasGravadas;
@@ -366,12 +375,14 @@ export function useFormularioDeResposta({
           aoConcluir({ ...criado.data, midias: persistidas });
         }
         toast.success(t("Resposta rápida criada."));
-        aoConcluir({ ...criado.data, midias: persistidas });
         return;
       }
       aoConcluir();
     } catch {
       /* erro já mostrado pelo showApiError */
+    } finally {
+      salvandoRef.current = false;
+      setPending(false);
     }
   };
 

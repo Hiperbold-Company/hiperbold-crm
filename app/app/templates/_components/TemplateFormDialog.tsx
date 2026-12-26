@@ -114,8 +114,14 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
     aoConcluir: () => onOpenChange(false),
   });
 
+  /** Fechar no meio do salvar perderia os uploads que faltam. */
+  const mudarAbertura = (aberto: boolean) => {
+    if (!aberto && pending) return;
+    onOpenChange(aberto);
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={mudarAbertura}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{isEdit ? t("Editar resposta rápida") : t("Nova resposta rápida")}</DialogTitle>
@@ -123,7 +129,8 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
             {t("Respostas rápidas: o texto cai no campo editável do Inbox; a imagem e o áudio entram na fila de anexos, com prévia, e você revisa antes de enviar.")}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={onSubmit} className="space-y-4">
+        <form onSubmit={onSubmit} aria-busy={pending || undefined}>
+          <fieldset disabled={pending} className="min-w-0 space-y-4 border-0 p-0">
           <div className="space-y-2">
             <Label htmlFor="tpl-title">{t("Título")}</Label>
             <Input
@@ -340,13 +347,14 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
             </p>
           </div>
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="ghost" onClick={() => mudarAbertura(false)}>
               {t("Cancelar")}
             </Button>
             <Button type="submit" disabled={pending || estourou}>
               {isEdit ? t("Salvar") : t("Criar resposta rápida")}
             </Button>
           </DialogFooter>
+          </fieldset>
         </form>
       </DialogContent>
     </Dialog>

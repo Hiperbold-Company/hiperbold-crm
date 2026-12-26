@@ -20,6 +20,7 @@ import { ensureScope } from "@/lib/mcp/auth";
 import { encontrarContatoPorTelefone } from "@/lib/channels/contato-por-telefone";
 import { encontrarContatoPorEmail } from "@/lib/contacts/conflito-unico";
 import { PHONE_REGEX, type ContactCreate } from "@/lib/schemas/contacts";
+import { caudaDaFalhaInterna } from "@/lib/mcp/falha-interna";
 import type { McpToolDefinition } from "../types";
 import { CAMPOS_PROPONIVEIS, proporDadoDoContato } from "@/lib/contacts/proposta-de-dado";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
@@ -624,7 +625,8 @@ export const crmCreateContact: McpToolDefinition<typeof criacaoShape> = {
       return {
         criado: false,
         motivo: e.code,
-        mensagem: "não consegui cadastrar agora; o cadastro ficou como estava.",
+        mensagem:
+          "não consegui cadastrar agora; o cadastro ficou como estava." + caudaDaFalhaInterna(ctx, "crm_create_contact", e),
       };
     }
   },

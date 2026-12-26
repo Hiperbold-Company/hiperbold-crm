@@ -26,12 +26,19 @@ import {
 } from "@/lib/routing/decide";
 import { motivoParaNaoRotear, type MotivoDoCaso } from "@/lib/routing/caso-da-conversa";
 import { loadEligibleAttendants, InvalidRoutingChannel, InvalidRoutingSector } from "@/lib/routing/eligibles";
+import { intercalarFilas } from "@/lib/routing/fila-da-rodada";
 import { routingConfigSchema } from "@/lib/schemas/routing";
 
 export const ROUTING_WORKER_KEY = "worker.routing.v1";
 export const ROUTING_EVENT_TYPE = "conversation.routing_requested";
 
 const DEFAULT_BATCH_SIZE = 100;
+/**
+ * Depois disto a rodada não reclama mais pedido novo; o que está em curso
+ * termina. Fica abaixo dos 25 s que o agendador espera pela resposta
+ * (`docker/scheduler/entrypoint.sh`), para a rodada fechar antes da próxima.
+ */
+const ORCAMENTO_DA_RODADA_MS = 18_000;
 
 export type RoutingOutcome =
   | "assigned"
@@ -60,6 +67,10 @@ export interface RoutingSummary {
   batch_size: number;
   outcomes: Record<RoutingOutcome, number>;
   errors: string[];
+  /** A fila não coube no lote: a rodada intercalou antigos, recentes e vencidos. */
+  queue_saturated: boolean;
+  /** O tempo da rodada acabou antes do lote; o resto fica para a próxima. */
+  time_budget_exhausted: boolean;
 }
 
 interface EventRow {
@@ -96,13 +107,23 @@ export interface RoutingWorkerOptions {
   batchSize?: number;
   /** Relógio injetável (testes) — usado na elegibilidade (horário) e no backoff. */
   now?: Date;
+  /** Tempo máximo para reclamar pedidos, em ms (testes). */
+  timeBudgetMs?: number;
 }
 
 export async function runRoutingWorker(opts: RoutingWorkerOptions = {}): Promise<RoutingSummary> {
   const admin = createAdminClient();
   const now = opts.now ?? new Date();
   const batchSize = Math.min(Math.max(opts.batchSize ?? DEFAULT_BATCH_SIZE, 1), 500);
-  const summary: RoutingSummary = { batch_size: 0, outcomes: EMPTY_OUTCOMES(), errors: [] };
+  const inicio = performance.now();
+  const orcamentoMs = opts.timeBudgetMs ?? ORCAMENTO_DA_RODADA_MS;
+  const summary: RoutingSummary = {
+    batch_size: 0,
+    outcomes: EMPTY_OUTCOMES(),
+    errors: [],
+    queue_saturated: false,
+    time_budget_exhausted: false,
+  };
 
   // Recupera execução interrompida sem criar outro evento. O timestamp do
   // claim cerca o fechamento: um worker antigo não conclui a nova tentativa.
@@ -112,6 +133,7 @@ export async function runRoutingWorker(opts: RoutingWorkerOptions = {}): Promise
     .eq("event_type", ROUTING_EVENT_TYPE)
     .eq("status", "processing")
     .lte("updated_at", new Date(now.getTime() - 300_000).toISOString())
+    .order("updated_at", { ascending: true })
     .limit(batchSize);
   if (recoveryError) {
     summary.errors.push("routing_recovery_failed");
@@ -127,14 +149,17 @@ export async function runRoutingWorker(opts: RoutingWorkerOptions = {}): Promise
       .eq("updated_at", previous.updated_at);
     if (error) summary.errors.push("routing_recovery_failed");
   }
-  const { data: rawEvents, error: pullErr } = await admin
-    .from("event_log")
-    .select(
-      "id, organization_id, payload, metadata, consumed_by, attempts, next_attempt_at, status",
-    )
-    .eq("event_type", ROUTING_EVENT_TYPE)
-    .eq("status", "pending")
-    .or(`next_attempt_at.is.null,next_attempt_at.lte.${now.toISOString()}`)
+  const vencidos = () =>
+    admin
+      .from("event_log")
+      .select(
+        "id, organization_id, payload, metadata, consumed_by, attempts, next_attempt_at, status",
+      )
+      .eq("event_type", ROUTING_EVENT_TYPE)
+      .eq("status", "pending")
+      .or(`next_attempt_at.is.null,next_attempt_at.lte.${now.toISOString()}`);
+
+  const { data: maisAntigos, error: pullErr } = await vencidos()
     .order("created_at", { ascending: true })
     .limit(batchSize);
 
@@ -143,11 +168,37 @@ export async function runRoutingWorker(opts: RoutingWorkerOptions = {}): Promise
     return summary;
   }
 
-  const events = (rawEvents ?? []).filter(
+  // Coube tudo: vale a ordem de chegada, como sempre. Só a fila que ENCHE o lote
+  // paga as duas leituras a mais (`lib/routing/fila-da-rodada.ts` diz por quê).
+  let escolhidos = (maisAntigos ?? []) as EventRow[];
+  if (escolhidos.length >= batchSize) {
+    summary.queue_saturated = true;
+    const [recentes, esperando] = await Promise.all([
+      vencidos().order("updated_at", { ascending: false }).limit(batchSize),
+      vencidos()
+        .order("next_attempt_at", { ascending: true, nullsFirst: true })
+        .order("created_at", { ascending: true })
+        .limit(batchSize),
+    ]);
+    // Falhou a leitura extra? A rodada segue com os mais antigos: distribuir
+    // na ordem velha é melhor que não distribuir.
+    if (recentes.error || esperando.error) summary.errors.push("event_log_fair_pull_failed");
+    escolhidos = intercalarFilas(
+      [(recentes.data ?? []) as EventRow[], escolhidos, (esperando.data ?? []) as EventRow[]],
+      batchSize,
+      Math.floor(now.getTime() / 60_000) % 3,
+    );
+  }
+
+  const events = escolhidos.filter(
     (e) => !(Array.isArray(e.consumed_by) && e.consumed_by.includes(ROUTING_WORKER_KEY)),
-  ) as EventRow[];
+  );
 
   for (const event of events) {
+    if (performance.now() - inicio >= orcamentoMs) {
+      summary.time_budget_exhausted = true;
+      break;
+    }
     const claimed = await claimEvent(event);
     if (!claimed) continue;
     summary.batch_size += 1;
