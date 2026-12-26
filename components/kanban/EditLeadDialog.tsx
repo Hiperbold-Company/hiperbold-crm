@@ -1,7 +1,4 @@
 "use client";
-import { useEffect } from "react";
-import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { useActiveOrg } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import {
@@ -16,13 +13,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useEditLead } from "@/hooks/kanban/useUpdateLead";
 import { useItensDoNegocio } from "@/hooks/leads/useItensDoNegocio";
 import type { Lead } from "@/lib/types/leads";
-import { updateLeadSchema, type UpdateLeadInput } from "@/lib/schemas/leads";
-import { MOEDA_PADRAO, parseReaisToCents, simboloDaMoeda } from "@/lib/money";
+import { MOEDA_PADRAO, simboloDaMoeda } from "@/lib/money";
 import { EditorDeEtiquetasDoNegocio } from "@/components/kanban/EditorDeEtiquetasDoNegocio";
-import { lerRecorrenciaDoFormulario } from "@/lib/leads/valor-recorrente";
+import { useDealFieldsForm, type DealFormValues } from "./useDealFieldsForm";
 import { EcoDoValor } from "./EcoDoValor";
 
 /**
@@ -33,31 +28,11 @@ import { EcoDoValor } from "./EcoDoValor";
  * carregada na abertura do diálogo e DESFARIA em silêncio a etiqueta que a
  * pessoa acabou de criar no editor.
  */
-interface FormShape {
-  title: string;
-  description: string;
-  valueReais: string;
-  /** Mensalidade e duração do contrato (fatia 1 da #3602), em texto. */
-  valorRecorrenteReais: string;
-  recorrenciaMeses: string;
-  expected_close_date: string;
-}
-
 interface Props {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   lead: Lead;
   pipelineId: string;
-}
-
-function centsToReais(cents: number | null | undefined): string {
-  if (cents === null || cents === undefined) return "";
-  return (cents / 100).toFixed(2).replace(".", ",");
-}
-
-/** Duração em meses como texto (`null` = sem prazo, que é o campo vazio). */
-function mesesComoTexto(meses: number | null | undefined): string {
-  return meses === null || meses === undefined ? "" : String(meses);
 }
 
 export function EditLeadDialog({ open, onOpenChange, lead, pipelineId }: Props) {
@@ -66,7 +41,6 @@ export function EditLeadDialog({ open, onOpenChange, lead, pipelineId }: Props) 
   // A moeda do negócio JÁ GRAVADO vence: trocar a moeda da empresa não
   // reescreve o que nasceu antes, e o cartão e o dossiê mostram a persistida.
   const moedaDoValor = lead.currency ?? org?.currency ?? MOEDA_PADRAO;
-  const edit = useEditLead(pipelineId);
   // Com produtos no negócio o valor é a soma deles (migration 0972): o campo vira
   // leitura e o valor não é enviado. Os produtos se mexem na ficha (dossiê).
   const itens = useItensDoNegocio(open ? lead.id : null);
@@ -74,95 +48,12 @@ export function EditLeadDialog({ open, onOpenChange, lead, pipelineId }: Props) 
   const valorPelasVendas = lead.valor_pelas_vendas === true;
   const valorPelosProdutos = valorPelasVendas || (itens.data?.length ?? 0) > 0;
 
-  const form = useForm<FormShape>({
-    defaultValues: {
-      title: lead.title,
-      description: lead.description ?? "",
-      valueReais: centsToReais(lead.value_cents),
-      valorRecorrenteReais: centsToReais(lead.recurring_value_cents),
-      recorrenciaMeses: mesesComoTexto(lead.recurring_months),
-      expected_close_date: lead.expected_close_date ?? "",
-    },
-  });
+  const { form, save, isPending } = useDealFieldsForm(lead, pipelineId, moedaDoValor, valorPelosProdutos, open);
 
-  useEffect(() => {
-    if (open) {
-      form.reset({
-        title: lead.title,
-        description: lead.description ?? "",
-        valueReais: centsToReais(lead.value_cents),
-        valorRecorrenteReais: centsToReais(lead.recurring_value_cents),
-        recorrenciaMeses: mesesComoTexto(lead.recurring_months),
-        expected_close_date: lead.expected_close_date ?? "",
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, lead.id]);
-
-  async function onSubmit(values: FormShape) {
-    const reais = values.valueReais.trim();
-    let valueCents: number | null = null;
-    if (!valorPelosProdutos && reais.length > 0) {
-      // A MESMA moeda que o rótulo do campo mostra ao lado («Valor ($)»): é ela
-      // que decide se a vírgula é decimal ou separador de milhar (#3331).
-      valueCents = parseReaisToCents(reais, moedaDoValor);
-      if (valueCents === null) {
-        form.setError("valueReais", { message: t("Valor inválido") });
-        return;
-      }
-    }
-
-    // O RECORRENTE vai SEMPRE neste formulário, como o valor único: o diálogo
-    // manda o formulário inteiro, e é isso que faz apagar o campo LIMPAR a
-    // mensalidade (o `null` explícito é o "não tem mais"). A leitura é a régua
-    // compartilhada com a criação e com o dossiê.
-    // Apagar a mensalidade de um negócio que a TINHA leva a duração junto: é a
-    // regra 1 do trio, a mesma do servidor (`recorrenciaParaGravar`). Duração
-    // digitada num negócio que nunca teve mensalidade segue sendo recusa.
-    const apagouAMensalidade =
-      lead.recurring_value_cents != null && values.valorRecorrenteReais.trim() === "";
-    const leitura = lerRecorrenciaDoFormulario(
-      values.valorRecorrenteReais,
-      apagouAMensalidade ? "" : values.recorrenciaMeses,
-      moedaDoValor,
-    );
-    if (!leitura.ok) {
-      form.setError(leitura.campo === "valor" ? "valorRecorrenteReais" : "recorrenciaMeses", {
-        message:
-          leitura.motivo === "valor_invalido"
-            ? t("Valor inválido")
-            : leitura.motivo === "duracao_invalida"
-              ? t("Duração inválida")
-              : t("Informe a mensalidade para usar a duração"),
-      });
-      return;
-    }
-
-    const patch: Record<string, unknown> = {
-      title: values.title.trim(),
-      description: values.description.trim() ? values.description.trim() : null,
-      ...(valorPelosProdutos ? {} : { value_cents: valueCents }),
-      ...leitura.trio,
-      expected_close_date: values.expected_close_date || null,
-    };
-
-    const parsed = updateLeadSchema.safeParse(patch);
-    if (!parsed.success) {
-      const first = parsed.error.issues[0];
-      toast.error(first?.message ?? t("Dados inválidos"));
-      return;
-    }
-
-    try {
-      await edit.mutateAsync({
-        leadId: lead.id,
-        patch: parsed.data as UpdateLeadInput,
-      });
-      toast.success(t("Negócio atualizado"));
-      onOpenChange(false);
-    } catch {
-      // toast already shown
-    }
+  async function onSubmit(values: DealFormValues) {
+    const result = await save(values);
+    // Quem digitou enquanto salvava continua com o diálogo aberto e o rascunho nele.
+    if (result && !result.hasDraft) onOpenChange(false);
   }
 
   return (
@@ -275,12 +166,12 @@ export function EditLeadDialog({ open, onOpenChange, lead, pipelineId }: Props) 
               type="button"
               variant="ghost"
               onClick={() => onOpenChange(false)}
-              disabled={edit.isPending}
+              disabled={isPending}
             >
               {t("Cancelar")}
             </Button>
-            <Button type="submit" disabled={edit.isPending}>
-              {edit.isPending ? t("Salvando…") : t("Salvar")}
+            <Button type="submit" disabled={isPending}>
+              {isPending ? t("Salvando…") : t("Salvar")}
             </Button>
           </DialogFooter>
         </form>

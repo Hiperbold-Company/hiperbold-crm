@@ -8,6 +8,8 @@
 
 import { APP_USER_AGENT, NUVEMSHOP_API_BASE, type NuvemshopEvent } from "./config";
 
+const REQUEST_TIMEOUT_MS = 15_000;
+
 export class NuvemshopApiError extends Error {
   status: number;
   code: string;
@@ -74,18 +76,22 @@ export class NuvemshopApiClient {
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
     let res: Response;
+    let text: string;
     try {
       res = await fetch(this.url(path), {
         method,
         headers: this.headers(),
         body: body !== undefined ? JSON.stringify(body) : undefined,
         cache: "no-store",
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
+      // O mesmo prazo cobre o corpo da resposta: cabeçalho que chega e corpo que
+      // trava seguraria quem chamou do mesmo jeito.
+      text = await res.text();
     } catch (err) {
       throw new NuvemshopApiError(0, "network_error", String((err as Error).message));
     }
 
-    const text = await res.text();
     // DELETE de recurso que já não existe (404 sem corpo) é o desfecho
     // desejado: o webhook já foi removido. Falhar aqui fazia a exclusão do
     // tenant marcar erro à toa. 404 com corpo segue como erro.
