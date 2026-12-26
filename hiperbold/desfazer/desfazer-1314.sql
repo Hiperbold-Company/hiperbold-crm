@@ -1,3 +1,4 @@
+\set ON_ERROR_STOP on
 -- SÓ PARA EMERGÊNCIA. Desfaz a migration 1314. Nunca executado: testar numa cópia antes.
 --
 -- Quando usar: o código precisou voltar para a 2.35.4 (que usa estas tabelas com a sessão de quem está logado)

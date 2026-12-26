@@ -1,10 +1,11 @@
+\set ON_ERROR_STOP on
 -- SÓ PARA EMERGÊNCIA. Desfaz a migration 1313. Nunca executado: testar numa cópia antes.
 --
 -- A 1313 não é usada pelo código anterior com a sessão, então voltar a versão do código NÃO pede este arquivo.
 -- Serve se a própria 1313 causar problema (por exemplo, recusar gravação legítima em conversas ou contatos).
 -- Reabre à sessão segredos cifrados, exclusão de conversa e o pacote da LGPD; não mexe em dado nenhum.
 -- Ordem: rode ANTES o desfazer-1314.sql (este arquivo confere e para se a 1314 ainda valer).
--- Cada bloco espera no máximo 3 s por tabela ocupada; se falhar, rode de novo, comando a comando (sem `-1`).
+-- Cada bloco espera no máximo 3 s por tabela ocupada; se falhar, rode o arquivo de novo (é seguro repetir).
 do $confere$
 begin
   if not has_table_privilege('authenticated', 'public.agent_inbox_items', 'insert') then
