@@ -81,6 +81,7 @@ import { autorizaCron } from "@/lib/auth/cron-auth";
 import { createSupabaseDataDoNegocioDb, varrerDatasDasAutomacoes } from "@/lib/automacoes/varredura-de-data";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { TAMANHO_DA_PAGINA, lerPorCursor } from "@/lib/supabase/pagina";
 
 export const dynamic = "force-dynamic";
 
@@ -240,27 +241,40 @@ async function handle(req: NextRequest): Promise<Response> {
       const naoVerificados = new Set<string>();
       for (let i = 0; i < casam.length; i += TAMANHO_DO_LOTE) {
         const lote = casam.slice(i, i + TAMANHO_DO_LOTE).map((l) => l.id as string);
-        const { data: anteriores, error: erroHistorico } = await lerHistoricoComNovaTentativa(() =>
-          admin
-            .from("event_log")
-            .select("entity_id, payload")
-            .eq("organization_id", org)
-            .eq("event_type", GATILHO_DE_DATA_DO_FUNIL)
-            .eq("payload->>rule_id", regra.id)
-            .in("entity_id", lote),
+        // Uma linha por data que cada negócio já teve: o lote pode passar do teto
+        // de linhas do PostgREST, que corta sem erro. Por isso pagina.
+        const { linhas: anteriores, erro: erroHistorico } = await lerPorCursor<{
+          id: string;
+          entity_id: string | null;
+          payload: unknown;
+        }>((ultima) =>
+          lerHistoricoComNovaTentativa(() => {
+            const consulta = admin
+              .from("event_log")
+              .select("id, entity_id, payload")
+              .eq("organization_id", org)
+              .eq("event_type", GATILHO_DE_DATA_DO_FUNIL)
+              // Primeira coluna do `event_log_entity_idx`; é o que a emissão abaixo grava.
+              .eq("entity_kind", "crm_lead")
+              .eq("payload->>rule_id", regra.id)
+              .in("entity_id", lote)
+              .order("id", { ascending: true })
+              .limit(TAMANHO_DA_PAGINA);
+            return ultima ? consulta.gt("id", ultima.id) : consulta;
+          }),
         );
-        if (erroHistorico) {
+        if (erroHistorico !== null) {
           logger.error("[lead-date-field-due] consulta do histórico falhou", {
             organization_id: org,
             rule_id: regra.id,
-            error: erroHistorico.message,
+            error: erroHistorico,
             requestId,
           });
           for (const id of lote) naoVerificados.add(id);
           pular("historico_falhou", lote.length);
           continue;
         }
-        for (const anterior of anteriores ?? []) {
+        for (const anterior of anteriores) {
           const valor = (anterior.payload as { valor?: unknown } | null)?.valor;
           const leadId = anterior.entity_id as string;
           if (valor === undefined || valor === null) {

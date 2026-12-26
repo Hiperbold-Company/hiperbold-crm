@@ -51,6 +51,14 @@ export interface WacallsSessionMap {
 const MOTIVO_DO_SILENCIO = 'Ligação de voz em andamento';
 
 /**
+ * Onde fica, em `conversations.metadata`, o silêncio que já valia quando a
+ * ligação começou. O atendente que respondeu há dez minutos tem uma hora de
+ * silêncio, menor que o teto da ligação: ela o substitui, e desligar tem de
+ * devolver o que restar dele, não a voz da IA.
+ */
+const CHAVE_DO_SILENCIO_ANTERIOR = 'silencio_antes_da_ligacao';
+
+/**
  * Teto do silêncio — anti-morte, não estimativa de duração.
  *
  * `'infinity'` seria o valor "certo" enquanto a ligação vive, e é exatamente o
@@ -76,7 +84,14 @@ async function calarIaDuranteALigacao(
 ): Promise<void> {
   await pool.query(
     `update conversations
-        set bot_silenced_until = ${TETO_DO_SILENCIO},
+        set metadata = case
+              -- 'connected' repetido: o silêncio em vigor já é o da ligação.
+              when bot_silenced_until > now() and last_handoff_reason = $3 then metadata
+              when bot_silenced_until > now() then coalesce(metadata, '{}'::jsonb) || jsonb_build_object($4::text,
+                jsonb_build_object('ate', bot_silenced_until, 'motivo', last_handoff_reason, 'em', last_handoff_at))
+              else metadata - $4::text
+            end,
+            bot_silenced_until = ${TETO_DO_SILENCIO},
             last_handoff_at = now(),
             last_handoff_reason = $3,
             updated_at = now()
@@ -85,7 +100,7 @@ async function calarIaDuranteALigacao(
         -- teto, e escrever por cima devolveria à IA uma conversa que uma pessoa
         -- tinha tomado para si de propósito. Mesma regra de atendimento-manual.
         and (bot_silenced_until is null or bot_silenced_until < ${TETO_DO_SILENCIO})`,
-    [organizationId, contactId, MOTIVO_DO_SILENCIO],
+    [organizationId, contactId, MOTIVO_DO_SILENCIO, CHAVE_DO_SILENCIO_ANTERIOR],
   );
 }
 
@@ -97,14 +112,25 @@ async function devolverAVozDaIa(
   await pool.query(
     // Só desfaz o que ESTA ponte fez. Sem o predicado do motivo, desligar o
     // telefone devolveria à IA uma conversa que um atendente tinha assumido no
-    // meio da ligação — silêncio de outro dono, apagado por engano.
-    `update conversations
-        set bot_silenced_until = null,
-            last_handoff_at = null,
-            last_handoff_reason = null,
+    // meio da ligação — silêncio de outro dono, apagado por engano. O que já
+    // valia antes dela volta, se ainda não venceu; se alguém devolveu a conversa
+    // à IA durante a ligação (silêncio nulo), nada volta.
+    `update conversations c
+        set bot_silenced_until = a.ate,
+            last_handoff_at = a.em,
+            last_handoff_reason = a.motivo,
+            metadata = c.metadata - $4::text,
             updated_at = now()
-      where organization_id = $1 and contact_id = $2 and last_handoff_reason = $3`,
-    [organizationId, contactId, MOTIVO_DO_SILENCIO],
+       from conversations o
+       left join lateral (
+         select (o.metadata->$4::text->>'ate')::timestamptz as ate,
+                (o.metadata->$4::text->>'em')::timestamptz as em,
+                o.metadata->$4::text->>'motivo' as motivo
+          where o.bot_silenced_until is not null
+            and (o.metadata->$4::text->>'ate')::timestamptz > now()
+       ) a on true
+      where o.id = c.id and c.organization_id = $1 and c.contact_id = $2 and c.last_handoff_reason = $3`,
+    [organizationId, contactId, MOTIVO_DO_SILENCIO, CHAVE_DO_SILENCIO_ANTERIOR],
   );
 }
 

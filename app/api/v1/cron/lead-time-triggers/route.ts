@@ -79,6 +79,7 @@ import {
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { TAMANHO_DA_PAGINA, lerPorCursor } from "@/lib/supabase/pagina";
 
 export const dynamic = "force-dynamic";
 
@@ -240,13 +241,29 @@ async function handle(req: NextRequest): Promise<Response> {
           // As conversas da PÁGINA, não das páginas juntas: o `.in()` do
           // PostgREST é uma lista na URL, e junção de páginas num só `in()`
           // trocaria o teto por um URL que o banco recusa.
-          const { data: conversas, error: erroConversas } = await admin
-            .from("conversations")
-            .select(`contact_id, ${coluna}`)
-            .eq("organization_id", org)
-            .in("contact_id", contatos)
-            .limit(1_000);
-          if (erroConversas) {
+          //
+          // Todas elas: um contato tem várias, e a que ficasse fora do teto de
+          // linhas do PostgREST podia ser a mais recente, a que decide a âncora.
+          const { linhas: conversas, erro: erroConversas } = await lerPorCursor<{ id: string }>((ultima) => {
+            const consulta = admin
+              .from("conversations")
+              .select(`id, contact_id, ${coluna}`)
+              .eq("organization_id", org)
+              .in("contact_id", contatos)
+              .order("id", { ascending: true })
+              .limit(TAMANHO_DA_PAGINA);
+            return (ultima ? consulta.gt("id", ultima.id) : consulta) as unknown as PromiseLike<{
+              data: Array<{ id: string }> | null;
+              error: { message: string } | null;
+            }>;
+          });
+          if (erroConversas !== null) {
+            logger.error("[lead-time-triggers] consulta de conversas falhou", {
+              organization_id: org,
+              rule_id: regra.id,
+              error: erroConversas,
+              requestId,
+            });
             pular("consulta_falhou");
             falhouNaConsulta = true;
             break;
@@ -254,7 +271,7 @@ async function handle(req: NextRequest): Promise<Response> {
 
           // Um contato pode ter várias conversas: a âncora é a MAIS RECENTE delas.
           const ultimaPorContato = new Map<string, string>();
-          for (const conversa of (conversas ?? []) as unknown as Array<Record<string, unknown>>) {
+          for (const conversa of conversas as unknown as Array<Record<string, unknown>>) {
             const valor = conversa[coluna];
             if (typeof valor !== "string" || !valor) continue;
             const atual = ultimaPorContato.get(conversa.contact_id as string);

@@ -553,6 +553,51 @@ describe("o histórico que não foi lido inteiro não vira «ainda não avisou»
   });
 });
 
+describe("mais de 1.000 linhas: o teto do PostgREST não corta a leitura", () => {
+  it("silêncio: a conversa mais recente do contato vale mesmo depois das 1.000 primeiras", async () => {
+    const agora = Date.now();
+    const lead = leadSilencioso(1, agora);
+    mundo.linhas("crm_leads").push(lead);
+    const conversa = (n: number, ultima: number): Linha => ({
+      id: idDe("abababab", n),
+      organization_id: ORG,
+      contact_id: lead.contact_id,
+      last_message_at: new Date(ultima).toISOString(),
+      last_inbound_at: new Date(ultima).toISOString(),
+      last_outbound_at: new Date(ultima).toISOString(),
+    });
+    for (let i = 1; i <= 1000; i++) mundo.linhas("conversations").push(conversa(i, agora - 30 * 86_400_000));
+    // O cliente escreveu há uma hora: não há silêncio nenhum.
+    mundo.linhas("conversations").push(conversa(1001, agora - 3_600_000));
+
+    const r = await varrerSilencio();
+    expect(eventosDoCron(GATILHO_SILENCIO)).toEqual([]);
+    expect(r.data.emitidos).toBe(0);
+  });
+
+  it("data do funil: o aviso já dado que está depois das 1.000 primeiras linhas não se repete", async () => {
+    mundo.linhas("automation_rules").length = 0;
+    mundo.linhas("automation_rules").push(
+      regraDe(GATILHO_DE_DATA_DO_FUNIL, { pipeline_id: FUNIL, campo: CAMPO, dias: 240 }),
+    );
+    const lead = leadSilencioso(1, Date.now(), { custom_fields: { [CAMPO]: "2026-10-10" } });
+    mundo.linhas("crm_leads").push(lead);
+    const anterior = (valor: string): Linha => ({
+      organization_id: ORG,
+      event_type: GATILHO_DE_DATA_DO_FUNIL,
+      entity_kind: "crm_lead",
+      entity_id: lead.id,
+      payload: { rule_id: REGRA, valor },
+    });
+    for (let i = 0; i < 1000; i++) mundo.linhas("event_log").push(anterior(`data-antiga-${i}`));
+    mundo.linhas("event_log").push(anterior("2026-10-10"));
+
+    const r = await varrerData(NOVE_DA_ORG);
+    expect(eventosDoCron(GATILHO_DE_DATA_DO_FUNIL)).toEqual([]);
+    expect(r.data.pulados).toEqual({ ja_emitido: 1 });
+  });
+});
+
 describe("os critérios de aceite da #1540 no nível da rota (item 4)", () => {
   it("⭐ (a) UMA tarefa por episódio de silêncio — e a tarefa entra na linha do tempo do lead", async () => {
     const agora = Date.now();
@@ -641,6 +686,7 @@ describe("os critérios de aceite da #1540 no nível da rota (item 4)", () => {
     mundo.linhas("event_log").push({
       organization_id: ORG,
       event_type: GATILHO_DE_DATA_DO_FUNIL,
+      entity_kind: "crm_lead",
       entity_id: lead.id,
       payload: { rule_id: REGRA, local_date: "2026-02-13" },
     });

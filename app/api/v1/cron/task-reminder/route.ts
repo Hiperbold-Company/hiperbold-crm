@@ -99,6 +99,7 @@ import { enviarPushAoUsuario } from "@/lib/notifications/web_push";
 import { idsDeOrgsParadas, OrgNaoOperanteError } from "@/lib/organizacao/operante";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buscaEmLotes } from "@/lib/supabase/em-lotes";
+import { TAMANHO_DA_PAGINA, lerPorCursor } from "@/lib/supabase/pagina";
 import {
   ANTCEDENCIAS_DE_TAREFA_MIN,
   TIPOS_DE_AVISO_DE_TAREFA,
@@ -122,16 +123,21 @@ export const dynamic = "force-dynamic";
  */
 const MAIOR_JANELA_MIN = Math.max(...ANTCEDENCIAS_DE_TAREFA_MIN);
 
-/** Teto de tarefas examinadas por janela (vencidas e a vencer) em cada rodada. */
-const LIMITE_POR_JANELA = 200;
+/**
+ * Teto de AVISOS por categoria (vencidas e a vencer) em cada rodada.
+ *
+ * O teto é do que sai, nunca do que se lê: a tarefa já avisada continua na
+ * janela, e com o teto na leitura as mesmas 200 voltavam a cada rodada e a 201ª
+ * nunca era examinada. Assim quem passou do teto sai na rodada seguinte, porque
+ * as avisadas nesta já não contam.
+ */
+const LIMITE_POR_CATEGORIA = 200;
 
 /**
  * Até quando uma vencida ainda é candidata a `task_overdue`.
  *
  * Sem piso, a consulta ordenada por prazo devolve primeiro as vencidas mais
- * antigas — e tarefa esquecida em aberto não sai da lista nunca. 200 delas
- * (somadas de todas as organizações) tomavam o teto inteiro, e a tarefa que
- * vence daqui a 30 minutos deixava de ser examinada. O aviso de vencida é do
+ * antigas — e tarefa esquecida em aberto não sai da lista nunca. O aviso de vencida é do
  * MOMENTO em que o prazo passa; com o cron a cada 5 minutos, um dia de folga
  * cobre agendador parado sem trazer de volta o que venceu há semanas.
  */
@@ -356,31 +362,25 @@ async function rodar(admin: ReturnType<typeof createAdminClient>, requestId: str
   // `tests/unit/cron-respeita-org-operante.test.ts`).
   const paradas = new Set(await idsDeOrgsParadas(admin));
 
-  // Vencidas e a vencer têm cada uma o seu teto: 200 vencidas no último dia
-  // ocupavam o lote inteiro e o lembrete das próximas não saía. O prazo de agora
-  // é da vencida, como em `decidirLembreteDeTarefa`.
-  const limite = agora.toISOString();
-  const candidatas = () =>
-    admin
+  // A janela inteira, paginada: quem limita a rodada é o teto de avisos, abaixo.
+  const { linhas: tarefas, erro: erroTarefas } = await lerPorCursor<TarefaLida>((ultima) => {
+    const consulta = admin
       .from("crm_tasks")
       .select("id, organization_id, assigned_to, due_date, status, title")
       .in("status", ["pending", "in_progress"])
       .not("assigned_to", "is", null)
-      .not("due_date", "is", null)
-      .order("due_date", { ascending: true })
-      .order("id")
-      .limit(LIMITE_POR_JANELA);
-  const [vencidas, proximas] = await Promise.all([
-    candidatas().gte("due_date", piso).lte("due_date", limite),
-    candidatas().gt("due_date", limite).lte("due_date", corte),
-  ]);
-  const erroTarefas = vencidas.error ?? proximas.error;
-  if (erroTarefas) throw new Error(`query_tarefas_failed: ${erroTarefas.message}`);
+      .gte("due_date", piso)
+      .lte("due_date", corte)
+      .order("id", { ascending: true })
+      .limit(TAMANHO_DA_PAGINA);
+    return ultima ? consulta.gt("id", ultima.id) : consulta;
+  });
+  if (erroTarefas !== null) throw new Error(`query_tarefas_failed: ${erroTarefas}`);
+  // O prazo mais antigo sai primeiro.
+  tarefas.sort((a, b) => Date.parse(a.due_date ?? "") - Date.parse(b.due_date ?? ""));
 
   // O corte das suspensas é feito AQUI, e não no SQL: encadear `.not(...)` no
   // construtor do PostgREST explode a inferência de tipo (TS2589) deste repo.
-  // As tarefas delas ocupam parte do teto da janela.
-  const tarefas = [...(vencidas.data ?? []), ...(proximas.data ?? [])] as TarefaLida[];
   const linhas = tarefas.filter((tarefa) => !paradas.has(tarefa.organization_id));
   const pulados: Record<string, number> = {};
   const pular = (motivo: string) => {
@@ -415,7 +415,7 @@ async function rodar(admin: ReturnType<typeof createAdminClient>, requestId: str
   //
   // Consulta que não voltou não é "ninguém saiu": a rodada falha inteira e não
   // avisa ninguém, em vez de avisar quem pode já não ser da empresa.
-  // Em lotes: com as duas janelas são até 400 ids, demais para uma URL.
+  // Em lotes: são ids demais para uma URL.
   const { data: vinculos, error: erroVinculos } = await buscaEmLotes(responsaveis, (lote) =>
     admin
       .from("user_organizations")
@@ -447,9 +447,14 @@ async function rodar(admin: ReturnType<typeof createAdminClient>, requestId: str
   const jaAvisados = chavesJaAvisadas((avisos ?? []) as AvisoGravado[]);
 
   const decididos = lembretesDaRodada({ tarefas: linhas, preferencias, jaAvisados, membrosAtivos }, agora);
+  // Teto por categoria, para as vencidas não tomarem a vez das que ainda vão vencer.
+  const daVez = TIPOS_DE_AVISO_DE_TAREFA.flatMap((categoria) =>
+    decididos.filter((d) => d.categoria === categoria).slice(0, LIMITE_POR_CATEGORIA),
+  );
+  if (daVez.length < decididos.length) pulados.proxima_rodada = decididos.length - daVez.length;
   let avisadas = 0;
 
-  for (const { tarefa, categoria } of decididos) {
+  for (const { tarefa, categoria } of daVez) {
     const responsavel = tarefa.assigned_to as string;
     const texto = textoDoAvisoDeTarefa(categoria, tarefa);
 
