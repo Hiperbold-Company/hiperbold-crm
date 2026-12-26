@@ -5,11 +5,11 @@
  * apontar. Aqui só se segue o desvio que continua no próprio WAHA (inclusive a
  * instalação que sobe de http para https no mesmo nome); qualquer outro volta
  * como a resposta 3xx que é, e quem chama já trata `!res.ok`.
+ *
+ * O `fetch` padrão também troca o POST por um GET sem corpo em 301, 302 e 303.
+ * Num envio isso devolve 200 sem a mensagem ter saído, então o desvio não é seguido.
  */
 const MAXIMO_DE_SALTOS = 3;
-
-/** QR em imagem tem poucos KB; 1 MB é folga larga. */
-export const TETO_DO_QR = 1024 * 1024;
 
 /** A mesma origem, ou o mesmo nome subindo de http para https nas portas padrão. */
 export function ehOProprioWaha(alvo: URL, base: URL): boolean {
@@ -24,7 +24,8 @@ export function ehOProprioWaha(alvo: URL, base: URL): boolean {
 }
 
 export async function buscarNoWaha(url: string | URL, init: RequestInit): Promise<Response> {
-  let pedido: RequestInit = { ...init, redirect: "manual" };
+  const pedido: RequestInit = { ...init, redirect: "manual" };
+  const metodo = (init.method ?? "GET").toUpperCase();
   let res = await fetch(url, pedido);
   let atual: URL | null = null;
   for (let salto = 0; salto < MAXIMO_DE_SALTOS; salto += 1) {
@@ -34,11 +35,9 @@ export async function buscarNoWaha(url: string | URL, init: RequestInit): Promis
     if (!URL.canParse(desvio, atual)) break;
     const alvo: URL = new URL(desvio, atual);
     if (!ehOProprioWaha(alvo, atual)) break;
+    const viraGet = res.status === 303 || (res.status < 303 && metodo === "POST");
+    if (viraGet && metodo !== "GET" && metodo !== "HEAD") break;
     await res.body?.cancel().catch(() => undefined);
-    // Como o `fetch` padrão: 303, e 301/302 num POST, viram GET sem corpo.
-    if (res.status === 303 || (res.status < 303 && pedido.method === "POST")) {
-      pedido = { ...pedido, method: "GET", body: undefined };
-    }
     atual = alvo;
     res = await fetch(alvo, pedido);
   }

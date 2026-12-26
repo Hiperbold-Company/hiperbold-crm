@@ -3,8 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
-import { lerComTeto } from "@/lib/messaging/media/ler-com-teto";
-import { buscarNoWaha, TETO_DO_QR } from "@/lib/waha/buscar-no-waha";
+import { respostaComOQr } from "@/lib/waha/qr";
 
 /**
  * Proxy WAHA's QR endpoint so the browser can <img src="..." /> without
@@ -29,28 +28,5 @@ export async function GET() {
 
   const channel = await loadOnboardingChannel(await createClient(), activeOrg.orgId);
   if (!channel || channel.archived_at) return new NextResponse(null, { status: 404 });
-  const sessionName = channel.waha_session_name;
-  const upstream = await buscarNoWaha(
-    `${baseUrl}/api/${encodeURIComponent(sessionName)}/auth/qr?format=image`,
-    { headers: { "X-Api-Key": apiKey }, cache: "no-store" },
-  );
-  if (!upstream.ok) {
-    await upstream.body?.cancel().catch(() => undefined);
-    return new NextResponse(null, {
-      // Desvio para fora do WAHA não é repassado ao navegador: é falha do outro lado.
-      status: upstream.status < 400 ? 502 : upstream.status,
-      headers: { "x-waha-status": String(upstream.status) },
-    });
-  }
-
-  const ct = upstream.headers.get("content-type") ?? "image/png";
-  const buf = await lerComTeto(upstream, TETO_DO_QR);
-  if (!buf) return new NextResponse(null, { status: 502 });
-  return new NextResponse(new Uint8Array(buf), {
-    status: 200,
-    headers: {
-      "content-type": ct,
-      "cache-control": "no-store, max-age=0",
-    },
-  });
+  return respostaComOQr(baseUrl, apiKey, channel.waha_session_name);
 }
