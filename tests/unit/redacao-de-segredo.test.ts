@@ -14,7 +14,7 @@
  * de backspace (0x08) onde devia estar `\b`, e o regex exigia um backspace
  * antes da chave. Nenhum teste os exercitava.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as ScrubReal from "@/lib/sentry/scrub";
 
@@ -83,5 +83,51 @@ describe("as chaves dos outros provedores também", () => {
     // `scrubMessage` apagava o trecho e o caso passava sem este redator agir.
     const saida = redigirMensagemDoProvedor(texto);
     expect(saida).not.toContain("tok_abcdefghijklmnop");
+  });
+});
+
+describe("formatos que escapavam (só o redator de segredo)", () => {
+  const SEGREDO = "QwErTyUiOpAsDfGhJkLz";
+  beforeEach(() => {
+    scrub.desligado = true;
+  });
+
+  it.each([
+    ["JSON", `{"api_key":"${SEGREDO}","model":"x"}`],
+    ["JSON escapado", JSON.stringify({ message: `{"api_key":"${SEGREDO}"}` })],
+    ["JSON escapado duas vezes", JSON.stringify(JSON.stringify({ apiKey: SEGREDO }))],
+    ["objeto do Node", `{ 'x-api-key': '${SEGREDO}' }`],
+    ["cabeçalho com prefixo", `x-goog-api-key: ${SEGREDO}`],
+    ["variável de ambiente", `OPENAI_API_KEY=${SEGREDO}`],
+    ["Basic", `Authorization: Basic ${SEGREDO}==`],
+    ["Basic em JSON", `{"authorization":"Basic ${SEGREDO}=="}`],
+    ["Bearer em caixa alta", `BEARER ${SEGREDO}`],
+    ["Bearer em base64", `Bearer abc+/def${SEGREDO}=`],
+    ["Groq", `chave gsk_${SEGREDO} recusada`],
+    ["xAI", `chave xai-${SEGREDO} recusada`],
+    ["Google novo", `chave AQ.${SEGREDO} recusada`],
+    ["Hugging Face", `chave hf_${SEGREDO} recusada`],
+    ["deste CRM", `chave dsk_${SEGREDO} recusada`],
+  ])("%s", (_nome, texto) => {
+    const saida = redigirMensagemDoProvedor(texto);
+    expect(saida).not.toContain(SEGREDO);
+    expect(saida).toContain("[CHAVE]");
+  });
+
+  it("o resto da mensagem continua legível", () => {
+    expect(redigirMensagemDoProvedor(`{"api_key":"${SEGREDO}","model":"gpt-x","status":401}`)).toBe(
+      '{"api_key":"[CHAVE]","model":"gpt-x","status":401}',
+    );
+  });
+
+  it.each([
+    "Incorrect API key provided. You can find your API key at the dashboard.",
+    "Basic authentication is required for this endpoint",
+    "missing authorization header",
+    "the bearer token is invalid",
+    "model gsk_ or xai- not found; try hf_model",
+    "Insufficient credits. Add more at the billing page",
+  ])("texto comum não é tocado: %s", (texto) => {
+    expect(redigirMensagemDoProvedor(texto)).toBe(texto);
   });
 });

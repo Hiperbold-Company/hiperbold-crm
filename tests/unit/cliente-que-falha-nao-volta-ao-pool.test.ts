@@ -51,6 +51,12 @@ vi.mock('@/lib/agent-engine/agent/human-handoff', () => ({
   performHumanHandoff: vi.fn(async () => undefined),
 }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: vi.fn(() => ({})) }));
+// O caso está à vista de quem responde: a rota pergunta à sessão antes de abrir o pool.
+vi.mock('@/lib/escalacao/chamados', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  conversasVisiveisDosCasos: vi.fn(async () => ['conversa']),
+}));
+vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => ({})) }));
 // A autoridade de suporte é exercitada na suíte própria daquele módulo.
 vi.mock('@/lib/impersonate/support', async (importOriginal) => ({
   ...(await importOriginal<typeof SuporteDeImpersonate>()),

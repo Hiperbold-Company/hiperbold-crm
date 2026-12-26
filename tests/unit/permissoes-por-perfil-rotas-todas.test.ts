@@ -464,6 +464,17 @@ describe("caminho de TOKEN Bearer não é afetado pela escolha da organização"
     } as never);
     // A sessão (se fosse consultada) seria recusada pela permissão.
     sessao("agent", { "negocios.mover": [] });
+    // O negócio existe e não é de contato pessoal: a guarda do token deixa passar.
+    const negocio: Record<string, unknown> = { id: ID, organization_id: ORG, contato_pessoal: false };
+    clienteAdmin = () => {
+      let acha = true;
+      const consulta = {
+        select: () => consulta,
+        eq: (coluna: string, valor: unknown) => ((acha &&= negocio[coluna] === valor), consulta),
+        maybeSingle: async () => ({ data: acha ? { id: ID } : null, error: null }),
+      };
+      return { from: () => consulta };
+    };
     const { resolveAuthDual } = await import("@/lib/api/auth-dual");
     const r = await resolveAuthDual(
       req("POST", `/api/v1/leads/${ID}/move`, {}, { authorization: "Bearer dsk_abc" }),

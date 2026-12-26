@@ -194,7 +194,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     return ok(result, { requestId });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "open_failed";
-    if (msg === "contact_not_found") {
+    if (msg === "contact_not_found" || (msg === "contact_personal" && authz.via === "token")) {
       return fail("not_found", t("Contato não encontrado."), 404, { requestId });
     }
     if (msg === "session_not_found") {

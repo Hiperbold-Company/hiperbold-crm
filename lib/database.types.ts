@@ -19892,6 +19892,10 @@ export type Database = {
           user_id: string;
         }[];
       };
+      fn_quem_alcanca_o_aviso: {
+        Args: { p_aviso: string; p_org: string; p_usuarios: string[] };
+        Returns: string[];
+      };
       fn_reaplicar_modulos_instalados: { Args: Record<PropertyKey, never>; Returns: undefined };
       fn_reativar_organizacao: {
         Args: { p_ator: string; p_kind_exigido: string; p_org: string };

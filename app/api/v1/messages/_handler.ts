@@ -40,6 +40,7 @@ import { ApiError } from "@/lib/api/types";
 import { decidirPreGoLiveDoCanalViaSupabase } from "@/lib/ai/elegibilidade/consulta-pre-go-live";
 import { releituraDoModoDeTesteAlcanca } from "@/lib/ai/elegibilidade/pre-go-live-no-envio";
 import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
+import { atorEhChaveDeIntegracao } from "@/lib/api/recurso-pessoal";
 import { audit, isServiceRoleConfigured } from "@/lib/audit";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { assertOrgOperante } from "@/lib/organizacao/operante";
@@ -635,7 +636,9 @@ export async function sendMessageHandler(
   if (convErr) {
     throw new ApiError(500, "internal_error", undefined, ctx.requestId, convErr.message);
   }
-  if (!conv) {
+  // À chave de integração, a conversa de contato pessoal responde como a que não existe (a pessoa recebe o 403 abaixo).
+  const doPessoal = (conv as { contacts?: { is_personal?: boolean } | null } | null)?.contacts?.is_personal === true;
+  if (!conv || (doPessoal && atorEhChaveDeIntegracao(ctx.actor))) {
     throw new ApiError(
       404,
       "not_found",
@@ -1106,7 +1109,7 @@ export async function sendMessageHandler(
       if (sharedErr) {
         throw new ApiError(500, "internal_error", undefined, ctx.requestId, sharedErr.message);
       }
-      if (!shared) {
+      if (!shared || (atorEhChaveDeIntegracao(ctx.actor) && (shared as { is_personal?: boolean }).is_personal === true)) {
         throw new ApiError(
           404,
           "not_found",

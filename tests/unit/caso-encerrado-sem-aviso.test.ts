@@ -36,6 +36,19 @@ import { fail } from "@/lib/api/wrappers";
 import { ROLE_RANK, type AuthUser, type Role } from "@/lib/auth/types";
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
+/** A sessão de quem pede, com a RLS: a conversa do caso está (ou não) à vista. */
+const sessao = vi.hoisted(() => ({ alcanca: true }));
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: vi.fn(async () => ({
+    from: (tabela: string) => {
+      const linhas = tabela === "conversations" ? (sessao.alcanca ? [{ id: "conv" }] : []) : [{ conversation_id: "conv" }];
+      const c: Record<string, unknown> = {};
+      for (const m of ["select", "eq", "in"]) c[m] = () => c;
+      c.then = (aceita: (v: unknown) => unknown) => Promise.resolve({ data: linhas, error: null }).then(aceita);
+      return c;
+    },
+  })),
+}));
 // A guarda de impersonação tem testemunho próprio (`lib/impersonate/*`). Aqui ela
 // entra dublada porque `loadAuthUser()` depende de sessão Supabase, que este
 // arquivo não monta — e o que se mede abaixo é a rota, não a guarda. O último
@@ -133,6 +146,7 @@ async function importarRota() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  sessao.alcanca = true;
 });
 
 describe("POST /api/v1/ai/cases/:id/close — encerrar sem avisar o cliente", () => {
@@ -270,6 +284,20 @@ describe("POST /api/v1/ai/cases/:id/close — encerrar sem avisar o cliente", ()
     const res = await POST(closeReq({ note: NOTA }), { params: Promise.resolve({ id: CASE_ID }) });
 
     expect(res.status).toBe(403);
+    expect(pool.query).not.toHaveBeenCalled();
+    expect(pool.connect).not.toHaveBeenCalled();
+  });
+
+  it("caso de conversa fora da vista de quem pede é 404, sem tocar no banco", async () => {
+    session("agent");
+    sessao.alcanca = false;
+    const pool = makePoolStub();
+    vi.mocked(getRequestPool).mockReturnValue(pool as unknown as ReturnType<typeof getRequestPool>);
+
+    const { POST } = await importarRota();
+    const res = await POST(closeReq({ note: NOTA }), { params: Promise.resolve({ id: CASE_ID }) });
+
+    expect(res.status).toBe(404);
     expect(pool.query).not.toHaveBeenCalled();
     expect(pool.connect).not.toHaveBeenCalled();
   });

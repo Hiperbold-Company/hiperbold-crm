@@ -46,6 +46,7 @@ import { autorParaCriacao, fecharOLaco } from "@/lib/agenda/laco-do-compromisso"
 import { ApiError } from "@/lib/api/types";
 import { comIdempotencia, hashDoCorpo, identidadeDoAtor } from "@/lib/api/idempotency";
 import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
+import { atorEhChaveDeIntegracao } from "@/lib/api/recurso-pessoal";
 import { audit } from "@/lib/audit";
 import { colunasDeAtorNoAudit } from "@/lib/audit/ator";
 import { roleAtLeast } from "@/lib/auth/types";
@@ -475,14 +476,15 @@ async function executarCriacaoDeAgendamento(
   if (input.contact_id) {
     const { data: contato, error: erroContato } = await supabase
       .from("contacts")
-      .select("id")
+      .select("id, is_personal")
       .eq("id", input.contact_id)
       .eq("organization_id", ctx.organization_id)
       .maybeSingle();
     if (erroContato) {
       throw new ApiError(500, "internal_error", undefined, ctx.requestId, erroContato.message);
     }
-    if (!contato) {
+    const pessoal = (contato as { is_personal?: boolean } | null)?.is_personal === true;
+    if (!contato || (pessoal && atorEhChaveDeIntegracao(ctx.actor))) {
       throw new ApiError(404, "not_found", undefined, ctx.requestId, "Contato não encontrado.");
     }
   }
