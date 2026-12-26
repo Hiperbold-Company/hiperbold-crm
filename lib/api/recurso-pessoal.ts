@@ -97,3 +97,21 @@ export async function podeApontarContato(
     .maybeSingle();
   return !error && (data as { is_personal?: boolean } | null)?.is_personal === false;
 }
+
+/** Destes contatos, quais são pessoais. Lança se não conseguir conferir: quem pergunta não pode mostrá-los na dúvida. */
+export async function contatosPessoais(
+  supabase: SupabaseClient,
+  organizationId: string,
+  contactIds: readonly (string | null)[],
+): Promise<Set<string>> {
+  const ids = [...new Set(contactIds.filter((id): id is string => id !== null))];
+  if (ids.length === 0) return new Set();
+  const { data, error } = await supabase
+    .from("contacts")
+    .select("id")
+    .eq("organization_id", organizationId)
+    .eq("is_personal", true)
+    .in("id", ids);
+  if (error) throw new Error(`contatos_pessoais_query_failed: ${error.message}`);
+  return new Set((data ?? []).map((c) => String((c as { id: unknown }).id)));
+}

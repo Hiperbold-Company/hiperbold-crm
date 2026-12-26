@@ -76,6 +76,7 @@ const INVENTARIO: readonly Declarada[] = [
   { funcao: "chavesForaDaIaDaOrganizacao", origem: "lib/campos/chaves-restritas.ts", classe: "dual" },
   { funcao: "chavesRestritasDaOrganizacao", origem: "lib/campos/chaves-restritas.ts", classe: "dual" },
   { funcao: "conferirRecibosDeAgendamento", origem: "lib/ai/runtime/recibos-de-agendamento.ts", classe: "dual" },
+  { funcao: "contatosPessoais", origem: "lib/api/recurso-pessoal.ts", classe: "dual" },
   { funcao: "decidirEtiquetasDaIa", origem: "lib/tags/aplicar-etiquetas.ts", classe: "dual" },
   { funcao: "defsDoPadraoDaOrg", origem: "lib/leads/padrao-do-campo.ts", classe: "dual" },
   { funcao: "fecharAtendimentoDaConversa", origem: "lib/inbox/fechar-conversa.ts", classe: "dual" },
