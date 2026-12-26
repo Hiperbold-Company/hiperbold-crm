@@ -208,6 +208,11 @@ class ConsultaFalsa implements PromiseLike<{ data: Linha[] | null; error: null }
     return this;
   }
 
+  gt(caminho: string, valor: unknown): this {
+    this.filtros.push((l) => String(valorNoCaminho(l, caminho)) > String(valor));
+    return this;
+  }
+
   limit(n: number): this {
     this.teto = n;
     return this;
@@ -393,7 +398,9 @@ describe("a varredura da data do funil", () => {
     mundo.linhas("crm_leads").push(leadDoFunil(LEAD_NOVO, CASAMENTO));
     mundo.linhas("event_log").push({
       organization_id: ORG,
+      id: "eeeeeeee-0000-4000-8000-000000000001",
       event_type: GATILHO_DE_DATA_DO_FUNIL,
+      entity_kind: "crm_lead",
       entity_id: LEAD_ATELIE,
       payload: { rule_id: REGRA_240, local_date: "2026-02-12" },
     });
