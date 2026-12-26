@@ -34,7 +34,8 @@ vi.mock("@/lib/escalacao/numero-interno-de-aviso", () => ({
   registrarMensagemIgnorada: async () => undefined,
 }));
 vi.mock("@/lib/channels/marcar-conversa", () => ({ marcarConversaComMensagem: async () => undefined }));
-vi.mock("@/lib/escalacao/atendimento-manual", () => ({ pausarIaPorAtendimentoManual: async () => true }));
+vi.mock("@/lib/escalacao/atendimento-manual", async (original) => ({
+  ...(await original<typeof import("@/lib/escalacao/atendimento-manual")>()), pausarIaPorAtendimentoManual: async () => true }));
 vi.mock("@/lib/audit", () => ({ audit: async () => undefined }));
 
 import { ingestMetaAppContactSync } from "@/lib/channels/meta/ingest";
