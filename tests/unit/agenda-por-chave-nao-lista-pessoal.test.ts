@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { lista } = vi.hoisted(() => ({ lista: vi.fn() }));
 vi.mock("@/lib/agenda/consulta", async (original) => ({
-  ...(await original<typeof import("@/lib/agenda/consulta")>()),
+  ...((await original()) as object),
   listaAgendamentos: lista,
 }));
 vi.mock("@/lib/mcp/tools/_users", () => ({ resolveUserNames: async () => new Map() }));
@@ -68,6 +68,8 @@ describe("lista de compromissos e contato pessoal", () => {
 
   it("sem conferir quem é pessoal, a chave não recebe a lista", async () => {
     conferenciaFalha = true;
-    await expect(listar(CHAVE)).rejects.toThrow("contatos_pessoais_query_failed");
+    const r = await listar(CHAVE);
+    expect(r).toMatchObject({ compromissos: [], motivo: "erro_interno" });
+    expect(JSON.stringify(r)).not.toContain("caiu");
   });
 });

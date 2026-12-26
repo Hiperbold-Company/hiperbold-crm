@@ -27,6 +27,7 @@ import {
   MAXIMO_DE_DIAS,
 } from "@/lib/agenda/consulta";
 import { atorEhChaveDeIntegracao, contatosPessoais } from "@/lib/api/recurso-pessoal";
+import { logger } from "@/lib/logger";
 import { rotuloDoLocal } from "@/lib/agenda/locais";
 import { diaLocalISO } from "@/lib/agenda/fuso";
 import { somarDias } from "@/lib/automation/gatilho-de-data-do-funil";
@@ -635,9 +636,19 @@ export const crmListAppointments: McpToolDefinition<typeof listarShape> = {
     }
 
     // A chave de integração não alcança contato pessoal: o compromisso dele sai da página (o cursor segue igual).
-    const pessoais = atorEhChaveDeIntegracao(ctx.actor)
-      ? await contatosPessoais(ctx.supabase, ctx.organizationId, r.agendamentos.map((a) => a.contatoId))
-      : new Set<string>();
+    let pessoais = new Set<string>();
+    if (atorEhChaveDeIntegracao(ctx.actor)) {
+      try {
+        pessoais = await contatosPessoais(ctx.supabase, ctx.organizationId, r.agendamentos.map((a) => a.contatoId));
+      } catch (e) {
+        logger.warn("mcp_agenda_contato_pessoal_nao_conferido", {
+          organization_id: ctx.organizationId,
+          request_id: ctx.requestId,
+          detail: e instanceof Error ? e.message : String(e),
+        });
+        return { compromissos: [], motivo: "erro_interno", mensagem: "Não consegui consultar os compromissos agora." };
+      }
+    }
     const visiveis = r.agendamentos.filter((a) => !a.contatoId || !pessoais.has(a.contatoId));
 
     // O NOME DO RESPONSÁVEL segue a mesma regra de exposição de #1528: sai pelo
