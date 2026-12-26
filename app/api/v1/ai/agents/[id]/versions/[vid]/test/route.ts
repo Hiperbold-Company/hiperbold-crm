@@ -45,6 +45,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { testRunSchema } from "@/lib/ai/agents/validation";
 import { resolverContatoDoTeste } from "@/lib/ai/agents/contato-do-teste";
 import { avaliarRespostaDeTeste } from "@/lib/ai/agents/avaliar-resposta-de-teste";
+import { redigirMensagemDoProvedor } from "@/lib/agent-engine/edge/llm/run-model-call";
 import { testAgentVersion } from "@/lib/agent-engine/agent/sandbox";
 import { requestTurnDeps } from "@/lib/agent-engine/agent/request-deps";
 import { getRequestPool } from "@/lib/agent-engine/db/request-pool";
@@ -289,7 +290,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
       error_code: "preview_failed",
       // Guardado na linha para quem for diagnosticar depois; a resposta ao
       // operador segue genérica, porque o texto do erro é técnico.
-      error_message: mensagem.slice(0, 2000),
+      error_message: redigirMensagemDoProvedor(mensagem),
     });
     auditarTeste("failed");
     return fail(

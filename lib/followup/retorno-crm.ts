@@ -84,6 +84,17 @@ export function criaRetornoDbSupabase(admin: SupabaseClient): RetornoDb {
     admin.from("cron_jobs").select(COLUNAS).eq("kind", "at").eq("job_kind", "followup_turn");
 
   return {
+    async contatoBloqueado(orgId, contactId) {
+      const { data, error } = await admin
+        .from("contacts")
+        .select("is_blocked")
+        .eq("organization_id", orgId)
+        .eq("id", contactId)
+        .maybeSingle();
+      if (error) throw new Error(`alvo_query_failed: ${error.message}`);
+      return data?.is_blocked === true;
+    },
+
     async buscaRetornoVivo(orgId, contactId) {
       const { data, error } = await base()
         .eq("organization_id", orgId)

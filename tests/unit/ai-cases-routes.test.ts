@@ -511,6 +511,26 @@ describe("POST /api/v1/ai/cases/:id/reply", () => {
     });
   }
 
+  beforeEach(() => {
+    sessaoComVisibilidade({ visiveis: [CONV_ID] });
+  });
+
+  it("caso de conversa fora da vista de quem pede é 404, sem tocar no banco", async () => {
+    session("agent");
+    sessaoComVisibilidade({ casos: [CONV_ALHEIA], visiveis: [] });
+    const pool = makePoolStub(caseRowFixture({ conversation_id: CONV_ALHEIA }));
+    vi.mocked(getRequestPool).mockReturnValue(pool as unknown as ReturnType<typeof getRequestPool>);
+
+    const { POST } = await import("@/app/api/v1/ai/cases/[id]/reply/route");
+    const res = await POST(replyReq({ action: "need_lead_info", body: "Qual o CPF?" }), {
+      params: Promise.resolve({ id: CASE_ID }),
+    });
+
+    expect(res.status).toBe(404);
+    expect(pool.query).not.toHaveBeenCalled();
+    expect(pool.connect).not.toHaveBeenCalled();
+  });
+
   it("need_lead_info: transiciona awaiting_human->awaiting_lead, enfileira case_reply_turn, audita", async () => {
     session("agent");
     const pool = makePoolStub(caseRowFixture());

@@ -514,6 +514,10 @@ const CONCESSOES_ACEITAS = new Map<string, string>([
     "Hiperbold: o snapshot concede ALL e a 0962 do fork revoga a escrita de anon/authenticated (tabela do servidor). A revogação fica colada no grant (7 linhas) e o bloco da 0962 a repete; estreitar o grant do snapshot divergiria do dump.",
   ],
   [
+    "organizations :: anon",
+    "Hiperbold: o snapshot concede ALL e a 1317 do fork troca o SELECT de anon/authenticated por um grant coluna a coluna, sem a chave cifrada do MCP externo. A troca fica colada no grant e o bloco da 1317 a repete depois da última coluna; estreitar o grant do snapshot divergiria do dump.",
+  ],
+  [
     "tables :: anon",
     "Hiperbold: o default ACL do Supabase concede ALL em tabelas novas e a 0910 do fork revoga TRUNCATE de anon/authenticated. A revogação do default fica colada no grant (7 linhas), para tabela criada no apêndice antes da 0910 não nascer com TRUNCATE.",
   ],

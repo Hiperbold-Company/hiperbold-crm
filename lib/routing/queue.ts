@@ -19,6 +19,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { orgTemAutomatico } from "@/lib/ai/agents/org-tem-automatico";
 import { ORDEM_DA_ESPERA, comandosDaFila } from "@/lib/inbox/comando-da-conversa";
 import { logger } from "@/lib/logger";
+import { TAMANHO_DA_PAGINA, lerPorCursor } from "@/lib/supabase/pagina";
 
 import { loadEligibleAttendants } from "./eligibles";
 
@@ -47,20 +48,26 @@ export async function getQueueStatus(
   now: Date,
 ): Promise<QueueStatus> {
   const naFila = comandosDaFila(await orgTemAutomatico(supabase, organizationId));
-  const { data: queueRows, error } = await supabase
-    .from("conversations")
-    .select("awaiting_since")
-    .eq("organization_id", organizationId)
-    .in("comando_da_conversa", naFila);
-  if (error) {
+  // Paginada: o PostgREST corta a resposta em 1.000 linhas sem erro, e a fila
+  // maior que isso aparecia com 1.000 e com a média de um pedaço dela.
+  const { linhas: rows, erro } = await lerPorCursor<{ id: string; awaiting_since: string | null }>((ultima) => {
+    const consulta = supabase
+      .from("conversations")
+      .select("id, awaiting_since")
+      .eq("organization_id", organizationId)
+      .in("comando_da_conversa", naFila)
+      .order("id", { ascending: true })
+      .limit(TAMANHO_DA_PAGINA);
+    return ultima ? consulta.gt("id", ultima.id) : consulta;
+  });
+  if (erro !== null) {
     logger.error("[routing/queue] a fila não foi lida", {
       organization_id: organizationId,
-      error: error.message,
+      error: erro,
     });
-    throw new Error(`queue_read_failed: ${error.message}`);
+    throw new Error(`queue_read_failed: ${erro}`);
   }
 
-  const rows = (queueRows ?? []) as Array<{ awaiting_since: string | null }>;
   const queueSize = rows.length;
 
   let totalWaitMs = 0;

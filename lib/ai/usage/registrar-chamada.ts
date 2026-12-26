@@ -25,6 +25,7 @@
  * Awaitable, mas NUNCA LANÇA: telemetria que falha não pode derrubar uma
  * ligação em curso. A falha vai para o log.
  */
+import { redigirMensagemDoProvedor } from "@/lib/agent-engine/edge/llm/run-model-call";
 import { codigoDoErro, provedorDaChamada } from "@/lib/ai/log-invocation";
 import { logger } from "@/lib/logger";
 import type { createAdminClient } from "@/lib/supabase/admin";
@@ -84,7 +85,7 @@ export async function registrarChamadaDeIa(admin: Admin, chamada: ChamadaDeIa): 
       latency_ms: Math.max(0, Math.round(chamada.latency_ms)),
       status: erro ? "erro" : "ok",
       error_code: erro ? codigoDoErro({ ...erro }) : null,
-      error_message: erro ? erro.message.slice(0, 500) : null,
+      error_message: erro ? redigirMensagemDoProvedor(erro.message) : null,
       ...(chamada.origem_da_chave !== undefined ? { origem_da_chave: chamada.origem_da_chave } : {}),
     });
     if (error) {

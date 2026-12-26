@@ -20,6 +20,7 @@ import { ensureScope } from "@/lib/mcp/auth";
 import { encontrarContatoPorTelefone } from "@/lib/channels/contato-por-telefone";
 import { encontrarContatoPorEmail } from "@/lib/contacts/conflito-unico";
 import { PHONE_REGEX, type ContactCreate } from "@/lib/schemas/contacts";
+import { caudaDaFalhaInterna, FalhaInternaError } from "@/lib/mcp/falha-interna";
 import type { McpToolDefinition } from "../types";
 import { CAMPOS_PROPONIVEIS, proporDadoDoContato } from "@/lib/contacts/proposta-de-dado";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
@@ -51,7 +52,7 @@ async function telefonesDaFichaParaIa(
     .select("phone_number, tipo, whatsapp, rotulo, origem, created_at")
     .eq("organization_id", organizationId)
     .eq("contact_id", contactId);
-  if (error) throw new Error(`contact_phones: ${error.message}`);
+  if (error) throw new FalhaInternaError(`contact_phones: ${error.message}`);
   // Ordenado por created_at na memória: a leitura é pequena (poucos números por
   // ficha) e a ordem fica explícita aqui, como na API.
   const ordenados = [...(extras ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -624,7 +625,8 @@ export const crmCreateContact: McpToolDefinition<typeof criacaoShape> = {
       return {
         criado: false,
         motivo: e.code,
-        mensagem: "não consegui cadastrar agora; o cadastro ficou como estava.",
+        mensagem:
+          "não consegui cadastrar agora; o cadastro ficou como estava." + caudaDaFalhaInterna(ctx, "crm_create_contact", e),
       };
     }
   },

@@ -192,7 +192,9 @@ export function FollowupDoContato({
       toast.error(
         erro instanceof ApiError && erro.code === "service_channel_not_found"
           ? t("Conecte um número de WhatsApp antes de iniciar o follow-up.")
-          : t("Não foi possível iniciar o follow-up."),
+          : erro instanceof ApiError && erro.code === "contact_blocked"
+            ? t("Contato bloqueou o atendimento.")
+            : t("Não foi possível iniciar o follow-up."),
       );
     } finally {
       setSalvando(false);

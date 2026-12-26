@@ -34,6 +34,7 @@ const h = vi.hoisted(() => ({
   antesDoInsert: null as null | (() => void),
   fichaFalha: false,
   erroNoMarcador: false,
+  insertFalha: false,
 }));
 
 vi.mock("@/lib/audit", () => ({
@@ -83,6 +84,7 @@ function consulta(tabela: string) {
   const inserir = () => {
     h.antesDoInsert?.();
     h.antesDoInsert = null;
+    if (h.insertFalha) return { data: null, error: { code: "XX000", message: "falha simulada" } };
     const linha = nova!;
     const vivas = h.linhas.filter((l) => l.organization_id === linha.organization_id && !l.is_merged_into);
     if (linha.phone_number && vivas.some((l) => l.phone_number === linha.phone_number)) {
@@ -187,6 +189,7 @@ beforeEach(() => {
   h.antesDoInsert = null;
   h.fichaFalha = false;
   h.erroNoMarcador = false;
+  h.insertFalha = false;
   h.audit.mockClear();
 });
 
@@ -223,6 +226,14 @@ describe("crm_create_contact — criação", () => {
       resourceId: h.linhas[0]!.id,
       actorApiTokenId: "tok-a",
     });
+  });
+
+  it("o banco falhou no insert: responde com o request_id em vez de só dizer que não deu", async () => {
+    h.insertFalha = true;
+    const r = await criar({ name: "Ana", phone_number: TELEFONE });
+    expect(r).toMatchObject({ criado: false, motivo: "internal_error" });
+    expect(r.mensagem).toContain("request_id req-1");
+    expect(r.mensagem).not.toContain("falha simulada");
   });
 
   it("declara escrita, papel agent e escopo mcp:write", () => {

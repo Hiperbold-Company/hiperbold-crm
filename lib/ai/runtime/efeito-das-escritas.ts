@@ -54,7 +54,7 @@
  */
 
 /** O que aconteceu com UMA escrita. Só `produziu_efeito` autoriza a fala a afirmar sucesso. */
-import { extrairRecibosDeAgendamento, type ReciboDeAgendamento } from "./recibos-de-agendamento";
+import { cancelamentoComprovado, extrairRecibosDeAgendamento, type ReciboDeAgendamento } from "./recibos-de-agendamento";
 
 export type DesfechoDaEscrita = "produziu_efeito" | "falhou" | "incerto";
 
@@ -72,7 +72,11 @@ export interface EfeitoDasEscrituras {
   desfechoDe(ferramenta: string): LeituraDoEfeito;
   /** O predicado ÚNICO: `true` só quando a escrita de fato produziu efeito neste turno. */
   produziuEfeito(ferramenta: string): boolean;
-  /** Invalida o comprovante anterior ANTES de uma nova mutação da agenda. */
+  /**
+   * Invalida o comprovante anterior ANTES de uma nova mutação da agenda. Os anteriores só
+   * voltam a valer quando TODAS as mutações do turno terminaram comprovadas: com uma em voo,
+   * recusada ou incerta, a reserva marcada antes pode ser justamente a que está mudando.
+   */
   iniciarAgendamento(): number;
   /** A ponte publica somente o resultado real; uma chamada antiga não repõe o recibo. */
   registrarRecibosDeAgendamento(geracao: number, resultado: unknown): void;
@@ -84,7 +88,13 @@ export interface EfeitoDasEscrituras {
 export function criarEfeitoDasEscrituras(): EfeitoDasEscrituras {
   const desfechos = new Map<string, DesfechoDaEscrita>();
   let geracaoDaAgenda = 0;
+  /** Só o último comprovante, a regra para quando alguma mutação ficou sem desfecho. */
   let recibos: ReciboDeAgendamento[] = [];
+  /** Toda reserva comprovada no turno, pela revisão mais nova; a cancelada sai. */
+  const comprovadas = new Map<string, ReciboDeAgendamento>();
+  const canceladas = new Set<string>();
+  /** Mutações sem comprovante. Quem falha fica aqui até o fim do turno. */
+  const semComprovante = new Set<number>();
   return {
     registrar(ferramenta: string, desfecho: DesfechoDaEscrita): void {
       // Efeito é MONOTÔNICO (ver cabeçalho): o registro que já existe não é desfeito por
@@ -100,14 +110,26 @@ export function criarEfeitoDasEscrituras(): EfeitoDasEscrituras {
     },
     iniciarAgendamento(): number {
       recibos = [];
-      return ++geracaoDaAgenda;
+      semComprovante.add(++geracaoDaAgenda);
+      return geracaoDaAgenda;
     },
     registrarRecibosDeAgendamento(geracao: number, resultado: unknown): void {
-      if (geracao !== geracaoDaAgenda) return;
-      recibos = extrairRecibosDeAgendamento(resultado);
+      const extraidos = extrairRecibosDeAgendamento(resultado);
+      const cancelada = cancelamentoComprovado(resultado);
+      if (extraidos.length > 0 || cancelada) semComprovante.delete(geracao);
+      for (const r of extraidos) {
+        const atual = comprovadas.get(r.id);
+        if (!atual || r.revision >= atual.revision) comprovadas.set(r.id, r);
+      }
+      if (cancelada) canceladas.add(cancelada);
+      if (geracao === geracaoDaAgenda) recibos = extraidos;
     },
     recibosDeAgendamento(): ReciboDeAgendamento[] {
-      return recibos.map((r) => ({ ...r }));
+      const validos =
+        semComprovante.size === 0
+          ? [...comprovadas.values()].filter((r) => !canceladas.has(r.id))
+          : recibos;
+      return validos.map((r) => ({ ...r }));
     },
     geracaoDeAgendamento(): number {
       return geracaoDaAgenda;

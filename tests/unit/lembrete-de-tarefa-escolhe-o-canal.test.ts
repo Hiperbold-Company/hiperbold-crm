@@ -61,7 +61,8 @@ function banco() {
       const q: Record<string, unknown> = {};
       const mesmo = () => q;
       const comparar = (coluna: string, ok: (v: string) => boolean) => {
-        if (coluna === "due_date") filtros.push((l) => ok(String(l[coluna])));
+        // `id` é o cursor da paginação das tarefas.
+        if (coluna === "due_date" || coluna === "id") filtros.push((l) => ok(String(l[coluna])));
         return q;
       };
       Object.assign(q, {
@@ -70,7 +71,6 @@ function banco() {
         is: mesmo,
         order: mesmo,
         limit: mesmo,
-        // As tarefas vêm em duas consultas (vencidas e a vencer): sem o prazo, a mesma viria nas duas.
         gte: (coluna: string, valor: string) => comparar(coluna, (v) => v >= valor),
         gt: (coluna: string, valor: string) => comparar(coluna, (v) => v > valor),
         lte: (coluna: string, valor: string) => comparar(coluna, (v) => v <= valor),

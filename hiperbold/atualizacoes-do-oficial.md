@@ -6,13 +6,13 @@ Controle de até onde o Hiperbold CRM acompanhou o repositório oficial (`melgar
 
 | | |
 |---|---|
-| **Última versão do oficial analisada e trazida** | **1.142.0** (09/12/2026) |
-| **Último PR do oficial analisado** | #5897, commit `16239369fc` |
-| **Entrou no Hiperbold CRM** | 2.19.0, em 14/12/2026 (PR #114) |
-| **Leva seguinte** | 1.168.0 a 1.175.0: triada em 24/12/2026, espera o OK do Filipe ([`triagem`](planos/2026-12-24-oficial-1.168-a-1.175.md)) |
-| **Próxima leva** | 1.143.0 a 1.167.0 (depois de `16239369fc`): triada, porte não iniciado |
+| **Última versão do oficial analisada e trazida** | **1.175.0** (23/12/2026) |
+| **Último commit do oficial analisado** | `d57dd16c65` (PR #6962) |
+| **Entrou no Hiperbold CRM** | 1.143 a 1.167 da 2.31.0 à 2.35.4 (22 e 23/12/2026); 1.168 a 1.175 na 2.35.5 (24/12/2026, PR #158), só segurança e correções |
+| **Funções novas à espera do Filipe** | F1 a F6 de [`planos/2026-12-24-oficial-1.168-a-1.175.md`](planos/2026-12-24-oficial-1.168-a-1.175.md) |
+| **Próxima leva** | 1.176.0 em diante (depois de `d57dd16c65`) |
 
-"Analisada" não quer dizer que tudo entrou: cada leva é triada, e o que ficou de fora está em "Pendências da 1.142".
+"Analisada" não quer dizer que tudo entrou: cada leva é triada, e o que ficou de fora está nas pendências abaixo e nas triagens em `planos/`.
 
 ## Por que não usar o Git para saber isso
 
@@ -20,7 +20,7 @@ Desde 05/11/2026 as novidades entram **adaptadas, função por função**, e nã
 
 ```bash
 git fetch --multiple origin upstream
-PONTO=16239369fc
+PONTO=d57dd16c65
 git rev-list --count --no-merges $PONTO..upstream/main                                  # commits
 git log --first-parent --format='%h %cs %s' $PONTO..upstream/main                       # PRs, para a triagem
 git diff --name-only --diff-filter=A $PONTO upstream/main -- supabase/migrations | wc -l  # migrations
@@ -37,6 +37,8 @@ git show upstream/main:CHANGELOG.md | grep -m1 -E '^## \[[0-9]'                 
 | 1.131 e 1.132 | adaptado | levantamento em 03/12/2026 | `funcoes-novas.md`, fase 15 |
 | depois da 1.132, até 04/12 | adaptado | 03 e 04/12/2026 | `funcoes-novas.md`, fases 16, 17 e 19 |
 | 1.133 a 1.142 | adaptado, em 5 lotes (fase 20) | 14/12/2026 | PR #114, versão 2.19.0; complemento #4145 no PR #127, versão 2.24.0 (18/12) |
+| 1.143 a 1.167 | adaptado, em 7 fases | 22 e 23/12/2026 | versões 2.31.0 a 2.35.4; a 2.35.0 saiu no PR #153. Andamento: [`planos/2026-12-21-oficial-andamento.md`](planos/2026-12-21-oficial-andamento.md) |
+| 1.168 a 1.175 | adaptado: segurança (S1 a S7) e correções (C1 a C19) | 24/12/2026 | PR #158, versão 2.35.5, migrations 1313 e 1314 |
 
 Triagem da fase 20: 247 PRs. 103 para trazer, 71 em dúvida (decididos lote a lote), 22 já existiam aqui e 51 fora.
 
@@ -69,9 +71,9 @@ As decisões ficam em [`funcoes-novas.md`](funcoes-novas.md), "Item 5: o que fic
 
 Meta mensal em valor: o fork já tem a dele, por empresa e por vendedor (conta só negócio ganho). A meta por funil do oficial (segunda parte do #4796, PR #5322) não entra.
 
-## Leva em andamento: 1.143.0 a 1.167.0
+## Leva 1.143.0 a 1.167.0 (publicada)
 
-Triada em 21/12/2026 pelas 518 notas do CHANGELOG do oficial, até `23c550ebb1`: [`planos/2026-12-21-oficial-1.143-a-1.167.md`](planos/2026-12-21-oficial-1.143-a-1.167.md). O andamento de cada item se marca lá.
+Triada em 21/12/2026 pelas 518 notas do CHANGELOG do oficial, até `23c550ebb1`: [`planos/2026-12-21-oficial-1.143-a-1.167.md`](planos/2026-12-21-oficial-1.143-a-1.167.md).
 
 | Destino | Itens |
 |---|---|
@@ -84,8 +86,8 @@ Triada em 21/12/2026 pelas 518 notas do CHANGELOG do oficial, até `23c550ebb1`:
 | Fora | 119 |
 
 - A triagem leu as notas, não os diffs: cada item se confere no código na hora do porte (já existe, portar ou não se aplica).
-- A fase 1 começa depois da 2.30.1, pelos itens 34, 46, 51, 155, 217, 252, 262, 320, 390, 409, 413, 457, 480, 41 e 21.
-- O ponto do topo deste arquivo continua na 1.142.0 até as 38 dúvidas serem decididas e a leva ser publicada.
+- As dúvidas seguiram as recomendações da triagem (decisão do Filipe em 21/12/2026). Seguem abertas: 15, 24, 74, 212, 423 e 472.
+- Ficaram para depois: 240 (por último), 454 com 321, 481 e 398. Fora por decisão: 241, 287 e 371.
 
 ## Como atualizar este arquivo
 

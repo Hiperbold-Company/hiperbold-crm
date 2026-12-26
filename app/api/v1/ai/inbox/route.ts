@@ -49,9 +49,11 @@ export async function GET(req: NextRequest): Promise<Response> {
   }
   const { status, limit } = parsed.data;
 
-  const admin = createAdminClient();
+  // Os avisos são lidos com a SESSÃO: a RLS (migration 1316) deixa de fora o do cliente que não está à vista
+  // de quem lê, na lista, na contagem e no mais antigo.
+  const supabase = await createClient();
   const buscar = (severity?: (typeof GRAVIDADES)[number]) => {
-    let query = admin
+    let query = supabase
       .from("agent_inbox_items")
       .select("id, kind, severity, title, body, ref_kind, ref_id, agent_id, contact_id, negocios, status, created_at")
       .eq("organization_id", org.orgId)
@@ -74,7 +76,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   }
   const data = resultados.flatMap((r) => r.data ?? []).slice(0, limit);
 
-  const { count: openCount } = await admin
+  const { count: openCount, error: erroDaContagem } = await supabase
     .from("agent_inbox_items")
     .select("id", { count: "exact", head: true })
     .eq("organization_id", org.orgId)
@@ -83,7 +85,7 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   // O aviso aberto mais velho (KPI "mais antigo sem decisão"): a mesma visibilidade do `open_count` —
   // sem `visivel`, a idade de um aviso endereçado a outra pessoa vazaria para quem não o vê.
-  const { data: maisAntigo } = await admin
+  const { data: maisAntigo, error: erroDoMaisAntigo } = await supabase
     .from("agent_inbox_items")
     .select("created_at")
     .eq("organization_id", org.orgId)
@@ -91,17 +93,23 @@ export async function GET(req: NextRequest): Promise<Response> {
     .eq("status", "open")
     .order("created_at", { ascending: true })
     .limit(1);
+  // "0 em aberto" por falha de leitura esconderia avisos que existem.
+  if (erroDaContagem || erroDoMaisAntigo) {
+    return fail("internal_error", t("Falha ao carregar os avisos."), 500, { requestId });
+  }
   const oldestOpenAt = (maisAntigo?.[0] as { created_at?: string } | undefined)?.created_at ?? null;
 
   // O idioma é o de QUEM LÊ: o título do aviso de negócio parado é montado aqui, com o nome lido ao
   // vivo (o aviso guarda só o id, migration 1289).
   const comDestino = await resolverDestinosDosAvisos(
-    await createClient(),
+    supabase,
     org.orgId,
     org.role,
     data,
     authz.user.idioma,
   );
+  // Só o que passou pela RLS acima chega aqui: o admin completa o link de pagamento e os nomes.
+  const admin = createAdminClient();
   const comLink = await anexarLinkDePagamento(admin, org.orgId, org.role, comDestino);
   const items = await anexarAgenteEContato(admin, org.orgId, comLink);
   return ok({ items, open_count: openCount ?? 0, oldest_open_at: oldestOpenAt }, { requestId });

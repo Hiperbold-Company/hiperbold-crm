@@ -132,7 +132,8 @@ async function resolveContactsAuth(req: NextRequest, requestId: string): Promise
       ok: true,
       organizationId: auth.organizationId,
       actor: auth.actor,
-      supabase: createAdminClient(),
+      // Contato pessoal não sai pela API: a lista por token vem sem ele, mesmo com `?pessoais=true`.
+      supabase: createAdminClient({ semPessoal: true }),
       token: { role: auth.role },
       leitor: auth.actor.type === "ai_agent" ? "ia" : auth.role,
     };

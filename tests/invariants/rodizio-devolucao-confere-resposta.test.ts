@@ -209,6 +209,19 @@ describe("rodizio-devolucao confere a resposta no momento de soltar", () => {
     expect(rows[0].bot_paused_at).not.toBeNull();
   });
 
+  it("conversa que já nasce pausada recebe a hora do banco, nunca uma data no futuro", async () => {
+    await query("delete from public.conversations where id=$1", [CONVERSA]);
+    const { rows } = await query(
+      `insert into public.conversations
+         (organization_id, contact_id, channel_session_id, status, bot_silenced_until, bot_paused_at)
+       values ($1,$2,$3,'resolved','infinity', now() + interval '10 years')
+       returning id, bot_paused_at <= now() as no_passado`,
+      [org, CONTATO, canal],
+    );
+    await query("delete from public.conversations where id=$1", [rows[0].id]);
+    expect(rows[0].no_passado).toBe(true);
+  });
+
   it("controle: IA pausada ANTES da entrega não segura a devolução", async () => {
     await pausar();
     await entregar();

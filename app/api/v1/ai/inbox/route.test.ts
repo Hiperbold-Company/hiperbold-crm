@@ -33,16 +33,20 @@ type Aviso = {
   destinatario: string | null;
 };
 let avisos: Aviso[];
+/** Qual das leituras falha: a contagem (`head`) ou o mais antigo (ordem crescente). */
+let falha: "contagem" | "mais_antigo" | null;
 
 beforeEach(() => {
   avisos = [];
+  falha = null;
   vi.mocked(requireRole).mockResolvedValue({
     ok: true,
     user: { id: EU, idioma: "pt-BR" },
     org: { orgId: ORG, role: "agent" },
   } as unknown as Awaited<ReturnType<typeof requireRole>>);
-  vi.mocked(createClient).mockResolvedValue({} as Awaited<ReturnType<typeof createClient>>);
-  vi.mocked(createAdminClient).mockReturnValue({
+  // A lista, a contagem e o mais antigo são lidos com a sessão (migration 1316).
+  vi.mocked(createAdminClient).mockReturnValue({} as ReturnType<typeof createAdminClient>);
+  vi.mocked(createClient).mockResolvedValue({
     from: () => {
       const f: Array<(a: Aviso) => boolean> = [];
       let asc = false;
@@ -56,6 +60,9 @@ beforeEach(() => {
         order: (_c: string, o: { ascending: boolean }) => ((asc = o.ascending), chain),
         limit: () => chain,
         then: (resolve: (r: unknown) => unknown) => {
+          if ((falha === "contagem" && head) || (falha === "mais_antigo" && asc)) {
+            return resolve({ data: null, count: null, error: { message: "tempo esgotado" } });
+          }
           const linhas = avisos
             .filter((a) => f.every((p) => p(a)))
             .sort((x, y) => (asc ? 1 : -1) * x.created_at.localeCompare(y.created_at));
@@ -64,7 +71,7 @@ beforeEach(() => {
       };
       return chain;
     },
-  } as unknown as ReturnType<typeof createAdminClient>);
+  } as unknown as Awaited<ReturnType<typeof createClient>>);
 });
 
 const aviso = (o: Partial<Aviso>): Aviso => ({
@@ -98,5 +105,16 @@ describe("oldest_open_at", () => {
     avisos = [aviso({ status: "resolved" })];
     const d = await pedir();
     expect(d.oldest_open_at).toBeNull();
+  });
+});
+
+describe("leitura que falha", () => {
+  it("na contagem ou no mais antigo é erro, nunca 0 em aberto", async () => {
+    avisos = [aviso({})];
+    for (const qual of ["contagem", "mais_antigo"] as const) {
+      falha = qual;
+      const res = await GET(new NextRequest("http://localhost/api/v1/ai/inbox"));
+      expect(res.status, qual).toBe(500);
+    }
   });
 });
