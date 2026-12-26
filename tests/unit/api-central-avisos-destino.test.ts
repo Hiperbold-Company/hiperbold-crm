@@ -22,7 +22,7 @@ function client(admin: boolean, readable = false) {
       eq: (key: string, value: string) => { calls.push([key, value]); return chain; },
       in: () => chain, update: () => chain, or: () => chain,
       maybeSingle: async () => ({ data: item, error: null }),
-      then: (resolve: (data: unknown) => unknown) => Promise.resolve({ data: admin ? [item] : readable ? [{ id }] : [], error: null, count: 1 }).then(resolve),
+      then: (resolve: (data: unknown) => unknown) => Promise.resolve({ data: table === "agent_inbox_items" ? [item] : readable ? [{ id }] : [], error: null, count: 1 }).then(resolve),
     }; return chain;
   } };
 }
@@ -33,12 +33,12 @@ beforeEach(() => {
   vi.mocked(createClient).mockResolvedValue(client(false) as unknown as Awaited<ReturnType<typeof createClient>>);
 });
 describe("API Central projeta destinos com sessão", () => {
-  it("admin lista, JWT autentica destino: zero linha RLS não herda existência do aviso", async () => {
+  it("a sessão lista e autentica o destino: zero linha RLS não herda existência do aviso", async () => {
     const response = await GET(new NextRequest("http://localhost/api/v1/ai/inbox"));
     expect(response.status).toBe(200);
     expect((await response.json()).data.items[0].destination.estado).toBe("indisponivel");
     // Fila aberta: uma consulta por gravidade + a contagem de abertos + o aviso aberto mais antigo.
-    expect(calls.filter(c => c[0] === "admin")).toEqual(Array(5).fill(["admin", "agent_inbox_items"]));
+    expect(calls.filter(c => c[1] === "agent_inbox_items")).toEqual(Array(5).fill(["authenticated", "agent_inbox_items"]));
     expect(calls).toContainEqual(["authenticated", "conversations"]);
     expect(calls.filter(c => c[0] === "organization_id")).toEqual(Array(6).fill(["organization_id", org]));
     expect(requireRole).toHaveBeenCalledWith("agent", expect.any(Object));
@@ -91,7 +91,7 @@ describe("Central: fila aberta por gravidade", () => {
   }
   beforeEach(() => {
     consultas.length = 0;
-    vi.mocked(createAdminClient).mockReturnValue(banco() as unknown as ReturnType<typeof createAdminClient>);
+    vi.mocked(createClient).mockResolvedValue(banco() as unknown as Awaited<ReturnType<typeof createClient>>);
   });
   const ids = async (qs: string) =>
     ((await (await GET(new NextRequest(`http://localhost/api/v1/ai/inbox${qs}`))).json()).data.items as { id: string }[]).map(i => i.id);

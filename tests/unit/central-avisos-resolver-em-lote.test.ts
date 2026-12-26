@@ -31,9 +31,11 @@ import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
+vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => {}) }));
 
@@ -45,18 +47,22 @@ interface Linha {
   id: string;
   organization_id: string;
   status: "open" | "ack" | "resolved";
+  /** A RLS (migration 1316) não mostra este aviso a quem clicou. */
+  foraDaVista?: true;
 }
 
 let tabela: Linha[];
 let erroDoBanco: { message: string } | null;
 
-/** Cliente de mentira que APLICA os `.eq()` — o efeito é o que se mede. */
-function adminFalso() {
+/** Cliente de mentira que APLICA os filtros — o efeito é o que se mede. `sessao` imita a RLS. */
+function clienteFalso({ sessao = false }: { sessao?: boolean } = {}) {
   return {
     from(nome: string) {
       expect(nome).toBe("agent_inbox_items");
       const filtros: Array<[keyof Linha, unknown]> = [];
       let patch: Partial<Linha> | null = null;
+      let ids: readonly string[] | null = null;
+      let faixa: [number, number] | null = null;
       const cadeia = {
         update(p: Partial<Linha>) {
           patch = p;
@@ -71,11 +77,27 @@ function adminFalso() {
         or() {
           return cadeia;
         },
-        select() {
-          if (erroDoBanco) return Promise.resolve({ data: null, error: erroDoBanco });
-          const alvo = tabela.filter((linha) => filtros.every(([c, v]) => linha[c] === v));
+        in(_coluna: "id", valores: readonly string[]) {
+          ids = valores;
+          return cadeia;
+        },
+        order: () => cadeia,
+        range(inicio: number, fim: number) {
+          faixa = [inicio, fim];
+          return cadeia;
+        },
+        select: () => cadeia,
+        then(aceita: (r: unknown) => unknown) {
+          if (erroDoBanco) return Promise.resolve({ data: null, error: erroDoBanco, count: null }).then(aceita);
+          const alvo = tabela.filter(
+            (linha) =>
+              filtros.every(([c, v]) => linha[c] === v) &&
+              (ids === null || ids.includes(linha.id)) &&
+              !(sessao && linha.foraDaVista),
+          );
           if (patch) for (const linha of alvo) Object.assign(linha, patch);
-          return Promise.resolve({ data: alvo.map((l) => ({ id: l.id })), error: null });
+          const pagina = faixa ? alvo.slice(faixa[0], faixa[1] + 1) : alvo;
+          return Promise.resolve({ data: pagina.map((l) => ({ id: l.id })), error: null, count: alvo.length }).then(aceita);
         },
       };
       return cadeia;
@@ -102,7 +124,10 @@ beforeEach(() => {
     user: { id: ATOR, idioma: "pt-BR" },
   } as Awaited<ReturnType<typeof requireRole>>);
   vi.mocked(createAdminClient).mockReturnValue(
-    adminFalso() as unknown as ReturnType<typeof createAdminClient>,
+    clienteFalso() as unknown as ReturnType<typeof createAdminClient>,
+  );
+  vi.mocked(createClient).mockResolvedValue(
+    clienteFalso({ sessao: true }) as unknown as Awaited<ReturnType<typeof createClient>>,
   );
 });
 
@@ -119,6 +144,20 @@ describe("POST /api/v1/ai/inbox/resolve-all", () => {
     ).toEqual(["b1"]);
     // A linha já resolvida não entra na conta: `status = 'open'` é predicado, não enfeite.
     expect(tabela.find((l) => l.id === "a3")!.status).toBe("resolved");
+  });
+
+  it("não resolve o aviso do cliente que a RLS não mostra a quem clicou", async () => {
+    tabela.push({ id: "a4", organization_id: ORG, status: "open", foraDaVista: true });
+    const resposta = await POST();
+    expect((await resposta.json()).data).toEqual({ resolved_count: 2 });
+    expect(abertosDe(ORG)).toEqual(["a4"]);
+  });
+
+  it("com mais de mil abertos, resolve todos", async () => {
+    tabela = Array.from({ length: 1203 }, (_, i) => ({ id: `m${i}`, organization_id: ORG, status: "open" as const }));
+    const resposta = await POST();
+    expect((await resposta.json()).data).toEqual({ resolved_count: 1203 });
+    expect(abertosDe(ORG)).toEqual([]);
   });
 
   it("audita UMA vez, com a contagem, sem resource_id e correlacionado ao X-Request-Id", async () => {

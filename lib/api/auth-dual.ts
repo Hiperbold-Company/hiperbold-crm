@@ -32,6 +32,7 @@ import { type NextRequest } from "next/server";
 import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import type { Actor } from "@/lib/api/handlers/types";
 import { recusaDoPlanoSemApi } from "@/lib/api/plano-da-api";
+import { recusaDeRecursoPessoal } from "@/lib/api/recurso-pessoal";
 import { fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { ROLE_RANK, type Role } from "@/lib/auth/types";
@@ -212,12 +213,22 @@ export async function resolveAuthDual(
       if (teto) return { ok: false, response: teto };
     }
 
+    // Contato pessoal está fora da operação: o token não o lê nem o altera pelo endereço.
+    const recusaDoPessoal = await recusaDeRecursoPessoal(supabaseDoToken, {
+      caminho: req.nextUrl.pathname,
+      organizationId: auth.organizationId,
+      requestId,
+    });
+    if (recusaDoPessoal) return { ok: false, response: recusaDoPessoal };
+
     // organization_id vem do TOKEN (fonte confiável), nunca do cliente.
     return {
       ok: true,
       organizationId: auth.organizationId,
       actor: auth.actor,
-      supabase: supabaseDoToken,
+      // Leitura sem contato pessoal; a escrita segue com o cliente comum, que precisa enxergar a ficha pessoal
+      // para não criar outra igual.
+      supabase: req.method === "GET" || req.method === "HEAD" ? createAdminClient({ semPessoal: true }) : supabaseDoToken,
       via: "token",
       scopes: auth.scopes,
       apiTokenId: auth.apiTokenId,

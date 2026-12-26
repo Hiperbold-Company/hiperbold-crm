@@ -17,6 +17,7 @@ import { extrairVariaveis } from "@/lib/propostas/documento/variaveis";
 import { montarEntradaDeProntidao } from "@/lib/propostas/prontidao-da-proposta";
 import { sePropostasDesligadas } from "@/lib/propostas/porta";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
@@ -60,8 +61,8 @@ interface LinhaDaProposta {
   created_at: string;
 }
 
-async function buscarProposta(admin: Admin, orgId: string, id: string): Promise<LinhaDaProposta | null> {
-  const { data } = await admin
+async function buscarProposta(cliente: Admin, orgId: string, id: string): Promise<LinhaDaProposta | null> {
+  const { data } = await cliente
     .from("crm_proposals")
     .select("*")
     .eq("organization_id", orgId)
@@ -98,7 +99,8 @@ export async function GET(_req: NextRequest, ctx: Ctx): Promise<Response> {
   const { id } = await ctx.params;
   const admin = createAdminClient();
 
-  const proposta = await buscarProposta(admin, authz.org.orgId, id);
+  // Lida com a sessão: a RLS (migration 1315) decide se a proposta está à vista de quem pede.
+  const proposta = await buscarProposta(await createClient(), authz.org.orgId, id);
   if (!proposta) return fail("not_found", t("Proposta não encontrada."), 404, { requestId });
 
   const base = {

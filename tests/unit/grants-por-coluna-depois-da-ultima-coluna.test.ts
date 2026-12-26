@@ -56,6 +56,14 @@ describe("grant por coluna fica depois da última coluna de cada tabela", () => 
     });
   }
 
+  it("organizations: nenhuma coluna nova depois do grant da 1317", () => {
+    const bloco1317 = BASELINE.lastIndexOf("$hb_1317_grants$;");
+    expect(bloco1317).toBeGreaterThan(0);
+    const ultima = ultimaColunaAcrescentada("organizations");
+    expect(ultima).toBeGreaterThan(0);
+    expect(ultima).toBeLessThan(bloco1317);
+  });
+
   it("o controle negativo: sem o bloco no fim, contacts reprovaria", () => {
     // O controle mede o bloco ORIGINAL da 0967, no meio do arquivo: desde a 1020 o bloco da 0998 também
     // exclui `document_type`, então esta linha só aparece ali (uma ocorrência, sem ambiguidade de âncora).

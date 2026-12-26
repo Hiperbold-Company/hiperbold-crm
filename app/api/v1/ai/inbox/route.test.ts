@@ -41,8 +41,9 @@ beforeEach(() => {
     user: { id: EU, idioma: "pt-BR" },
     org: { orgId: ORG, role: "agent" },
   } as unknown as Awaited<ReturnType<typeof requireRole>>);
-  vi.mocked(createClient).mockResolvedValue({} as Awaited<ReturnType<typeof createClient>>);
-  vi.mocked(createAdminClient).mockReturnValue({
+  // A lista, a contagem e o mais antigo são lidos com a sessão (migration 1316).
+  vi.mocked(createAdminClient).mockReturnValue({} as ReturnType<typeof createAdminClient>);
+  vi.mocked(createClient).mockResolvedValue({
     from: () => {
       const f: Array<(a: Aviso) => boolean> = [];
       let asc = false;
@@ -64,7 +65,7 @@ beforeEach(() => {
       };
       return chain;
     },
-  } as unknown as ReturnType<typeof createAdminClient>);
+  } as unknown as Awaited<ReturnType<typeof createClient>>);
 });
 
 const aviso = (o: Partial<Aviso>): Aviso => ({
