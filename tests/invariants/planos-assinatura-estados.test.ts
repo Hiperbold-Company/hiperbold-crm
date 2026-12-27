@@ -153,10 +153,10 @@ describe("1. Pagamento", () => {
     const linhas = comoServico(`
       begin;
       ${criarOrgComContratoPadraoSql(ORG_SEM_PERIODO, "pag-sem-periodo")}
-      select public.fn_billing_registrar_pagamento('${ORG_SEM_PERIODO}'::uuid, '2027-01-10'::date, 1000, '${CHAVE_SEM_PERIODO}'::uuid, 'nota', null);
+      select public.fn_billing_registrar_pagamento('${ORG_SEM_PERIODO}'::uuid, '2047-01-10'::date, 1000, '${CHAVE_SEM_PERIODO}'::uuid, 'nota', null);
       select 'SONDA|status=' || status
         || '|inicio_ok=' || (current_period_start >= now() - interval '30 seconds' and current_period_start <= now())::text
-        || '|fim_ok=' || (current_period_end = ${fimDeDiaSpExpr("'2027-01-10'")})::text
+        || '|fim_ok=' || (current_period_end = ${fimDeDiaSpExpr("'2047-01-10'")})::text
         from public.billing_contracts where organization_id = '${ORG_SEM_PERIODO}';
       rollback;
     `);
@@ -171,10 +171,10 @@ describe("1. Pagamento", () => {
     const linhas = comoServico(`
       begin;
       ${criarOrgComContratoPadraoSql(ORG_RENOVA, "pag-renova")}
-      select public.fn_billing_registrar_pagamento('${ORG_RENOVA}'::uuid, '2027-01-10'::date, 1000, '${CHAVE_RENOVA_A}'::uuid, 'nota 1', null);
-      select public.fn_billing_registrar_pagamento('${ORG_RENOVA}'::uuid, '2027-02-15'::date, 500, '${CHAVE_RENOVA_B}'::uuid, 'nota 2', null);
-      select 'SONDA|inicio_ok=' || (current_period_start = ${fimDeDiaSpExpr("'2027-01-10'")})::text
-        || '|fim_ok=' || (current_period_end = ${fimDeDiaSpExpr("'2027-02-15'")})::text
+      select public.fn_billing_registrar_pagamento('${ORG_RENOVA}'::uuid, '2047-01-10'::date, 1000, '${CHAVE_RENOVA_A}'::uuid, 'nota 1', null);
+      select public.fn_billing_registrar_pagamento('${ORG_RENOVA}'::uuid, '2047-02-15'::date, 500, '${CHAVE_RENOVA_B}'::uuid, 'nota 2', null);
+      select 'SONDA|inicio_ok=' || (current_period_start = ${fimDeDiaSpExpr("'2047-01-10'")})::text
+        || '|fim_ok=' || (current_period_end = ${fimDeDiaSpExpr("'2047-02-15'")})::text
         from public.billing_contracts where organization_id = '${ORG_RENOVA}';
       rollback;
     `);
@@ -188,8 +188,8 @@ describe("1. Pagamento", () => {
     const linhas = comoServico(`
       begin;
       ${criarOrgComContratoPadraoSql(ORG_IDEMPOTENTE, "pag-idempotente")}
-      select 'SONDA|' || (public.fn_billing_registrar_pagamento('${ORG_IDEMPOTENTE}'::uuid, '2027-01-10'::date, 700, '${CHAVE_IDEMPOTENTE}'::uuid, 'nota', null) ->> 'ja_registrado');
-      select 'SONDA|' || (public.fn_billing_registrar_pagamento('${ORG_IDEMPOTENTE}'::uuid, '2027-01-10'::date, 700, '${CHAVE_IDEMPOTENTE}'::uuid, 'nota', null) ->> 'ja_registrado');
+      select 'SONDA|' || (public.fn_billing_registrar_pagamento('${ORG_IDEMPOTENTE}'::uuid, '2047-01-10'::date, 700, '${CHAVE_IDEMPOTENTE}'::uuid, 'nota', null) ->> 'ja_registrado');
+      select 'SONDA|' || (public.fn_billing_registrar_pagamento('${ORG_IDEMPOTENTE}'::uuid, '2047-01-10'::date, 700, '${CHAVE_IDEMPOTENTE}'::uuid, 'nota', null) ->> 'ja_registrado');
       select 'SONDA|' || count(*) from public.billing_payments where organization_id = '${ORG_IDEMPOTENTE}' and chave = '${CHAVE_IDEMPOTENTE}';
       rollback;
     `);
@@ -203,8 +203,8 @@ describe("1. Pagamento", () => {
     const erro = erroDe(`
       begin;
       ${criarOrgComContratoPadraoSql(ORG_CHAVE_DIVERGE, "pag-chave-diverge")}
-      select public.fn_billing_registrar_pagamento('${ORG_CHAVE_DIVERGE}'::uuid, '2027-01-10'::date, 700, '${CHAVE_DIVERGE}'::uuid, 'nota', null);
-      select public.fn_billing_registrar_pagamento('${ORG_CHAVE_DIVERGE}'::uuid, '2027-01-10'::date, 999, '${CHAVE_DIVERGE}'::uuid, 'nota', null);
+      select public.fn_billing_registrar_pagamento('${ORG_CHAVE_DIVERGE}'::uuid, '2047-01-10'::date, 700, '${CHAVE_DIVERGE}'::uuid, 'nota', null);
+      select public.fn_billing_registrar_pagamento('${ORG_CHAVE_DIVERGE}'::uuid, '2047-01-10'::date, 999, '${CHAVE_DIVERGE}'::uuid, 'nota', null);
       rollback;
     `);
     expect(erro).not.toBeNull();
@@ -219,8 +219,8 @@ describe("1. Pagamento", () => {
     const erro = erroDe(`
       begin;
       ${criarOrgComContratoPadraoSql(ORG_FIM_ANTERIOR, "pag-fim-anterior")}
-      select public.fn_billing_registrar_pagamento('${ORG_FIM_ANTERIOR}'::uuid, '2027-01-10'::date, 700, '${CHAVE_FIM_ANTERIOR_A}'::uuid, 'nota', null);
-      select public.fn_billing_registrar_pagamento('${ORG_FIM_ANTERIOR}'::uuid, '2027-01-05'::date, 700, '${CHAVE_FIM_ANTERIOR_B}'::uuid, 'nota', null);
+      select public.fn_billing_registrar_pagamento('${ORG_FIM_ANTERIOR}'::uuid, '2047-01-10'::date, 700, '${CHAVE_FIM_ANTERIOR_A}'::uuid, 'nota', null);
+      select public.fn_billing_registrar_pagamento('${ORG_FIM_ANTERIOR}'::uuid, '2047-01-05'::date, 700, '${CHAVE_FIM_ANTERIOR_B}'::uuid, 'nota', null);
       rollback;
     `);
     expect(erro).not.toBeNull();
@@ -237,7 +237,7 @@ describe("1. Pagamento", () => {
     beforeAll(() => {
       comoServico(`
         ${criarOrgComContratoPadraoSql(ORG_PRIV, "pag-priv")}
-        select public.fn_billing_registrar_pagamento('${ORG_PRIV}'::uuid, '2027-01-10'::date, 500, '${CHAVE_PRIV_SEED}'::uuid, 'seed', null);
+        select public.fn_billing_registrar_pagamento('${ORG_PRIV}'::uuid, '2047-01-10'::date, 500, '${CHAVE_PRIV_SEED}'::uuid, 'seed', null);
       `);
     });
 
@@ -316,7 +316,7 @@ describe("1. Pagamento", () => {
     const linhas = comoServico(`
       begin;
       ${criarOrgComContratoPadraoSql(ORG_ESTORNO, "pag-estorno")}
-      select public.fn_billing_registrar_pagamento('${ORG_ESTORNO}'::uuid, '2027-03-10'::date, 2000, '${CHAVE_PAG_ESTORNO}'::uuid, 'nota', null);
+      select public.fn_billing_registrar_pagamento('${ORG_ESTORNO}'::uuid, '2047-03-10'::date, 2000, '${CHAVE_PAG_ESTORNO}'::uuid, 'nota', null);
       select public.fn_billing_estornar_pagamento(
         '${ORG_ESTORNO}'::uuid,
         (select id from public.billing_payments where organization_id = '${ORG_ESTORNO}' and chave = '${CHAVE_PAG_ESTORNO}'),
@@ -324,7 +324,7 @@ describe("1. Pagamento", () => {
       );
       select 'SONDA|status=' || status || '|gross=' || gross_cents
         from public.billing_payments where organization_id = '${ORG_ESTORNO}' and chave = '${CHAVE_ESTORNO_1}';
-      select 'SONDA|periodo_intacto=' || (current_period_end = ${fimDeDiaSpExpr("'2027-03-10'")})::text
+      select 'SONDA|periodo_intacto=' || (current_period_end = ${fimDeDiaSpExpr("'2047-03-10'")})::text
         from public.billing_contracts where organization_id = '${ORG_ESTORNO}';
       rollback;
     `);
@@ -335,7 +335,7 @@ describe("1. Pagamento", () => {
     const erro = erroDe(`
       begin;
       ${criarOrgComContratoPadraoSql(ORG_ESTORNO, "pag-estorno")}
-      select public.fn_billing_registrar_pagamento('${ORG_ESTORNO}'::uuid, '2027-03-10'::date, 2000, '${CHAVE_PAG_ESTORNO}'::uuid, 'nota', null);
+      select public.fn_billing_registrar_pagamento('${ORG_ESTORNO}'::uuid, '2047-03-10'::date, 2000, '${CHAVE_PAG_ESTORNO}'::uuid, 'nota', null);
       select public.fn_billing_estornar_pagamento(
         '${ORG_ESTORNO}'::uuid,
         (select id from public.billing_payments where organization_id = '${ORG_ESTORNO}' and chave = '${CHAVE_PAG_ESTORNO}'),
@@ -367,7 +367,7 @@ describe("1. Pagamento", () => {
     const linhas = comoServico(`
       begin;
       ${criarOrgComContratoPadraoSql(ORG_PAGAMENTO_EVENTO, "pag-evento")}
-      select public.fn_billing_registrar_pagamento('${ORG_PAGAMENTO_EVENTO}'::uuid, '2027-01-10'::date, 1000, '${CHAVE_PAGAMENTO_EVENTO_ATIVA}'::uuid, 'nota', '${ACTOR_PAGAMENTO_EVENTO}'::uuid);
+      select public.fn_billing_registrar_pagamento('${ORG_PAGAMENTO_EVENTO}'::uuid, '2047-01-10'::date, 1000, '${CHAVE_PAGAMENTO_EVENTO_ATIVA}'::uuid, 'nota', '${ACTOR_PAGAMENTO_EVENTO}'::uuid);
       select 'SONDA|' || count(*) from public.billing_contract_eventos where organization_id = '${ORG_PAGAMENTO_EVENTO}';
       rollback;
     `);
@@ -379,7 +379,7 @@ describe("1. Pagamento", () => {
       begin;
       ${criarOrgComContratoPadraoSql(ORG_PAGAMENTO_EVENTO, "pag-evento")}
       update public.billing_contracts set status = 'atrasada', current_period_end = now() - interval '5 days' where organization_id = '${ORG_PAGAMENTO_EVENTO}';
-      select public.fn_billing_registrar_pagamento('${ORG_PAGAMENTO_EVENTO}'::uuid, '2027-01-10'::date, 1000, '${CHAVE_PAGAMENTO_EVENTO_ATRASADA}'::uuid, 'nota', '${ACTOR_PAGAMENTO_EVENTO}'::uuid);
+      select public.fn_billing_registrar_pagamento('${ORG_PAGAMENTO_EVENTO}'::uuid, '2047-01-10'::date, 1000, '${CHAVE_PAGAMENTO_EVENTO_ATRASADA}'::uuid, 'nota', '${ACTOR_PAGAMENTO_EVENTO}'::uuid);
       select 'SONDA|' || tipo || '|' || de || '|' || para || '|' || motivo || '|' || actor
         from public.billing_contract_eventos where organization_id = '${ORG_PAGAMENTO_EVENTO}';
       rollback;
@@ -394,7 +394,7 @@ describe("1. Pagamento", () => {
     const erroNulo = erroDe(`
       begin;
       ${criarOrgComContratoPadraoSql(ORG_CORRIGIR, "pag-corrigir-1")}
-      select public.fn_billing_corrigir_periodo('${ORG_CORRIGIR}'::uuid, '2027-01-01'::date, null, null);
+      select public.fn_billing_corrigir_periodo('${ORG_CORRIGIR}'::uuid, '2047-01-01'::date, null, null);
       rollback;
     `);
     expect(erroNulo).not.toBeNull();
@@ -403,7 +403,7 @@ describe("1. Pagamento", () => {
     const erroBranco = erroDe(`
       begin;
       ${criarOrgComContratoPadraoSql(ORG_CORRIGIR, "pag-corrigir-1")}
-      select public.fn_billing_corrigir_periodo('${ORG_CORRIGIR}'::uuid, '2027-01-01'::date, '   ', null);
+      select public.fn_billing_corrigir_periodo('${ORG_CORRIGIR}'::uuid, '2047-01-01'::date, '   ', null);
       rollback;
     `);
     expect(erroBranco).not.toBeNull();

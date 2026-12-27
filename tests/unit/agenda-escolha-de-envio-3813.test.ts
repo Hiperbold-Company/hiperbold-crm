@@ -40,15 +40,15 @@ const COMPROMISSO = {
   contact_id: CONTATO,
   revision: 1,
   status: "confirmed",
-  starts_at: "2027-01-31T12:00:00.000Z",
-  ends_at: "2027-01-31T13:00:00.000Z",
+  starts_at: "2047-01-31T12:00:00.000Z",
+  ends_at: "2047-01-31T13:00:00.000Z",
 };
 
 const PROTECAO_ADIADA: ProtecaoAgenda = {
   adiar: true,
   motivo: "agendado",
   appointment_id: COMPROMISSO.id,
-  reavaliar_em: "2027-01-31T12:00:00.000Z",
+  reavaliar_em: "2047-01-31T12:00:00.000Z",
 };
 
 /**
