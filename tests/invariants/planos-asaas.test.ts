@@ -1372,6 +1372,8 @@ describe("0909 Tarefa 5: fn_billing_asaas_periodo_do_ciclo, dia 31 de janeiro ma
 
 describe("0909 Tarefa 5: corrida com o conferidor da F4 e com fn_billing_registrar_pagamento (duas sessões de verdade)", () => {
   const container = process.env.TEST_DB_CONTAINER;
+  // Relativa a hoje: o contrato vence em "agora + 5 dias", e data fixa um dia fica antes disso e é recusada.
+  const diaDaquiA = (dias: number) => new Date(Date.now() + dias * 86_400_000).toISOString().slice(0, 10);
   const porta = Number(process.env.TEST_DB_PORT ?? 54329);
   const pool = new pg.Pool({
     connectionString: `postgresql://postgres:postgres@127.0.0.1:${porta}/postgres`,
@@ -1397,7 +1399,7 @@ describe("0909 Tarefa 5: corrida com o conferidor da F4 e com fn_billing_registr
     `);
 
     const confirmacao = JSON.stringify({
-      id: "pay_t5_corrida", status: "RECEIVED", value: 199.0, dueDate: "2026-12-01",
+      id: "pay_t5_corrida", status: "RECEIVED", value: 199.0, dueDate: diaDaquiA(0),
       customer: "cus_t5corrida", subscription: "sub_t5_corrida",
     });
 
@@ -1405,7 +1407,7 @@ describe("0909 Tarefa 5: corrida com o conferidor da F4 e com fn_billing_registr
       pool.query("select public.fn_billing_asaas_aplicar_pagamento($1::jsonb, 'sandbox') as r", [confirmacao]),
       pool.query(
         "select public.fn_billing_registrar_pagamento($1::uuid, $2::date, $3::int, gen_random_uuid(), $4, null) as r",
-        [ORG_T5_CORRIDA, "2026-12-31", 19900, "pagamento manual concorrente"],
+        [ORG_T5_CORRIDA, diaDaquiA(90), 19900, "pagamento manual concorrente"],
       ),
     ]);
 
@@ -1431,7 +1433,7 @@ describe("0909 Tarefa 5: corrida com o conferidor da F4 e com fn_billing_registr
     `);
 
     const confirmacao = JSON.stringify({
-      id: "pay_t5_conferidor", status: "RECEIVED", value: 199.0, dueDate: "2026-12-01",
+      id: "pay_t5_conferidor", status: "RECEIVED", value: 199.0, dueDate: diaDaquiA(0),
       customer: "cus_t5conferidor", subscription: "sub_t5_conferidor",
     });
 

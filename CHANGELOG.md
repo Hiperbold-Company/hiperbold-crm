@@ -8,6 +8,13 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.35.7] — 2026-12-27
+
+### Corrigido
+
+- **A limpeza noturna dos avisos ao atendente volta a rodar** Os registros internos dos avisos enviados ao atendente pelo WhatsApp deviam ser apagados depois de dois dias, mas a limpeza
+  da madrugada falhava. Agora ela roda até o fim.
+
 ## [2.35.6] — 2026-12-26
 
 ### Corrigido
@@ -16463,7 +16470,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.6...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.7...HEAD
+[2.35.7]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.6...v2.35.7
 [2.35.6]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.5...v2.35.6
 [2.35.5]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.4...v2.35.5
 [2.35.4]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.3...v2.35.4
