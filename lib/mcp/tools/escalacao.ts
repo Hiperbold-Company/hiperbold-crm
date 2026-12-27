@@ -22,6 +22,7 @@
  * Reimplementá-las em PostgREST daria dois donos para a mesma regra e perderia a
  * atomicidade — o mesmo motivo pelo qual `POST /ai/cases/[id]/reply` usa o pool.
  */
+import { FalhaInternaError } from "@/lib/mcp/falha-interna";
 import { z } from "zod";
 
 import {
@@ -139,7 +140,7 @@ async function casosVisiveisNoTurno(ctx: McpContext): Promise<ConversasVisiveis>
     .select("id")
     .eq("organization_id", ctx.organizationId)
     .eq("contact_id", ctx.contatoDoTurno);
-  if (error) throw new Error(`casos_do_turno_falhou: ${error.message}`);
+  if (error) throw new FalhaInternaError(`casos_do_turno_falhou: ${error.message}`);
   return (data ?? []).map((c) => (c as { id: string }).id);
 }
 

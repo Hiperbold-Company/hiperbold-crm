@@ -59,22 +59,33 @@ function casaOr(linha: Linha, filtro: string): boolean {
   });
 }
 
-function admin() {
+/** Avisos que a RLS (migration 1316) não mostra à sessão de quem pede. */
+let foraDaVista: string[];
+
+function cliente({ sessao = false }: { sessao?: boolean } = {}) {
   return {
     from(nome: string) {
+      if (sessao && nome !== "agent_inbox_items") return autenticado().from();
       expect(nome).toBe("agent_inbox_items");
       const eqs: Array<[string, unknown]> = [];
       const ors: string[] = [];
       let patch: Linha | null = null;
       let soContar = false;
+      let ids: readonly string[] | null = null;
       const alvo = () =>
-        tabela.filter((l) => eqs.every(([c, v]) => l[c] === v) && ors.every((f) => casaOr(l, f)));
+        tabela.filter(
+          (l) =>
+            eqs.every(([c, v]) => l[c] === v) &&
+            ors.every((f) => casaOr(l, f)) &&
+            (ids === null || ids.includes(l.id!)) &&
+            !(sessao && foraDaVista.includes(l.id!)),
+        );
       const resultado = () => {
         const linhas = alvo();
         if (patch) for (const l of linhas) Object.assign(l, patch);
         return soContar
           ? { data: null, count: linhas.length, error: null }
-          : { data: linhas.map((l) => ({ ...l })), error: null };
+          : { data: linhas.map((l) => ({ ...l })), count: linhas.length, error: null };
       };
       const cadeia = {
         select(_c?: string, opts?: { head?: boolean }) {
@@ -93,8 +104,13 @@ function admin() {
           ors.push(f);
           return cadeia;
         },
+        in(_c: string, v: readonly string[]) {
+          ids = v;
+          return cadeia;
+        },
         order: () => cadeia,
         limit: () => cadeia,
+        range: () => cadeia,
         maybeSingle: async () => {
           const r = resultado();
           return { data: r.data?.[0] ?? null, error: null };
@@ -138,8 +154,9 @@ const statusDe = (id: string) => tabela.find((l) => l.id === id)!.status;
 beforeEach(() => {
   vi.clearAllMocks();
   semear();
-  vi.mocked(createAdminClient).mockImplementation(() => admin() as unknown as ReturnType<typeof createAdminClient>);
-  vi.mocked(createClient).mockResolvedValue(autenticado() as unknown as Awaited<ReturnType<typeof createClient>>);
+  foraDaVista = [];
+  vi.mocked(createAdminClient).mockImplementation(() => cliente() as unknown as ReturnType<typeof createAdminClient>);
+  vi.mocked(createClient).mockResolvedValue(cliente({ sessao: true }) as unknown as Awaited<ReturnType<typeof createClient>>);
 });
 
 describe("Central: o aviso com destinatário é só dele", () => {
@@ -157,6 +174,18 @@ describe("Central: o aviso com destinatário é só dele", () => {
     expect(statusDe(ID.doBruno), "o lote alcançou o aviso pessoal do colega").toBe("open");
     expect(statusDe(ID.vizinha), "o lote alcançou a organização vizinha").toBe("open");
     expect((await centralDe(BRUNO)).aberto).toBe(1);
+  });
+
+  it("o aviso de cliente fora da vista (RLS) não aparece, não conta e não se resolve", async () => {
+    foraDaVista = [ID.empresa];
+    expect(await centralDe(ANA)).toEqual({ ids: [ID.daAna], aberto: 1 });
+    const r = await PATCH(
+      new NextRequest(`http://localhost/api/v1/ai/inbox/${ID.empresa}`, { method: "PATCH", body: JSON.stringify({ status: "resolved" }) }),
+      { params: Promise.resolve({ id: ID.empresa }) },
+    );
+    expect(r.status).toBe(404);
+    expect((await (await resolverTodos()).json()).data).toEqual({ resolved_count: 1 });
+    expect(statusDe(ID.empresa)).toBe("open");
   });
 
   it("resolver um aviso: o do colega é 404 e não muda; o próprio resolve", async () => {

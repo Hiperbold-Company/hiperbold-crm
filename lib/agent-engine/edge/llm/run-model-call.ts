@@ -2104,10 +2104,17 @@ export function redigirMensagemDoProvedor(bruto: string): string {
     .replace(/\bAIza[A-Za-z0-9_-]{10,}/g, '[CHAVE]')
     // A do Jev (`apikey_<hex>_<hex>`), que não tem `sk-` e aparece solta.
     .replace(/\bapikey_[A-Za-z0-9_]{16,}/g, '[CHAVE]')
+    // Groq, xAI, Google (formato novo), Hugging Face e o token deste CRM.
+    .replace(/\b(?:gsk_|xai-|AQ\.|hf_|dsk_)[A-Za-z0-9_-]{16,}/g, '[CHAVE]')
     // O header inteiro, em qualquer caixa, com ou sem `Authorization:` na
     // frente — é assim que ele costuma aparecer ecoado num corpo de erro.
-    .replace(/\b[Bb]earer\s+[A-Za-z0-9._-]{8,}/g, 'Bearer [CHAVE]')
-    .replace(/\b(x-api-key|api[-_]?key|authorization)\b\s*[:=]\s*\S+/gi, '$1: [CHAVE]');
+    .replace(/\bbearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Bearer [CHAVE]')
+    // `chave: valor`, `chave=valor` e o JSON `"chave":"valor"` (com as aspas escapadas ou não). O esquema
+    // (`Basic`, `Bearer`…) sai junto: sem ele no padrão, o apagado era a palavra e o segredo ficava.
+    .replace(
+      /(?<![A-Za-z0-9])(api[-_]?key|authorization)(\\*["'])?(\s*[:=]\s*)(\\*["'])?(?:(?:basic|bearer|digest|token|negotiate|key)\s+)?[^\s"'\\]+/gi,
+      '$1$2$3$4[CHAVE]',
+    );
   return scrubMessage(semSegredo).slice(0, 500);
 }
 

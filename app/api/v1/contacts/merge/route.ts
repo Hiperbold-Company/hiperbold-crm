@@ -18,6 +18,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * coisas de uma vez.
  */
 import { randomUUID } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { type NextRequest } from "next/server";
 
 import { ApiError } from "@/lib/api/types";
@@ -25,6 +26,7 @@ import { ok, fail, falhaInterna } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { atorDoAudit, autorizarAdministracao } from "@/lib/api/auth-dual-admin";
 import { contactsMergeSchema, validateRequest } from "@/lib/schemas";
+import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +68,34 @@ const DESFECHOS: Record<string, { code: string; status: number; message: string 
       "Um dos contatos selecionados não está disponível — ele pode ter sido anonimizado ou já mesclado em outro.",
   },
 };
+
+/**
+ * O desfecho da chave de integração quando um dos contatos é pessoal: o MESMO de contato que não existe, na mesma
+ * ordem da função (seleção inválida antes, principal, absorvidos). `null` = segue para a fusão.
+ */
+async function recusaDePessoal(
+  supabase: SupabaseClient,
+  organizationId: string,
+  principal: string,
+  secundarios: string[],
+): Promise<(typeof DESFECHOS)[string] | null> {
+  const todos = [principal, ...secundarios].map((id) => id.toLowerCase());
+  if (new Set(todos).size !== todos.length) return null; // Seleção inválida: quem responde é a função.
+  const { data, error } = await buscaEmLotes<{ id: string }>(todos, (lote) =>
+    supabase
+      .from("contacts")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .eq("is_personal", false)
+      .eq("is_anonymized", false)
+      .is("is_merged_into", null)
+      .in("id", lote),
+  );
+  if (error) throw new Error(error.message);
+  const servem = new Set(data.map((c) => c.id));
+  if (!servem.has(todos[0]!)) return DESFECHOS.contato_principal_indisponivel!;
+  return todos.every((id) => servem.has(id)) ? null : DESFECHOS.contato_secundario_indisponivel!;
+}
 
 interface ResultadoDaFusao {
   contato_id: string;
@@ -109,6 +139,19 @@ export async function POST(req: NextRequest): Promise<Response> {
   }
 
   const supabase = authz.supabase;
+  if (authz.via === "token") {
+    try {
+      const recusa = await recusaDePessoal(
+        supabase,
+        org.orgId,
+        input.primary_contact_id,
+        input.secondary_contact_ids,
+      );
+      if (recusa) return fail(recusa.code, recusa.message, recusa.status, { requestId });
+    } catch (err) {
+      return falhaInterna("internal_error", err, { requestId });
+    }
+  }
   const { data, error } = await supabase.rpc("fn_mesclar_contatos", {
     p_organization_id: org.orgId,
     p_contato_principal: input.primary_contact_id,

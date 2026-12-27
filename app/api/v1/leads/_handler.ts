@@ -21,6 +21,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ApiError } from "@/lib/api/types";
 import { modoDaContagem, type ModoDaContagem } from "@/lib/api/contagem-com-limiar";
 import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
+import { atorEhChaveDeIntegracao } from "@/lib/api/recurso-pessoal";
 import { audit } from "@/lib/audit";
 import { colunasDeAtorNoAudit } from "@/lib/audit/ator";
 import { bloqueioValeParaOrganizacao } from "@/lib/billing/planos/bloqueio-vale";
@@ -297,7 +298,8 @@ async function contatoDaOrgOrThrow(supabase: SB, ctx: HandlerCtx, contactId: str
   if (contatoErr) {
     throw new ApiError(500, "internal_error", undefined, ctx.requestId, contatoErr.message);
   }
-  if (!contato) {
+  const pessoal = (contato as { is_personal?: boolean } | null)?.is_personal === true;
+  if (!contato || (pessoal && atorEhChaveDeIntegracao(ctx.actor))) {
     throw new ApiError(
       404,
       "not_found",
@@ -308,7 +310,7 @@ async function contatoDaOrgOrThrow(supabase: SB, ctx: HandlerCtx, contactId: str
   }
   // Contato pessoal está fora da operação (spec 21, decisão 3): nenhum negócio
   // nasce nem muda de dono/etapa para ele — 403 sem vazar dado do contato.
-  if ((contato as { is_personal?: boolean }).is_personal === true) {
+  if (pessoal) {
     throw new ApiError(
       403,
       "forbidden",

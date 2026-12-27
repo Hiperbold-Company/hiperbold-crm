@@ -1,3 +1,4 @@
+import { FalhaInternaError } from "@/lib/mcp/falha-interna";
 import { beginServiceAtOrigin, assertServiceBoundarySupabase } from "@/lib/atendimento/origem";
 /**
  * MCP special tool — crm_request_human_handoff v2 (Spec 11 §3.3 + G6-01).
@@ -99,7 +100,7 @@ export const crmRequestHumanHandoff: McpToolDefinition<typeof inputShape> = {
       .eq("organization_id", ctx.organizationId)
       .eq("id", input.conversation_id)
       .maybeSingle();
-    if (convErr) throw new Error(convErr.message);
+    if (convErr) throw new FalhaInternaError(convErr.message);
     if (!conv || conv.organization_id !== ctx.organizationId) {
       throw new Error("conversation_not_found");
     }
@@ -208,18 +209,18 @@ export const crmRequestHumanHandoff: McpToolDefinition<typeof inputShape> = {
           .eq("id", input.conversation_id).eq("organization_id", ctx.organizationId)
           .is("assigned_to_user_id", null).in("status", ["open", "pending", "ai_handling"])
           .select("id");
-        if (kindErr) throw new Error(kindErr.message);
+        if (kindErr) throw new FalhaInternaError(kindErr.message);
         if (!queuedRows?.length) {
           const { data: current, error } = await ctx.supabase.from("conversations")
             .select("assigned_to_user_id").eq("id", input.conversation_id)
             .eq("organization_id", ctx.organizationId).maybeSingle();
-          if (error) throw new Error(error.message);
+          if (error) throw new FalhaInternaError(error.message);
           assignedUserId = current?.assigned_to_user_id ?? null;
         } else {
           const { error } = await ctx.supabase.rpc("fn_request_channel_routing", {
             p_org: ctx.organizationId, p_conversation: input.conversation_id,
           });
-          if (error) throw new Error(error.message);
+          if (error) throw new FalhaInternaError(error.message);
         }
         queued = Boolean(queuedRows?.length);
         position = queued ? await getQueuePosition(

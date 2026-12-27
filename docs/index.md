@@ -20,7 +20,7 @@ de entrada: sem este índice, humano e agente não acham o que já foi decidido 
 reescrevem por cima.
 
 **Regra de precedência quando dois docs discordam:**
-`CLAUDE.md` (doutrina) > `docs/specs/` (contrato técnico) > `docs/prd/` (intenção) >
+`CLAUDE.md` e suas partes em `docs/instrucoes/` (doutrina) > `docs/specs/` (contrato técnico) > `docs/prd/` (intenção) >
 `HANDOFF-*.md` (estado de sessão) > README. Se achou divergência, corrija a fonte
 de menor precedência e registre.
 
@@ -35,6 +35,20 @@ de menor precedência e registre.
 | [`ARCHITECTURE.md`](../ARCHITECTURE.md) | Arquitetura em 1 página |
 | [`AGENTS.md`](../AGENTS.md) | Contrato para agentes de código (qualquer ferramenta) |
 | [`CLAUDE.md`](../CLAUDE.md) | **Doutrina não-negociável.** Convenções, anti-patterns, Definition of Done |
+| [`instrucoes/api-e-autenticacao.md`](instrucoes/api-e-autenticacao.md) | Parte da doutrina, lida sob demanda: Bearer por rota, sessão, papéis, MFA |
+| [`instrucoes/auditoria-e-lgpd.md`](instrucoes/auditoria-e-lgpd.md) | Parte da doutrina, lida sob demanda: Audit log, retenção, expurgo, dado pessoal |
+| [`instrucoes/canais-e-waha.md`](instrucoes/canais-e-waha.md) | Parte da doutrina, lida sob demanda: WAHA, anti-banimento, opt-out, grupos |
+| [`instrucoes/marca-propria.md`](instrucoes/marca-propria.md) | Parte da doutrina, lida sob demanda: White-label |
+| [`instrucoes/banco.md`](instrucoes/banco.md) | Parte da doutrina, lida sob demanda: Modelagem, migrations, baseline, funções SQL |
+| [`instrucoes/arquitetura.md`](instrucoes/arquitetura.md) | Parte da doutrina, lida sob demanda: Fluxo, superfícies não-cookie, pastas e arquivos importantes |
+| [`instrucoes/deploy-e-packaging.md`](instrucoes/deploy-e-packaging.md) | Parte da doutrina, lida sob demanda: Deploy em produção, compose, imagens |
+| [`instrucoes/extensoes.md`](instrucoes/extensoes.md) | Parte da doutrina, lida sob demanda: Núcleo ou extensão |
+| [`instrucoes/ambiente-e-ferramentas.md`](instrucoes/ambiente-e-ferramentas.md) | Parte da doutrina, lida sob demanda: Rodar local, runtime e ferramentas |
+| [`instrucoes/testes-e-ci.md`](instrucoes/testes-e-ci.md) | Parte da doutrina, lida sob demanda: Suítes, leitura de falha, checks obrigatórios |
+| [`instrucoes/qa-visual.md`](instrucoes/qa-visual.md) | Parte da doutrina, lida sob demanda: Prova pela tela em ambiente fresco |
+| [`instrucoes/limitacoes-conhecidas.md`](instrucoes/limitacoes-conhecidas.md) | Parte da doutrina, lida sob demanda: Buracos conhecidos, com o comando que os mede |
+| [`instrucoes/guias-do-assistente.md`](instrucoes/guias-do-assistente.md) | Parte da doutrina, lida sob demanda: Skills embutidas e página pública |
+| [`instrucoes/definition-of-done.md`](instrucoes/definition-of-done.md) | Parte da doutrina, lida sob demanda: Itens 13 a 18 completos e regra de release |
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | Como contribuir |
 | [`docs/apostila-contribuidor.md`](apostila-contribuidor.md) | **Apostila passo a passo para leigos (e para a IA deles):** instalar as ferramentas, subir o ambiente local, desenvolver, testar com Playwright e abrir o PR |
 | [`CHANGELOG.md`](../CHANGELOG.md) | Mudanças por versão (SemVer). **Quem roda VPS lê antes de `update.sh`** — mudança que exige ação manual aparece sob "⚠️ Requer atenção" |

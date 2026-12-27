@@ -217,12 +217,7 @@ describe("a IA se cala enquanto a ligação está de pé", () => {
     // Um atendente assume a conversa no meio da ligação. Ao desligar, a ponte
     // devolveria a voz à IA numa conversa que uma pessoa tomou para si — o
     // atropelo que o predicado do motivo existe para impedir.
-    await pool.query(
-      `update public.conversations
-          set bot_silenced_until = 'infinity', last_handoff_reason = 'Atendente assumiu'
-        where id = $1`,
-      [VOZ_CONVERSA],
-    );
+    // "Assumir" de verdade: a função do banco troca o prazo e NÃO toca no motivo.
     await pool.query(`delete from public.voice_calls where organization_id = $1`, [GOV_ORG]);
     const outra = "chamada-de-teste-2";
     await despachar({
@@ -235,6 +230,11 @@ describe("a IA se cala enquanto a ligação está de pé", () => {
       startedAt: Date.now(),
       owner: GOV_AGENT_A,
     });
+    await pool.query(`select public.fn_conversation_assign($1, $2, $3, 'claim')`, [
+      GOV_ORG,
+      VOZ_CONVERSA,
+      GOV_AGENT_A,
+    ]);
     await despachar({
       type: "call-ended",
       sessionId: SESSAO_UPSTREAM,
@@ -242,17 +242,21 @@ describe("a IA se cala enquanto a ligação está de pé", () => {
       reason: "user_ended",
       endedAt: Date.now(),
     });
-    const conv = await um<{ motivo: string | null; duravel: boolean | null }>(
-      `select last_handoff_reason as motivo,
+    const conv = await um<{ dono: string | null; duravel: boolean | null }>(
+      `select assigned_to_user_id as dono,
               (bot_silenced_until = 'infinity'::timestamptz) as duravel
          from public.conversations where id = $1`,
       [VOZ_CONVERSA],
     );
-    expect(conv?.motivo).toBe("Atendente assumiu");
+    expect(conv?.dono).toBe(GOV_AGENT_A);
     expect(conv?.duravel).toBe(true);
     // Limpa para os casos seguintes.
     await pool.query(
-      `update public.conversations set bot_silenced_until = null, last_handoff_reason = null where id = $1`,
+      `update public.conversations
+          set bot_silenced_until = null, last_handoff_reason = null, last_handoff_at = null,
+              assigned_to_user_id = null, assigned_to_user_name = null, assigned_at = null,
+              assignee_kind = null, status = 'ai_handling'
+        where id = $1`,
       [VOZ_CONVERSA],
     );
   });

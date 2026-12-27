@@ -38,6 +38,13 @@ export const TETO_POR_ORGANIZACAO = 200;
 export const TAMANHO_DO_LOTE = 100;
 
 /**
+ * Quanto uma varredura pode durar antes de parar entre duas regras, abaixo do
+ * `-m 60` do agendador. A regra que começou termina: parar no meio dela, antes de
+ * emitir, faria a mesma regra grande recomeçar do zero em toda rodada.
+ */
+export const ORCAMENTO_DA_VARREDURA_MS = 45_000;
+
+/**
  * Lê o histórico de avisos, tentando mais uma vez se a consulta falhar.
  *
  * A varredura age uma hora por dia: sem a segunda tentativa, uma falha de

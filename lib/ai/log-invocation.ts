@@ -7,7 +7,7 @@
 
 import type { OrigemDaChaveLlm } from "@/lib/agent-engine/edge/llm/credentials";
 import type { OrigemGravadaDoJev } from "@/lib/ai/decisao/credencial";
-import { normalizarErro } from "@/lib/agent-engine/edge/llm/run-model-call";
+import { normalizarErro, redigirMensagemDoProvedor } from "@/lib/agent-engine/edge/llm/run-model-call";
 import { PROVEDOR_DA_CHAVE_DA_INSTALACAO } from "@/lib/ai/modelos-da-instalacao";
 import type { OrigemDaEscolha } from "@/lib/ai/pontos/resolver";
 import { logger } from "@/lib/logger";
@@ -160,7 +160,7 @@ export function logInvocation(row: LogInvocationInput): void {
           // texto como `limite_ou_saldo`, que é a linha que resolve.
           error_code: row.error_payload ? (row.error_code ?? codigoDoErro(row.error_payload)) : null,
           error_message: row.error_payload
-            ? String(JSON.stringify(row.error_payload)).slice(0, 500)
+            ? redigirMensagemDoProvedor(String(JSON.stringify(row.error_payload)))
             : null,
         });
         if (error) {

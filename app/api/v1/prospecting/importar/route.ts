@@ -4,6 +4,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 import { resolveAuthDual, tetoDeEscritaDoToken } from "@/lib/api/auth-dual";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { traduzir } from "@/lib/i18n/dicionario";
 import { getRequestPool } from "@/lib/agent-engine/db/request-pool";
 import {
   IMPORT_MAX_BYTES,
@@ -98,7 +99,11 @@ export async function POST(req: NextRequest) {
   const lido = await parseImportFile(await file.arrayBuffer(), file.name, {
     maxLinhas: PLANILHA_MAX_LINHAS,
   });
-  if (!lido.ok) return fail("validation_failed", lido.error, 422, { requestId, headers });
+  if (!lido.ok)
+    return fail("validation_failed", traduzir(lido.error, auth.idioma ?? "pt-BR"), 422, {
+      requestId,
+      headers,
+    });
   const planilha = lerPlanilhaDeProspeccao(lido.sheet);
   if ("erro" in planilha)
     return fail("validation_failed", planilha.erro, 422, { requestId, headers });

@@ -197,6 +197,49 @@ describe("o push segue o vínculo de quem recebe", () => {
     expect(enviados().sort()).toEqual(["https://fcm.googleapis.com/fcm/send/admin", "https://fcm.googleapis.com/fcm/send/agent"]);
   });
 
+  describe("aviso da Central: só recebe quem o lê na Central", () => {
+    const equipe = {
+      inscricoes: [
+        { id: "s1", user_id: "u-ana", endpoint: "https://fcm.googleapis.com/fcm/send/ana" },
+        { id: "s2", user_id: "u-bruno", endpoint: "https://fcm.googleapis.com/fcm/send/bruno" },
+        { id: "s3", user_id: "u-gestora", endpoint: "https://fcm.googleapis.com/fcm/send/gestora" },
+      ],
+      membros: [
+        { user_id: "u-ana", role: "agent", revoked_at: null },
+        { user_id: "u-bruno", role: "agent", revoked_at: null },
+        { user_id: "u-gestora", role: "manager", revoked_at: null },
+      ],
+    };
+    const quem = { papelMinimo: "agent" as const, avisoDaCentral: "aviso-1" };
+
+    it("quem o banco não devolve fica sem o push", async () => {
+      const { admin, chamadas } = adminFalso(equipe);
+      admin.rpc = async (fn: string, args: unknown) => {
+        chamadas.push([fn, args]);
+        return { data: ["u-bruno", "u-gestora"], error: null } as never;
+      };
+      const r = await enviarPushDaOrg("org-1", payload, quem, admin as never);
+      expect(r).toEqual({ sent: 2, gone: 0 });
+      expect(enviados().some((e) => e.endsWith("/ana"))).toBe(false);
+      expect(chamadas).toEqual([
+        ["fn_quem_alcanca_o_aviso", { p_org: "org-1", p_aviso: "aviso-1", p_usuarios: ["u-ana", "u-bruno", "u-gestora"] }],
+      ]);
+    });
+
+    it("sem resposta do banco, atendente não recebe e gerente recebe", async () => {
+      const { admin } = adminFalso({ ...equipe, erroRpc: { message: "função inexistente" } });
+      const r = await enviarPushDaOrg("org-1", payload, quem, admin as never);
+      expect(r).toEqual({ sent: 1, gone: 0 });
+      expect(enviados()).toEqual(["https://fcm.googleapis.com/fcm/send/gestora"]);
+    });
+
+    it("destinatário atendente, sem resposta do banco: ninguém recebe", async () => {
+      const { admin } = adminFalso({ ...equipe, erroRpc: { message: "caiu" } });
+      const r = await enviarPushDaOrg("org-1", payload, { ...quem, soUsuario: "u-ana" }, admin as never);
+      expect(r).toEqual({ sent: 0, gone: 0 });
+    });
+  });
+
   it("só sai para serviço de push conhecido, mesmo com a inscrição já gravada", async () => {
     const { admin } = adminFalso({
       inscricoes: [

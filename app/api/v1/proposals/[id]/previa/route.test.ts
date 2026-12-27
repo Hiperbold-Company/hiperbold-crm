@@ -15,6 +15,8 @@ const mocks: Record<string, any> = vi.hoisted(() => ({
 vi.mock("@/lib/propostas/porta", () => ({ sePropostasDesligadas: vi.fn(async () => null) }));
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: mocks.requireRole }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: mocks.createAdminClient }));
+// A proposta é lida com a sessão (RLS da 1315); aqui o mesmo banco falso responde pelas duas.
+vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => mocks.createAdminClient()) }));
 vi.mock("@/lib/propostas/documento/pdf-do-documento", () => ({ renderDocumentoPdf: mocks.renderDocumentoPdf }));
 vi.mock("@/lib/propostas/marca-da-organizacao-para-pdf", () => ({ marcaDaOrganizacaoParaPdf: mocks.marcaDaOrganizacaoParaPdf }));
 vi.mock("@/lib/propostas/modelos/resolver", () => ({ resolverModelo: mocks.resolverModelo }));

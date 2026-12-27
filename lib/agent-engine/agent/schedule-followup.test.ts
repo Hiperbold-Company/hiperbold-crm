@@ -8,13 +8,17 @@ import { applyScheduleFollowup } from './schedule-followup';
  * (`enabled = true`); a criação faz o INSERT (`insert into cron_jobs`). Cada teste
  * decide o que o SELECT devolve — com ou sem pendente.
  */
-function fakePool(pendentes: Array<{ id: string; promised_at: string | null }>): {
+function fakePool(pendentes: Array<{ id: string; promised_at: string | null }>, bloqueado = false): {
   db: pg.Pool;
   inserts: number;
 } {
   let inserts = 0;
   const db = {
-    async query(sql: string) {
+    async query(sql: string, params?: unknown[]) {
+      if (/from contacts/i.test(sql)) {
+        const daOrg = params?.[0] === IDS.tenantId && params?.[1] === IDS.leadId;
+        return { rows: daOrg ? [{ is_blocked: bloqueado }] : [] };
+      }
       if (/insert into cron_jobs/i.test(sql)) {
         inserts += 1;
         return { rows: [{ id: 'cron-novo', next_run_at: new Date('2026-07-25T13:00:00Z') }] };
@@ -56,6 +60,14 @@ describe('applyScheduleFollowup — guard anti-empilhamento (1 pendente por lead
     if (!res.ok) throw new Error('esperava sucesso');
     expect(res.cronJobId).toBe('cron-novo');
     expect(p.inserts).toBe(1);
+  });
+
+  it('contato que bloqueou o atendimento → contact_blocked, NÃO cria', async () => {
+    const p = fakePool([], true);
+    const res = await applyScheduleFollowup(p.db, CFG, IDS, VALID);
+    if (res.ok) throw new Error('esperava falha');
+    expect(res.error.code).toBe('contact_blocked');
+    expect(p.inserts).toBe(0);
   });
 
   it('o ensino manda usar data ABSOLUTA (anti "amanhã")', async () => {

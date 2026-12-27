@@ -262,23 +262,16 @@ describe("crm_get_conversation não distingue pessoal (404 mudo)", () => {
   });
 });
 
-/** Fake para o histórico sem turno: duas leituras planas (conversa, contato). */
-function bancoHistoricoPessoal() {
-  const linha =
-    (tabela: string) =>
-    (tabela === "conversations" ? [{ contact_id: CONTATO_PESSOAL }] : [{ is_personal: true }]);
+/** Fake para o histórico sem turno: a conversa por `maybeSingle` e a lista de mensagens. */
+function bancoHistorico(conversa: Record<string, unknown> | null, erro: { message: string } | null = null) {
   return {
-    from: (tabela: string) => ({
+    from: () => ({
       select: () => {
-        const q: {
-          eq: () => unknown;
-          limit: () => unknown;
-          then: (ok: (v: unknown) => unknown) => unknown;
-        } = {
-          eq: () => q,
-          limit: () => q,
-          then: (ok) => Promise.resolve(ok({ data: linha(tabela), error: null })),
+        const q: Record<string, unknown> = {
+          maybeSingle: async () => ({ data: conversa, error: erro }),
+          then: (ok: (v: unknown) => unknown) => Promise.resolve(ok({ data: [], error: null })),
         };
+        for (const m of ["eq", "limit", "order", "or", "lt", "in", "is"]) q[m] = () => q;
         return q;
       },
     }),
@@ -286,12 +279,22 @@ function bancoHistoricoPessoal() {
 }
 
 describe("crm_get_conversation_history não distingue pessoal (404 mudo)", () => {
-  it("histórico de pessoal sem turno dá 404 como uuid inexistente", async () => {
-    const r = crmGetConversationHistory.handler(
+  const ler = (banco: never) =>
+    crmGetConversationHistory.handler(
       { conversation_id: CONV, limit: 20 },
-      ctxMcp(bancoHistoricoPessoal()),
+      { ...(ctxMcp(banco) as Record<string, unknown>), actor: { type: "api_token", id: "tok-1" } } as never,
     );
-    await expect(r).rejects.toMatchObject({ status: 404 });
+
+  it("pela chave, pessoal e uuid inexistente dão o mesmo 404; a comum abre", async () => {
+    const erroDe = (banco: never) => ler(banco).then(() => null, (e: ApiError) => [e.status, e.code, e.message]);
+    const inexistente = await erroDe(bancoHistorico(null));
+    expect(inexistente?.[0]).toBe(404);
+    expect(await erroDe(bancoHistorico({ id: CONV, contacts: { is_personal: true } }))).toEqual(inexistente);
+    expect(await ler(bancoHistorico({ id: CONV, contacts: { is_personal: false } }))).toMatchObject({ messages: [] });
+  });
+
+  it("sem conseguir ler a marca, recusa", async () => {
+    await expect(ler(bancoHistorico(null, { message: "caiu" }))).rejects.toMatchObject({ status: 500 });
   });
 });
 

@@ -303,3 +303,16 @@ describe("conversasVisiveisDosCasos pergunta ao banco quem vê o quê", () => {
     expect(consultas.map((c) => c.tabela)).not.toContain("conversations");
   });
 });
+
+describe("muitos casos", () => {
+  it("as conversas são conferidas em lotes: a lista não vai inteira num só endereço", async () => {
+    const ids = Array.from({ length: 450 }, (_, i) => `bbbbbbbb-0000-4000-8000-${String(i).padStart(12, "0")}`);
+    const { cliente, consultas } = bancoFake({
+      agent_cases: ids.map((c, i) => casoFixture(`caso-${i}`, c, "Joana")),
+      conversations: ids.map((id) => ({ id, organization_id: ORG })),
+    });
+    expect((await conversasVisiveisDosCasos(cliente, ORG)).sort()).toEqual(ids);
+    const lotes = consultas.filter((c) => c.tabela === "conversations").map((c) => c.ins[0]![1].length);
+    expect(Math.max(...lotes)).toBeLessThanOrEqual(100);
+  });
+});

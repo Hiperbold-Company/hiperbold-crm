@@ -9,6 +9,7 @@
  * Service role bypassa RLS: TODA query filtra `organization_id` manualmente, e a
  * fonte é sempre `ctx.organizationId` (token/cookie), NUNCA o input.
  */
+import { FalhaInternaError } from "@/lib/mcp/falha-interna";
 import { z } from "zod";
 
 import type { McpToolDefinition } from "../types";
@@ -71,7 +72,7 @@ export const crmListContactOrders: McpToolDefinition<typeof pedidosInputShape> =
       .order("ordered_at", { ascending: false, nullsFirst: false })
       .limit(input.limite);
 
-    if (error) throw new Error(`listar_pedidos_falhou: ${error.message}`);
+    if (error) throw new FalhaInternaError(`listar_pedidos_falhou: ${error.message}`);
 
     return {
       pedidos: (data ?? []).map((p) => ({
@@ -282,7 +283,7 @@ export const crmSearchProducts: McpToolDefinition<typeof produtosInputShape> = {
         .order("codigo", { ascending: true })
         .range(de, de + TAMANHO_DA_PAGINA - 1);
 
-      if (error) throw new Error(`buscar_produtos_falhou: ${error.message}`);
+      if (error) throw new FalhaInternaError(`buscar_produtos_falhou: ${error.message}`);
       if (count !== null) total = count;
       const recebidas = lote ?? [];
       linhas.push(...recebidas);

@@ -8,6 +8,7 @@ import { env } from "@/lib/env";
 import { normalizarChaveDeOrcamento } from "@/lib/agent-engine/edge/llm/orcamento";
 import { orcamentoDeIaDisponivel } from "@/lib/propostas/orcamento-de-ia-disponivel";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { sePropostasDesligadas } from "@/lib/propostas/porta";
 
@@ -36,7 +37,8 @@ export async function GET(_req: NextRequest, ctx: Ctx): Promise<Response> {
   const { id } = await ctx.params;
   const admin = createAdminClient();
 
-  const { data: proposta } = await admin
+  // Lida com a sessão: a RLS (migration 1315) decide se a proposta está à vista de quem pede.
+  const { data: proposta } = await (await createClient())
     .from("crm_proposals")
     .select("id")
     .eq("organization_id", authz.org.orgId)

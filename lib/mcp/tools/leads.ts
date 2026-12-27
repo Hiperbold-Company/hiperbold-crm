@@ -11,6 +11,7 @@
  *
  * Write tools exigem role>=manager + scope mcp:write (gate no server core).
  */
+import { FalhaInternaError } from "@/lib/mcp/falha-interna";
 import { z } from "zod";
 
 import {
@@ -654,7 +655,7 @@ export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
         .eq("id", lead_id)
         .eq("organization_id", ctx.organizationId)
         .maybeSingle();
-      if (atualErr) throw new Error(atualErr.message);
+      if (atualErr) throw new FalhaInternaError(atualErr.message);
       if (atual) {
         const linha = atual as { tags?: string[] | null; contact_id?: string | null };
         contatoDoNegocio = linha.contact_id ?? null;
@@ -666,7 +667,7 @@ export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
             .eq("id", linha.contact_id)
             .eq("organization_id", ctx.organizationId)
             .maybeSingle();
-          if (contatoErr) throw new Error(contatoErr.message);
+          if (contatoErr) throw new FalhaInternaError(contatoErr.message);
           // Contato que não se lê nesta organização: o negócio segue como sem
           // contato (o mesmo critério de `alterarEtiquetasPeloNegocio`).
           if (contato) {

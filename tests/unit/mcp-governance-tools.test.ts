@@ -25,6 +25,8 @@ interface Query {
   select: string | null;
   count: boolean;
   terminal: "maybeSingle" | "then";
+  /** O cursor (`id > x`) da página pedida; ausente na primeira. */
+  depoisDe?: string;
 }
 type Resolver = (q: Query) => { data?: unknown; count?: number; error?: unknown };
 
@@ -55,6 +57,10 @@ function makeSupabase(resolve: Resolver, cap: Captures) {
       lte: () => chain,
       order: () => chain,
       limit: () => chain,
+      gt: (_coluna: string, valor: string) => {
+        q.depoisDe = valor;
+        return chain;
+      },
       update: (values: Record<string, unknown>) => {
         cap.updates.push({ table, values });
         return chain;
@@ -472,12 +478,13 @@ describe("crm_get_queue_status", () => {
   const now = new Date("2026-07-18T12:00:00.000Z");
   // Fila: 3 conversas esperando 10/20/30s ⇒ avg 20s. 2 atendentes elegíveis.
   const resolve: Resolver = (q) => {
-    if (q.table === "conversations" && q.select === "awaiting_since") {
+    if (q.table === "conversations" && q.select === "id, awaiting_since") {
+      if (q.depoisDe) return { data: [], error: null };
       return {
         data: [
-          { awaiting_since: new Date(now.getTime() - 10_000).toISOString() },
-          { awaiting_since: new Date(now.getTime() - 20_000).toISOString() },
-          { awaiting_since: new Date(now.getTime() - 30_000).toISOString() },
+          { id: "c1", awaiting_since: new Date(now.getTime() - 10_000).toISOString() },
+          { id: "c2", awaiting_since: new Date(now.getTime() - 20_000).toISOString() },
+          { id: "c3", awaiting_since: new Date(now.getTime() - 30_000).toISOString() },
         ],
         error: null,
       };
@@ -511,6 +518,21 @@ describe("crm_get_queue_status", () => {
     expect(res).toEqual({ queue_size: 3, avg_wait_seconds: 20, online_eligible_count: 2 });
   });
 
+  it("fila com mais de 1.000 conversas: o número e a média são da fila inteira", async () => {
+    // 1.000 esperando 10s e 500 esperando 40s; o PostgREST devolve no máximo 1.000 por resposta.
+    const fila = Array.from({ length: 1500 }, (_, i) => ({
+      id: String(i).padStart(5, "0"),
+      awaiting_since: new Date(now.getTime() - (i < 1000 ? 10_000 : 40_000)).toISOString(),
+    }));
+    const grande: Resolver = (q) => q.table === "conversations" && q.select?.includes("awaiting_since")
+      ? { data: fila.filter((c) => c.id > (q.depoisDe ?? "")).slice(0, 1000), error: null } : resolve(q);
+    const res = await getQueueStatus(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      makeSupabase(grande, makeCap()) as any, ORG, now,
+    );
+    expect(res).toMatchObject({ queue_size: 1500, avg_wait_seconds: 20 });
+  });
+
   it("disponibilidade sem membership ativa não conta como elegível", async () => {
     const onlyA: Resolver = (q) => q.table === "user_organizations"
       ? { data: [{ user_id: USER_A }], error: null } : resolve(q);
@@ -532,7 +554,7 @@ describe("crm_get_queue_status", () => {
 
   it("erro ao ler a fila não é publicado como fila vazia", async () => {
     // Só a leitura da fila: a carga dos atendentes também lê `conversations` e já lança.
-    const failed: Resolver = (q) => q.table === "conversations" && q.select === "awaiting_since"
+    const failed: Resolver = (q) => q.table === "conversations" && q.select === "id, awaiting_since"
       ? { data: null, error: { message: "statement timeout" } } : resolve(q);
     await expect(getQueueStatus(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

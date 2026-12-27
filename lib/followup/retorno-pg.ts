@@ -62,6 +62,14 @@ function paraRetorno(row: LinhaDeCron, contactIdPadrao: string): RetornoAgendado
 
 export function criaRetornoDbPg(db: pg.Pool | pg.PoolClient): RetornoDb {
   return {
+    async contatoBloqueado(orgId, contactId) {
+      const { rows } = await db.query<{ is_blocked: boolean | null }>(
+        "select is_blocked from contacts where organization_id = $1 and id = $2",
+        [orgId, contactId],
+      );
+      return rows[0]?.is_blocked === true;
+    },
+
     async buscaRetornoVivo(orgId, contactId) {
       const { rows } = await db.query<LinhaDeCron>(
         `select ${COLUNAS}, (payload->>'promised_at') as promised_at

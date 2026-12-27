@@ -41,7 +41,8 @@ vi.mock("@/lib/channels/marcar-conversa", () => ({
     estado.marcacoes.push(args);
   },
 }));
-vi.mock("@/lib/escalacao/atendimento-manual", () => ({
+vi.mock("@/lib/escalacao/atendimento-manual", async (original) => ({
+  ...(await original<typeof import("@/lib/escalacao/atendimento-manual")>()),
   pausarIaPorAtendimentoManual: async (_a: unknown, input: Record<string, unknown>) => {
     estado.pausas.push(input);
     return true;

@@ -20,13 +20,15 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { IDS_POR_LOTE } from "@/lib/supabase/em-lotes";
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import { recursoOcioso } from "@/lib/cron/piso-ocioso";
 
 export const dynamic = "force-dynamic";
 
 export const STUCK_AFTER_MS = 5 * 60 * 1000;
-const SCAN_LIMIT = 500;
+/** Quantas propostas uma rodada recupera. Só as que são presas de verdade gastam o limite. */
+const RECOVERY_LIMIT = 500;
 
 interface PropostaTravada {
   id: string;
@@ -47,34 +49,51 @@ export async function recuperarPropostasTravadas(
 ): Promise<RecuperarResult> {
   const cutoff = new Date(now.getTime() - STUCK_AFTER_MS).toISOString();
 
-  const { data, error } = await admin
-    .from("crm_proposals")
-    .select("id, organization_id, message_id")
-    .eq("status", "enviando")
-    .lt("updated_at", cutoff)
-    .limit(SCAN_LIMIT);
-  if (error) throw new Error(`query_failed: ${error.message}`);
-
-  const travadas = (data ?? []) as PropostaTravada[];
-  if (travadas.length === 0) return { scanned: 0, revertidas: 0, organizations: 0 };
-
-  // `queued` (canal sem credencial; o agent-engine reagenda por
-  // SEND_QUEUED_RETRY_MS) NÃO é presa de verdade — a mensagem ainda vai sair
-  // sozinha. Reverter aqui derrubaria um envio que só está demorando, e o
-  // próximo clique em "Enviar" mandaria a mesma proposta duas vezes (I1).
-  // Sem `message_id`: o processo morreu antes de sequer tentar — essa É a
-  // presa de verdade, revertida sem checar mensagem nenhuma.
-  const idsDeMensagem = travadas.map((p) => p.message_id).filter((id): id is string => id !== null);
-  const statusPorMensagem = new Map<string, string>();
-  if (idsDeMensagem.length > 0) {
-    const { data: mensagens, error: msgErr } = await admin.from("messages").select("id, status").in("id", idsDeMensagem);
-    if (msgErr) throw new Error(`query_messages_failed: ${msgErr.message}`);
-    for (const m of (mensagens ?? []) as Array<{ id: string; status: string }>) statusPorMensagem.set(m.id, m.status);
-  }
-  const elegiveis = travadas.filter((p) => statusPorMensagem.get(p.message_id ?? "") !== "queued");
-
   const porOrg = new Map<string, PropostaTravada[]>();
-  for (const p of elegiveis) porOrg.set(p.organization_id, [...(porOrg.get(p.organization_id) ?? []), p]);
+  let cursor: string | null = null;
+  let scanned = 0;
+  let selecionadas = 0;
+
+  // Página a página, por `id`: uma leva inteira de propostas cuja mensagem ainda
+  // está na fila não pode esconder as presas que vêm depois dela.
+  while (selecionadas < RECOVERY_LIMIT) {
+    let consulta = admin
+      .from("crm_proposals")
+      .select("id, organization_id, message_id")
+      .eq("status", "enviando")
+      .lt("updated_at", cutoff)
+      .order("id", { ascending: true });
+    if (cursor !== null) consulta = consulta.gt("id", cursor);
+    const { data, error } = await consulta.limit(IDS_POR_LOTE);
+    if (error) throw new Error(`query_failed: ${error.message}`);
+    const pagina = (data ?? []) as PropostaTravada[];
+    if (pagina.length === 0) break;
+    const ultimoId = pagina[pagina.length - 1]!.id;
+    if (cursor !== null && ultimoId <= cursor) throw new Error("query_failed: o cursor não avançou");
+    cursor = ultimoId;
+
+    // `queued` (canal sem credencial; o agent-engine reagenda por
+    // SEND_QUEUED_RETRY_MS) NÃO é presa de verdade — a mensagem ainda vai sair
+    // sozinha. Reverter aqui derrubaria um envio que só está demorando, e o
+    // próximo clique em "Enviar" mandaria a mesma proposta duas vezes (I1).
+    // Sem `message_id`: o processo morreu antes de sequer tentar — essa É a
+    // presa de verdade, revertida sem checar mensagem nenhuma.
+    const idsDeMensagem = pagina.map((p) => p.message_id).filter((id): id is string => id !== null);
+    const statusPorMensagem = new Map<string, string>();
+    if (idsDeMensagem.length > 0) {
+      const { data: mensagens, error: msgErr } = await admin.from("messages").select("id, status").in("id", idsDeMensagem);
+      if (msgErr) throw new Error(`query_messages_failed: ${msgErr.message}`);
+      for (const m of (mensagens ?? []) as Array<{ id: string; status: string }>) statusPorMensagem.set(m.id, m.status);
+    }
+
+    for (const p of pagina) {
+      scanned += 1;
+      if (statusPorMensagem.get(p.message_id ?? "") === "queued") continue;
+      porOrg.set(p.organization_id, [...(porOrg.get(p.organization_id) ?? []), p]);
+      selecionadas += 1;
+      if (selecionadas >= RECOVERY_LIMIT) break;
+    }
+  }
 
   let revertidas = 0;
   let organizacoesComAviso = 0;
@@ -84,21 +103,27 @@ export async function recuperarPropostasTravadas(
     // confirmou entre o SELECT e o UPDATE, a linha já não está `enviando` e
     // não é tocada — sem isso, o cron reverteria um envio que na verdade
     // chegou ao cliente.
-    const { data: updated, error: updErr } = await admin
-      .from("crm_proposals")
-      .update({
-        status: "rascunho",
-        ultima_falha_envio: `Envio não confirmado em ${STUCK_AFTER_MS / 60000} min — devolvida a rascunho por proposta-travada.`,
-      })
-      .in("id", props.map((p) => p.id))
-      .eq("status", "enviando")
-      .select("id");
+    // Em lotes, porque 500 ids não cabem na URL do PostgREST.
+    const revertidasDaOrg: string[] = [];
+    for (let i = 0; i < props.length; i += IDS_POR_LOTE) {
+      const { data: updated, error: updErr } = await admin
+        .from("crm_proposals")
+        .update({
+          status: "rascunho",
+          ultima_falha_envio: `Envio não confirmado em ${STUCK_AFTER_MS / 60000} min — devolvida a rascunho por proposta-travada.`,
+        })
+        .eq("organization_id", orgId)
+        .in("id", props.slice(i, i + IDS_POR_LOTE).map((p) => p.id))
+        .eq("status", "enviando")
+        .select("id");
 
-    if (updErr) {
-      logger.error("[proposta-travada] update falhou", { error: updErr.message, organization_id: orgId, requestId });
-      continue;
+      if (updErr) {
+        logger.error("[proposta-travada] update falhou", { error: updErr.message, organization_id: orgId, requestId });
+        continue;
+      }
+      revertidasDaOrg.push(...((updated ?? []) as Array<{ id: string }>).map((p) => p.id));
     }
-    const n = (updated ?? []).length;
+    const n = revertidasDaOrg.length;
     if (n === 0) continue;
     revertidas += n;
     organizacoesComAviso += 1;
@@ -115,14 +140,14 @@ export async function recuperarPropostasTravadas(
       // — não o nome da tabela. Errar aqui faz o botão "Abrir proposta" nunca
       // aparecer (falha fechada, sem erro visível).
       ref_kind: "proposal",
-      ref_id: props[0]?.id ?? null,
+      ref_id: revertidasDaOrg[0] ?? null,
     });
     if (inboxErr) {
       logger.error("[proposta-travada] aviso na Central falhou", { error: inboxErr.message, organization_id: orgId, requestId });
     }
   }
 
-  return { scanned: travadas.length, revertidas, organizations: organizacoesComAviso };
+  return { scanned, revertidas, organizations: organizacoesComAviso };
 }
 
 /**

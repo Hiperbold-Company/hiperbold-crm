@@ -76,9 +76,23 @@ describe("envio para pessoal é recusado em todo papel (critério 7)", () => {
     expect((err as ApiError).status).toBe(403);
   });
 
-  it("integração por token leva 403 (sem passar pela janela de 24h)", async () => {
-    const err = await erroDoEnvio({ type: "api_token", id: "tok-1" }, true);
-    expect(err).toBeInstanceOf(ApiError);
+  it("chave de integração leva o MESMO 404 da conversa que não existe", async () => {
+    const chaves: HandlerCtx["actor"][] = [
+      { type: "api_token", id: "tok-1" },
+      { type: "ai_agent", id: "run-1", role: "agent", api_token_id: "tok-1" },
+    ];
+    for (const actor of chaves) {
+      const err = (await erroDoEnvio(actor, true)) as ApiError;
+      expect(err).toBeInstanceOf(ApiError);
+      expect([err.status, err.code, err.message]).toEqual([404, "not_found", "Conversa não encontrada."]);
+    }
+  });
+
+  it("o agente do próprio CRM, com o token efêmero dele, segue no 403", async () => {
+    const err = await erroDoEnvio(
+      { type: "ai_agent", id: "run-1", agent_id: "ag-1", role: "ai_operator", api_token_id: "tok-1" },
+      true,
+    );
     expect((err as ApiError).status).toBe(403);
   });
 

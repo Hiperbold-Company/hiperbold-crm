@@ -3,6 +3,7 @@ import { type NextRequest } from "next/server";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { audit } from "@/lib/audit";
+import { traduzir } from "@/lib/i18n/dicionario";
 import { processCompaniesPeopleImport } from "@/lib/crm-b2b/import-process";
 import { importColumnMappingSchema } from "@/lib/crm-b2b/schemas";
 import {
@@ -109,7 +110,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     const bytes = await file.arrayBuffer();
     const parsed = await parseImportFile(bytes, nome);
     if (!parsed.ok) {
-      return fail("validation_failed", parsed.error, 422, { requestId });
+      return fail("validation_failed", traduzir(parsed.error, authz.user.idioma), 422, { requestId });
     }
 
     if (Object.keys(mapping).length === 0) {

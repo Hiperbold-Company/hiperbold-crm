@@ -12794,6 +12794,9 @@ export const DICIONARIO: Traducoes = {
       es: "La sincronización llegó al tope de una pasada. Haz clic en Continuar donde ibas para seguir desde el próximo contacto: lo que ya entró no se duplica.",
     },
   "Continuar de onde parou": { es: "Continuar donde ibas" },
+  "Reconecte o número usado na sincronização para continuar de onde parou.": {
+    es: "Vuelve a conectar el número usado en la sincronización para continuar donde ibas.",
+  },
   "Isto traz todos os contatos salvos no celular, inclusive os pessoais. Só mande campanha a quem autorizou receber.":
     {
       es: "Esto trae todos los contactos guardados en el celular, incluidos los personales. Solo envía campañas a quien autorizó recibirlas.",
@@ -16583,6 +16586,7 @@ export const DICIONARIO: Traducoes = {
   "o item do feed não é um objeto": { es: "el artículo del feed no es un objeto" },
   "o item traz {quantidade} fotos — o produto aceita até {limite}": { es: "el artículo trae {quantidade} fotos — el producto acepta hasta {limite}" },
   "preço não reconhecido (\"{valor}\") — escreva assim: 5.499,00": { es: "precio no reconocido (\"{valor}\") — escríbalo así: 5.499,00" },
+  "preço em centavos inválido (\"{valor}\") — use um número inteiro não negativo": { es: "precio en centavos no válido (\"{valor}\") — use un número entero no negativo" },
   "quantidade inválida (\"{valor}\") — use um número inteiro": { es: "cantidad inválida (\"{valor}\") — use un número entero" },
   "sem mudança": { es: "sin cambios" },
   "Último motivo:": { es: "Último motivo:" },

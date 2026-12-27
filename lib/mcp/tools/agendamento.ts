@@ -26,6 +26,8 @@ import {
   listaTiposDeAtendimento,
   MAXIMO_DE_DIAS,
 } from "@/lib/agenda/consulta";
+import { atorEhChaveDeIntegracao, contatosPessoais } from "@/lib/api/recurso-pessoal";
+import { logger } from "@/lib/logger";
 import { rotuloDoLocal } from "@/lib/agenda/locais";
 import { diaLocalISO } from "@/lib/agenda/fuso";
 import { somarDias } from "@/lib/automation/gatilho-de-data-do-funil";
@@ -38,6 +40,7 @@ import {
 import { ApiError } from "@/lib/api/types";
 import { SITUACOES_DO_AGENDAMENTO } from "@/lib/agenda/tipos";
 import { contatoDoNegocio } from "@/lib/operacao/modelos-de-mensagem";
+import { caudaDaFalhaInterna } from "@/lib/mcp/falha-interna";
 import type { McpContext, McpToolDefinition } from "@/lib/mcp/types";
 import { resolveUserNames } from "./_users";
 
@@ -633,6 +636,22 @@ export const crmListAppointments: McpToolDefinition<typeof listarShape> = {
       return { compromissos: [], motivo: r.codigo, mensagem: r.motivoParaCliente };
     }
 
+    // A chave de integração não alcança contato pessoal: o compromisso dele sai da página (o cursor segue igual).
+    let pessoais = new Set<string>();
+    if (atorEhChaveDeIntegracao(ctx.actor)) {
+      try {
+        pessoais = await contatosPessoais(ctx.supabase, ctx.organizationId, r.agendamentos.map((a) => a.contatoId));
+      } catch (e) {
+        logger.warn("mcp_agenda_contato_pessoal_nao_conferido", {
+          organization_id: ctx.organizationId,
+          request_id: ctx.requestId,
+          detail: e instanceof Error ? e.message : String(e),
+        });
+        return { compromissos: [], motivo: "erro_interno", mensagem: "Não consegui consultar os compromissos agora." };
+      }
+    }
+    const visiveis = r.agendamentos.filter((a) => !a.contatoId || !pessoais.has(a.contatoId));
+
     // O NOME DO RESPONSÁVEL segue a mesma regra de exposição de #1528: sai pelo
     // helper (`lib/mcp/tools/_users.ts`), que devolve SÓ o `full_name` — nunca
     // e-mail, telefone ou o `user_metadata` inteiro — e é não-crítico: falha de
@@ -640,11 +659,11 @@ export const crmListAppointments: McpToolDefinition<typeof listarShape> = {
     // uma segunda fonte de verdade sobre quem é uma pessoa.
     const nomes = await resolveUserNames(
       ctx.supabase,
-      r.agendamentos.map((a) => a.donoId),
+      visiveis.map((a) => a.donoId),
     );
 
     return {
-      compromissos: r.agendamentos.map((a) => ({
+      compromissos: visiveis.map((a) => ({
         id: a.id,
         titulo: a.titulo,
         inicio: a.iniciaEm,
@@ -714,6 +733,8 @@ const ENSINO_POR_CODIGO: Record<string, string> = {
 
 /** Captura o `ApiError` do handler e devolve recusa de NEGÓCIO, nunca exceção. */
 async function semDerrubarOTurno<T>(
+  ctx: McpContext,
+  ferramenta: string,
   chave: string,
   fn: () => Promise<T>,
 ): Promise<T | { [k: string]: unknown; motivo: string; mensagem: string }> {
@@ -725,8 +746,10 @@ async function semDerrubarOTurno<T>(
       [chave]: false,
       motivo: e.code,
       mensagem:
-        ENSINO_POR_CODIGO[e.code] ??
-        "não consegui completar agora. Avise que alguém da equipe confirma o horário.",
+        (ENSINO_POR_CODIGO[e.code] ??
+          "não consegui completar agora. Avise que alguém da equipe confirma o horário.") +
+        // No fim de propósito: a voz repassa só as duas primeiras frases.
+        caudaDaFalhaInterna(ctx, ferramenta, e),
     };
   }
 }
@@ -837,7 +860,7 @@ export const crmBookAppointment: McpToolDefinition<typeof marcarShape> = {
   requiresRole: "ai_operator",
   requiresScope: "mcp:write",
   handler: async (input, ctx) =>
-    semDerrubarOTurno("marcado", async () => {
+    semDerrubarOTurno(ctx, "crm_book_appointment", "marcado", async () => {
       const tipo = await idDoTipoPorSlug(ctx.supabase, ctx.organizationId, input.event_type_slug);
       if (!tipo) {
         return {
@@ -1215,7 +1238,7 @@ export const crmRescheduleAppointment: McpToolDefinition<typeof remarcarShape> =
   requiresRole: "ai_operator",
   requiresScope: "mcp:write",
   handler: async (input, ctx) =>
-    semDerrubarOTurno("remarcado", async () => {
+    semDerrubarOTurno(ctx, "crm_reschedule_appointment", "remarcado", async () => {
       const r = await alterarAgendamentoHandler(
         ctx.supabase,
         { organization_id: ctx.organizationId, actor: ctx.actor, requestId: ctx.requestId },
@@ -1254,7 +1277,7 @@ export const crmCancelAppointment: McpToolDefinition<typeof cancelarShape> = {
   requiresRole: "ai_operator",
   requiresScope: "mcp:write",
   handler: async (input, ctx) =>
-    semDerrubarOTurno("cancelado", async () => {
+    semDerrubarOTurno(ctx, "crm_cancel_appointment", "cancelado", async () => {
       const r = await cancelarAgendamentoHandler(
         ctx.supabase,
         { organization_id: ctx.organizationId, actor: ctx.actor, requestId: ctx.requestId },
@@ -1285,7 +1308,7 @@ export const crmConfirmAppointment: McpToolDefinition<typeof confirmarShape> = {
   requiresRole: "ai_operator",
   requiresScope: "mcp:write",
   handler: async (input, ctx) =>
-    semDerrubarOTurno("confirmado", async () => {
+    semDerrubarOTurno(ctx, "crm_confirm_appointment", "confirmado", async () => {
       const r = await alterarAgendamentoHandler(
         ctx.supabase,
         { organization_id: ctx.organizationId, actor: ctx.actor, requestId: ctx.requestId },
@@ -1318,7 +1341,7 @@ export const crmSetAppointmentOutcome: McpToolDefinition<typeof desfechoShape> =
   requiresRole: "ai_operator",
   requiresScope: "mcp:write",
   handler: async (input, ctx) =>
-    semDerrubarOTurno("registrado", async () => {
+    semDerrubarOTurno(ctx, "crm_set_appointment_outcome", "registrado", async () => {
       if (ctx.actor.type !== "user") return { registrado: false, requer_confirmacao_humana: true,
         orientacao: "Peça à equipe para abrir o compromisso na Agenda e confirmar a presença.",
         href: `/app/agenda?compromisso=${input.appointment_id}` };

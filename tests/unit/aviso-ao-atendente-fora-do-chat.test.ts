@@ -28,7 +28,8 @@ vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: 
 vi.mock("@/lib/channels/health", () => ({ sincronizarSaudeDaConexao: vi.fn(async () => {}) }));
 vi.mock("@/lib/channels/pos-entrada", () => ({ aplicarEfeitosPosEntrada: vi.fn(async () => {}) }));
 vi.mock("@/lib/channels/marcar-conversa", () => ({ marcarConversaComMensagem: vi.fn(async () => {}) }));
-vi.mock("@/lib/escalacao/atendimento-manual", () => ({
+vi.mock("@/lib/escalacao/atendimento-manual", async (original) => ({
+  ...(await original<typeof import("@/lib/escalacao/atendimento-manual")>()),
   pausarIaPorAtendimentoManual: vi.fn(async () => {}),
   PRAZO_DO_SILENCIO_MS: 3 * 60 * 60 * 1000,
 }));

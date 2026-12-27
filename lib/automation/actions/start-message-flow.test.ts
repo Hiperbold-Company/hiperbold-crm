@@ -54,6 +54,23 @@ describe("executeStartMessageFlow", () => {
     expect(enroll).not.toHaveBeenCalled();
   });
 
+  it("skip: contato bloqueou o atendimento depois do evento", async () => {
+    enroll.mockResolvedValue({
+      ok: false,
+      code: "contact_blocked",
+      message: "Contato bloqueou o atendimento.",
+      status: 422,
+    });
+    const result = await executeStartMessageFlow(baseCtx({ contact: { id: "c-1" } }), {
+      flow_pointer_id: POINTER,
+    });
+    expect(result).toEqual({
+      type: "start_message_flow",
+      status: "skipped",
+      detail: { reason: "contact_blocked" },
+    });
+  });
+
   it("skip: fluxo ainda não publicado", async () => {
     enroll.mockResolvedValue({
       ok: false,

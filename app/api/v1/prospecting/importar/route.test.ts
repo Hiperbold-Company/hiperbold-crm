@@ -185,6 +185,23 @@ describe("POST /api/v1/prospecting/importar", () => {
     expect(deps.importar).not.toHaveBeenCalled();
   });
 
+  it("CSV com aspas abertas: o motivo sai no idioma de quem importa", async () => {
+    deps.requireRole.mockImplementationOnce(async () => ({
+      ok: true,
+      org: { orgId: ORG_DA_AUTH },
+      user: { id: "user-1", idioma: "en" },
+    }));
+    const res = await POST(
+      post(formulario({ arquivo: { nome: "lista.csv", conteudo: 'empresa;telefone\n"Padaria;11' } })),
+    );
+    expect(res.status).toBe(422);
+    const corpo = (await res.json()) as { error: { message: string } };
+    expect(corpo.error.message).toBe(
+      "The CSV ended with an unclosed quote. Close the field's quotes and try again.",
+    );
+    expect(deps.importar).not.toHaveBeenCalled();
+  });
+
   it("arquivo maior que 2 MB: 422 antes de ler o conteúdo", async () => {
     const grande = new Uint8Array(2 * 1024 * 1024 + 1);
     const res = await POST(post(formulario({ arquivo: { nome: "grande.csv", conteudo: grande } })));

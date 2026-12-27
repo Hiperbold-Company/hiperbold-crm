@@ -216,6 +216,37 @@ describe("listarGruposComCausa (#5365)", () => {
   });
 });
 
+describe("desligar um grupo quando a contagem falha", () => {
+  const falhas = [
+    { titulo: "erro do banco", ler: async () => ({ count: null, error: { message: "database unavailable" } }) },
+    { titulo: "contagem ausente", ler: async () => ({ count: null, error: null }) },
+    { titulo: "consulta rejeitada", ler: async () => { throw new Error("database unavailable"); } },
+  ];
+
+  function comContagemReal(ler: () => Promise<unknown>) {
+    const d = deps({ ligados: [G1, G2] });
+    const builder = {
+      select: () => builder,
+      eq: (coluna: string) => coluna === "enabled" ? ler() : builder,
+    };
+    const admin = { from: () => builder } as unknown as Parameters<typeof criarDepsDeGrupos>[0];
+    d.db.contarLigados = criarDepsDeGrupos(admin).db.contarLigados;
+    return d;
+  }
+
+  it.each(falhas)("os outros grupos ligados continuam recebendo: $titulo", async ({ ler }) => {
+    const d = comContagemReal(ler);
+    await expect(alternarGrupo(d, { ...base, groupChatId: G1, ligar: false })).resolves.toEqual({ enabled: false });
+    expect(d.db.gravarLinha).toHaveBeenCalledWith(ORG, SESS, expect.objectContaining({ group_chat_id: G1, enabled: false }));
+    expect(d.setGroupIntake).not.toHaveBeenCalled();
+    expect(d.db.limparLeituraLiberada).not.toHaveBeenCalled();
+    expect(d.audit).toHaveBeenCalledWith(expect.objectContaining({
+      action: "channel.group_disabled",
+      metadata: expect.objectContaining({ filtro_trocado: false, filtro_desligado: null }),
+    }));
+  });
+});
+
 describe("alternarGrupo", () => {
   it("ligar o PRIMEIRO grupo liga o recebimento no WhatsApp, grava e audita", async () => {
     const d = deps();

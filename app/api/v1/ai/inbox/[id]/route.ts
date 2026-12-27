@@ -13,6 +13,7 @@ import { audit } from "@/lib/audit";
 import { avisoVisivelPara, PAPEL_MINIMO_DA_CENTRAL } from "@/lib/ai/inbox-destino";
 import { requireRole } from "@/lib/auth/require-role";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +50,21 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
       requestId,
       details: parsed.error.flatten(),
     });
+  }
+
+  // Quem decide se a pessoa alcança o aviso é a RLS (migration 1316); a gravação é do servidor.
+  const { data: alcancado, error: erroDaLeitura } = await (await createClient())
+    .from("agent_inbox_items")
+    .select("id")
+    .eq("id", id)
+    .eq("organization_id", org.orgId)
+    .or(avisoVisivelPara(authUser.id))
+    .maybeSingle();
+  if (erroDaLeitura) {
+    return fail("internal_error", t("Falha ao atualizar o aviso."), 500, { requestId });
+  }
+  if (!alcancado) {
+    return fail("not_found", t("Aviso não encontrado nesta organização."), 404, { requestId });
   }
 
   const admin = createAdminClient();

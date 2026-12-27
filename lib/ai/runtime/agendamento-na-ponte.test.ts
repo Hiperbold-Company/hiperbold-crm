@@ -1,3 +1,6 @@
+import { ApiError } from "@/lib/api/types";
+import { logger } from "@/lib/logger";
+import { FalhaInternaError } from "@/lib/mcp/falha-interna";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const fake = vi.hoisted(() => ({ handler: vi.fn(), audit: vi.fn() }));
 vi.mock("@/lib/mcp/audit", () => ({ auditMcpToolCall: fake.audit }));
@@ -108,6 +111,36 @@ describe("a ponte alimenta o comprovante a partir do resultado, após as guardas
     await expect(execute({ contact_id: contactId })).resolves.toEqual({ error: "falha sintética" });
     expect(efeitos.recibosDeAgendamento()).toEqual([]);
     expect(efeitos.produziuEfeito("crm_book_appointment")).toBe(true);
+  });
+
+  it.each([
+    ["ApiError 500 com o texto do banco", new ApiError(500, "internal_error", undefined, "r", "relation secreta")],
+    ["leitura que o banco recusou", new FalhaInternaError("listar_x_falhou: relation secreta")],
+    ["texto do banco num erro comum", new Error('relation "secreta" does not exist')],
+    ["defeito de código", new TypeError("secreta.map is not a function")],
+  ])("falha interna não leva o texto cru ao modelo, e o detalhe vai ao log: %s", async (_nome, erro) => {
+    const log = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    fake.handler.mockRejectedValueOnce(erro);
+    const { execute } = montar();
+    const r = (await execute({ contact_id: contactId })) as { error: string };
+    expect(r.error).toContain("não foi confirmada");
+    expect(r.error).not.toContain("secreta");
+    expect(log).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ onde: "crm_book_appointment", request_id: "turno-sintetico", error: erro.message }),
+    );
+    log.mockRestore();
+  });
+
+  it.each([
+    new Error("conversation_not_found"),
+    new Error("Esta tarefa foi cancelada pela equipe e não pode ser concluída pelo agente."),
+    new ApiError(422, "unprocessable_entity", undefined, "r", "Diga o que mudar na etapa."),
+    new ApiError(503, "numero_do_atendente_indisponivel", undefined, "r", "Nada foi enviado."),
+  ])("recusa de negócio continua ensinando o modelo: %s", async (erro) => {
+    fake.handler.mockRejectedValueOnce(erro);
+    const { execute } = montar();
+    await expect(execute({ contact_id: contactId })).resolves.toEqual({ error: erro.message });
   });
 
   it("retorno atrasado de outra tentativa não ressuscita o recibo após falha nova", async () => {

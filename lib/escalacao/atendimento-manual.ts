@@ -115,6 +115,12 @@ export const PRAZO_PADRAO_DO_SILENCIO_MINUTOS = 60;
 export const PRAZO_DO_SILENCIO_MS = PRAZO_PADRAO_DO_SILENCIO_MINUTOS * 60 * 1000;
 
 /**
+ * A janela curta de quem responde PELO CRM sem ser o dono da conversa
+ * (`messages/_handler.ts`), renovada a cada mensagem.
+ */
+export const PRAZO_DA_RESPOSTA_PELO_CRM_MS = 5 * 60 * 1000;
+
+/**
  * Lê `settings.routing.manual_reply_silence_minutes` sem nunca lançar.
  *
  * Ausente, nulo, não-número, não-finito ou fora da faixa (5 min a 24 h) é o

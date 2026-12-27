@@ -16,6 +16,8 @@ vi.mock("@/lib/propostas/porta", () => ({ sePropostasDesligadas: vi.fn(async () 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: mocks.requireRole }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: mocks.requireSupportWrite }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: mocks.createAdminClient }));
+// A proposta é lida com a sessão (RLS da 1315); aqui o mesmo banco falso responde pelas duas.
+vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => mocks.createAdminClient()) }));
 vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
 vi.mock("@/lib/i18n/dicionario", () => ({ traduzir: mocks.traduzir }));
 vi.mock("@/lib/propostas/modelos/resolver", () => ({ resolverModelo: mocks.resolverModelo }));

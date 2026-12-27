@@ -43,7 +43,9 @@ import { getRequestPool } from "@/lib/agent-engine/db/request-pool";
 import { audit } from "@/lib/audit";
 import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { conversasVisiveisDosCasos } from "@/lib/escalacao/chamados";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
@@ -90,6 +92,12 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<R
     });
   }
   const { note } = parsed.data;
+
+  // O pool não passa pela RLS: quem decide se a pessoa alcança o caso é a sessão dela, a mesma regra da tela.
+  const aoAlcance = await conversasVisiveisDosCasos(await createClient(), org.orgId, { caseId });
+  if (aoAlcance.length === 0) {
+    return fail("not_found", t("Caso não encontrado."), 404, { requestId });
+  }
 
   let pool;
   try {

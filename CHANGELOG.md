@@ -8,6 +8,82 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.35.6] — 2026-12-26
+
+### Corrigido
+
+- **A IA confirma a consulta que marcou mesmo quando cancelou outra na mesma conversa** Quando o cliente pedia para marcar uma consulta e cancelar outra de uma vez, a IA
+  fazia as duas coisas, mas a confirmação da consulta nova podia ser barrada. Agora o
+  cliente recebe a confirmação. Se alguma das operações falhar ou ficar sem resposta,
+  a conferência continua rigorosa como antes.
+
+- **A Central, os casos e as propostas mostram ao atendente só os clientes dele** Quando a empresa limita o atendente aos próprios atendimentos, a Central de avisos, os casos e as propostas agora
+  seguem a mesma regra da conversa e do negócio. O atendente deixa de ver o aviso ou a proposta de um cliente que não está
+  à vista dele, e "Resolver todos" fecha só os avisos que ele enxerga. Também não responde nem encerra caso de conversa que
+  não alcança, nem recebe no celular o aviso de um cliente que não é dele. Avisos da empresa, como conexão, plano e cobrança, continuam visíveis para a equipe. Gerente, administrador
+  e observador não perdem nada.
+
+- **Corrigir o CNPJ da empresa durante o enriquecimento mantém a correção** Se o CNPJ era alterado ou apagado enquanto o sistema buscava os dados da empresa, o resultado antigo gravava por cima da correção. Agora vale o CNPJ que você salvou, e a empresa fica pronta para um novo enriquecimento.
+
+- **Retorno e fluxo avisam quando o contato bloqueou o atendimento** Marcar um retorno ou inscrever num fluxo um contato que bloqueou o atendimento era
+  aceito, mas nenhuma mensagem saía. Agora o pedido é recusado e a resposta diz o motivo. Vale
+  também para o retorno marcado pela IA e para o botão Iniciar follow-up da conversa.
+
+- **Conversa nova é distribuída mesmo com a fila cheia** Quando muitas conversas esperavam um atendente disponível, elas ocupavam todas as
+  vagas da distribuição automática, e quem acabava de chegar ficava sem dono. Agora
+  cada rodada divide as vagas entre as conversas novas e as que já esperavam. O
+  mesmo vale quando a fila cabe na rodada, mas o tempo não alcança todas.
+
+- **Editar um negócio preserva o que outra pessoa mudou** Quando duas pessoas abriam o mesmo negócio, quem salvava por último regravava todos os campos e desfazia a mudança do colega. Agora a ficha e o diálogo de edição do funil gravam só os campos que você alterou; os outros acompanham o que já foi salvo.
+
+- **Falha interna na agenda e no cadastro agora tem código para investigar** Quando uma integração marcava um horário ou cadastrava um contato e o sistema
+  falhava, a resposta só dizia que não deu certo. Agora ela traz o código do pedido, e a
+  causa fica registrada no servidor. A IA que atende o cliente não repete esse código. Ela também
+  não recebe mais o texto técnico do banco: só o aviso de que a ação não foi confirmada.
+
+- **O lançamento manual continua preenchido quando a gravação falha** Em Faturamento, a descrição e o valor sumiam do formulário mesmo quando o lançamento não era salvo. Agora eles ficam na tela até o sistema confirmar, e clicar duas vezes não cria dois lançamentos.
+
+- **O catálogo por feed respeita o preço enviado em centavos** Nos campos `preco_cents` e `preco em centavos`, o preço entrava multiplicado por 100. Agora ele é lido como centavos, e o valor inválido aparece como erro do item, sem alterar o produto.
+
+- **A ficha do contato mantém o motivo quando a decisão sobre a sugestão é recusada** Ao decidir sobre uma sugestão que já tinha vencido ou sido decidida por outra pessoa,
+  o motivo sumia da tela logo depois de aparecer. Agora ele continua visível.
+
+- **Desligar um grupo não silencia mais os outros por engano** Ao desligar um grupo do WhatsApp, uma falha ao conferir quantos continuavam ligados
+  era lida como nenhum, e os outros grupos do número paravam de receber mensagens.
+  Agora, sem essa conferência, os outros grupos continuam recebendo.
+
+- **O erro da importação de produtos aponta a linha certa** Com uma linha em branco no começo ou no meio da planilha, o aviso de erro trazia o número de uma linha anterior. Agora o número é o mesmo que você vê no arquivo.
+
+- **Fila longa, lembretes de tarefa e silêncio da IA depois de uma ligação** A ferramenta que informa o tamanho da fila de atendimento parava em 1.000 conversas; agora conta a fila inteira. Quando muitas tarefas venciam no mesmo período, só as 200 primeiras eram avisadas e as outras podiam ficar sem lembrete; agora as que passam desse número saem nas rodadas seguintes, com revezamento entre as empresas. As automações por tempo sem mensagem, por tempo na etapa e por data do negócio alcançavam só as 100 primeiras empresas da instalação, e a de data, só 200 negócios por regra; agora alcançam todos e consideram o histórico completo.
+
+  Quando um atendente falava com o cliente por ligação, a IA podia voltar a responder assim que a ligação terminava, mesmo que alguém tivesse assumido a conversa ou respondido por mensagem. Agora vale o atendimento humano: quem assumiu continua no comando, e a resposta por mensagem, antes ou durante a ligação, segura a IA pelo tempo de sempre. Não é preciso mudar nada para atualizar.
+
+- **A Nuvemshop lenta ou com resposta inválida não atrapalha mais o catálogo da IA** As consultas à Nuvemshop passam a ter prazo de 15 segundos. E, se uma página de produtos vier em formato inesperado, o agente continua com o catálogo anterior enquanto o sistema tenta de novo, em vez de ficar com um catálogo pela metade.
+
+- **Proposta presa no envio volta a rascunho mesmo com muitas na fila** Uma proposta que não confirmou o envio podia continuar presa quando havia muitas outras esperando a vez de sair. Agora todas são verificadas, e o aviso da Central abre uma proposta que de fato voltou a rascunho.
+
+- **O formulário da resposta rápida espera o salvamento terminar** Fechar ou editar a resposta rápida enquanto um arquivo ainda subia podia perder o
+  anexo ou o que foi digitado. Agora o formulário fica travado até terminar. Se der
+  erro, ele destrava com o que você escreveu. Arquivo
+  que passa de dois minutos subindo é interrompido, com aviso.
+
+- **Chaves e vínculos mais protegidos** A chave do servidor MCP externo da empresa deixa de poder ser lida, mesmo cifrada, por quem está logado. A mensagem de
+  erro da IA guardada no histórico sai sem chaves de acesso. E uma tarefa só pode ser ligada a uma demanda da própria
+  empresa.
+
+- **Continuar a sincronização da agenda segue no mesmo número** Com mais de um WhatsApp conectado, o botão Continuar de onde parou podia seguir na
+  agenda de outro número. Agora ele fica no número em que a sincronização começou e,
+  se esse número cair, a tela pede para reconectá-lo.
+
+- **Botão Salvar do painel da conversa e aviso de planilha no seu idioma** No painel da conversa, o botão que grava os campos do funil aparecia sempre em português. Ao importar uma planilha de empresas ou de prospecção com aspas abertas, o aviso também saía só em português. Agora os dois seguem o idioma de quem está usando. Não é preciso mudar nada para atualizar.
+
+- **A chave de integração não alcança contato pessoal** Contato marcado como pessoal deixa de aparecer nas listas da API REST lidas por chave, mesmo com `?pessoais=true`. A ficha, o
+  negócio e a conversa dele respondem "não encontrado" ao token, tanto para ler quanto para alterar. O mesmo vale para mesclar
+  contatos, enviar mensagem, criar negócio e agendar, listar, remarcar ou cancelar compromisso com ele, e o aviso de cadastro repetido não informa qual é o contato. Para quem
+  usa o CRM pela tela, nada muda.
+
+- **Mensagem que não saiu pelo WAHA não consta mais como enviada** Quando o endereço do WAHA respondia com um redirecionamento, o envio virava uma simples consulta e a mensagem podia aparecer como enviada sem ter saído. Agora ela consta como falha. O QR de conexão também deixa de ficar esperando sem fim quando o WAHA não responde. Não é preciso mudar nada para atualizar.
+
 ## [2.35.5] — 2026-12-24
 
 ### Alterado
@@ -16387,7 +16463,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.5...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.6...HEAD
+[2.35.6]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.5...v2.35.6
 [2.35.5]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.4...v2.35.5
 [2.35.4]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.3...v2.35.4
 [2.35.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.2...v2.35.3

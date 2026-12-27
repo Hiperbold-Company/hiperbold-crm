@@ -48,6 +48,8 @@ const AUTORIDADE = [
   "docs/SETUP.md",
   "docs/apostila-contribuidor.md",
   "docs/doctrine",
+  // Partes do CLAUDE.md/AGENTS.md lidas sob demanda: mesma autoridade, mesma cobrança.
+  "docs/instrucoes",
   "docs/runbooks",
   "docs/adr",
   "docs/saas",

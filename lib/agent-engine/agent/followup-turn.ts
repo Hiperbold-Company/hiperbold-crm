@@ -425,7 +425,9 @@ export function createFollowupTurnHandler(deps: FollowupTurnDeps) {
   const executar = criarExecutorDoFollowup(deps);
   return async (job: JobRow, pool: pg.Pool, ctx: { workerId: string }): Promise<void> => {
     if (await encerrarRetomadaSemNegocio(pool, job, deps.log)) {
-      deps.log.info('retomada encerrada sem envio: o negócio da proposta não está mais aberto com este contato', {
+      // "Este turno não rodou", e não "nada foi enviado": uma tentativa anterior do
+      // mesmo trabalho pode já ter mandado uma parte da mensagem.
+      deps.log.info('turno de retomada não rodou: o negócio da proposta não está mais aberto com este contato', {
         job_id: job.id,
         tenant_id: job.organization_id,
       });

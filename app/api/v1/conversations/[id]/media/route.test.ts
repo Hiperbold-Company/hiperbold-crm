@@ -38,11 +38,28 @@ const USER_ID = "11111111-1111-4111-8111-111111111111";
 const CONV_ID = "33333333-3333-4333-8333-333333333333";
 const CAMINHO = `/api/v1/conversations/${CONV_ID}/media`;
 
-/** Client falso: conversa inexistente → a rota responde 404 se passar do teto. */
+/**
+ * Client falso: a guarda de contato pessoal (a única que filtra `contato_pessoal`) deixa passar, e a conversa
+ * não existe para a rota → 404 se passar do teto. `lidasPelaRota` guarda as leituras que não são da guarda.
+ */
 function clientSemConversa() {
-  const maybeSingle = vi.fn(async () => ({ data: null, error: null }));
-  const chain = { select: () => chain, eq: () => chain, maybeSingle };
-  return { from: vi.fn(() => chain) };
+  const lidasPelaRota: string[] = [];
+  const from = vi.fn((tabela: string) => {
+    let daGuarda = false;
+    const chain = {
+      select: () => chain,
+      eq: (coluna: string) => {
+        if (coluna === "contato_pessoal") daGuarda = true;
+        return chain;
+      },
+      maybeSingle: async () => {
+        if (!daGuarda) lidasPelaRota.push(tabela);
+        return { data: daGuarda ? { id: CONV_ID } : null, error: null };
+      },
+    };
+    return chain;
+  });
+  return { from, lidasPelaRota };
 }
 
 let admin: ReturnType<typeof clientSemConversa>;
@@ -87,7 +104,7 @@ describe("POST /api/v1/conversations/[id]/media — teto de escrita do Bearer", 
     expect(res.headers.get("Retry-After")).toBeTruthy();
     // A leitura da visibilidade da empresa (D-148, `comDono`) vem antes do teto;
     // a CONVERSA é que não pode ser consultada.
-    expect(admin.from).not.toHaveBeenCalledWith("conversations");
+    expect(admin.lidasPelaRota).not.toContain("conversations");
     expect(vi.mocked(checkRateLimit).mock.calls[0]?.[0]).toBe("conversation_media:tok:tok-1");
   });
 
@@ -102,7 +119,7 @@ describe("POST /api/v1/conversations/[id]/media — teto de escrita do Bearer", 
     expect(res.status).toBe(429);
     // A leitura da visibilidade da empresa (D-148, `comDono`) vem antes do teto;
     // a CONVERSA é que não pode ser consultada.
-    expect(admin.from).not.toHaveBeenCalledWith("conversations");
+    expect(admin.lidasPelaRota).not.toContain("conversations");
     expect(vi.mocked(checkRateLimit).mock.calls[1]?.[0]).toBe(`conversation_media:org:${ORG_ID}`);
   });
 
@@ -112,7 +129,7 @@ describe("POST /api/v1/conversations/[id]/media — teto de escrita do Bearer", 
     const res = await POST(postReq({ authorization: "Bearer dsk_abc_def" }), ctx);
 
     expect(res.status).toBe(404);
-    expect(admin.from).toHaveBeenCalledWith("conversations");
+    expect(admin.lidasPelaRota).toContain("conversations");
   });
 
   it("pela sessão do navegador não há teto: o contador nem é tocado", async () => {

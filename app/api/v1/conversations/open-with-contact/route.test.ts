@@ -233,3 +233,20 @@ describe("'só a conexão própria' — a rota obedece à guarda", () => {
     expect(guardarConexaoAoAbrir).not.toHaveBeenCalled();
   });
 });
+
+describe("contato pessoal", () => {
+  it("a chave recebe o MESMO 404 do contato que não existe; a pessoa segue no 403", async () => {
+    const { cliente } = clienteFake({ data: [], error: null });
+    const responder = async (authz: unknown, motivo: string) => {
+      mResolve.mockResolvedValue(authz as never);
+      mAbrir.mockRejectedValue(new Error(motivo));
+      const res = await POST(requisicao());
+      const { error } = (await res.json()) as { error: { code: string; message: string } };
+      return [res.status, error.code, error.message];
+    };
+    const inexistente = await responder(authzDeToken(cliente), "contact_not_found");
+    expect(inexistente[0]).toBe(404);
+    expect(await responder(authzDeToken(cliente), "contact_personal")).toEqual(inexistente);
+    expect((await responder(authzDeSessao(cliente), "contact_personal"))[0]).toBe(403);
+  });
+});

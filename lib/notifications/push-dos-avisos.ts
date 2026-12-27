@@ -126,8 +126,10 @@ function destinoDaPassagem(item: Aviso): string {
  * não vai ao celular. Lê o aviso do banco em vez de confiar no payload: o
  * evento carrega só o id.
  *
- * Vai a quem vê o aviso na Central: o papel mínimo da Central e, quando o aviso
- * tem destinatário (`para_user_id`), só ele — a mesma regra de `avisoVisivelPara`.
+ * Vai a quem vê o aviso na Central: o papel mínimo da Central, só o destinatário
+ * quando há um (`para_user_id`) e, entre esses, quem a policy da tabela deixa ler
+ * (`avisoDaCentral`, conferido no envio): o atendente não recebe o aviso de um
+ * cliente que ele não alcança.
  */
 export async function pushDoAvisoDaCentral(
   admin: SupabaseClient,
@@ -148,9 +150,11 @@ export async function pushDoAvisoDaCentral(
   if (!item) return null;
   const payload = await montarPush(admin, orgId, item);
   if (!payload) return null;
-  const para: DestinoDoPush = item.para_user_id
-    ? { papelMinimo: PAPEL_MINIMO_DA_CENTRAL, soUsuario: item.para_user_id }
-    : { papelMinimo: PAPEL_MINIMO_DA_CENTRAL };
+  const para: DestinoDoPush = {
+    papelMinimo: PAPEL_MINIMO_DA_CENTRAL,
+    avisoDaCentral: item.id,
+    ...(item.para_user_id ? { soUsuario: item.para_user_id } : {}),
+  };
   return { payload, para };
 }
 

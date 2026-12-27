@@ -40,6 +40,7 @@ import { ApiError } from "@/lib/api/types";
 import { decidirPreGoLiveDoCanalViaSupabase } from "@/lib/ai/elegibilidade/consulta-pre-go-live";
 import { releituraDoModoDeTesteAlcanca } from "@/lib/ai/elegibilidade/pre-go-live-no-envio";
 import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
+import { atorEhChaveDeIntegracao } from "@/lib/api/recurso-pessoal";
 import { audit, isServiceRoleConfigured } from "@/lib/audit";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { assertOrgOperante } from "@/lib/organizacao/operante";
@@ -112,6 +113,7 @@ import { conversaSemMensagem } from "@/lib/messaging/ritmo-de-conversas-novas";
 import { nomeDoAgenteDeIA } from "@/lib/messaging/nome-do-agente-de-ia";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { nomesDosAtendentes } from "@/lib/users/nome-do-atendente";
+import { PRAZO_DA_RESPOSTA_PELO_CRM_MS } from "@/lib/escalacao/atendimento-manual";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { enderecoDaUltimaRecebida } from "@/lib/channels/endereco-da-ultima-recebida";
 import type { Message } from "@/lib/types/messaging";
@@ -473,7 +475,7 @@ export function previewFrom(input: {
  * (lib/agent-engine/agent/human-handoff.ts) só olhava `force_human`/`bot_silenced_until`,
  * e nenhum envio manual tocava nenhum dos dois.
  */
-const HUMAN_REPLY_SILENCE_MS = 5 * 60 * 1000;
+const HUMAN_REPLY_SILENCE_MS = PRAZO_DA_RESPOSTA_PELO_CRM_MS;
 
 /**
  * Postgres 'infinity' (handoff permanente — regex/tool/orquestrador) chega do PostgREST
@@ -634,7 +636,9 @@ export async function sendMessageHandler(
   if (convErr) {
     throw new ApiError(500, "internal_error", undefined, ctx.requestId, convErr.message);
   }
-  if (!conv) {
+  // À chave de integração, a conversa de contato pessoal responde como a que não existe (a pessoa recebe o 403 abaixo).
+  const doPessoal = (conv as { contacts?: { is_personal?: boolean } | null } | null)?.contacts?.is_personal === true;
+  if (!conv || (doPessoal && atorEhChaveDeIntegracao(ctx.actor))) {
     throw new ApiError(
       404,
       "not_found",
@@ -1105,7 +1109,7 @@ export async function sendMessageHandler(
       if (sharedErr) {
         throw new ApiError(500, "internal_error", undefined, ctx.requestId, sharedErr.message);
       }
-      if (!shared) {
+      if (!shared || (atorEhChaveDeIntegracao(ctx.actor) && (shared as { is_personal?: boolean }).is_personal === true)) {
         throw new ApiError(
           404,
           "not_found",

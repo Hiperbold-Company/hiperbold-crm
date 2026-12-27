@@ -119,6 +119,11 @@ function bancoDaOrg(modoDeVisibilidade?: "own" | "all") {
             service_revision: 3,
           }
         : null,
+    // Só a guarda de contato pessoal acha a ficha; para a rota o contato não existe.
+    contacts: (c) =>
+      c.filtros.organization_id === ORG_TOKEN && c.filtros.id === CONTATO && c.filtros.is_personal === false
+        ? { id: CONTATO }
+        : null,
     catalog_products: (c) =>
       (c.op === "insert"
         ? (c.patch as { organization_id?: string }).organization_id === ORG_TOKEN
@@ -317,7 +322,7 @@ describe("PATCH /api/v1/contacts/[id] por chave: etiquetas seguem o \"só os meu
     const res = await PATCH(req(caminho, "PATCH", { tags: ["vip"] }), ctx);
     expect(res.status).toBe(403);
     expect(escritas(db)).toEqual([]);
-    expect(db.chamadas.some((c) => c.tabela === "contacts")).toBe(false);
+    expect(db.chamadas.some((c) => c.tabela === "contacts" && c.filtros.is_personal !== false)).toBe(false);
   });
 
   it("a mesma chave, sem `tags` no corpo, não passa pela recusa das etiquetas (o resto do PATCH segue como era)", async () => {
@@ -328,7 +333,7 @@ describe("PATCH /api/v1/contacts/[id] por chave: etiquetas seguem o \"só os meu
     const res = await PATCH(req(caminho, "PATCH", { name: "Fulano" }), ctx);
     expect(res.status).not.toBe(403);
     // O handler chegou a consultar o contato — e com a organização do token.
-    const doContato = db.chamadas.filter((c) => c.tabela === "contacts");
+    const doContato = db.chamadas.filter((c) => c.tabela === "contacts" && c.filtros.is_personal !== false);
     expect(doContato.length).toBeGreaterThan(0);
     expect(doContato.every((c) => c.filtros.organization_id === ORG_TOKEN)).toBe(true);
   });
@@ -340,7 +345,11 @@ describe("PATCH /api/v1/contacts/[id] por chave: etiquetas seguem o \"só os meu
     const { PATCH } = await import("@/app/api/v1/contacts/[id]/route");
     const res = await PATCH(req(caminho, "PATCH", { tags: ["vip"] }), ctx);
     expect(res.status).not.toBe(403);
-    expect(db.chamadas.some((c) => c.tabela === "contacts" && c.filtros.organization_id === ORG_TOKEN)).toBe(true);
+    expect(
+      db.chamadas.some(
+        (c) => c.tabela === "contacts" && c.filtros.is_personal !== false && c.filtros.organization_id === ORG_TOKEN,
+      ),
+    ).toBe(true);
   });
 });
 

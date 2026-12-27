@@ -18,6 +18,7 @@ import { chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
 import { aplicarAnotacao, lerAnotacao } from "@/lib/contacts/anotacao-do-cliente";
 import { leitorDoAtor, leitorVeCamposRestritos, papelDoAtorOuPiso, preservarValoresRestritos } from "@/lib/campos/recorte-por-papel";
 import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
+import { podeApontarContato } from "@/lib/api/recurso-pessoal";
 import { audit, auditConfirmado } from "@/lib/audit";
 import { colunasDeAtorNoAudit } from "@/lib/audit/ator";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -151,8 +152,10 @@ export function semHashDeCpf<T extends { cpf_hash?: string | null; cpf_available
  * O 409 de documento repetido aponta a outra ficha (`contact_id`) só para gerente ou acima — o mesmo papel que
  * vê o número. Papel ausente (integração sem papel) ou de IA conta como abaixo. Telefone e e-mail não mudam.
  */
-function revelaFichaDonaDoDocumento(actor: Actor): boolean {
-  return roleAtLeast(papelDoAtorOuPiso(actor, "agent"), "manager");
+async function revelaFichaDonaDoDocumento(supabase: SB, ctx: HandlerCtx, contactId: string): Promise<boolean> {
+  return (
+    roleAtLeast(papelDoAtorOuPiso(ctx.actor, "agent"), "manager") && (await podeApontarContato(supabase, ctx, contactId))
+  );
 }
 
 async function recusarCpfDeOutroContato(
@@ -161,7 +164,7 @@ async function recusarCpfDeOutroContato(
   exceto: string | null,
   requestId: string,
   idioma: Idioma,
-  revelaOutraFicha: boolean,
+  revelaOutraFicha: (id: string) => Promise<boolean>,
 ): Promise<void> {
   const donos = await idsPorHashDeCpf(organizationId, hash);
   if (donos.error) throw new ApiError(500, "internal_error", undefined, requestId, donos.error.message);
@@ -173,7 +176,7 @@ async function recusarCpfDeOutroContato(
     throw new ApiError(
       409,
       "contact_exists",
-      revelaOutraFicha ? { contact_id: outro } : undefined,
+      (await revelaOutraFicha(outro)) ? { contact_id: outro } : undefined,
       requestId,
       traduzir("Já existe um contato com este CPF.", idioma),
     );
@@ -645,7 +648,7 @@ async function erroDeConflitoUnico(
         return new ApiError(
           409,
           "contact_exists",
-          revelaFichaDonaDoDocumento(ctx.actor) ? { contact_id: existente.id } : undefined,
+          (await revelaFichaDonaDoDocumento(supabase, ctx, existente.id)) ? { contact_id: existente.id } : undefined,
           ctx.requestId,
           traduzir("Já existe um contato com este CPF.", idioma),
         );
@@ -660,7 +663,7 @@ async function erroDeConflitoUnico(
         return new ApiError(
           409,
           "contact_exists",
-          { contact_id: existente.id },
+          (await podeApontarContato(supabase, ctx, existente.id)) ? { contact_id: existente.id } : undefined,
           ctx.requestId,
           traduzir("Já existe um contato com este e-mail.", idioma),
         );
@@ -680,7 +683,7 @@ async function erroDeConflitoUnico(
       return new ApiError(
         409,
         "contact_exists",
-        { contact_id: existente.id },
+        (await podeApontarContato(supabase, ctx, existente.id)) ? { contact_id: existente.id } : undefined,
         ctx.requestId,
         traduzir("Já existe um contato com este telefone.", idioma),
       );
@@ -772,7 +775,7 @@ export async function createContactHandler(
     const cifrado = await cifrarCpfDoContato(input.cpf, tipo);
     if (!cifrado) throw new ApiError(503, "cpf_indisponivel", undefined, ctx.requestId);
     // Confere o CPF repetido ANTES de inserir: o caminho normal não cria para depois apagar.
-    await recusarCpfDeOutroContato(ctx.organization_id, hash, null, ctx.requestId, ctx.idioma ?? "pt-BR", revelaFichaDonaDoDocumento(ctx.actor));
+    await recusarCpfDeOutroContato(ctx.organization_id, hash, null, ctx.requestId, ctx.idioma ?? "pt-BR", (id) => revelaFichaDonaDoDocumento(supabase, ctx, id));
     // Sem tipo (Brasil, Portugal) o objeto é o de sempre; o helper grava `document_type: null`.
     cpfParaGravar = tipo ? { hash, cifrado, tipo } : { hash, cifrado };
   }
@@ -1078,7 +1081,7 @@ export async function patchContactHandler(
     // Sem tipo (Brasil, Portugal) o objeto é o de sempre; o helper grava `document_type: null`.
     cpfParaGravar = tipo ? { hash, cifrado, tipo } : { hash, cifrado };
     // Recusa antes de tocar em qualquer campo (PATCH tudo-ou-nada).
-    await recusarCpfDeOutroContato(ctx.organization_id, hash, contactId, ctx.requestId, ctx.idioma ?? "pt-BR", revelaFichaDonaDoDocumento(ctx.actor));
+    await recusarCpfDeOutroContato(ctx.organization_id, hash, contactId, ctx.requestId, ctx.idioma ?? "pt-BR", (id) => revelaFichaDonaDoDocumento(supabase, ctx, id));
   }
 
   if (Object.keys(patch).length === 0 && !cpfParaGravar && !mesclarCampos) {

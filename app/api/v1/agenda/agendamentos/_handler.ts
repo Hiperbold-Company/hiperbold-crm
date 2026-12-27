@@ -46,6 +46,7 @@ import { autorParaCriacao, fecharOLaco } from "@/lib/agenda/laco-do-compromisso"
 import { ApiError } from "@/lib/api/types";
 import { comIdempotencia, hashDoCorpo, identidadeDoAtor } from "@/lib/api/idempotency";
 import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
+import { atorEhChaveDeIntegracao, contatosPessoais } from "@/lib/api/recurso-pessoal";
 import { audit } from "@/lib/audit";
 import { colunasDeAtorNoAudit } from "@/lib/audit/ator";
 import { roleAtLeast } from "@/lib/auth/types";
@@ -475,14 +476,15 @@ async function executarCriacaoDeAgendamento(
   if (input.contact_id) {
     const { data: contato, error: erroContato } = await supabase
       .from("contacts")
-      .select("id")
+      .select("id, is_personal")
       .eq("id", input.contact_id)
       .eq("organization_id", ctx.organization_id)
       .maybeSingle();
     if (erroContato) {
       throw new ApiError(500, "internal_error", undefined, ctx.requestId, erroContato.message);
     }
-    if (!contato) {
+    const pessoal = (contato as { is_personal?: boolean } | null)?.is_personal === true;
+    if (!contato || (pessoal && atorEhChaveDeIntegracao(ctx.actor))) {
       throw new ApiError(404, "not_found", undefined, ctx.requestId, "Contato não encontrado.");
     }
   }
@@ -943,6 +945,14 @@ async function exigeAgendamento(
     throw new ApiError(404, "not_found", undefined, ctx.requestId, "Agendamento não encontrado.");
   }
   const row = data as unknown as Record<string, unknown>;
+  // Compromisso de contato pessoal: a chave de integração recebe o mesmo 404 do que não existe.
+  if (
+    typeof row.contact_id === "string" &&
+    atorEhChaveDeIntegracao(ctx.actor) &&
+    (await contatosPessoais(supabase, ctx.organization_id, [row.contact_id])).size > 0
+  ) {
+    throw new ApiError(404, "not_found", undefined, ctx.requestId, "Agendamento não encontrado.");
+  }
   if (row.service_block) throw new ApiError(403, "forbidden", undefined, ctx.requestId, "Gerencie este bloqueio em Configurações da Agenda, com seu alcance explícito.");
   return row;
 }

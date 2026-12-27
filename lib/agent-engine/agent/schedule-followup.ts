@@ -51,7 +51,12 @@ export type ScheduleFollowupResult =
   | {
       ok: false;
       error: {
-        code: 'invalid_payload' | 'promised_at_in_past' | 'promised_at_out_of_window' | 'already_pending';
+        code:
+          | 'invalid_payload'
+          | 'promised_at_in_past'
+          | 'promised_at_out_of_window'
+          | 'contact_blocked'
+          | 'already_pending';
         message: string;
       };
     };
@@ -141,6 +146,16 @@ export async function applyScheduleFollowup(
           },
         };
       }
+      case 'contato_bloqueado':
+        return {
+          ok: false,
+          error: {
+            code: 'contact_blocked',
+            message:
+              'este cliente bloqueou o atendimento: nenhuma mensagem chega a ele, então não há ' +
+              'retorno a marcar. Não tente de novo; encerre o turno.',
+          },
+        };
       case 'ja_existe_retorno': {
         // Guard anti-empilhamento (1 follow-up VIVO por lead): sem isto, o agente
         // marca um "reconfirmar amanhã" a cada turno e o lead vira alvo de N

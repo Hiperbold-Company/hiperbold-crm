@@ -19,9 +19,9 @@
  * que texto do operador e laço `{{volta}}` nunca somem — é pinçada por
  * `tests/unit/seguranca-supressao-duplicata-e-desfecho-terminal.test.ts`.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { buildTemporalBlock, followupTurnPayloadSchema } from './followup-turn';
+import { buildTemporalBlock, createFollowupTurnHandler, followupTurnPayloadSchema } from './followup-turn';
 
 describe('followupTurnPayloadSchema: só payloads bem formados entram no runner', () => {
   it('variante mínima sem promessa (re-entrada acc3) é TOLERADA', () => {
@@ -96,5 +96,31 @@ describe('buildTemporalBlock: re-entrada conta o tempo sem inventar promessa', (
     });
     expect(bloco).toContain('após o intervalo combinado');
     expect(bloco).not.toContain('NaN');
+  });
+});
+
+describe('retomada cujo negócio fechou depois de uma parte já ter saído', () => {
+  it('o log não afirma que nada foi enviado', async () => {
+    const info = vi.fn();
+    const pool = {
+      // O negócio não existe mais; o livro de envios tem uma mensagem aceita deste trabalho.
+      query: vi.fn(async (sql: string) => ({ rows: sql.includes('send_ledger') ? [{ ok: 1 }] : [] })),
+    };
+    const handler = createFollowupTurnHandler({ log: { info, warn: vi.fn() } } as never);
+    await handler(
+      {
+        id: 'job-1',
+        organization_id: 'org-1',
+        contact_id: 'contato-1',
+        kind: 'followup_turn',
+        payload: { source: 'reactivation', proposal_id: 'proposta-1' },
+      } as never,
+      pool as never,
+      { workerId: 'w' },
+    );
+    expect(info).toHaveBeenCalledTimes(1);
+    const [mensagem] = info.mock.calls[0]!;
+    expect(mensagem).toContain('não rodou');
+    expect(mensagem).not.toContain('sem envio');
   });
 });

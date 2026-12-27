@@ -8,6 +8,7 @@
  *
  * Service role bypassa RLS: TODA query filtra `organization_id` manualmente.
  */
+import { FalhaInternaError } from "@/lib/mcp/falha-interna";
 import { z } from "zod";
 
 import type { McpToolDefinition } from "../types";
@@ -74,7 +75,7 @@ export const crmGetHonorariosContrato: McpToolDefinition<typeof contratoInputSha
         if (ehTabelaInexistente(casoErr)) {
           throw new Error(`honorarios_contrato_falhou: ${MODULO_NAO_INSTALADO_HINT}`);
         }
-        throw new Error(`honorarios_contrato_falhou: ${casoErr.message}`);
+        throw new FalhaInternaError(`honorarios_contrato_falhou: ${casoErr.message}`);
       }
 
       if (!caso || caso.contact_id !== ctx.contatoDoTurno) {
@@ -99,7 +100,7 @@ export const crmGetHonorariosContrato: McpToolDefinition<typeof contratoInputSha
       if (ehTabelaInexistente(error)) {
         throw new Error(`honorarios_contrato_falhou: ${MODULO_NAO_INSTALADO_HINT}`);
       }
-      throw new Error(`honorarios_contrato_falhou: ${error.message}`);
+      throw new FalhaInternaError(`honorarios_contrato_falhou: ${error.message}`);
     }
 
     return { contrato: data ?? null };
@@ -148,7 +149,7 @@ export const crmListHonorariosParcelas: McpToolDefinition<typeof parcelasInputSh
         if (ehTabelaInexistente(contratoErr)) {
           throw new Error(`honorarios_parcelas_falhou: ${MODULO_NAO_INSTALADO_HINT}`);
         }
-        throw new Error(`honorarios_parcelas_falhou: ${contratoErr.message}`);
+        throw new FalhaInternaError(`honorarios_parcelas_falhou: ${contratoErr.message}`);
       }
 
       const { data: caso, error: casoErr } = contrato?.lead_id
@@ -164,7 +165,7 @@ export const crmListHonorariosParcelas: McpToolDefinition<typeof parcelasInputSh
         if (ehTabelaInexistente(casoErr)) {
           throw new Error(`honorarios_parcelas_falhou: ${MODULO_NAO_INSTALADO_HINT}`);
         }
-        throw new Error(`honorarios_parcelas_falhou: ${casoErr.message}`);
+        throw new FalhaInternaError(`honorarios_parcelas_falhou: ${casoErr.message}`);
       }
 
       if (!contrato || !caso || caso.contact_id !== ctx.contatoDoTurno) {
@@ -192,7 +193,7 @@ export const crmListHonorariosParcelas: McpToolDefinition<typeof parcelasInputSh
       if (ehTabelaInexistente(error)) {
         throw new Error(`honorarios_parcelas_falhou: ${MODULO_NAO_INSTALADO_HINT}`);
       }
-      throw new Error(`honorarios_parcelas_falhou: ${error.message}`);
+      throw new FalhaInternaError(`honorarios_parcelas_falhou: ${error.message}`);
     }
 
     return { parcelas: data ?? [] };

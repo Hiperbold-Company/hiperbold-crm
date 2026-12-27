@@ -553,6 +553,123 @@ describe("o histórico que não foi lido inteiro não vira «ainda não avisou»
   });
 });
 
+describe("mais de 1.000 linhas: o teto do PostgREST não corta a leitura", () => {
+  it("silêncio: a conversa mais recente do contato vale mesmo depois das 1.000 primeiras", async () => {
+    const agora = Date.now();
+    const lead = leadSilencioso(1, agora);
+    mundo.linhas("crm_leads").push(lead);
+    const conversa = (n: number, ultima: number): Linha => ({
+      id: idDe("abababab", n),
+      organization_id: ORG,
+      contact_id: lead.contact_id,
+      last_message_at: new Date(ultima).toISOString(),
+      last_inbound_at: new Date(ultima).toISOString(),
+      last_outbound_at: new Date(ultima).toISOString(),
+    });
+    for (let i = 1; i <= 1000; i++) mundo.linhas("conversations").push(conversa(i, agora - 30 * 86_400_000));
+    // O cliente escreveu há uma hora: não há silêncio nenhum.
+    mundo.linhas("conversations").push(conversa(1001, agora - 3_600_000));
+
+    const r = await varrerSilencio();
+    expect(eventosDoCron(GATILHO_SILENCIO)).toEqual([]);
+    expect(r.data.emitidos).toBe(0);
+  });
+
+  it("data do funil: o aviso já dado que está depois das 1.000 primeiras linhas não se repete", async () => {
+    mundo.linhas("automation_rules").length = 0;
+    mundo.linhas("automation_rules").push(
+      regraDe(GATILHO_DE_DATA_DO_FUNIL, { pipeline_id: FUNIL, campo: CAMPO, dias: 240 }),
+    );
+    const lead = leadSilencioso(1, Date.now(), { custom_fields: { [CAMPO]: "2026-10-10" } });
+    mundo.linhas("crm_leads").push(lead);
+    const anterior = (valor: string): Linha => ({
+      organization_id: ORG,
+      event_type: GATILHO_DE_DATA_DO_FUNIL,
+      entity_kind: "crm_lead",
+      entity_id: lead.id,
+      payload: { rule_id: REGRA, valor },
+    });
+    for (let i = 0; i < 1000; i++) mundo.linhas("event_log").push(anterior(`data-antiga-${i}`));
+    mundo.linhas("event_log").push(anterior("2026-10-10"));
+
+    const r = await varrerData(NOVE_DA_ORG);
+    expect(eventosDoCron(GATILHO_DE_DATA_DO_FUNIL)).toEqual([]);
+    expect(r.data.pulados).toEqual({ ja_emitido: 1 });
+  });
+});
+
+describe("todas as empresas e todos os negócios entram na varredura", () => {
+  const orgDe = (n: number) => idDe("acacacac", n);
+  /** `total` empresas, cada uma com uma regra e um negócio que casa com ela. */
+  function semearEmpresas(total: number, gatilho: string, config: Linha, lead: Linha) {
+    for (const t of ["automation_rules", "organizations"]) mundo.linhas(t).length = 0;
+    for (let n = 1; n <= total; n++) {
+      mundo.linhas("organizations").push({ id: orgDe(n), timezone: "America/Sao_Paulo" });
+      mundo.linhas("automation_rules").push(regraDe(gatilho, config, { id: idDe("11111111", n), organization_id: orgDe(n) }));
+      mundo.linhas("crm_leads").push(leadSilencioso(n, Date.now(), { organization_id: orgDe(n), ...lead }));
+    }
+  }
+  const DATA = { pipeline_id: FUNIL, campo: CAMPO, dias: 240 };
+  const COM_DATA = { custom_fields: { [CAMPO]: "2026-10-10" } };
+  /** Cada evento emitido gasta 20 s do relógio falso. */
+  function emissaoLenta() {
+    const original = mundo.rpc.bind(mundo);
+    vi.spyOn(mundo, "rpc").mockImplementation(async (nome, args) => {
+      vi.setSystemTime(Date.now() + 20_000);
+      return original(nome, args);
+    });
+  }
+
+  it("a 101ª empresa com regra também é avisada, nos dois gatilhos", async () => {
+    semearEmpresas(101, GATILHO_ETAPA_PARADA, { dias: 7, pipeline_id: null, stage_id: null, proteger_pela_agenda: false }, {});
+    await varrerSilencio();
+    expect(new Set(eventosDoCron(GATILHO_ETAPA_PARADA).map((e) => e.p_organization_id)).size).toBe(101);
+
+    mundo.linhas("crm_leads").length = 0;
+    semearEmpresas(101, GATILHO_DE_DATA_DO_FUNIL, DATA, COM_DATA);
+    await varrerData(NOVE_DA_ORG);
+    expect(eventosDoCron(GATILHO_DE_DATA_DO_FUNIL)).toHaveLength(101);
+  });
+
+  it("data do funil: o 201º negócio da mesma regra é avisado", async () => {
+    mundo.linhas("automation_rules").length = 0;
+    mundo.linhas("automation_rules").push(regraDe(GATILHO_DE_DATA_DO_FUNIL, DATA));
+    for (let n = 1; n <= 201; n++) mundo.linhas("crm_leads").push(leadSilencioso(n, Date.now(), COM_DATA));
+    await varrerData(NOVE_DA_ORG);
+    expect(eventosDoCron(GATILHO_DE_DATA_DO_FUNIL)).toHaveLength(201);
+  });
+
+  it("data do funil: o que não coube no tempo sai na hora seguinte, uma vez, e fora disso a hora é só uma", async () => {
+    semearEmpresas(5, GATILHO_DE_DATA_DO_FUNIL, DATA, COM_DATA);
+    emissaoLenta();
+    const primeira = await varrerData(NOVE_DA_ORG);
+    expect(eventosDoCron(GATILHO_DE_DATA_DO_FUNIL)).toHaveLength(3);
+    expect(primeira.data.pulados).toEqual({ sem_tempo: 2 });
+
+    await varrerData(new Date(NOVE_DA_ORG.getTime() + 3_600_000));
+    expect(new Set(eventosDoCron(GATILHO_DE_DATA_DO_FUNIL).map((e) => e.p_organization_id)).size).toBe(5);
+    await varrerData(new Date(NOVE_DA_ORG.getTime() + 7_200_000));
+    expect(eventosDoCron(GATILHO_DE_DATA_DO_FUNIL)).toHaveLength(5);
+  });
+
+  it.each([
+    ["tempo", GATILHO_ETAPA_PARADA, varrerSilencio],
+    ["data", GATILHO_DE_DATA_DO_FUNIL, () => varrerData(NOVE_DA_ORG)],
+  ])("gatilho de %s: falha ao ler as empresas é erro, e não uma rodada vazia", async (_nome, gatilho, varrer) => {
+    semearEmpresas(1, gatilho, DATA, COM_DATA);
+    const from = mundo.from.bind(mundo);
+    vi.spyOn(mundo, "from").mockImplementation((tabela) => {
+      const consulta = from(tabela);
+      if (tabela === "organizations") {
+        consulta.then = ((ok: (v: unknown) => unknown) =>
+          Promise.resolve({ data: null, error: { message: "timeout" } }).then(ok)) as never;
+      }
+      return consulta;
+    });
+    expect((await varrer()).status).toBe(500);
+  });
+});
+
 describe("os critérios de aceite da #1540 no nível da rota (item 4)", () => {
   it("⭐ (a) UMA tarefa por episódio de silêncio — e a tarefa entra na linha do tempo do lead", async () => {
     const agora = Date.now();
@@ -641,6 +758,7 @@ describe("os critérios de aceite da #1540 no nível da rota (item 4)", () => {
     mundo.linhas("event_log").push({
       organization_id: ORG,
       event_type: GATILHO_DE_DATA_DO_FUNIL,
+      entity_kind: "crm_lead",
       entity_id: lead.id,
       payload: { rule_id: REGRA, local_date: "2026-02-13" },
     });

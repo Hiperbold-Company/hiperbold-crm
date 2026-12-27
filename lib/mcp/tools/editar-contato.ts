@@ -38,6 +38,7 @@ import { converterValorDoCampo, lerCamposDaOrganizacao, type CampoPersonalizado 
 import { abrirAvisoDeTrocaDeEmail } from "@/lib/contacts/aviso-de-troca-de-email";
 import { contactCreateSchema } from "@/lib/schemas/contacts";
 
+import { caudaDaFalhaInterna } from "@/lib/mcp/falha-interna";
 import type { McpContext, McpToolDefinition } from "../types";
 import { gravarNoContato, valorDoCampoShape, type RecusaDeCampo } from "./campo-personalizado";
 import { crmProposeContactField } from "./contacts";
@@ -140,7 +141,7 @@ async function gravarNativo(ctx: McpContext, contato: string, campo: CampoNativo
         ? ["contato_anonimizado", "esse contato exerceu o direito de exclusão de dados; a ficha não pode ser editada."]
         : err.status === 422 || err.status === 400
           ? ["valor_invalido", "o valor não passou na validação do cadastro; confirme com o cliente."]
-          : ["indisponivel", "não consegui gravar agora; a ficha ficou como estava."];
+          : ["indisponivel", "não consegui gravar agora; a ficha ficou como estava." + caudaDaFalhaInterna(ctx, "crm_update_contact", err)];
     return { ok: false, conflito: false, recusa: recusaDeCampo(campo, motivo, mensagem) };
   }
 }

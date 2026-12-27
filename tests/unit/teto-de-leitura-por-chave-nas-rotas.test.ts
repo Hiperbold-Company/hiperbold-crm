@@ -23,6 +23,7 @@ import { resolveAuthDual } from "@/lib/api/auth-dual";
 import { requireRole } from "@/lib/auth/require-role";
 import type { Role } from "@/lib/auth/types";
 import { validateBearerToken } from "@/lib/mcp/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { verificarTetoMcp } from "@/lib/mcp/rate-limit";
 import { limitesComCacheCurto } from "@/lib/billing/planos/limites-com-cache-curto";
 import { listContactsHandler } from "@/app/api/v1/contacts/_handler";
@@ -233,7 +234,14 @@ describe("a mesma requisição nunca conta duas vezes", () => {
   it("GET do avatar por chave conta só no teto de escrita, fora dos baldes de leitura", async () => {
     comoToken();
     const { GET } = await import("@/app/api/v1/contacts/[id]/avatar/route");
-    // O banco falso não tem `from`: a leitura do contato lança DEPOIS dos tetos, que é o que se mede.
+    // A guarda de contato pessoal (primeiro cliente) acha a ficha. O da rota não tem `from`: a leitura do contato
+    // lança DEPOIS dos tetos, que é o que se mede.
+    const ficha: Record<string, unknown> = {
+      select: () => ficha,
+      eq: () => ficha,
+      maybeSingle: async () => ({ data: { id: "x" }, error: null }),
+    };
+    vi.mocked(createAdminClient).mockReturnValueOnce({ from: () => ficha } as never);
     await GET(comBearer("http://localhost/api/v1/contacts/dddddddd-dddd-4ddd-8ddd-dddddddddddd/avatar"), {
       params: Promise.resolve({ id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd" }),
     }).catch(() => undefined);

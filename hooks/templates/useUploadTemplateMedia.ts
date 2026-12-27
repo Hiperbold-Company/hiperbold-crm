@@ -5,6 +5,9 @@ import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { ApiError, type ApiErrorBody } from "@/lib/api/types";
 import type { MidiaDeTemplate } from "@/lib/templates/midias";
 
+/** O formulário fica travado enquanto sobe: rede parada tem de virar erro, não espera sem fim. */
+const PRAZO_DO_UPLOAD_MS = 120_000;
+
 /**
  * Sobe UMA imagem nova para a Resposta rápida (#2526) — o lado cliente do
  * `POST /api/v1/message-templates/:id/midias`.
@@ -32,6 +35,7 @@ export function useUploadTemplateMedia() {
       const res = await fetch(`/api/v1/message-templates/${args.templateId}/midias`, {
         method: "POST",
         body: form,
+        signal: AbortSignal.timeout(PRAZO_DO_UPLOAD_MS),
       });
       const json = (await res.json()) as Partial<ApiErrorBody> & { data?: { midias: MidiaDeTemplate[] } };
       if (!res.ok || !json.data) {

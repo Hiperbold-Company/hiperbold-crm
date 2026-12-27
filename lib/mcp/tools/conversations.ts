@@ -12,6 +12,7 @@ import {
   countConversationsHandler,
   getConversationHandler,
 } from "@/app/api/v1/conversations/_handler";
+import { atorEhChaveDeIntegracao } from "@/lib/api/recurso-pessoal";
 import { listMessagesHandler } from "@/app/api/v1/messages/_handler";
 import { ApiError } from "@/lib/api/types";
 import { audit } from "@/lib/audit";
@@ -386,7 +387,7 @@ export const crmGetConversationHistory: McpToolDefinition<typeof historyInputSha
     // A conferência é a do `getConversationHandler` — a MESMA que a tela usa
     // —, porque `listMessagesHandler` recebe o uuid da conversa e não devolve
     // `contact_id`. Aqui ela custa uma ida extra ao banco, e só quando há
-    // contato do turno: sem ele, o caminho é idêntico ao de antes.
+    // contato do turno: sem ele, vale o `else` abaixo.
     //
     // ── O `404` NÃO PODE VIRAR ORÁCULO (#2184) ────────────────────────────
     //
@@ -396,8 +397,7 @@ export const crmGetConversationHistory: McpToolDefinition<typeof historyInputSha
     // mesma "linha ausente". Com o 404 subindo, o turno ficava respondendo
     // `404` para um uuid inexistente e `fora_da_conversa` para a conversa do
     // outro cliente: dois estados distintos para o MESMO "não é seu para
-    // ler", e o primeiro deles ainda mudava conforme um campo de contexto
-    // (sem contato do turno, o uuid inexistente segue devolvendo lista vazia).
+    // ler".
     //
     // Por isso o `404` vira a MESMA recusa do cliente de outro contato. O
     // contrato do handler não muda (a rota HTTP continua respondendo `404`),
@@ -430,6 +430,15 @@ export const crmGetConversationHistory: McpToolDefinition<typeof historyInputSha
             "conversa não é seu para ler; siga a conversa com quem está falando.",
         };
       }
+    } else if (atorEhChaveDeIntegracao(ctx.actor)) {
+      // Chave de integração: a conversa de contato pessoal, a que não existe e a de outra
+      // organização respondem o MESMO 404, e a leitura que falha recusa. Só o `listMessagesHandler` não basta:
+      // ele devolve lista vazia para a inexistente e segue quando não consegue ler a marca.
+      await getConversationHandler(
+        ctx.supabase,
+        { organization_id: ctx.organizationId, actor: ctx.actor, requestId: ctx.requestId },
+        input.conversation_id,
+      );
     }
     let result: Awaited<ReturnType<typeof listMessagesHandler>>;
     try {

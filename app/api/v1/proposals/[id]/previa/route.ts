@@ -8,6 +8,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { sePropostasDesligadas } from "@/lib/propostas/porta";
 import { montarPdfDaProposta, type PropostaParaPdf } from "@/lib/propostas/pdf-da-proposta";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
@@ -37,7 +38,8 @@ export async function GET(_req: NextRequest, ctx: Ctx): Promise<Response> {
 
   // `organization_id` vem do cookie (fonte confiável), nunca do path: proposta
   // de outra organização é a MESMA resposta de "não encontrada" que não existe.
-  const { data } = await admin
+  // Lida com a sessão: a RLS (migration 1315) decide se a proposta está à vista de quem pede.
+  const { data } = await (await createClient())
     .from("crm_proposals")
     .select("*")
     .eq("organization_id", authz.org.orgId)

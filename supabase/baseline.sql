@@ -4713,6 +4713,25 @@ GRANT ALL ON TABLE "public"."organizations" TO "anon";
 GRANT ALL ON TABLE "public"."organizations" TO "authenticated";
 GRANT ALL ON TABLE "public"."organizations" TO "service_role";
 
+-- Hiperbold: a leitura da chave do MCP externo sai junto do grant. A decisão mora no bloco da 1317, no fim do
+-- arquivo, que repete isto depois da última coluna; colada aqui, a chave cifrada não volta a ser legível a cada
+-- passada até lá (tests/unit/baseline-nao-constroi-o-que-derruba).
+do $hb_1317_junto_do_grant$
+declare
+  v_colunas text;
+begin
+  select string_agg(format('%I', a.attname), ', ' order by a.attnum)
+    into v_colunas
+    from pg_attribute a
+   where a.attrelid = 'public.organizations'::regclass
+     and a.attnum > 0
+     and not a.attisdropped
+     and a.attname !~ '^mcp_externo_chave_(encrypted|iv|tag)$';
+  revoke select on public.organizations from authenticated, anon;
+  execute format('grant select (%s) on public.organizations to authenticated, anon', v_colunas);
+end
+$hb_1317_junto_do_grant$;
+
 
 
 GRANT ALL ON TABLE "public"."platform_admins" TO "anon";
@@ -40367,12 +40386,7 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 values ('propostas', 'propostas', false, 52428800, array['application/pdf'])
 on conflict (id) do nothing;
 
-drop policy if exists "propostas: leitura por organizacao" on storage.objects;
-create policy "propostas: leitura por organizacao" on storage.objects
-  for select using (
-    bucket_id = 'propostas'
-    and (split_part(name, '/', 1))::uuid in (select public.fn_user_org_ids())
-  );
+-- Sem policy de leitura desde a 1315: o PDF sai pelo servidor, que assina o endereço.
 
 -- Sem policy de escrita: `service_role` ignora RLS (é o papel que faz bypass),
 -- então uma policy aqui seria decorativa — mesmo padrão dos outros buckets do
@@ -131043,6 +131057,322 @@ begin
 end
 $hb_1313_conversations_exclusao$;
 
+-- ---- andamento do caso e proposta seguem a conversa (migration 1315) ----
+do $hb_1315_casos$
+begin
+  perform set_config('lock_timeout', '3s', true);
+  drop policy if exists agent_case_events_segue_o_caso on public.agent_case_events;
+  create policy agent_case_events_segue_o_caso on public.agent_case_events
+    as restrictive for select to authenticated
+    using (
+      organization_id in (select public.fn_orgs_com_visao_total())
+      or exists (
+        select 1 from public.agent_cases k
+         where k.id = agent_case_events.case_id
+           and k.organization_id = agent_case_events.organization_id));
+end
+$hb_1315_casos$;
+
+-- Proposta: basta enxergar o negócio OU a conversa. A que não tem nenhum dos dois é da organização.
+do $hb_1315_propostas$
+begin
+  perform set_config('lock_timeout', '3s', true);
+  drop policy if exists crm_proposals_segue_o_negocio_ou_a_conversa on public.crm_proposals;
+  create policy crm_proposals_segue_o_negocio_ou_a_conversa on public.crm_proposals
+    as restrictive for all to authenticated
+    using (
+      organization_id in (select public.fn_orgs_com_visao_total())
+      or (lead_id is null and conversation_id is null)
+      or exists (
+        select 1 from public.crm_leads l
+         where l.id = crm_proposals.lead_id
+           and l.organization_id = crm_proposals.organization_id)
+      or exists (
+        select 1 from public.conversations c
+         where c.id = crm_proposals.conversation_id
+           and c.organization_id = crm_proposals.organization_id))
+    with check (
+      organization_id in (select public.fn_orgs_com_visao_total())
+      or (lead_id is null and conversation_id is null)
+      or exists (
+        select 1 from public.crm_leads l
+         where l.id = crm_proposals.lead_id
+           and l.organization_id = crm_proposals.organization_id)
+      or exists (
+        select 1 from public.conversations c
+         where c.id = crm_proposals.conversation_id
+           and c.organization_id = crm_proposals.organization_id));
+end
+$hb_1315_propostas$;
+
+do $hb_1315_itens$
+begin
+  perform set_config('lock_timeout', '3s', true);
+  drop policy if exists crm_proposal_items_segue_a_proposta on public.crm_proposal_items;
+  create policy crm_proposal_items_segue_a_proposta on public.crm_proposal_items
+    as restrictive for all to authenticated
+    using (
+      organization_id in (select public.fn_orgs_com_visao_total())
+      or exists (
+        select 1 from public.crm_proposals p
+         where p.id = crm_proposal_items.proposal_id
+           and p.organization_id = crm_proposal_items.organization_id))
+    with check (
+      organization_id in (select public.fn_orgs_com_visao_total())
+      or exists (
+        select 1 from public.crm_proposals p
+         where p.id = crm_proposal_items.proposal_id
+           and p.organization_id = crm_proposal_items.organization_id));
+end
+$hb_1315_itens$;
+
+-- O PDF sai pelo servidor, que assina o endereço (`lib/propostas/storage.ts`): o bucket fica sem leitura da sessão.
+do $hb_1315_pdf$
+begin
+  perform set_config('lock_timeout', '3s', true);
+  drop policy if exists "propostas: leitura por organizacao" on storage.objects;
+end
+$hb_1315_pdf$;
+
+-- ---- aviso da Central segue o que ele aponta (migration 1316) ----
+-- Diz SÓ se o que o aviso aponta ainda existe na organização, para separar "não está à vista de quem lê" de "já
+-- foi apagado": o aviso do que foi apagado continua na lista, para alguém poder resolvê-lo. Quem não é da
+-- organização recebe `true`, que não abre nada. `ficha_do_contato` não é tipo de aviso: pergunta se o contato tem
+-- negócio ou conversa.
+create or replace function public.fn_aviso_aponta_para_algo_que_existe(
+  p_org uuid,
+  p_ref_kind text,
+  p_ref_id uuid
+)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_existe boolean := false;
+begin
+  -- plpgsql, e não sql: guarda o plano entre as chamadas, e a policy chama uma vez por aviso não alcançado. Quem lê
+  -- é conferido só no fim: o caso comum é a ficha existir, e aí a resposta é a mesma para todos.
+  case
+    when p_ref_kind = 'conversation' then
+      v_existe := exists (select 1 from public.conversations c where c.id = p_ref_id and c.organization_id = p_org);
+    when p_ref_kind = 'agent_case' then
+      v_existe := exists (select 1 from public.agent_cases k where k.id = p_ref_id and k.organization_id = p_org);
+    when p_ref_kind = 'proposal' then
+      v_existe := exists (select 1 from public.crm_proposals p where p.id = p_ref_id and p.organization_id = p_org);
+    when p_ref_kind = 'lead' then
+      v_existe := exists (select 1 from public.crm_leads l where l.id = p_ref_id and l.organization_id = p_org);
+    when p_ref_kind = 'followup_enrollment' then
+      v_existe := exists (select 1 from public.followup_enrollments e where e.id = p_ref_id and e.organization_id = p_org);
+    when p_ref_kind = 'appointment' then
+      v_existe := exists (select 1 from public.calendar_appointments a where a.id = p_ref_id and a.organization_id = p_org);
+    when p_ref_kind = 'task' then
+      v_existe := exists (select 1 from public.crm_tasks t where t.id = p_ref_id and t.organization_id = p_org);
+    when p_ref_kind = 'ficha_do_contato' then
+      v_existe := exists (select 1 from public.conversations c where c.contact_id = p_ref_id and c.organization_id = p_org)
+        or exists (select 1 from public.crm_leads l where l.contact_id = p_ref_id and l.organization_id = p_org);
+    else
+      null;
+  end case;
+  return v_existe or p_org not in (select public.fn_user_org_ids());
+end
+$$;
+revoke execute on function public.fn_aviso_aponta_para_algo_que_existe(uuid, text, uuid) from public, anon;
+grant  execute on function public.fn_aviso_aponta_para_algo_que_existe(uuid, text, uuid) to authenticated, service_role;
+
+-- A policy. Quem vê a organização inteira sai na segunda condição; para os demais (o atendente):
+--   . avisos da EMPRESA são de toda a equipe (lista explícita, vigiada pelo invariante desta migration);
+--   . avisos de um CLIENTE seguem a ficha apontada, com a RLS dela. Contato e acompanhamento seguem o negócio ou a
+--     conversa do contato; sem nenhum dos dois, basta o contato;
+--   . o destinatário recebe o aviso dele mesmo quando a ficha não está à sua vista, menos conversa, caso e proposta;
+--   . o que aponta para algo apagado continua na lista;
+--   . tipo desconhecido é de gerente ou acima.
+-- `jailbreak_escalation` e `lgpd_escalation` guardam o id do CONTATO.
+-- A busca da ficha fica na policy, e não numa função por aviso, por custo: assim o escopo de quem lê (papel e modo
+-- de visibilidade, na RLS das fichas) é calculado uma vez por consulta. `(select true ... limit 1)` no lugar de
+-- `exists`: com `exists` o planejador troca a busca por id pela leitura da tabela inteira, sob a RLS dela.
+do $hb_1316_avisos$
+begin
+  perform set_config('lock_timeout', '3s', true);
+  drop policy if exists agent_inbox_items_segue_o_que_aponta on public.agent_inbox_items;
+  create policy agent_inbox_items_segue_o_que_aponta on public.agent_inbox_items
+    as restrictive for select to authenticated
+    using (
+      (para_user_id is null or para_user_id = (select auth.uid()))
+      and (organization_id in (select public.fn_orgs_com_visao_total())
+        or case
+          when ref_kind is null or ref_kind in (
+    'organization', 'plano', 'ai_budget', 'ai_agent', 'ai_provider_credential', 'ai_knowledge_source',
+    'cache_hit_ratio', 'followup_flow', 'followup_flow_pointer', 'job_queue', 'cron_jobs', 'channel_session',
+    'number_health', 'janela_de_envio_fechada', 'agenda_reminder_sender', 'catalog_feed_source',
+    'billing_limite', 'billing_carteira', 'billing_assinatura') then true
+          when ref_kind = 'conversation' then
+            coalesce((select true from public.conversations c
+                     where c.id = agent_inbox_items.ref_id and c.organization_id = agent_inbox_items.organization_id limit 1),
+            not public.fn_aviso_aponta_para_algo_que_existe(organization_id, ref_kind, ref_id))
+          when ref_kind = 'agent_case' then
+            coalesce((select true from public.agent_cases k
+                     where k.id = agent_inbox_items.ref_id and k.organization_id = agent_inbox_items.organization_id limit 1),
+            not public.fn_aviso_aponta_para_algo_que_existe(organization_id, ref_kind, ref_id))
+          when ref_kind = 'proposal' then
+            coalesce((select true from public.crm_proposals p
+                     where p.id = agent_inbox_items.ref_id and p.organization_id = agent_inbox_items.organization_id limit 1),
+            not public.fn_aviso_aponta_para_algo_que_existe(organization_id, ref_kind, ref_id))
+          when para_user_id is not null then true
+          when ref_kind = 'lead' then
+            coalesce((select true from public.crm_leads l
+                     where l.id = agent_inbox_items.ref_id and l.organization_id = agent_inbox_items.organization_id limit 1),
+            not public.fn_aviso_aponta_para_algo_que_existe(organization_id, ref_kind, ref_id))
+          when ref_kind = 'appointment' then
+            coalesce((select true from public.calendar_appointments a
+                     where a.id = agent_inbox_items.ref_id and a.organization_id = agent_inbox_items.organization_id limit 1),
+            not public.fn_aviso_aponta_para_algo_que_existe(organization_id, ref_kind, ref_id))
+          when ref_kind = 'task' then
+            coalesce((select true from public.crm_tasks t
+                     where t.id = agent_inbox_items.ref_id and t.organization_id = agent_inbox_items.organization_id limit 1),
+            not public.fn_aviso_aponta_para_algo_que_existe(organization_id, ref_kind, ref_id))
+          when ref_kind in ('contact', 'jailbreak_escalation', 'lgpd_escalation') then
+            coalesce((select true from public.conversations c
+                     where c.contact_id = agent_inbox_items.ref_id and c.organization_id = agent_inbox_items.organization_id limit 1),
+            (select true from public.crm_leads l
+                        where l.contact_id = agent_inbox_items.ref_id and l.organization_id = agent_inbox_items.organization_id limit 1),
+            not public.fn_aviso_aponta_para_algo_que_existe(organization_id, 'ficha_do_contato', ref_id))
+          when ref_kind = 'followup_enrollment' then
+            coalesce((select coalesce(
+                        (select true from public.conversations c
+                          where c.contact_id = e.contact_id and c.organization_id = e.organization_id limit 1),
+                        (select true from public.crm_leads l
+                          where l.contact_id = e.contact_id and l.organization_id = e.organization_id limit 1),
+                        not public.fn_aviso_aponta_para_algo_que_existe(e.organization_id, 'ficha_do_contato', e.contact_id))
+                       from public.followup_enrollments e
+                      where e.id = agent_inbox_items.ref_id and e.organization_id = agent_inbox_items.organization_id limit 1),
+            not public.fn_aviso_aponta_para_algo_que_existe(organization_id, ref_kind, ref_id))
+          else (select public.fn_is_platform_admin())
+        end));
+end
+$hb_1316_avisos$;
+
+-- Quem, destas pessoas, lê este aviso na Central? Para o que sai sem sessão (push do celular). A pergunta é feita
+-- à PRÓPRIA policy da tabela, como cada pessoa: papel `authenticated` e o `sub` dela, os dois só nesta transação e
+-- devolvidos no fim. Nenhuma regra é repetida aqui. INVOKER porque dentro de `security definer` o Postgres proíbe
+-- trocar de papel. Só o service role executa.
+create or replace function public.fn_quem_alcanca_o_aviso(p_org uuid, p_aviso uuid, p_usuarios uuid[])
+returns setof uuid
+language plpgsql
+volatile
+security invoker
+set search_path = public, pg_temp
+as $$
+declare
+  v_papel text := current_setting('role');
+  v_claims text := current_setting('request.jwt.claims', true);
+  v_claim text := current_setting('request.jwt.claim', true);
+  v_sub text := current_setting('request.jwt.claim.sub', true);
+  v_usuario uuid;
+  v_alcancam uuid[] := '{}';
+begin
+  perform set_config('request.jwt.claim', '', true);
+  perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('role', 'authenticated', true);
+  foreach v_usuario in array coalesce(p_usuarios, '{}') loop
+    perform set_config('request.jwt.claims',
+      jsonb_build_object('sub', v_usuario, 'role', 'authenticated')::text, true);
+    if exists (select 1 from public.agent_inbox_items i where i.id = p_aviso and i.organization_id = p_org) then
+      v_alcancam := v_alcancam || v_usuario;
+    end if;
+  end loop;
+  perform set_config('role', v_papel, true);
+  perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
+  perform set_config('request.jwt.claim', coalesce(v_claim, ''), true);
+  perform set_config('request.jwt.claim.sub', coalesce(v_sub, ''), true);
+  return query select unnest(v_alcancam);
+end
+$$;
+revoke execute on function public.fn_quem_alcanca_o_aviso(uuid, uuid, uuid[]) from public, anon, authenticated;
+grant  execute on function public.fn_quem_alcanca_o_aviso(uuid, uuid, uuid[]) to service_role;
+
+-- ---- a demanda da tarefa é da própria empresa: a função; o gatilho vem depois da coluna (migration 1318) ----
+create or replace function public.fn_crm_tasks_vinculos_da_organizacao()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.lead_id is not null
+     and (tg_op = 'INSERT' or new.lead_id is distinct from old.lead_id or new.organization_id is distinct from old.organization_id)
+     and exists (
+       select 1 from public.crm_leads p
+        where p.id = new.lead_id
+          and p.organization_id is distinct from new.organization_id
+     )
+  then
+    raise exception 'Registro vinculado não encontrado.' using errcode = '23503';
+  end if;
+
+  if new.contact_id is not null
+     and (tg_op = 'INSERT' or new.contact_id is distinct from old.contact_id or new.organization_id is distinct from old.organization_id)
+     and exists (
+       select 1 from public.contacts p
+        where p.id = new.contact_id
+          and p.organization_id is distinct from new.organization_id
+     )
+  then
+    raise exception 'Registro vinculado não encontrado.' using errcode = '23503';
+  end if;
+
+  if new.assigned_to is not null
+     and (tg_op = 'INSERT' or new.assigned_to is distinct from old.assigned_to or new.organization_id is distinct from old.organization_id)
+     and not exists (
+       select 1 from public.user_organizations uo
+        where uo.user_id = new.assigned_to
+          and uo.organization_id = new.organization_id
+          and uo.revoked_at is null
+     )
+  then
+    raise exception 'Registro vinculado não encontrado.' using errcode = '23503';
+  end if;
+
+  if new.recurrence_source_id is not null
+     and (tg_op = 'INSERT' or new.recurrence_source_id is distinct from old.recurrence_source_id or new.organization_id is distinct from old.organization_id)
+     and not exists (
+       select 1 from public.crm_tasks s
+        where s.id = new.recurrence_source_id
+          and s.organization_id = new.organization_id
+          and s.recurrence is not null
+          and s.recurrence_source_id is null
+     )
+  then
+    raise exception 'Registro vinculado não encontrado.' using errcode = '23503';
+  end if;
+
+  if new.followup_enrollment_id is not null
+     and (tg_op = 'INSERT' or new.followup_enrollment_id is distinct from old.followup_enrollment_id or new.organization_id is distinct from old.organization_id)
+     and not exists (
+       select 1 from public.followup_enrollments fe
+        where fe.id = new.followup_enrollment_id
+          and fe.organization_id = new.organization_id
+     )
+  then
+    raise exception 'Registro vinculado não encontrado.' using errcode = '23503';
+  end if;
+  if new.demanda_id is not null
+     and (tg_op = 'INSERT' or new.demanda_id is distinct from old.demanda_id or new.organization_id is distinct from old.organization_id)
+     and exists (
+       select 1 from public.demandas d
+        where d.id = new.demanda_id
+          and d.organization_id is distinct from new.organization_id
+     )
+  then
+    raise exception 'Registro vinculado não encontrado.' using errcode = '23503';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.fn_crm_tasks_vinculos_da_organizacao() from public, anon, authenticated, service_role;
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria
@@ -136792,6 +137122,35 @@ begin
   end loop;
 end
 $hb_1314_grants$;
+
+-- ---- chave do servidor MCP externo fora da sessão (migration 1317) ----
+-- Depois de toda coluna de `organizations`: o grant é coluna a coluna.
+do $hb_1317_grants$
+declare
+  v_colunas text;
+begin
+  perform set_config('lock_timeout', '3s', true);
+  select string_agg(format('%I', a.attname), ', ' order by a.attnum)
+    into v_colunas
+    from pg_attribute a
+   where a.attrelid = 'public.organizations'::regclass
+     and a.attnum > 0
+     and not a.attisdropped
+     and a.attname !~ '^mcp_externo_chave_(encrypted|iv|tag)$';
+  revoke select on public.organizations from authenticated, anon;
+  execute format('grant select (%s) on public.organizations to authenticated, anon', v_colunas);
+end
+$hb_1317_grants$;
+
+-- ---- a demanda da tarefa é da própria empresa: o gatilho (migration 1318) ----
+do $hb_1318_vinculos$
+begin
+  perform set_config('lock_timeout', '3s', true);
+  create or replace trigger trg_crm_tasks_vinculos_da_organizacao
+    before insert or update of lead_id, contact_id, assigned_to, organization_id, recurrence_source_id, followup_enrollment_id, demanda_id on public.crm_tasks
+    for each row execute function public.fn_crm_tasks_vinculos_da_organizacao();
+end
+$hb_1318_vinculos$;
 
 -- ---- avisos da automação ao atendente fora do chat (migration 1271, D-261) ----
 -- Espelho idempotente da 1271; racional no arquivo da migration. Antes do bloco da 1006, que tem de vir depois

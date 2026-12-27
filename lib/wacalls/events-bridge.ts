@@ -15,6 +15,10 @@
 import type pg from 'pg';
 
 import { phoneLookupVariants } from '@/lib/channels/phone-variants';
+import {
+  PRAZO_DA_RESPOSTA_PELO_CRM_MS,
+  lerPrazoDoSilencioManualMinutos,
+} from '@/lib/escalacao/atendimento-manual';
 import { emitAgentActivityForContact } from '@/lib/leads/agent-activity';
 import { motivoDaChamadaEmPortugues } from '@/lib/wacalls/motivo-da-chamada';
 
@@ -51,6 +55,26 @@ export interface WacallsSessionMap {
 const MOTIVO_DO_SILENCIO = 'Ligação de voz em andamento';
 
 /**
+ * O que a ponte precisa lembrar até a ligação acabar, em `conversations.metadata`.
+ * Instantes em segundos (epoch), que o banco compara sem conversão nem fuso:
+ *
+ *  - `ate`: o prazo que a PONTE gravou. É por ele, e não pelo motivo, que o
+ *    desligar reconhece o próprio silêncio: "Assumir" e a resposta do dono trocam
+ *    o prazo por `infinity` sem tocar no motivo;
+ *  - `desde`: quando a ligação calou a IA;
+ *  - `anterior` / `em`: o silêncio que já valia (o atendente que respondeu há dez
+ *    minutos tem uma hora, menor que o teto da ligação) e quando ele nasceu.
+ *
+ * O texto do motivo NÃO entra: é livre, e uma cópia dele aqui seria mais um lugar
+ * com dado de cliente. Silêncio com prazo não é lido pelo motivo em lugar nenhum.
+ */
+const CHAVE_DO_SILENCIO_DA_LIGACAO = 'silencio_da_ligacao';
+
+/** O silêncio em vigor é o que a ponte gravou? Nulo (sem marca, ou marca estragada) = não. */
+const SILENCIO_E_DA_PONTE = (chave: string) =>
+  `to_jsonb(extract(epoch from bot_silenced_until)) = metadata->${chave}::text->'ate'`;
+
+/**
  * Teto do silêncio — anti-morte, não estimativa de duração.
  *
  * `'infinity'` seria o valor "certo" enquanto a ligação vive, e é exatamente o
@@ -76,7 +100,18 @@ async function calarIaDuranteALigacao(
 ): Promise<void> {
   await pool.query(
     `update conversations
-        set bot_silenced_until = ${TETO_DO_SILENCIO},
+        set metadata = (case when jsonb_typeof(metadata) = 'object' then metadata else '{}'::jsonb end)
+              || jsonb_build_object($4::text, case
+                -- 'connected' repetido: renova o prazo e guarda o resto como estava.
+                when bot_silenced_until > now() and ${SILENCIO_E_DA_PONTE('$4')}
+                  then metadata->$4::text || jsonb_build_object('ate', extract(epoch from ${TETO_DO_SILENCIO}))
+                else jsonb_build_object(
+                  'ate', extract(epoch from ${TETO_DO_SILENCIO}),
+                  'desde', extract(epoch from now()),
+                  'anterior', case when bot_silenced_until > now() then extract(epoch from bot_silenced_until) end,
+                  'em', case when bot_silenced_until > now() then extract(epoch from last_handoff_at) end)
+              end),
+            bot_silenced_until = ${TETO_DO_SILENCIO},
             last_handoff_at = now(),
             last_handoff_reason = $3,
             updated_at = now()
@@ -85,26 +120,79 @@ async function calarIaDuranteALigacao(
         -- teto, e escrever por cima devolveria à IA uma conversa que uma pessoa
         -- tinha tomado para si de propósito. Mesma regra de atendimento-manual.
         and (bot_silenced_until is null or bot_silenced_until < ${TETO_DO_SILENCIO})`,
-    [organizationId, contactId, MOTIVO_DO_SILENCIO],
+    [organizationId, contactId, MOTIVO_DO_SILENCIO, CHAVE_DO_SILENCIO_DA_LIGACAO],
   );
 }
 
+/** Um instante da marca: só número vira data; qualquer outra coisa é "não há". */
+const INSTANTE_DA_MARCA = (campo: string) =>
+  `case when jsonb_typeof(a.marca->'${campo}') = 'number' then to_timestamp((a.marca->>'${campo}')::float8) end`;
+
+/**
+ * Desligou: desfaz o silêncio que ESTA ponte gravou, e só ele. Se o prazo em vigor
+ * já não é o dela, alguém assumiu, respondeu como dono ou devolveu a conversa à IA
+ * no meio da ligação: a marca sai e o silêncio fica como está.
+ *
+ * Sendo o dela, vale o maior entre o que restar do silêncio anterior e o da última
+ * fala de gente durante a ligação. Essa fala não grava silêncio nenhum quando é mais
+ * curta que o teto daqui, então o prazo dela é contado agora, a partir da mensagem.
+ * "Fala de gente" é a definição de `fn_conversa_devolver_se_parada`.
+ *
+ * Com outra ligação do mesmo contato ainda conectada, nada muda: quem devolve é a
+ * última a terminar.
+ */
 async function devolverAVozDaIa(
   pool: pg.Pool,
   organizationId: string,
   contactId: string,
 ): Promise<void> {
+  const { rows } = await pool.query<{ settings: unknown }>(`select settings from organizations where id = $1`, [
+    organizationId,
+  ]);
   await pool.query(
-    // Só desfaz o que ESTA ponte fez. Sem o predicado do motivo, desligar o
-    // telefone devolveria à IA uma conversa que um atendente tinha assumido no
-    // meio da ligação — silêncio de outro dono, apagado por engano.
-    `update conversations
-        set bot_silenced_until = null,
-            last_handoff_at = null,
-            last_handoff_reason = null,
+    `with a as (
+       select id, metadata->$3::text as marca, ${SILENCIO_E_DA_PONTE('$3')} as da_ponte
+         from conversations
+        where organization_id = $1 and contact_id = $2
+          and jsonb_typeof(metadata) = 'object' and metadata ? $3::text
+          and not exists (
+            select 1 from voice_calls v
+             where v.organization_id = $1 and v.contact_id = $2 and v.status = 'connected')
+        for no key update
+     ), r as (
+       select a.id, a.da_ponte, greatest(${INSTANTE_DA_MARCA('anterior')}, fala.ate) as ate,
+              greatest(${INSTANTE_DA_MARCA('em')}, fala.em) as em
+         from a
+         left join lateral (
+           select max(m.created_at) as em,
+                  max(m.created_at + (case when m.sent_via = 'external_device' then $4::float8 else $5::float8 end)
+                    * interval '1 millisecond') as ate
+             from messages m
+            where m.organization_id = $1 and m.conversation_id = a.id and m.direction = 'outbound'
+              and m.created_at >= ${INSTANTE_DA_MARCA('desde')}
+              and (m.sent_via in ('user', 'crm', 'external_device') or m.sent_on_behalf_of_user_id is not null)
+              and m.type not in ('reaction', 'system')
+              and coalesce(m.metadata->>'historico_importado', '') <> 'true'
+              and coalesce(m.metadata->>'resposta_automatica_do_app', '') <> 'true'
+         ) fala on true
+     )
+     update conversations c
+        set metadata = c.metadata - $3::text,
+            bot_silenced_until = case when r.da_ponte is not true then c.bot_silenced_until
+                                      when r.ate > now() then r.ate end,
+            last_handoff_at = case when r.da_ponte is not true then c.last_handoff_at
+                                   when r.ate > now() then r.em end,
+            last_handoff_reason = case when r.da_ponte is not true then c.last_handoff_reason end,
             updated_at = now()
-      where organization_id = $1 and contact_id = $2 and last_handoff_reason = $3`,
-    [organizationId, contactId, MOTIVO_DO_SILENCIO],
+       from r
+      where c.id = r.id and c.organization_id = $1`,
+    [
+      organizationId,
+      contactId,
+      CHAVE_DO_SILENCIO_DA_LIGACAO,
+      lerPrazoDoSilencioManualMinutos(rows[0]?.settings) * 60_000,
+      PRAZO_DA_RESPOSTA_PELO_CRM_MS,
+    ],
   );
 }
 
@@ -414,9 +502,18 @@ async function handleCallEnded(
 
   // Desligou: a IA volta a falar. Antes de qualquer outra coisa — se a linha
   // abaixo falhar, o pior desfecho é um aviso que não nasceu, não uma conversa
-  // que ficou muda.
+  // que ficou muda. E a falha DAQUI não leva junto o aviso de chamada perdida nem
+  // a linha do tempo: o silêncio tem teto e vence sozinho.
   if (row.contact_id) {
-    await devolverAVozDaIa(pool, sess.organizationId, row.contact_id);
+    try {
+      await devolverAVozDaIa(pool, sess.organizationId, row.contact_id);
+    } catch (err) {
+      log.error('wacalls: o silêncio da ligação não foi desfeito', {
+        organization_id: sess.organizationId,
+        contact_id: row.contact_id,
+        error: (err instanceof Error ? err.message : String(err)).slice(0, 200),
+      });
+    }
   }
 
   // Perdida = RECEBIDA e nunca atendida. `end_reason` do upstream não distingue

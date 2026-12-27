@@ -45,6 +45,7 @@ const {
 } = await import("@/lib/mcp/tools/agendamento");
 const handlers = await import("@/app/api/v1/agenda/agendamentos/_handler");
 const { ApiError } = await import("@/lib/api/types");
+const { logger } = await import("@/lib/logger");
 
 // O dublê do client existe só para satisfazer o contrato: `horariosLivresDaOrg` está
 // mockada, então nada aqui toca banco. `as never` NÃO servia — `never` não é atribuível
@@ -730,5 +731,50 @@ describe("idempotência da marcação", () => {
       idempotencyKey: "00000000-0000-4000-8000-0000000000cc",
       sourceJobId: "00000000-0000-4000-8000-0000000000bb",
     });
+  });
+});
+
+describe("erro 500 ou maior capturado pela ferramenta", () => {
+  const integracao: McpContext = { ...ctx, actor: { type: "api_token", id: "tok-1", role: "agent" } };
+  const cancelar = async (contexto: McpContext) =>
+    (await crmCancelAppointment.handler({ appointment_id: "a-1", reason: "cliente pediu" }, contexto)) as {
+      cancelado: boolean;
+      motivo: string;
+      mensagem: string;
+    };
+  let erros: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    erros = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+  });
+  afterEach(() => erros.mockRestore());
+
+  it("a integração recebe o request_id, e a causa vai ao log do servidor", async () => {
+    vi.mocked(handlers.cancelarAgendamentoHandler).mockRejectedValue(
+      new ApiError(500, "internal_error", undefined, "req-1", "conexão recusada"),
+    );
+    const r = await cancelar(integracao);
+    expect(r).toMatchObject({ cancelado: false, motivo: "internal_error" });
+    expect(r.mensagem).toMatch(/^não consegui completar agora\..*request_id req-1/);
+    expect(r.mensagem).not.toContain("conexão recusada");
+    expect(erros).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ onde: "crm_cancel_appointment", request_id: "req-1", error: "conexão recusada" }),
+    );
+  });
+
+  it("o agente de IA não recebe o código (repetiria ao cliente), mas o log sai", async () => {
+    vi.mocked(handlers.cancelarAgendamentoHandler).mockRejectedValue(
+      new ApiError(503, "internal_error", undefined, "req-1", "conexão recusada"),
+    );
+    expect((await cancelar(ctx)).mensagem).not.toContain("req-1");
+    expect(erros).toHaveBeenCalledTimes(1);
+  });
+
+  it("recusa de negócio (abaixo de 500) não registra erro nem muda a resposta", async () => {
+    vi.mocked(handlers.cancelarAgendamentoHandler).mockRejectedValue(
+      new ApiError(409, "agenda_ja_cancelado", undefined, "req-1"),
+    );
+    expect((await cancelar(integracao)).mensagem).not.toContain("req-1");
+    expect(erros).not.toHaveBeenCalled();
   });
 });

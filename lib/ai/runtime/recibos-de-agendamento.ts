@@ -61,6 +61,22 @@ export function extrairRecibosDeAgendamento(resultado: unknown): ReciboDeAgendam
   return recibos.success ? recibos.data : [];
 }
 
+/**
+ * O id da reserva que uma mutação CANCELOU de fato, ou `null`. Não vira evidência para a
+ * revisão da fala; só diz que aquela mutação terminou e qual reserva deixou de valer.
+ */
+export function cancelamentoComprovado(resultado: unknown): string | null {
+  const r = z
+    .object({
+      cancelado: z.literal(true),
+      resultado_incerto: z.boolean().optional(),
+      error: z.unknown().optional(),
+      compromisso: z.object({ id: z.uuid(), status: z.literal("cancelled") }),
+    })
+    .safeParse(resultado);
+  return r.success && r.data.error === undefined && !r.data.resultado_incerto ? r.data.compromisso.id : null;
+}
+
 const linhaSchema = reciboSchema.and(
   z.object({
     organization_id: z.uuid(),

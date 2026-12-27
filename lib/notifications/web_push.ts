@@ -51,6 +51,34 @@ async function membrosAtivos(
 }
 
 /**
+ * De `membros`, quem lê este aviso na Central. Quem decide é a policy da tabela, avaliada como cada pessoa por
+ * `fn_quem_alcanca_o_aviso` (migration 1316) — a regra não é repetida aqui. Sem resposta do banco, só gerente ou
+ * acima recebe: o aviso leva nome de cliente, e o atendente pode não ser o dele.
+ */
+async function quemAlcancaOAviso(
+  admin: Admin,
+  organizationId: string,
+  avisoId: string,
+  membros: ReadonlySet<string>,
+): Promise<Set<string>> {
+  const { data, error } = await admin.rpc("fn_quem_alcanca_o_aviso", {
+    p_org: organizationId,
+    p_aviso: avisoId,
+    p_usuarios: [...membros],
+  });
+  if (error || !Array.isArray(data)) {
+    logger.warn("push_alcance_do_aviso_falhou", {
+      organization_id: organizationId,
+      item_id: avisoId,
+      detail: error?.message ?? "resposta sem lista",
+    });
+    const gestores = await membrosAtivos(admin, organizationId, "manager");
+    return new Set([...membros].filter((id) => gestores?.has(id)));
+  }
+  return new Set(data as string[]);
+}
+
+/**
  * Quem DESLIGOU o push desta categoria (`push_por_categoria` no metadata da
  * pessoa, `./push-por-categoria.ts`). Uma leitura por pessoa distinta. Leitura
  * que falha conta como ligada: perder um aviso por falha de leitura é pior que
@@ -99,6 +127,7 @@ async function enviarAsInscricoes(
   payload: PushPayload,
   papelMinimo?: Role,
   categoria?: NotifyCategory,
+  avisoDaCentral?: string,
 ): Promise<{ sent: number; gone: number }> {
   // `endpointDePushPermitido` (Hiperbold, D-097): além do host conhecido, só
   // https na porta padrão e sem credencial na URL — vale para linha antiga também.
@@ -110,6 +139,16 @@ async function enviarAsInscricoes(
   if (!membros) return NADA;
   let rows = conhecidas.filter((i) => membros.has(i.user_id));
   if (rows.length === 0) return NADA;
+  if (avisoDaCentral) {
+    const alcancam = await quemAlcancaOAviso(
+      admin,
+      organizationId,
+      avisoDaCentral,
+      new Set(rows.map((r) => r.user_id)),
+    );
+    rows = rows.filter((r) => alcancam.has(r.user_id));
+    if (rows.length === 0) return NADA;
+  }
   if (categoria) {
     const desligaram = await quemDesligouACategoria(
       admin,
@@ -160,6 +199,8 @@ export type DestinoDoPush = {
   papelMinimo?: Role;
   /** A categoria do aviso: quem desligou o push dela não recebe. Ausente = sai para todos. */
   categoria?: NotifyCategory;
+  /** O aviso da Central (`agent_inbox_items.id`) que originou o push: só recebe quem o lê na Central. */
+  avisoDaCentral?: string;
 };
 
 /** Push às inscrições da organização — ou só às de `soUsuario`, e só a quem alcança `papelMinimo`. */
@@ -188,6 +229,7 @@ export async function enviarPushDaOrg(
     payload,
     quem.papelMinimo,
     quem.categoria,
+    quem.avisoDaCentral,
   );
 }
 

@@ -10,6 +10,7 @@
  * (além do mcp.tool_called que o server core já emite). Cross-org negado: fn
  * guard INB-06a (assign) e filtro organization_id explícito (tags).
  */
+import { FalhaInternaError } from "@/lib/mcp/falha-interna";
 import { z } from "zod";
 
 import { recusaPessoalNaEscrita } from "@/app/api/v1/leads/_handler";
@@ -82,7 +83,7 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
       .eq("id", parsed.conversation_id)
       .eq("organization_id", ctx.organizationId)
       .maybeSingle();
-    if (convErr) throw new Error(convErr.message);
+    if (convErr) throw new FalhaInternaError(convErr.message);
     if (!conv) throw new Error("conversation_not_found");
 
     const currentOwner = conv.assigned_to_user_id ?? null;
@@ -122,7 +123,7 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
       p_enforce_expected: true,
       p_source_job_id: ctx.sourceJobId ?? null,
     });
-    if (assignErr) throw new Error(assignErr.message);
+    if (assignErr) throw new FalhaInternaError(assignErr.message);
     if (!Array.isArray(rows) || rows.length === 0) {
       // 0 rows = perdeu o optimistic lock. Re-lê: se o dono já é o alvo, foi a
       // corrida idêntica (sibling aplicou) ⇒ idempotente. Senão, outro assign
@@ -210,7 +211,7 @@ export const crmManageTags: McpToolDefinition<typeof tagsInputShape> = {
           .eq("id", input.target_id)
           .eq("organization_id", ctx.organizationId)
           .maybeSingle();
-        if (negocioErr) throw new Error(negocioErr.message);
+        if (negocioErr) throw new FalhaInternaError(negocioErr.message);
         contatoDoAlvo = (negocio as { contact_id?: string | null } | null)?.contact_id ?? null;
       }
       await recusaPessoalNaEscrita(

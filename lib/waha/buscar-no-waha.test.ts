@@ -51,14 +51,22 @@ describe("buscarNoWaha", () => {
     expect(recebidos.map((r) => r.quem)).toEqual(["waha", "waha"]);
   });
 
+  it.each([301, 302, 303])("%i num POST volta como está: virar GET daria 200 sem a mensagem ter saído", async (codigo) => {
+    const res = await buscarNoWaha(`${urlWaha}/${codigo}/fim`, { method: "POST", body: "{}", headers: CHAVE });
+    expect([res.ok, res.status]).toEqual([false, codigo]);
+    expect(recebidos.map((r) => r.metodo)).toEqual(["POST"]);
+  });
+
   it.each([
+    [307, "POST"],
+    [308, "POST"],
     [302, "GET"],
     [303, "GET"],
-    [307, "POST"],
-  ])("%i no próprio WAHA segue com a chave; o POST vira %s, como no fetch padrão", async (codigo, metodo) => {
-    const res = await buscarNoWaha(`${urlWaha}/${codigo}/fim`, { method: "POST", body: "{}", headers: CHAVE });
+  ])("%i num %s, no próprio WAHA, segue com a chave e o mesmo método", async (codigo, method) => {
+    const body = method === "POST" ? "{}" : undefined;
+    const res = await buscarNoWaha(`${urlWaha}/${codigo}/fim`, { method, body, headers: CHAVE });
     expect(await res.text()).toBe("ok");
-    expect(recebidos[1]).toEqual({ quem: "waha", metodo, url: "/fim", chave: "k" });
+    expect(recebidos[1]).toEqual({ quem: "waha", metodo: method, url: "/fim", chave: "k" });
   });
 
   it("http para https no mesmo nome segue com a chave; para de seguir em três saltos", async () => {
