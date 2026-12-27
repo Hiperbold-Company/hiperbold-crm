@@ -1126,7 +1126,9 @@ async function handle(req: NextRequest): Promise<Response> {
           .from("automacao_avisos_enviados")
           .delete()
           .lt("created_at", antesDe)
-          .select("impressao")
+          // As colunas da ordem vão no `select`: num DELETE o PostgREST ordena o que ele devolve, e responde
+          // "column does not exist" à que ficar de fora.
+          .select("created_at, organization_id, impressao")
           // Ordem total: as grafias de um mesmo aviso nascem com o mesmo carimbo.
           .order("created_at")
           .order("organization_id")
