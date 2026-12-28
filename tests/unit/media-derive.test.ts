@@ -41,4 +41,10 @@ describe("deriveMediaText", () => {
     }));
     expect(out.length).toBe(8000);
   });
+  it("o corte não deixa meio emoji no fim", async () => {
+    const out = await deriveMediaText("document", Buffer.from([1]), "application/pdf", deps({
+      extractPdf: vi.fn(async () => `${"a".repeat(7999)}😀`),
+    }));
+    expect(out).toBe("a".repeat(7999));
+  });
 });

@@ -332,7 +332,8 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
       .eq("organization_id", msg.organization_id)
       .filter("body", "isdistinct", MENSAGEM_REDIGIDA)
       .select("id");
-    if (erroDaGravacao) return { consumer_key, status: "error", detail: erroDaGravacao.message };
+    // Lança para cair no catch: é ele que marca `failed` na última tentativa.
+    if (erroDaGravacao) throw new Error(erroDaGravacao.message);
     if (!gravados || gravados.length === 0) {
       return { consumer_key, status: "skipped", detail: "message_redacted" };
     }
@@ -410,6 +411,10 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
         msg.media_mime ?? "application/octet-stream",
         DEPS_DE_EXTRACAO_LOCAL,
       );
+      // Fonte mal mapeada: o PDF "tem" texto, mas é só caractere nulo. Vale o mesmo que não ter.
+      if (textoLocal && !textoLocal.replaceAll("\u0000", "").trim()) {
+        throw new PdfExtractError("o texto extraído do PDF é vazio", undefined, "sem_texto");
+      }
       return (await gravarDerivado(textoLocal)) ?? { consumer_key, status: "ok" };
     }
 
@@ -844,10 +849,8 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
       } catch {
         return { consumer_key, status: "error", detail: "failed_status_update_failed" };
       }
-      await avisar(
-        msg.organization_id, rotuloDoTipo, motivo,
-        "Peça o arquivo com texto selecionável ou o conteúdo escrito na conversa.",
-      );
+      // Sem aviso na Central: é comum, não há o que consertar, e ocuparia a única vaga de
+      // `midia_nao_lida` da organização, calando um aviso de credencial.
       return { consumer_key, status: "skipped", detail: "pdf_sem_texto" };
     }
     if (err instanceof TranscriptionTooLargeError) {

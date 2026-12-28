@@ -471,9 +471,27 @@ describe("deriveMessageMedia", () => {
     const r = await deriveMessageMedia(eventRow(0));
 
     expect(r).toMatchObject({ status: "skipped", detail: "pdf_sem_texto" });
+    // Não ocupa a única vaga de aviso de mídia da organização.
+    expect(inboxInsertMock).not.toHaveBeenCalled();
     expect(updateEqMock).toHaveBeenCalledWith(
       expect.objectContaining({ media_derived_text: MARCADOR_NAO_LIDA, media_derived_status: "failed" }),
     );
+  });
+
+  it("PDF cujo texto é só caractere nulo conta como sem texto, nunca como lido", async () => {
+    messageRow.type = "document";
+    messageRow.media_mime = "application/pdf";
+    vi.mocked(deriveMediaText).mockResolvedValue("\u0000 \u0000\n");
+
+    expect(await deriveMessageMedia(eventRow(0))).toMatchObject({ detail: "pdf_sem_texto" });
+    expect(updateEqMock).not.toHaveBeenCalledWith(expect.objectContaining({ media_derived_status: "ready" }));
+  });
+
+  it("gravação recusada pelo banco chega a estado terminal na última tentativa", async () => {
+    updateError = { message: "unsupported Unicode escape sequence" };
+
+    expect((await deriveMessageMedia(eventRow(4))).status).toBe("error");
+    expect(updateEqMock).toHaveBeenCalledWith(expect.objectContaining({ media_derived_status: "failed" }));
   });
 
   it("PDF que falhou por outro motivo continua sendo tentado de novo", async () => {
