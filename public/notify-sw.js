@@ -44,6 +44,37 @@ function lendoAConversa(cliente, conversa) {
   }
 }
 
+/*
+ * Há um Modo TV aberto neste navegador? A TV fica à vista de todos. Pela URL da
+ * janela e pela trava que a TV segura (`lib/notifications/tv-aberta.ts`): nem
+ * todo navegador atualiza a URL do cliente numa navegação interna.
+ */
+async function tvAberta() {
+  try {
+    const clientes = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const pelaUrl = clientes.some((c) => {
+      const url = new URL(c.url);
+      return url.pathname === "/app/metrics" && url.searchParams.get("modo") === "tv";
+    });
+    if (pelaUrl) return true;
+  } catch {
+    // sem a lista de janelas, resta a trava
+  }
+  try {
+    const travas = await self.navigator.locks.query();
+    return travas.held.some((t) => t.name === "modo-tv-aberto");
+  } catch {
+    return false;
+  }
+}
+
+const AVISO_NEUTRO = { pt: "Novo aviso", es: "Nuevo aviso", en: "New notice", tr: "Yeni bildirim", zh: "新通知" };
+
+function avisoNeutro() {
+  const lingua = String((self.navigator && self.navigator.language) || "").slice(0, 2).toLowerCase();
+  return AVISO_NEUTRO[lingua] || AVISO_NEUTRO.pt;
+}
+
 /* Para onde vai o clique: a janela do app em foco, senão a visível, senão qualquer uma. */
 function escolherJanela(clientes) {
   const doApp = clientes.filter(janelaDoApp);
@@ -86,8 +117,10 @@ self.addEventListener("push", (event) => {
       } catch {
         // payload não-JSON: aviso padrão
       }
-      const titulo = (typeof data.title === "string" && data.title) || PADRAO.title;
-      const corpo = typeof data.body === "string" ? data.body : "";
+      // Com a TV aberta: calado, sem nome, mensagem nem foto.
+      const tv = await tvAberta();
+      const titulo = tv ? avisoNeutro() : (typeof data.title === "string" && data.title) || PADRAO.title;
+      const corpo = !tv && typeof data.body === "string" ? data.body : "";
       // Tag vazia com `renotify` lança — e aí nenhuma notificação aparece.
       const tag = (typeof data.tag === "string" && data.tag) || PADRAO.tag;
       // Com o app à vista, a página já mostrou o aviso de mesma tag e tocou o
@@ -108,9 +141,9 @@ self.addEventListener("push", (event) => {
         await self.registration.showNotification(titulo, {
           body: corpo,
           tag,
-          icon: data.icon || undefined,
-          silent: aVista,
-          renotify: !aVista,
+          icon: (!tv && data.icon) || undefined,
+          silent: aVista || tv,
+          renotify: !aVista && !tv,
           data: { href: data.href || PADRAO.href },
         });
       } catch {

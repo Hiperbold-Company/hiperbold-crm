@@ -109,6 +109,23 @@ describe("entregarAviso", () => {
     expect(vi.mocked(emitNotification).mock.calls.at(-1)![0]).toMatchObject({ title: "Novo aviso", body: "", icon: undefined });
   });
 
+  it("Modo TV aberto em outra aba do navegador: a bandeja sai sem nome nem mensagem", async () => {
+    vi.stubGlobal(
+      "navigator",
+      Object.create(window.navigator, { locks: { value: { query: async () => ({ held: [{ name: "modo-tv-aberto" }] }) } } }),
+    );
+    entregarAviso({
+      category: "message",
+      kind: "message_inbound",
+      title: "Maria Souza",
+      body: "oi",
+      icon: "https://avatar",
+      conteudo: "nome_e_previa",
+    });
+    await vi.waitFor(() => expect(emitNotification).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(emitNotification).mock.calls.at(-1)![0]).toMatchObject({ title: "Novo aviso", body: "", icon: undefined });
+  });
+
   it("modo 'nome': a bandeja mostra o título e o corpo sem prévia, nunca o corpo", async () => {
     entregarAviso({
       category: "mention",

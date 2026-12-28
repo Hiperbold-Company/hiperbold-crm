@@ -2,6 +2,7 @@ import { NOTIFY_KINDS, type NotifyKind } from "./kinds";
 import { areAlertsEnabled, getPermission } from "./permission";
 import { ensureNotifyServiceWorker } from "./service_worker";
 import { playSound, type SoundId } from "./sounds";
+import { tvNestaAba } from "./tv-aberta";
 
 const BODY_MAX = 140;
 
@@ -43,6 +44,8 @@ function absUrl(path: string): string {
  */
 export function emitNotification(input: EmitNotificationInput): void {
   if (typeof window === "undefined") return;
+  // Modo TV aberto: nem aviso nem som.
+  if (tvNestaAba()) return;
   const perm = getPermission();
   const enabled = areAlertsEnabled();
   if (!input.force && !enabled) return;

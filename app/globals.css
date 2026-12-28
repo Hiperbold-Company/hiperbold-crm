@@ -6827,6 +6827,13 @@
 }
 /* redesign: agenda — fim ─────────────────────── */
 
+/* Modo TV do Desempenho: os avisos que saltam no canto levam o nome e a mensagem do
+   cliente, e a TV fica à vista de todos. Quem fecha a TV só reencontra o aviso que não tem
+   prazo; por isso o de empresa trocada em outra aba aparece dentro da própria TV. */
+body:has([data-modo-tv]) [data-sonner-toaster] {
+  display: none !important;
+}
+
 /* redesign: metricas ───────────────────────────────
    Desempenho e Agentes de IA no visual do protótipo v49 (Metricas.dc.html,
    MetricasCelular.dc.html, AgentesIA.dc.html). As peças levam `data-rd-metricas`
@@ -6979,6 +6986,7 @@
 
 /* ---- Painéis (áreas de gráfico e listas) e a meta do mês --------------- */
 [data-redesign="ligado"] [data-rd-metricas="painel"],
+[data-redesign="ligado"] [data-rd-metricas="tv-painel"],
 [data-redesign="ligado"] [data-rd-metricas="meta"] {
   border-color: var(--color-border);
   border-radius: 12px;
