@@ -8,6 +8,14 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.35.10] — 2026-12-28
+
+### Corrigido
+
+- **O mesmo áudio enviado a muitos contatos é transcrito uma vez só** Quando alguém enviava o mesmo áudio a vários contatos, cada cópia era transcrita de novo e descontada dos tokens do plano.
+  Agora o sistema reconhece o áudio idêntico já transcrito nos últimos 7 dias e reaproveita o texto, sem novo desconto. O texto
+  continua aparecendo em todas as conversas, e nada é compartilhado entre empresas.
+
 ## [2.35.9] — 2026-12-28
 
 ### Adicionado
@@ -16488,7 +16496,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.9...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.10...HEAD
+[2.35.10]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.9...v2.35.10
 [2.35.9]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.8...v2.35.9
 [2.35.8]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.7...v2.35.8
 [2.35.7]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.6...v2.35.7
