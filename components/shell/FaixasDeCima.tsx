@@ -16,7 +16,9 @@ export const VARIAVEL_DAS_FAIXAS = "--faixas-de-cima";
  *
  * Quem lê `--faixas-de-cima`: a casca (`AppShell`), o `TopBar` e a `Sidebar`
  * (que grudam abaixo delas em vez de passar por baixo), a grade do Inbox e a
- * conversa em tela cheia do celular (`colunasDoCelular`).
+ * conversa em tela cheia do celular (`colunasDoCelular`). Toda tela
+ * de altura calculada a partir de `100dvh` também desconta: quadro do funil,
+ * casos, cadências e os editores de fluxo.
  *
  * O invólucro é `sticky top-0` porque um sticky só gruda dentro da caixa do
  * pai: as faixas sozinhas, dentro deste `<div>` da altura delas, passariam a
