@@ -43,6 +43,16 @@ describe.each(routes)('busca de %s',(_,get)=>{
   expect(rpc).not.toHaveBeenCalled();
  });
 });
+it('busca de contato diz quantos contatos têm cada etiqueta, sem mudar a lista de nomes',async()=>{
+ const longa='x'.repeat(40);
+ rpc.mockResolvedValue({data:{total:4,items:[
+  {...row,tag:'VIP',uso_em_contatos:3},{...row,tag:'só conversa',uso_em_conversas:9},
+  {...row,tag:longa+'a',uso_em_contatos:1},{...row,tag:longa+'b',uso_em_contatos:2},
+ ]},error:null});
+ const corpo=await (await contacts(new NextRequest('http://x?busca=v'))).json();
+ expect(corpo.data).toEqual(['vip','só conversa',longa]);
+ expect(corpo.meta.uso_em_contatos).toEqual({vip:3,'só conversa':0,[longa]:3});
+});
 it('gerência informa total verdadeiro e desloca a página 8',async()=>{
  const response=await vocabulary(new NextRequest('http://x?page=8&busca='));
  const data=await response.json();expect(data.meta.total).toBe(717);expect(data.meta.page).toBe(8);

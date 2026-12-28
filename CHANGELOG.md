@@ -8,6 +8,21 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.36.0] — 2026-12-28
+
+### Adicionado
+
+- **Campanhas avisam quando a etiqueta do público não existe** Em Nova campanha e Editar campanha, se uma etiqueta digitada no público não existir na empresa, aparece um aviso embaixo do campo. Se a etiqueta existir mas nenhum contato a tiver, o aviso diz isso. São conferidas até 10 etiquetas por campo, e ele só informa: não impede salvar. Além disso, escrever a etiqueta com letra maiúscula agora encontra os mesmos contatos: "VIP" passa a achar quem tem "vip". Por isso, vale conferir a contagem dos rascunhos que usam etiqueta com maiúscula, porque o público deles pode mudar. Não é preciso mudar nada para atualizar.
+
+- **Modo TV no Desempenho, com a meta, o ranking e o dia de hoje** O Desempenho ganhou o botão "Modo TV": uma tela cheia para deixar na TV da equipe, com a meta do mês, o ranking de vendedores e os números de hoje (vendas, valor vendido, negócios criados e movimentações de etapa). Os números são os mesmos do Desempenho, na moeda e no fuso da empresa, e cada pessoa vê só o que já vê lá: quem atende e só enxerga os próprios negócios não vê os valores dos colegas nem a meta da empresa. A tela se atualiza sozinha a cada minuto e, se uma leitura falhar, mantém os últimos números e diz de que hora eles são. Se a sessão terminar, o acesso for retirado ou a empresa ativa mudar em outra aba, os números saem da tela e ela explica o que houve. Nenhum nome de cliente aparece nela: enquanto está aberta, os avisos do CRM não aparecem nem tocam nela, e as notificações que o navegador do aparelho receber saem sem nome nem mensagem. Notificações de outros programas ou de outro aparelho ligado à mesma TV não são controladas pelo CRM. Para sair, use Esc ou o botão "Sair". Não é preciso mudar nada na instalação.
+
+- **A caixa de publicar o agente de IA mostra o que muda** Ao publicar um agente de IA, a caixa de confirmação agora mostra, pelo nome, tudo o que muda em
+  relação à versão que está atendendo: instruções, modelo, horários, funis, materiais, capacidades,
+  lembretes e os demais ajustes. Se o rascunho mudar enquanto a caixa está aberta, nada é publicado e
+  ela mostra o conteúdo novo para você conferir. Rascunho preparado por um aplicativo conectado passa a
+  avisar na Central. Duplicar um agente, aplicar uma proposta de melhoria ou salvar um rascunho novo agora
+  mantém os ajustes de imagem e vídeo da versão de origem.
+
 ## [2.35.9] — 2026-12-28
 
 ### Adicionado
@@ -16491,7 +16506,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.9...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.36.0...HEAD
+[2.36.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.9...v2.36.0
 [2.35.9]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.8...v2.35.9
 [2.35.8]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.7...v2.35.8
 [2.35.7]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.6...v2.35.7

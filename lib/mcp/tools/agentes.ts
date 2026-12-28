@@ -21,6 +21,7 @@ import {
   publicarVersaoDoAgente,
   type DepsDeAgentes,
 } from "@/lib/ai/agents/administracao";
+import { IMPRESSAO_RX } from "@/lib/ai/agents/mesmo-rascunho";
 import { ApiError } from "@/lib/api/types";
 
 import type { McpContext, McpToolDefinition } from "../types";
@@ -122,7 +123,27 @@ export const crmCreateAiAgentVersion: McpToolDefinition<typeof createVersionShap
   handler: async (input, ctx) => criarVersaoDoAgente(await dependencias(ctx, true), input.agent_id, input.version),
 };
 
-const publishShape = { agent_id: z.string().uuid(), version_id: z.string().uuid() };
+const publishShape = {
+  agent_id: z.string().uuid(),
+  version_id: z.string().uuid(),
+  impressao: z
+    .string()
+    .regex(IMPRESSAO_RX)
+    .optional()
+    .describe(
+      "Opcional: a `impressao` que crm_get_ai_agent devolveu para esta versão. Enviada, só publica se o conteúdo " +
+        "ainda for o que você leu; senão recusa com rascunho_mudou.",
+    ),
+  versao_no_ar: z
+    .string()
+    .uuid()
+    .nullable()
+    .optional()
+    .describe(
+      "Opcional: o `published_version_id` do agente que você leu (null = nenhuma versão no ar). Enviado, só " +
+        "publica se ele ainda for o mesmo; senão recusa com versao_no_ar_mudou.",
+    ),
+};
 
 export const crmPublishAiAgentVersion: McpToolDefinition<typeof publishShape> = {
   name: "crm_publish_ai_agent_version",
@@ -134,7 +155,11 @@ export const crmPublishAiAgentVersion: McpToolDefinition<typeof publishShape> = 
   category: "write",
   requiresRole: "admin",
   requiresScope: "mcp:write",
-  handler: async (input, ctx) => publicarVersaoDoAgente(await dependencias(ctx, false), input.agent_id, input.version_id),
+  handler: async (input, ctx) =>
+    publicarVersaoDoAgente(await dependencias(ctx, false), input.agent_id, input.version_id, {
+      impressao: input.impressao,
+      versaoNoAr: input.versao_no_ar,
+    }),
 };
 
 const pauseShape = { agent_id: z.string().uuid() };

@@ -8,11 +8,13 @@
  * Este teste guarda as três frases novas E as três que sumiram: o vermelho
  * abaixo é o jargão voltando à tela.
  */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { PublishConfirmDialog } from "@/app/app/ai/agents/[id]/_components/PublishConfirmDialog";
+import { VersionDiff } from "@/app/app/ai/agents/[id]/_components/VersionDiff";
 import type { AgentVersionRow } from "@/hooks/ai/useAgentVersions";
+import type { ItensNomeados } from "@/lib/ai/agents/nomes-da-versao";
 
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (texto: string) => texto }));
 
@@ -29,7 +31,11 @@ function versao(campo: Partial<AgentVersionRow>): AgentVersionRow {
   } as AgentVersionRow;
 }
 
-function abrir(draft: AgentVersionRow, published: AgentVersionRow | null) {
+function abrir(
+  draft: AgentVersionRow,
+  published: AgentVersionRow | null,
+  extra: { itens?: ItensNomeados; ultimaNoAr?: AgentVersionRow; rascunhoMudou?: boolean; rascunhoChegando?: boolean; onConfirm?: () => void } = {},
+) {
   render(
     <PublishConfirmDialog
       open
@@ -38,6 +44,7 @@ function abrir(draft: AgentVersionRow, published: AgentVersionRow | null) {
       published={published}
       onConfirm={() => {}}
       isPending={false}
+      {...extra}
     />,
   );
   const dialogo = screen.getByRole("alertdialog");
@@ -89,5 +96,105 @@ describe("Publicar v? — o texto que o operador lê", () => {
 
     expect(texto).toContain("65 caracteres a menos");
     expect(texto).not.toContain("-65");
+  });
+});
+
+describe("Publicar v? — o que muda", () => {
+  const quadro = () => screen.getByTestId("o-que-muda").textContent ?? "";
+
+  it("nada mudou: diz isso, e não lista ajuste nenhum", () => {
+    abrir(versao({ version_number: 8 }), versao({}));
+    expect(quadro()).toMatch(/^Nada mudou/);
+  });
+
+  it("primeira publicação: diz que não há versão anterior e mostra o que entra", () => {
+    const texto = abrir(versao({ version_number: 1, tool_ids: ["t1"] }), null, {
+      itens: { nomes: { t1: { nome: "Procurar produtos" } }, leituraFalhou: false },
+    });
+    expect(texto).toContain("Não há versão anterior para comparar.");
+    expect(quadro()).toContain("+ entra: Procurar produtos");
+    expect(quadro()).not.toContain("→");
+  });
+
+  it("agente pausado compara com a última versão que atendeu", () => {
+    const texto = abrir(versao({ version_number: 9, max_steps: 12 }), null, {
+      ultimaNoAr: versao({ version_number: 7, max_steps: 10 }),
+    });
+    expect(texto).toContain("v7.");
+    expect(texto).not.toContain("primeira publicação");
+    expect(quadro()).toContain("Ações por atendimento (1 a 25): 10 → 12");
+  });
+
+  it("itens que entram e saem aparecem pelo nome, inclusive o arquivado e o excluído", () => {
+    abrir(
+      versao({ version_number: 8, pipeline_ids: ["novo"] }),
+      versao({ pipeline_ids: ["antigo", "excluido"] }),
+      {
+        itens: {
+          nomes: { novo: { nome: "Vendas" }, antigo: { nome: "Funil 2025", arquivado: true } },
+          leituraFalhou: false,
+        },
+      },
+    );
+    expect(quadro()).toContain("+ entra: Vendas");
+    expect(quadro()).toContain("− sai: Funil 2025 (arquivado)");
+    expect(quadro()).toContain("− sai: item que não existe mais");
+    expect(quadro()).not.toContain("excluido");
+  });
+
+  it("sem os nomes, mostra o id em vez de travar", () => {
+    abrir(versao({ version_number: 8, pipeline_ids: ["f-123"] }), versao({ pipeline_ids: [] }), {
+      itens: { nomes: {}, leituraFalhou: true },
+    });
+    expect(quadro()).toContain("+ entra: f-123");
+  });
+
+  it("o limite de custo diz a direção, nunca a quantia", () => {
+    abrir(versao({ version_number: 8, cost_budget_cents: 987 }), versao({ cost_budget_cents: 654 }));
+    expect(quadro()).toContain("Limite de custo por atendimento: aumentou");
+    expect(quadro()).not.toMatch(/987|654|9[.,]87|6[.,]54|\$/);
+  });
+
+  it("horário em palavras, segundos em segundos e ligado/desligado", () => {
+    const horas = (end: string) =>
+      ({
+        events: ["message"],
+        filters: { business_hours: { timezone: "America/Sao_Paulo", start: "08:00", end, weekdays: [1, 2, 3, 4, 5] } },
+      }) as never;
+    abrir(
+      versao({ version_number: 8, trigger_config: horas("20:00"), inbound_debounce_ms: 5000, split_messages: true }),
+      versao({ trigger_config: horas("18:00"), inbound_debounce_ms: null, split_messages: false }),
+    );
+    expect(quadro()).toMatch(/Horário de atendimento: .*08:00.*18:00.* → .*08:00.*20:00/);
+    expect(quadro()).toContain("Esperar antes de responder (segundos): padrão da instalação → 5");
+    expect(quadro()).toContain("Desligado → Ligado");
+  });
+
+  it("o rascunho mudou: avisa, e só deixa confirmar com o conteúdo novo na tela", () => {
+    const onConfirm = vi.fn();
+    abrir(versao({ version_number: 8 }), versao({}), { rascunhoMudou: true, rascunhoChegando: true, onConfirm });
+    expect(screen.getByRole("alert").textContent).toContain("nada foi publicado");
+    const botao = screen.getByRole("button", { name: /publicar v8/i });
+    expect(botao).toHaveProperty("disabled", true);
+    fireEvent.click(botao);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("primeira publicação: ajuste fora do padrão aparece, e o custo sem quantia", () => {
+    abrir(versao({ version_number: 1, handoff_legal_enabled: false, handoff_keywords: [], cost_budget_cents: 987 }), null);
+    expect(quadro()).toContain("Passar para uma pessoa quando o cliente falar de assunto jurídico (Procon, advogado, processo): Desligado");
+    expect(quadro()).toContain("Palavras que chamam uma pessoa na hora:nenhum item");
+    expect(quadro()).toContain("Limite de custo por atendimento: acima do padrão");
+    expect(quadro()).not.toContain("987");
+  });
+});
+
+describe("Histórico — comparação de versões", () => {
+  it("o limite de custo diz a direção, nunca a quantia", () => {
+    const { container } = render(
+      <VersionDiff versionA={versao({ cost_budget_cents: 654 })} versionB={versao({ version_number: 8, cost_budget_cents: 987 })} />,
+    );
+    expect(container.textContent).toContain("aumentou");
+    expect(container.textContent).not.toMatch(/654|987|cost_budget/);
   });
 });

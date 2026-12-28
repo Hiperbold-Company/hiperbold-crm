@@ -15,11 +15,13 @@ import { useQuery } from "@tanstack/react-query";
 import type { AgentInboxItem } from "@/hooks/ai/useAgentInbox";
 import { apiClient } from "@/lib/api/client";
 import { playSound } from "@/lib/notifications/sounds";
+import { tvNestaAba } from "@/lib/notifications/tv-aberta";
 import { SOM_PADRAO, sonsNovos, type TipoDeSom } from "@/lib/notifications/sons-da-org";
 
 type UrlsDosSons = Record<TipoDeSom, string | null>;
 
 function tocar(tipo: TipoDeSom, url: string | null): void {
+  if (tvNestaAba()) return;
   if (!url) {
     playSound(SOM_PADRAO[tipo]);
     return;

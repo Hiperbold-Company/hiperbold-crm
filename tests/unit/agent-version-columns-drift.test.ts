@@ -14,6 +14,7 @@ import { join, relative } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { CAMPOS_DA_VERSAO } from "@/lib/ai/agents/campos-da-versao";
 import { agentMcpCreateSchema, versionCreateSchema } from "@/lib/ai/agents/validation";
 
 const ROOT = process.cwd();
@@ -21,15 +22,12 @@ const ROOT = process.cwd();
 /** Todo arquivo que carrega uma cópia da lista de colunas de versão. */
 const FILES_WITH_VERSION_COLUMNS = [
   "app/app/ai/agents/[id]/_actions.ts",
-  "app/app/ai/agents/[id]/page.tsx",
+  // A página do agente saiu: lê `COLUNAS_DA_VERSAO`, derivada em `lib/ai/agents/campos-da-versao.ts`.
   // A criação do agente (e a da versão) moveu para o núcleo compartilhado com as tools MCP.
   "lib/ai/agents/administracao.ts",
   "app/api/v1/ai/agents/[id]/versions/route.ts",
   "app/api/v1/ai/agents/[id]/versions/[vid]/route.ts",
-  // A cópia da rota /duplicate mudou de casa: a implementação agora é
-  // compartilhada com o botão "Duplicar" da lista, em lib/ai/agents/duplicate.ts.
-  // O arquivo vigiado é onde a lista mora, não onde ela morava.
-  "lib/ai/agents/duplicate.ts",
+  // `lib/ai/agents/duplicate.ts` também saiu, pelo mesmo motivo da página.
 ];
 
 /** Extrai o conteúdo da string atribuída a VERSION_COLUMNS. */
@@ -255,8 +253,8 @@ const INSERTS_FORA_DA_COBRANCA: Record<string, string> = {
  *   escritas;
  * - expressão (`.insert(records.version)`) → o corpo da propriedade que o helper
  *   devolve, porque a rota só grava o objeto que outro módulo montou;
- * - espalha de `versionPayloadFrom` → o corpo do helper, que é onde as chaves da
- *   cópia moram (lib/ai/agents/duplicate.ts).
+ * - espalha de `conteudoDaVersaoNova` → completo por construção: percorre
+ *   `CAMPOS_DA_VERSAO`, que `campos-da-versao.test.ts` confere com o banco.
  *
  * O que não fechar em alvo JUNTA erro: um caminho novo não pode passar em
  * silêncio só porque a cerca não sabia onde olhar.
@@ -270,16 +268,7 @@ function sitesDeInsert(source: string): string[] {
 
     if (source[i] === "{") {
       const fim = corpoDeChaves(source, i).length + i;
-      let alvo = source.slice(m.index, fim);
-      // O INSERT que espalha um helper escreve DUAS coisas: o objeto literal e
-      // o corpo do helper. Só a união das duas é o que a linha grava — cobrar o
-      // literal sozinho reprovaria todo espalha, e o helper sozinho esconderia
-      // uma chave que o literal deixou de fora.
-      if (alvo.includes("...versionPayloadFrom(")) {
-        const helper = arquivoQueDefine("versionPayloadFrom");
-        alvo += `\n${corpoDaFuncao(fonte(helper), "versionPayloadFrom")}`;
-      }
-      alvos.push(alvo);
+      alvos.push(source.slice(m.index, fim));
       continue;
     }
 
@@ -390,6 +379,7 @@ function chavesNomeadas(bloco: string): string[] {
 function chavesDoAlvo(alvo: string): string[] {
   const nomes = chavesNomeadas(alvo);
   if (/\.\.\.[\w$]+\.version\b/.test(alvo)) nomes.push(...chavesCobertasPeloEsquema());
+  if (alvo.includes("...conteudoDaVersaoNova(")) nomes.push(...CAMPOS_DA_VERSAO);
   return [...new Set(nomes)];
 }
 

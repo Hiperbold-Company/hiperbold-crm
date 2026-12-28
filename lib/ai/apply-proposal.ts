@@ -8,7 +8,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { versionPayloadFrom } from "@/lib/ai/agents/duplicate";
+import { conteudoDaVersaoNova } from "@/lib/ai/agents/campos-da-versao";
 import { publishAgentVersion } from "@/lib/ai/agents/publish";
 
 /** Bullet entra como seção datável no FIM do prompt — diff auditável, nunca rewrite. */
@@ -109,7 +109,7 @@ export async function applyProposal(
   }
 
   // Cópia INTEGRAL da linha publicada (`*`, sem lista de colunas à mão): o que
-  // sai daqui é lido só por `versionPayloadFrom`, que escolhe o que a nova
+  // sai daqui é lido só por `conteudoDaVersaoNova`, que escolhe o que a nova
   // versão leva. Lista escrita à mão aqui perdia 11 chaves de
   // `versionShapeSchema` (#2126) — e voltaria a perder na próxima coluna.
   const { data: base } = await admin
@@ -144,7 +144,7 @@ export async function applyProposal(
       // inbound_debounce_ms, cases_enabled e proposal_ai_draft_enabled (#2126) —
       // a proposta era aplicada e a nova versão publicada voltava ao default do
       // banco naqueles onze campos.
-      ...versionPayloadFrom(base),
+      ...conteudoDaVersaoNova(base),
       // Única chave da cópia que muda: o bullet proposto entra no fim do prompt.
       system_prompt: composeAppliedPrompt(base.system_prompt, proposal.content),
       status: "draft",

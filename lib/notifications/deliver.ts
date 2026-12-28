@@ -7,6 +7,7 @@ import { emitNotification } from "./emit";
 import type { NotifyKind } from "./kinds";
 import { canalLigado, type NotifyCategory } from "./prefs";
 import { redigirParaATelaBloqueada } from "./tela-bloqueada";
+import { tvNoNavegador } from "./tv-aberta";
 
 export interface EntregarAvisoInput {
   category: NotifyCategory;
@@ -67,7 +68,8 @@ export function entregarAviso(input: EntregarAvisoInput): void {
     // O toast fica dentro do app aberto; a bandeja aparece fora dele e segue a
     // opção da empresa, como o push do servidor (`./web_push.ts`).
     void (async () => {
-      const conteudo = input.conteudo ?? (await conteudoDaBandeja());
+      // Uma TV aberta em outra aba deste navegador: o aviso sai, sem dizer quem nem o quê.
+      const conteudo = (await tvNoNavegador()) ? "oculto" : (input.conteudo ?? (await conteudoDaBandeja()));
       const bandeja = redigirParaATelaBloqueada(
         { title: input.title, body: input.body, corpoSemPrevia: input.corpoSemPrevia, icon: input.icon },
         conteudo,

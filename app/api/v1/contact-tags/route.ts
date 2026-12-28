@@ -46,8 +46,17 @@ export async function GET(_req: NextRequest): Promise<Response> {
     });
     const parsed = tagsPageResultSchema.safeParse(result);
     if (readError || !parsed.success) return fail("internal_error", "Não foi possível carregar as tags.", 500, { requestId });
-    const tags = [...new Set(parsed.data.items.map(row => row.tag.trim().toLowerCase().slice(0,40)))];
-    return ok(tags, { requestId, meta: { total: parsed.data.total, has_more: parsed.data.total > tags.length } });
+    // Quantos contatos têm cada etiqueta, ao lado da lista (que segue `string[]`). Dois nomes
+    // que o corte em 40 iguala viram um só, com os usos somados.
+    const usos = new Map<string, number>();
+    for (const row of parsed.data.items) {
+      const tag = normalizarTag(row.tag);
+      usos.set(tag, (usos.get(tag) ?? 0) + row.uso_em_contatos);
+    }
+    const tags = [...usos.keys()];
+    return ok(tags, { requestId, meta: {
+      total: parsed.data.total, has_more: parsed.data.total > tags.length, uso_em_contatos: Object.fromEntries(usos),
+    } });
   }
 
   const { data, error } = await supabase

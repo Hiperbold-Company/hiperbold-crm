@@ -228,15 +228,19 @@ function horarioDoGrupo(g: GrupoDoResumo, t: (s: string) => string): string {
   return g.tipo === "vira-o-dia" ? `${base} ${t("do dia seguinte")}` : base;
 }
 
-/** A linha de resumo embaixo da grade, ou `null` quando nenhum dia está ligado. */
-function resumoDaGrade(grade: GradeDeHorario, t: (s: string) => string): string | null {
+/** "Seg a Sex das 08:00 às 18:00 e Sáb o dia inteiro", ou `null` sem dia ligado. */
+export function horariosDaGrade(grade: GradeDeHorario, t: (s: string) => string): string | null {
   const partes = gruposDoResumo(grade).map((g) => `${diasDoGrupo(g.dias, t)} ${horarioDoGrupo(g, t)}`);
   if (partes.length === 0) return null;
-  const lista =
-    partes.length === 1
-      ? partes[0]
-      : `${partes.slice(0, -1).join(", ")} ${t("e")} ${partes[partes.length - 1]}`;
-  return `${t("Atende")} ${lista}.`;
+  return partes.length === 1
+    ? partes[0]!
+    : `${partes.slice(0, -1).join(", ")} ${t("e")} ${partes[partes.length - 1]}`;
+}
+
+/** A linha de resumo embaixo da grade, ou `null` quando nenhum dia está ligado. */
+function resumoDaGrade(grade: GradeDeHorario, t: (s: string) => string): string | null {
+  const lista = horariosDaGrade(grade, t);
+  return lista === null ? null : `${t("Atende")} ${lista}.`;
 }
 
 export function TriggerEditor({
