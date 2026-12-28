@@ -44,6 +44,9 @@ export interface AgentVersionRow {
   };
   voz_enabled: boolean;
   voz_quando: "nunca" | "espelhar" | "sempre";
+  /** As duas que nenhuma tela grava; só a página do agente as lê (`COLUNAS_SEM_TELA`). */
+  multimodal_input?: boolean;
+  video_frames_enabled?: boolean;
   status: "draft" | "published" | "superseded" | "archived";
   published_at: string | null;
   superseded_at: string | null;

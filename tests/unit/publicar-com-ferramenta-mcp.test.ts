@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { CAMPOS_DA_VERSAO } from "@/lib/ai/agents/campos-da-versao";
 import { capacidadesDesconhecidas } from "@/lib/ai/agents/capacidades-conhecidas";
 import { duplicateAgentWithVersion } from "@/lib/ai/agents/duplicate";
 import type { FerramentaEmCache } from "@/lib/ai/mcp-externo/tipos";
@@ -25,6 +26,8 @@ import type { FerramentaEmCache } from "@/lib/ai/mcp-externo/tipos";
 const ORG = "org-1";
 const AGENT = "44444444-4444-4444-8444-444444444444";
 const VERSAO = "99999999-9999-4999-8999-999999999999";
+// A tela sempre a envia; a conferência é medida em `publicar-o-que-foi-visto.test.ts`.
+const IMPRESSAO = "a".repeat(64);
 
 // ─── Passo 1: capacidadesDesconhecidas separa desconhecido de externo ───────
 
@@ -368,13 +371,13 @@ describe("publishAgentAction — ferramenta externa e conferência de escopo", (
       [versaoBase({ tool_ids: ["mcp_n8n__buscar"] })],
       [{ organization_id: ORG, slug: "n8n", is_active: true, tools_cache: [ferramenta("n8n", "buscar")] }],
     );
-    const r = await publishAgentAction(AGENT, VERSAO);
+    const r = await publishAgentAction(AGENT, VERSAO, IMPRESSAO, null);
     expect(r.ok, JSON.stringify(r)).toBe(true);
   });
 
   it("recusa um id que não é do catálogo nem externo bem formado", async () => {
     montarAdmin([versaoBase({ tool_ids: ["crm_list_tags", "inventada"] })]);
-    const r = await publishAgentAction(AGENT, VERSAO);
+    const r = await publishAgentAction(AGENT, VERSAO, IMPRESSAO, null);
     expect(r.ok).toBe(false);
     expect((r as { error: string }).error).toBe("tool_id_invalid");
     expect((r as { details?: { invalid: string[] } }).details?.invalid).toEqual(["inventada"]);
@@ -387,10 +390,40 @@ describe("publishAgentAction — ferramenta externa e conferência de escopo", (
       // não está mais disponível para o turno.
       [{ organization_id: ORG, slug: "n8n", is_active: false, tools_cache: [ferramenta("n8n", "buscar")] }],
     );
-    const r = await publishAgentAction(AGENT, VERSAO);
+    const r = await publishAgentAction(AGENT, VERSAO, IMPRESSAO, null);
     expect(r.ok).toBe(false);
     expect((r as { error: string }).error).toBe("validation_failed");
     expect((r as { message?: string }).message).toMatch(/Ferramentas externas da IA/);
+  });
+});
+
+describe("revertToVersionAction — o que volta", () => {
+  it("copia TODA coluna de conteúdo, inclusive as que nenhuma tela grava", async () => {
+    // Um valor próprio por coluna, nunca o padrão do banco: coluna nova que o revert esquecer reprova.
+    const proprios = Object.fromEntries(
+      CAMPOS_DA_VERSAO.map((c) => [c, versaoBase()[c] ?? `valor de ${c}`]),
+    );
+    const origem = versaoBase({
+      ...proprios,
+      multimodal_input: false,
+      video_frames_enabled: true,
+      handoff_legal_enabled: false,
+      inbound_debounce_ms: 4000,
+      reply_min_interval_ms: 3000,
+      status: "superseded",
+    });
+    const { tabelas } = montarAdmin([origem]);
+    const r = await revertToVersionAction(AGENT, VERSAO);
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const nova = tabelas.ai_agent_versions.find((v) => v.id !== VERSAO)!;
+    for (const campo of CAMPOS_DA_VERSAO) expect({ campo, valor: nova[campo] }).toEqual({ campo, valor: origem[campo] });
+  });
+
+  it("recusa um rascunho: reverter publicaria sem mostrar o que muda", async () => {
+    const { tabelas } = montarAdmin([versaoBase({ status: "draft" })]);
+    const r = await revertToVersionAction(AGENT, VERSAO);
+    expect(r).toMatchObject({ ok: false, error: "version_invalid_state" });
+    expect(tabelas.ai_agent_versions).toHaveLength(1);
   });
 });
 

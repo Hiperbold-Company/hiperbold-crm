@@ -12356,6 +12356,14 @@
 [data-redesign="ligado"] [data-rd-agente="selo"][data-faixa="muito_alto"] {
   background: color-mix(in srgb, var(--color-danger) 12%, transparent); color: var(--color-danger);
 }
+/* Caixa de publicar: o que muda entre a versão no ar e o rascunho. Texto de leitura, em 16px. */
+[data-redesign="ligado"] [data-rd-agente="publicar"] {
+  padding: 14px 16px; border-color: var(--color-border); border-radius: 12px; font-size: 16px; line-height: 1.5;
+}
+[data-redesign="ligado"] [data-rd-agente="publicar"] [data-rd-agente="selo"] { font-size: 16px; line-height: 20px; }
+[data-redesign="ligado"] [data-rd-agente="publicar-aviso"] {
+  padding: 12px 16px; border: 0; border-radius: 10px; font-size: 16px;
+}
 @media (max-width: 767px) {
   [data-redesign="ligado"] [data-rd-agente="seg"] { flex: 1; }
   [data-redesign="ligado"] [data-rd-agente="seg"] > button { flex: 1; min-height: 40px; }

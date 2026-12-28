@@ -37,6 +37,10 @@ import { capacidadesDesconhecidas } from "./capacidades-conhecidas";
 import { mcpAgentDraftRecords } from "./create-draft";
 import { codigoDoEscopo, mensagemDoEscopo, validarEscopoDaVersao } from "./escopo";
 import { publishAgentVersion } from "./publish";
+import { avisaRascunhoPorAplicativo } from "./aviso-de-rascunho-por-aplicativo";
+import { COLUNAS_DA_VERSAO, type ConteudoDaVersao } from "./campos-da-versao";
+import { impressaoDaVersao } from "./impressao-da-versao";
+import { RASCUNHO_MUDOU, VERSAO_NO_AR_MUDOU } from "./mesmo-rascunho";
 import { modelosDaInstalacao } from "@/lib/ai/modelos-da-instalacao-leitura";
 import { recusaDaVersao } from "./provedor-permitido";
 import {
@@ -105,7 +109,10 @@ export async function listarAgentes(
   return comConversasNoMes(deps.admin, deps.organizationId, (data ?? []) as unknown as Array<{ id: string }>);
 }
 
-/** O agente e as versões dele (da mais nova para a mais velha). */
+/**
+ * O agente e as versões dele (da mais nova para a mais velha). Cada versão leva a `impressao` do
+ * conteúdo: quem a devolve ao publicar garante que só vai ao ar o que leu.
+ */
 export async function lerAgenteComVersoes(
   deps: DepsDeAgentes,
   agentId: string,
@@ -121,12 +128,18 @@ export async function lerAgenteComVersoes(
 
   const { data: versions, error: erroDasVersoes } = await deps.supabase
     .from("ai_agent_versions")
-    .select(VERSION_COLUMNS)
+    .select(COLUNAS_DA_VERSAO)
     .eq("organization_id", deps.organizationId)
     .eq("agent_id", agentId)
     .order("version_number", { ascending: false });
   if (erroDasVersoes) throw recusa(deps, 500, "internal_error", "Erro ao listar versions.");
-  return { agent, versions: versions ?? [] };
+  return {
+    agent,
+    versions: ((versions ?? []) as unknown as ConteudoDaVersao[]).map((v) => ({
+      ...v,
+      impressao: impressaoDaVersao(v),
+    })),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -204,6 +217,11 @@ export async function criarAgenteMcp(
       priority: input.priority,
       formato: opts.formato ?? "version",
     },
+  });
+  void avisaRascunhoPorAplicativo(deps.admin, {
+    organizationId: deps.organizationId,
+    agentId: agent.id,
+    porAplicativo: deps.actor.type !== "user",
   });
   return { agent: agentRow as never, version: versionRow as never };
 }
@@ -389,6 +407,12 @@ export async function criarVersaoDoAgente(
         requestId: deps.requestId,
         metadata: { agent_id: agentId, version_number: numero },
       });
+      // Rascunho criado por chave de API ou aplicativo avisa na Central; pela sessão, não.
+      void avisaRascunhoPorAplicativo(deps.admin, {
+        organizationId: deps.organizationId,
+        agentId,
+        porAplicativo: deps.actor.type !== "user",
+      });
       return data;
     }
     if (error?.code !== "23505") throw recusa(deps, 500, "internal_error", "Erro ao criar version.");
@@ -416,6 +440,7 @@ export async function publicarVersaoDoAgente(
   deps: DepsDeAgentes,
   agentId: string,
   versionId: string,
+  visto: { impressao?: string; versaoNoAr?: string | null } = {},
 ): Promise<PublicacaoFeita> {
   // Pré-checagem: as capacidades da versão existem no catálogo ATUAL? (o catálogo evolui — a
   // conferência é na hora de publicar, fora da transação SQL.)
@@ -454,8 +479,26 @@ export async function publicarVersaoDoAgente(
     // #2156: com quem publicou, a chave por assunto jurídico que muda vira
     // `ai_agent.legal_handoff_changed` com ator e requestId preenchidos.
     quemPublicou: { ...colunasDeAtorNoAudit(deps.actor), requestId: deps.requestId },
+    impressaoVista: visto.impressao,
+    versaoNoArVista: visto.versaoNoAr,
   });
   if (!r.ok) {
+    if (r.code === RASCUNHO_MUDOU) {
+      throw recusa(
+        deps,
+        409,
+        r.code,
+        "O conteúdo da versão mudou depois da leitura, e nada foi publicado. Leia o agente de novo e confira antes de publicar.",
+      );
+    }
+    if (r.code === VERSAO_NO_AR_MUDOU) {
+      throw recusa(
+        deps,
+        409,
+        r.code,
+        "A versão no ar mudou depois da leitura, e nada foi publicado. Leia o agente de novo e confira antes de publicar.",
+      );
+    }
     if (PUBLISH_ERROR_CODES.has(r.code as string)) {
       const status = r.code === "agent_not_found" || r.code === "version_not_found" ? 404 : 422;
       throw recusa(deps, status, r.code, "Validação de publish falhou.");

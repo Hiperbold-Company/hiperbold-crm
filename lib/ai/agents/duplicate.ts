@@ -21,22 +21,13 @@ import {
 import { mensagemDaRecusaDoPlano } from "@/lib/billing/planos/limite-de-conexoes";
 import { recusaDoPlano } from "@/lib/billing/planos/recusa-do-plano";
 
+import { COLUNAS_DA_VERSAO, conteudoDaVersaoNova } from "./campos-da-versao";
 import { mcpAgentDraftRecords } from "./create-draft";
 import { corpoLegadoComoCorpoDeCriacao } from "./legado-para-versao";
 import { agentMcpCreateSchema } from "./validation";
 
 export const DUPLICATE_AGENT_COLUMNS =
   "id, organization_id, name, description, model, system_prompt, is_active, is_default, kind, priority, published_version_id, archived_at, config, guardrails, active_kb_version_id, created_at, updated_at";
-
-/**
- * Uma das cópias da lista de colunas de `ai_agent_versions` vigiadas por
- * `tests/unit/agent-version-columns-drift.test.ts` — antes desta extração ela
- * vivia inline em `duplicate/route.ts`, e o teste aponta para cá desde então.
- * Coluna nova entra aqui E em `versionPayloadFrom`: o SELECT trazer a coluna não
- * basta, se o INSERT não a escreve a cópia nasce com o default do banco.
- */
-export const DUPLICATE_VERSION_COLUMNS =
-  "id, organization_id, agent_id, version_number, system_prompt, provider, model, credential_id, tool_ids, trigger_config, channel_session_id, max_steps, token_budget, cost_budget_cents, history_message_window, history_token_window, handoff_keywords, handoff_tool_enabled, handoff_legal_enabled, proposal_ai_draft_enabled, cases_enabled, split_messages, split_max_chars, followup, voz_enabled, voz_quando, operator_enabled, operator_model, operator_tool_ids, status, published_at, superseded_at, created_at, created_by,pipeline_ids,knowledge_source_ids,provisioning_origin,inbound_debounce_ms,reply_min_interval_ms";
 
 export type DuplicateAgentError =
   | "not_found"
@@ -63,63 +54,6 @@ export type DuplicateAgentResult =
     }
   | { ok: false; error: DuplicateAgentError; message?: string };
 
-/**
- * Campos da versão que são copiados. Lista explícita (e não spread do row) porque
- * `id`, `version_number`, `status`, `published_at` e `superseded_at` NÃO podem
- * vazar da origem — a cópia é sempre uma draft nova.
- *
- * Exportada porque é a MESMA cópia que `lib/ai/apply-proposal.ts` faz ao aplicar
- * uma proposta (#2126): lá também se cria uma draft nova a partir da publicada,
- * e uma lista à mão lá perdia 11 chaves de `versionShapeSchema`. Quem grava
- * versão copiando de outra versão usa este helper — a cerca
- * (`tests/unit/agent-version-columns-drift.test.ts`) cobra o corpo dele.
- */
-export function versionPayloadFrom(src: Record<string, unknown>) {
-  return {
-    system_prompt: src.system_prompt,
-    provider: src.provider,
-    model: src.model,
-    credential_id: src.credential_id,
-    tool_ids: src.tool_ids,
-    trigger_config: src.trigger_config,
-    channel_session_id: src.channel_session_id,
-    max_steps: src.max_steps,
-    token_budget: src.token_budget,
-    cost_budget_cents: src.cost_budget_cents,
-    history_message_window: src.history_message_window,
-    history_token_window: src.history_token_window,
-    handoff_keywords: src.handoff_keywords,
-    handoff_tool_enabled: src.handoff_tool_enabled,
-    // A chave por ASSUNTO JURÍDICO acompanha a cópia junto (#2156): sem ela
-    // aqui, duplicar o agente ou aplicar uma proposta religaria a passagem em
-    // silêncio, e o dono só descobriria no atendimento seguinte.
-    handoff_legal_enabled: src.handoff_legal_enabled,
-    proposal_ai_draft_enabled: src.proposal_ai_draft_enabled,
-    cases_enabled: src.cases_enabled,
-    // Papel Operador (spec 16). Duplicar um agente tem de duplicar o papel
-    // inteiro: sem estas três, a cópia nasce com o Operador desligado e o dono
-    // descobre isso quando o clone não organiza nada.
-    operator_enabled: src.operator_enabled,
-    operator_model: src.operator_model,
-    operator_tool_ids: src.operator_tool_ids,
-    split_messages: src.split_messages,
-    split_max_chars: src.split_max_chars,
-    inbound_debounce_ms: src.inbound_debounce_ms ?? null,
-    reply_min_interval_ms: src.reply_min_interval_ms ?? null,
-    followup: src.followup,
-    voz_enabled: src.voz_enabled,
-    voz_quando: src.voz_quando,
-    // ESCOPO. As duas faltavam — `pipeline_ids` desde a 0125, e o cabeçalho
-    // deste arquivo já mandava ("coluna nova entra aqui E em
-    // versionPayloadFrom"). O SELECT trazia a coluna e o INSERT não a escrevia:
-    // a cópia nascia com o default do banco, que é VAZIO. Duplicar um assistente
-    // produzia um clone que não mexe em funil nenhum e não conhece material
-    // nenhum — e o dono descobria isso no primeiro atendimento do clone.
-    pipeline_ids: src.pipeline_ids ?? [],
-    knowledge_source_ids: src.knowledge_source_ids ?? [],
-  };
-}
-
 /** Versão de origem: draft mais recente; sem draft, a published. `null` = agente sem versão. */
 export async function pickSourceVersion(
   admin: SupabaseClient,
@@ -128,24 +62,24 @@ export async function pickSourceVersion(
 ): Promise<Record<string, unknown> | null> {
   const { data: draft } = await admin
     .from("ai_agent_versions")
-    .select(DUPLICATE_VERSION_COLUMNS)
+    .select(COLUNAS_DA_VERSAO)
     .eq("organization_id", orgId)
     .eq("agent_id", agentId)
     .eq("status", "draft")
     .order("version_number", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (draft) return draft as Record<string, unknown>;
+  if (draft) return draft as unknown as Record<string, unknown>;
 
   const { data: published } = await admin
     .from("ai_agent_versions")
-    .select(DUPLICATE_VERSION_COLUMNS)
+    .select(COLUNAS_DA_VERSAO)
     .eq("organization_id", orgId)
     .eq("agent_id", agentId)
     .eq("status", "published")
     .limit(1)
     .maybeSingle();
-  return (published as Record<string, unknown> | null) ?? null;
+  return (published as unknown as Record<string, unknown> | null) ?? null;
 }
 
 export async function duplicateAgentWithVersion(
@@ -264,8 +198,8 @@ export async function duplicateAgentWithVersion(
   // saiu (#1357).
   // Uma só origem de conteúdo, dois casos: a RECEITA da criação canônica
   // (origem legada sem versão, montada pelo `versionShapeSchema`) e a versão
-  // de origem (cópia). Nos dois o payload sai de `versionPayloadFrom` — a
-  // lista explícita de colunas de conteúdo — então a cerca de
+  // de origem (cópia). Nos dois o payload sai de `conteudoDaVersaoNova` — a
+  // lista única de colunas de conteúdo — então a cerca de
   // `tests/unit/agent-version-columns-drift.test.ts` cobra o MESMO alvo dos
   // dois casos, como cobrava antes de #1357. `id`, `organization_id`,
   // `agent_id`, `version_number`, `status` e `created_by` não vêm daqui: são
@@ -277,14 +211,14 @@ export async function duplicateAgentWithVersion(
   const { data: newVersion, error: versionErr } = await admin
     .from("ai_agent_versions")
     .insert({
-      ...versionPayloadFrom(origemDaVersao),
+      ...conteudoDaVersaoNova(origemDaVersao),
       organization_id: orgId,
       agent_id: (newAgent as { id: string }).id,
       version_number: 1,
       status: "draft",
       created_by: actorUserId,
     })
-    .select(DUPLICATE_VERSION_COLUMNS)
+    .select(COLUNAS_DA_VERSAO)
     .single();
 
   if (versionErr || !newVersion) {
@@ -299,7 +233,7 @@ export async function duplicateAgentWithVersion(
   return {
     ok: true,
     agent: newAgent as Record<string, unknown>,
-    version: newVersion as Record<string, unknown>,
+    version: newVersion as unknown as Record<string, unknown>,
     sourceVersionId: srcVersion ? (srcVersion as { id: string }).id : null,
   };
 }

@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi } from "vitest";
 
+import { CAMPOS_DA_VERSAO } from "./campos-da-versao";
 import { duplicateAgentWithVersion } from "./duplicate";
 
 // O módulo `login_codex` DESLIGADO em todo o arquivo, salvo onde um caso o liga:
@@ -65,11 +66,15 @@ const VERSAO_PUBLICADA = {
 /** Fake mínimo do supabase-js: guarda os inserts para inspeção. */
 function makeDb(opts: { agent: unknown; draft?: unknown; published?: unknown }) {
   const inserts: Array<{ table: string; row: Record<string, unknown> }> = [];
+  const selects: Array<{ table: string; colunas: string }> = [];
 
   function builder(table: string) {
     const state: Record<string, unknown> = {};
     const api: Record<string, unknown> = {
-      select: () => api,
+      select: (colunas: string) => {
+        selects.push({ table, colunas });
+        return api;
+      },
       eq: (col: string, val: unknown) => {
         state[col] = val;
         return api;
@@ -94,7 +99,7 @@ function makeDb(opts: { agent: unknown; draft?: unknown; published?: unknown }) 
     return api;
   }
 
-  return { db: { from: (t: string) => builder(t) } as never, inserts };
+  return { db: { from: (t: string) => builder(t) } as never, inserts, selects };
 }
 
 describe("duplicateAgentWithVersion", () => {
@@ -117,7 +122,7 @@ describe("duplicateAgentWithVersion", () => {
     expect(versao!.row.handoff_keywords).toEqual(VERSAO_PUBLICADA.handoff_keywords);
     expect(versao!.row.cases_enabled).toBe(true);
     // Flags por-agente que a tela edita: o teste de drift vigia o SELECT, mas
-    // quem escreve a linha nova é `versionPayloadFrom`. Coluna presente no SELECT
+    // quem escreve a linha nova é `conteudoDaVersaoNova`. Coluna presente no SELECT
     // e ausente do INSERT faz a cópia nascer com o default — o toggle "some".
     expect(versao!.row.split_messages).toBe(true);
     expect(versao!.row.split_max_chars).toBe(240);
@@ -126,6 +131,31 @@ describe("duplicateAgentWithVersion", () => {
     expect(versao!.row.credential_id).toBe("cred-1");
     expect(versao!.row.channel_session_id).toBe("chan-1");
     expect(versao!.row.system_prompt).toBe("prompt da versao");
+  });
+
+  it("copia TODA coluna de conteúdo da origem, inclusive as que nenhuma tela grava", async () => {
+    const linha: Record<string, unknown> = {
+      ...Object.fromEntries(CAMPOS_DA_VERSAO.map((c) => [c, `valor de ${c}`])),
+      ...VERSAO_PUBLICADA,
+      multimodal_input: false,
+      video_frames_enabled: true,
+      handoff_legal_enabled: false,
+    };
+    const { db, inserts, selects } = makeDb({ agent: AGENTE_MCP, published: linha });
+    const res = await duplicateAgentWithVersion(db, {
+      orgId: ORG,
+      agentId: "agent-1",
+      actorUserId: ACTOR,
+      requireVersion: false,
+    });
+    expect(res.ok).toBe(true);
+    const nova = inserts.find((i) => i.table === "ai_agent_versions")!.row;
+    const lidas = selects.find((s) => s.table === "ai_agent_versions")!.colunas.split(/,\s*/);
+    for (const campo of CAMPOS_DA_VERSAO) {
+      expect({ campo, valor: nova[campo] }).toEqual({ campo, valor: linha[campo] });
+      // O dublê devolve a linha inteira; no banco só vem o que o SELECT pede.
+      expect(lidas).toContain(campo);
+    }
   });
 
   it("a cópia nasce como draft v1 e fora do ar", async () => {
