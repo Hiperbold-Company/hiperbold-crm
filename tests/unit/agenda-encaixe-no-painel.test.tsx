@@ -143,6 +143,15 @@ describe("a opção existe só onde a prop a liga", () => {
     expect(screen.getByTestId("dia-2026-09-20")).toBeDisabled();
   });
 
+  it("o aviso do fuso suposto só vale para quem publicou jornada", () => {
+    montar({ fusoSuposto: true });
+    expect(screen.getByTestId("fuso-suposto")).toHaveTextContent(/supondo o fuso/i);
+    cleanup();
+
+    montar({ fusoSuposto: true, publicouHorarios: false, horariosPorDia: {} });
+    expect(screen.queryByTestId("fuso-suposto")).toBeNull();
+  });
+
   it("sem fuso conhecido não há como dizer que instante é '10:30' — a opção não aparece", () => {
     montar({ permiteEncaixe: true, fuso: undefined });
     fireEvent.click(screen.getByTestId("dia-2026-09-16"));
