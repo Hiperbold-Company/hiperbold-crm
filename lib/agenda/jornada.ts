@@ -118,6 +118,8 @@ export type LeituraDaJornada =
        * contrato dele em vez de inventar uma terceira lista.)
        */
       motivoParaCliente: string;
+      /** Só na linha que não existe: "ainda não cadastrou", nunca "cadastrou errado". */
+      nuncaConfigurou?: true;
     };
 
 /**
@@ -148,6 +150,7 @@ export function lerJornadaDoBanco(scheduleDoBanco: unknown): LeituraDaJornada {
       ok: false,
       motivoParaOperador: "ainda não foi configurada. Configure em Equipe → Atendimento.",
       motivoParaCliente: RECUSA_PARA_O_CLIENTE,
+      nuncaConfigurou: true,
     };
   }
 

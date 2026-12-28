@@ -176,6 +176,12 @@ export type ResultadoDaConsulta =
       motivoParaOperador: string;
       /** Sem nome de campo, e diz o que fazer. Plateia: o modelo, e por tabela o cliente. */
       motivoParaCliente: string;
+      /**
+       * O responsável nunca cadastrou a jornada. A recusa continua valendo para a
+       * IA e para a escrita; a rota da tela a troca por "não publicou horários",
+       * que é estado de instalação nova, e não erro.
+       */
+      nuncaConfigurou?: true;
     };
 
 /**
@@ -309,6 +315,7 @@ export async function horariosLivresDaOrg(
       // só "ainda não configurada".
       motivoParaOperador: `A disponibilidade deste responsável ${leitura.motivoParaOperador}`,
       motivoParaCliente: `${leitura.motivoParaCliente} ${NAO_OFERECA}`,
+      ...(leitura.nuncaConfigurou ? { nuncaConfigurou: true as const } : {}),
     };
   }
 

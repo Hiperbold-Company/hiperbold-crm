@@ -167,8 +167,8 @@ export function PainelDeMarcacao({
    * A consulta de horários FALHOU. Sem este fio a tela mente por default: o
    * `publicouHorarios` do chamador é `horarios?.publicou_horarios ?? true`, e
    * com a resposta ausente (erro) o `?? true` diz "publicou" — dias travados,
-   * aviso nenhum. É o estado exato de uma instalação fresca, onde a rota devolve
-   * 422 porque ninguém está em `attendant_availability`.
+   * aviso nenhum. (Instalação fresca não é este caso: a rota responde 200 com
+   * `publicou_horarios: false`.)
    */
   erroAoCarregar?: boolean;
   /** O fuso veio do padrão, ninguém escolheu — e o agente oferece horário com ele. */
