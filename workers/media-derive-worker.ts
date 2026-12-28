@@ -7,7 +7,7 @@
 import { generateText } from "ai";
 import type pg from "pg";
 
-import { extractPdfText } from "@/lib/ai/rag/extractors/pdf";
+import { extractPdfText, PdfExtractError } from "@/lib/ai/rag/extractors/pdf";
 import { provedorDaChamada } from "@/lib/ai/log-invocation";
 import { visaoEmVigor } from "@/lib/ai/pontos/capacidade-em-vigor";
 import { marcaDeVisaoDe } from "@/lib/ai/pontos/visao-da-organizacao";
@@ -322,7 +322,9 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
   // Grava o texto derivado (`ready`) e reage à conclusão. Devolve o resultado
   // quando a gravação não aconteceu; `null` quando gravou. Um caminho só para a
   // extração local (PDF) e para a derivação por modelo, com a mesma guarda LGPD.
-  const gravarDerivado = async (text: string): Promise<HandlerResult | null> => {
+  const gravarDerivado = async (extraido: string): Promise<HandlerResult | null> => {
+    // O Postgres recusa o caractere nulo em texto ("unsupported Unicode escape sequence").
+    const text = extraido.replaceAll("\u0000", "");
     const { data: gravados, error: erroDaGravacao } = await admin
       .from("messages")
       .update({ media_derived_text: text, media_derived_status: "ready" })
@@ -330,7 +332,8 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
       .eq("organization_id", msg.organization_id)
       .filter("body", "isdistinct", MENSAGEM_REDIGIDA)
       .select("id");
-    if (erroDaGravacao) return { consumer_key, status: "error", detail: erroDaGravacao.message };
+    // Lança para cair no catch: é ele que marca `failed` na última tentativa.
+    if (erroDaGravacao) throw new Error(erroDaGravacao.message);
     if (!gravados || gravados.length === 0) {
       return { consumer_key, status: "skipped", detail: "message_redacted" };
     }
@@ -408,6 +411,10 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
         msg.media_mime ?? "application/octet-stream",
         DEPS_DE_EXTRACAO_LOCAL,
       );
+      // Fonte mal mapeada: o PDF "tem" texto, mas é só caractere nulo. Vale o mesmo que não ter.
+      if (textoLocal && !textoLocal.replaceAll("\u0000", "").trim()) {
+        throw new PdfExtractError("o texto extraído do PDF é vazio", undefined, "sem_texto");
+      }
       return (await gravarDerivado(textoLocal)) ?? { consumer_key, status: "ok" };
     }
 
@@ -831,6 +838,20 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
     // resolução do topo: `failed` + aviso na PRIMEIRA tentativa.
     if (erroDeConfiguracao(err) && !falhaPassageiraDaTranscricao) {
       return encerrarSemCredencial(err);
+    }
+    // PDF escaneado: abriu inteiro e não tem letra. Tentar de novo dá o mesmo resultado, e as
+    // cinco tentativas ainda deixavam o evento morto e o turno esperando pelo texto.
+    if (err instanceof PdfExtractError && err.motivo === "sem_texto") {
+      const motivo = "o PDF não tem texto selecionável (parece só imagem)";
+      try {
+        const { error } = await markFailed(motivo);
+        if (error) return { consumer_key, status: "error", detail: "failed_status_update_failed" };
+      } catch {
+        return { consumer_key, status: "error", detail: "failed_status_update_failed" };
+      }
+      // Sem aviso na Central: é comum, não há o que consertar, e ocuparia a única vaga de
+      // `midia_nao_lida` da organização, calando um aviso de credencial.
+      return { consumer_key, status: "skipped", detail: "pdf_sem_texto" };
     }
     if (err instanceof TranscriptionTooLargeError) {
       const motivo = "o áudio excede o limite de 25 MB da transcrição pela OpenRouter e não foi enviado ao serviço";

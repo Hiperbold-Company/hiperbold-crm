@@ -149,6 +149,10 @@ describe("extractPdfText — estratégia `processo-a-parte`", () => {
     await expect(extractPdfText(fixture("sample-sem-texto.pdf"), A_PARTE)).rejects.toThrow(
       /image-only/,
     );
+    // O worker de mídia decide por este motivo se vale tentar de novo.
+    await expect(extractPdfText(fixture("sample-sem-texto.pdf"), A_PARTE)).rejects.toMatchObject({
+      motivo: "sem_texto",
+    });
     await expect(extractPdfText(fixture("sample-corrompido.pdf"), A_PARTE)).rejects.toBeInstanceOf(
       PdfExtractError,
     );

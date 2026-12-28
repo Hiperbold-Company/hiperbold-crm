@@ -47,14 +47,14 @@ export async function POST(req: NextRequest) {
   const teto = await tetoDeEscritaDoToken(auth, "prospecting", requestId);
   if (teto) return teto;
   if (auth.via === "token")
-    return fail("forbidden", "Importar planilha exige a tela.", 403, { requestId, headers });
+    return fail("forbidden", traduzir("Importar planilha exige a tela.", auth.idioma ?? "pt-BR"), 403, { requestId, headers });
   const org = auth.organizationId;
 
   // `formData()` lê o corpo inteiro para a memória: o tamanho declarado é conferido antes.
   // A folga cobre o envelope multipart e os campos de texto além do arquivo.
   const declarado = Number(req.headers.get("content-length") ?? "0");
   if (declarado > IMPORT_MAX_BYTES + 64 * 1024)
-    return fail("validation_failed", "Arquivo grande demais (máximo de 2 MB).", 422, {
+    return fail("validation_failed", traduzir("Arquivo grande demais (máximo de 2 MB).", auth.idioma ?? "pt-BR"), 422, {
       requestId,
       headers,
     });
@@ -62,25 +62,25 @@ export async function POST(req: NextRequest) {
   try {
     form = await req.formData();
   } catch {
-    return fail("validation_failed", "Envie o formulário com o arquivo da planilha.", 422, {
+    return fail("validation_failed", traduzir("Envie o formulário com o arquivo da planilha.", auth.idioma ?? "pt-BR"), 422, {
       requestId,
       headers,
     });
   }
   const file = form.get("file");
   if (!(file instanceof File))
-    return fail("validation_failed", "Envie o arquivo no campo 'file'.", 422, {
+    return fail("validation_failed", traduzir("Envie o arquivo no campo 'file'.", auth.idioma ?? "pt-BR"), 422, {
       requestId,
       headers,
     });
   if (!isCsvFilename(file.name) && !isXlsxFilename(file.name))
-    return fail("validation_failed", "Formato não suportado — envie .csv ou .xlsx.", 422, {
+    return fail("validation_failed", traduzir("Formato não suportado — envie .csv ou .xlsx.", auth.idioma ?? "pt-BR"), 422, {
       requestId,
       headers,
     });
   // O `content-length` pode faltar (envio em partes): o arquivo é conferido de novo aqui.
   if (file.size > IMPORT_MAX_BYTES)
-    return fail("validation_failed", "Arquivo grande demais (máximo de 2 MB).", 422, {
+    return fail("validation_failed", traduzir("Arquivo grande demais (máximo de 2 MB).", auth.idioma ?? "pt-BR"), 422, {
       requestId,
       headers,
     });
@@ -91,7 +91,7 @@ export async function POST(req: NextRequest) {
   if (!campos.success)
     return fail(
       "validation_failed",
-      "Confira os campos: nome da campanha, público ou segmento e de onde veio a lista.",
+      traduzir("Confira os campos: nome da campanha, público ou segmento e de onde veio a lista.", auth.idioma ?? "pt-BR"),
       422,
       { requestId, headers },
     );
@@ -119,7 +119,7 @@ export async function POST(req: NextRequest) {
   } catch {
     return fail(
       "prospecting_unavailable",
-      "Não foi possível conferir a planilha agora. Tente novamente.",
+      traduzir("Não foi possível conferir a planilha agora. Tente novamente.", auth.idioma ?? "pt-BR"),
       500,
       { requestId, headers },
     );
@@ -144,7 +144,7 @@ export async function POST(req: NextRequest) {
   if (previa.entram.length === 0)
     return fail(
       "validation_failed",
-      "Nenhuma linha da planilha pode entrar: confira os motivos de cada linha recusada.",
+      traduzir("Nenhuma linha da planilha pode entrar: confira os motivos de cada linha recusada.", auth.idioma ?? "pt-BR"),
       422,
       {
         requestId,
@@ -211,7 +211,7 @@ export async function POST(req: NextRequest) {
       "prospecting_unavailable",
       error instanceof ProspectingError
         ? error.message
-        : "Não foi possível importar a planilha. Tente novamente.",
+        : traduzir("Não foi possível importar a planilha. Tente novamente.", auth.idioma ?? "pt-BR"),
       error instanceof ProspectingError ? error.status : 500,
       { requestId, headers },
     );

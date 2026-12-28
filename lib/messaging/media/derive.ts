@@ -33,5 +33,6 @@ export async function deriveMediaText(
     text = await deps.deriveVideo(buffer, mime);
   }
   // sticker/document-não-pdf (e vídeo sem deriveVideo): sem derivado.
-  return (text ?? "").slice(0, MAX_DERIVED_CHARS);
+  // O corte não pode deixar meio emoji no fim: o banco recusa o texto inteiro.
+  return (text ?? "").slice(0, MAX_DERIVED_CHARS).replace(/[\uD800-\uDBFF]$/, "");
 }

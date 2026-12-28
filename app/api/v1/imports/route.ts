@@ -86,19 +86,19 @@ export async function POST(req: NextRequest): Promise<Response> {
     const form = await req.formData();
     const file = form.get("file");
     if (!(file instanceof File)) {
-      return fail("validation_failed", "Envie o arquivo no campo 'file'.", 422, { requestId });
+      return fail("validation_failed", traduzir("Envie o arquivo no campo 'file'.", authz.user.idioma), 422, { requestId });
     }
     const nome = file.name ?? "import.csv";
     if (!isCsvFilename(nome) && !isXlsxFilename(nome)) {
       return fail(
         "validation_failed",
-        "Formato não suportado — envie .csv ou .xlsx.",
+        traduzir("Formato não suportado — envie .csv ou .xlsx.", authz.user.idioma),
         422,
         { requestId },
       );
     }
     if (file.size > IMPORT_MAX_BYTES) {
-      return fail("validation_failed", "Arquivo grande demais.", 422, { requestId });
+      return fail("validation_failed", traduzir("Arquivo grande demais.", authz.user.idioma), 422, { requestId });
     }
 
     let mapping: Partial<Record<MappingField, string>> = {};

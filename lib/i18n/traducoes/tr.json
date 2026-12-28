@@ -13239,5 +13239,14 @@
   "socio\nequipe": "ortak\nekip",
   "O CSV terminou com aspas abertas. Feche as aspas do campo e tente novamente.": "CSV açık bir tırnak işaretiyle bitti. Alanın tırnağını kapatıp tekrar deneyin.",
   "Não foi possível copiar a imagem da campanha, então a cópia não foi criada. Tente novamente.": "Kampanya görseli kopyalanamadı, bu yüzden kopya oluşturulmadı. Tekrar deneyin.",
-  "A imagem da campanha original não existe mais. A cópia foi criada sem imagem.": "Orijinal kampanyanın görseli artık yok. Kopya görselsiz oluşturuldu."
+  "A imagem da campanha original não existe mais. A cópia foi criada sem imagem.": "Orijinal kampanyanın görseli artık yok. Kopya görselsiz oluşturuldu.",
+  "Arquivo grande demais.": "Dosya çok büyük.",
+  "Formato não suportado — envie .csv ou .xlsx.": "Desteklenmeyen biçim: .csv veya .xlsx gönderin.",
+  "Importar planilha exige a tela.": "Tablo içe aktarma yalnızca ekrandan yapılabilir.",
+  "Arquivo grande demais (máximo de 2 MB).": "Dosya çok büyük (en fazla 2 MB).",
+  "Envie o formulário com o arquivo da planilha.": "Formu tablo dosyasıyla birlikte gönderin.",
+  "Confira os campos: nome da campanha, público ou segmento e de onde veio a lista.": "Alanları kontrol edin: kampanya adı, hedef kitle veya segment ve listenin kaynağı.",
+  "Não foi possível conferir a planilha agora. Tente novamente.": "Tablo şu anda kontrol edilemedi. Tekrar deneyin.",
+  "Nenhuma linha da planilha pode entrar: confira os motivos de cada linha recusada.": "Tablodaki hiçbir satır içe aktarılamıyor: reddedilen her satırın nedenini kontrol edin.",
+  "Não foi possível importar a planilha. Tente novamente.": "Tablo içe aktarılamadı. Tekrar deneyin."
 }

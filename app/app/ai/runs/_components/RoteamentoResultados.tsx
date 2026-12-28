@@ -39,7 +39,6 @@ interface Resultado {
   };
 }
 
-const dinheiro = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "USD", maximumFractionDigits: 6 });
 function nomeDoModo(modo: string, t: (texto: string) => string): string {
   if (modo === "tradicional_comparacao") return t("IA de sempre decide; Jev observa");
   if (modo === "jev_comparacao") return t("Jev decide; comparação ativa");
@@ -59,6 +58,7 @@ export function RoteamentoResultados() {
   const t = useT();
   const rd = useMarcaDoRoteamento();
   const idioma = useTagDeIdioma();
+  const dinheiro = new Intl.NumberFormat(idioma, { style: "currency", currency: "USD", maximumFractionDigits: 6 });
   const [dias, setDias] = useState("30");
   const [modo, setModo] = useState("");
   const [routerId, setRouterId] = useState("");
