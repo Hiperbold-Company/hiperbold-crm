@@ -8878,5 +8878,8 @@
   "A empresa ativa mudou em outra aba, e os números desta TV foram retirados.": "当前公司已在其他标签页中切换，因此此电视上的数据已移除。",
   "Esta TV foi aberta para outra empresa. A empresa ativa agora é": "此电视是为另一家公司打开的。当前公司为",
   "Abrir o Modo TV desta empresa": "打开这家公司的电视模式",
-  "Nenhuma meta para mostrar aqui.": "这里没有可显示的目标。"
+  "Nenhuma meta para mostrar aqui.": "这里没有可显示的目标。",
+  "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão vale a partir de {data}.": "我们更新了隐私政策，说明 CRM 会存储哪些 Google 日历数据。新版本自 {data} 起生效。",
+  "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão já está valendo.": "我们更新了隐私政策，说明 CRM 会存储哪些 Google 日历数据。新版本现已生效。",
+  "Ler a Política de Privacidade": "阅读隐私政策"
 }

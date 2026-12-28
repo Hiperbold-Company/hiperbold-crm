@@ -14590,6 +14590,15 @@ export const DICIONARIO: Traducoes = {
   conexões: { es: "conexiones" },
   "de WhatsApp estão desconectadas": { es: "de WhatsApp están desconectadas" },
   "nenhuma mensagem entra nem sai.": { es: "ningún mensaje entra ni sale." },
+  "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão vale a partir de {data}.": {
+    es: "Actualizamos la Política de Privacidad para explicar qué datos de Google Calendar guarda el CRM. La nueva versión entra en vigor el {data}.",
+  },
+  "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão já está valendo.": {
+    es: "Actualizamos la Política de Privacidad para explicar qué datos de Google Calendar guarda el CRM. La nueva versión ya está en vigor.",
+  },
+  "Ler a Política de Privacidade": {
+    es: "Leer la Política de Privacidad",
+  },
   "Escanear o QR": { es: "Escanear el QR" },
   "Ver conexões": { es: "Ver conexiones" },
   "Tente novamente em instantes. Se persistir, contate o suporte com o ID abaixo.": {

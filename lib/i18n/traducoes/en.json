@@ -16930,5 +16930,8 @@
   "sem pausa": "no pause",
   "nenhum item": "no items",
   "acima do padrão": "above the default",
-  "abaixo do padrão": "below the default"
+  "abaixo do padrão": "below the default",
+  "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão vale a partir de {data}.": "We updated our Privacy Policy to explain which Google Calendar data the CRM stores. The new version takes effect on {data}.",
+  "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão já está valendo.": "We updated our Privacy Policy to explain which Google Calendar data the CRM stores. The new version is now in effect.",
+  "Ler a Política de Privacidade": "Read the Privacy Policy"
 }
