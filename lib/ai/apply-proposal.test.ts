@@ -6,6 +6,7 @@ vi.mock("@/lib/ai/agents/publish", () => ({ publishAgentVersion: vi.fn() }));
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { CAMPOS_DA_VERSAO } from "@/lib/ai/agents/campos-da-versao";
 import { publishAgentVersion } from "@/lib/ai/agents/publish";
 import { applyProposal, composeAppliedPrompt } from "./apply-proposal";
 
@@ -136,6 +137,54 @@ describe("applyProposal — guards e fluxo publish-por-ponteiro", () => {
       agentId: AGENT,
       versionId: NEW_VERSION,
     });
+  });
+
+  it("a versão nova leva TODA coluna de conteúdo da publicada; só o prompt muda", async () => {
+    vi.mocked(publishAgentVersion).mockResolvedValueOnce({
+      ok: true,
+      agent_id: AGENT,
+      version_id: NEW_VERSION,
+      previous_version_id: PUB_VERSION,
+      published_at: "2026-07-20T12:00:00Z",
+    });
+    const publicada: Record<string, unknown> = {
+      ...Object.fromEntries(CAMPOS_DA_VERSAO.map((c) => [c, `valor de ${c}`])),
+      multimodal_input: false,
+      video_frames_enabled: true,
+      id: PUB_VERSION,
+      version_number: 3,
+    };
+    const base = stubAdmin({
+      flywheel_distiller_proposals: [
+        { id: PROPOSAL, type: "playbook_bullet", content: "confirme o CEP", applied_at: null },
+        {},
+      ],
+      ai_agents: [{ id: AGENT, published_version_id: PUB_VERSION }],
+      ai_agent_versions: [publicada, { version_number: 3 }, { id: NEW_VERSION, version_number: 4 }],
+    });
+    const gravadas: Record<string, unknown>[] = [];
+    const admin = {
+      from: (tabela: string) => {
+        const cadeia = base.from(tabela) as unknown as Record<string, unknown>;
+        const inserir = cadeia.insert as (linha: unknown) => unknown;
+        cadeia.insert = (linha: Record<string, unknown>) => {
+          if (tabela === "ai_agent_versions") gravadas.push(linha);
+          return inserir(linha);
+        };
+        return cadeia;
+      },
+    } as unknown as SupabaseClient;
+
+    const r = await applyProposal(admin, { orgId: ORG, agentId: AGENT, proposalId: PROPOSAL, userId: USER });
+    expect(r).toMatchObject({ ok: true });
+    expect(gravadas).toHaveLength(1);
+    for (const campo of CAMPOS_DA_VERSAO) {
+      const valor =
+        campo === "system_prompt"
+          ? composeAppliedPrompt(publicada.system_prompt as string, "confirme o CEP")
+          : publicada[campo];
+      expect({ campo, valor: gravadas[0]![campo] }).toEqual({ campo, valor });
+    }
   });
 
   it("publish vetado (ex.: sessão offline) → publish_failed e proposta segue pendente", async () => {

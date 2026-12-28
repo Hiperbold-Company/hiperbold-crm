@@ -34,7 +34,11 @@ import {
   versionCreateSchema,
   versionPatchSchema,
 } from "@/lib/ai/agents/validation";
-import { COLUNAS_DA_VERSAO } from "@/lib/ai/agents/campos-da-versao";
+import {
+  COLUNAS_DA_VERSAO,
+  conteudoDaVersaoNova,
+  type ConteudoDaVersao,
+} from "@/lib/ai/agents/campos-da-versao";
 import { IMPRESSAO_RX } from "@/lib/ai/agents/mesmo-rascunho";
 import { publishAgentVersion } from "@/lib/ai/agents/publish";
 import { escolherVersoesDaTela } from "@/lib/ai/agents/versoes-da-tela";
@@ -234,7 +238,7 @@ export async function saveAgentDraftAction(
     .eq("agent_id", agentId)
     .order("version_number", { ascending: false });
 
-  const { draft: existingDraft } = escolherVersoesDaTela(
+  const { draft: existingDraft, base: origem } = escolherVersoesDaTela(
     versoes ?? [],
     // MEDIDA, não palpite. O ponteiro é o que o motor executa (`agent-config.ts`
     // faz `join … on v.id = a.published_version_id`); `status = 'published'` é
@@ -309,6 +313,28 @@ export async function saveAgentDraftAction(
     };
   }
 
+  // O rascunho novo parte da versão que a tela abriu (`base`): o que o pedido não informou vem dela, e
+  // não do padrão do banco. Sem versão nenhuma, valem os padrões do schema.
+  let conteudoDaOrigem: ConteudoDaVersao | null = null;
+  let informado: ConteudoDaVersao = v;
+  if (origem) {
+    const { data: linhaDeOrigem, error: erroDaOrigem } = await admin
+      .from("ai_agent_versions")
+      .select(COLUNAS_DA_VERSAO)
+      .eq("id", origem.id)
+      .eq("organization_id", activeOrg.orgId)
+      .eq("agent_id", agentId)
+      .maybeSingle();
+    if (erroDaOrigem || !linhaDeOrigem) {
+      return { ok: false, error: "internal_error", message: erroDaOrigem?.message };
+    }
+    conteudoDaOrigem = linhaDeOrigem as unknown as ConteudoDaVersao;
+    informado = Object.fromEntries(
+      // `v` traz os padrões do schema preenchidos; quem diz o que veio é o pedido.
+      Object.entries(v).filter(([campo]) => (payload as Record<string, unknown>)[campo] !== undefined),
+    );
+  }
+
   // Cria draft v(max+1) com retry em 23505.
   for (let attempt = 0; attempt < 3; attempt++) {
     const { data: maxRow } = await admin
@@ -327,35 +353,7 @@ export async function saveAgentDraftAction(
         organization_id: activeOrg.orgId,
         agent_id: agentId,
         version_number: nextNumber,
-        system_prompt: v.system_prompt,
-        provider: v.provider,
-        model: v.model,
-        credential_id: v.credential_id,
-        tool_ids: v.tool_ids,
-        trigger_config: v.trigger_config ?? undefined,
-        channel_session_id: v.channel_session_id,
-        max_steps: v.max_steps,
-        token_budget: v.token_budget,
-        cost_budget_cents: v.cost_budget_cents,
-        history_message_window: v.history_message_window,
-        history_token_window: v.history_token_window,
-        handoff_keywords: v.handoff_keywords,
-        handoff_tool_enabled: v.handoff_tool_enabled,
-        handoff_legal_enabled: v.handoff_legal_enabled,
-        proposal_ai_draft_enabled: v.proposal_ai_draft_enabled,
-        cases_enabled: v.cases_enabled,
-        operator_enabled: v.operator_enabled,
-        operator_model: v.operator_model,
-        operator_tool_ids: v.operator_tool_ids,
-        pipeline_ids: v.pipeline_ids,
-        knowledge_source_ids: v.knowledge_source_ids,
-        split_messages: v.split_messages,
-        split_max_chars: v.split_max_chars,
-        inbound_debounce_ms: v.inbound_debounce_ms ?? null,
-        reply_min_interval_ms: v.reply_min_interval_ms ?? null,
-        followup: v.followup,
-        voz_enabled: v.voz_enabled,
-        voz_quando: v.voz_quando,
+        ...conteudoDaVersaoNova(conteudoDaOrigem, informado),
         status: "draft",
         created_by: authUser.id,
       })

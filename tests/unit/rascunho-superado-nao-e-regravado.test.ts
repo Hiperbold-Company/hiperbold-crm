@@ -55,6 +55,7 @@ import { join, relative } from "node:path";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CAMPOS_DA_VERSAO } from "@/lib/ai/agents/campos-da-versao";
 import { escolherVersoesDaTela } from "@/lib/ai/agents/versoes-da-tela";
 
 const ORG = "33333333-3333-4333-8333-333333333333";
@@ -240,11 +241,15 @@ function agenteCom(publishedVersionId: string | null) {
   };
 }
 
-async function salvar(versoes: VersaoRow[], publishedVersionId: string | null) {
+async function salvar(
+  versoes: VersaoRow[],
+  publishedVersionId: string | null,
+  pedido: Record<string, unknown> = VERSION_PAYLOAD,
+) {
   vi.mocked(createAdminClient).mockReturnValue(
     adminDuble(agenteCom(publishedVersionId), versoes) as never,
   );
-  return (await saveAgentDraftAction(AGENTE, VERSION_PAYLOAD)) as {
+  return (await saveAgentDraftAction(AGENTE, pedido)) as {
     ok: boolean;
     data?: { version_id: string; version_number: number };
     error?: string;
@@ -343,6 +348,58 @@ describe("saveAgentDraftAction — em qual versão a escrita cai", () => {
 
     expect(res.data?.version_id).toBe("v7");
     expect(versoes).toHaveLength(3);
+  });
+});
+
+describe("saveAgentDraftAction — o rascunho novo herda o que o pedido não informou", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const conteudoProprio = {
+    ...Object.fromEntries(CAMPOS_DA_VERSAO.map((c) => [c, `valor de ${c}`])),
+    multimodal_input: false,
+    video_frames_enabled: true,
+    handoff_legal_enabled: false,
+    voz_enabled: true,
+  };
+  /** O mínimo que o schema aceita: todo o resto tem de vir da origem, não do padrão do schema. */
+  const MINIMO = {
+    system_prompt: PROMPT_NOVO,
+    provider: "openrouter",
+    model: "openai/gpt-6-luna",
+    credential_id: null,
+    channel_session_id: CANAL,
+  };
+
+  it.each([
+    ["da publicada", "published", "v6"],
+    ["da última versão, com o agente pausado", "superseded", null],
+  ])("herda %s, coluna por coluna", async (_n, status, ponteiro) => {
+    const origem = { ...versao(6, status, "o texto que atende hoje"), ...conteudoProprio };
+    const versoes = [origem];
+    const res = await salvar(versoes, ponteiro, MINIMO);
+    expect(res.ok, JSON.stringify(res)).toBe(true);
+    const nova = versoes.find((v) => v.id === res.data!.version_id)! as Record<string, unknown>;
+    expect(nova.id).toBe("v7");
+    const esperado: Record<string, unknown> = { ...conteudoProprio, ...MINIMO };
+    for (const campo of CAMPOS_DA_VERSAO) {
+      expect({ campo, valor: nova[campo] }).toEqual({ campo, valor: esperado[campo] });
+    }
+  });
+
+  it("valor enviado vale, inclusive false, null e lista vazia", async () => {
+    const versoes = [{ ...versao(6, "published", "x"), ...conteudoProprio }];
+    const enviado = { ...MINIMO, voz_enabled: false, inbound_debounce_ms: null, pipeline_ids: [] };
+    const res = await salvar(versoes, "v6", enviado);
+    expect(res.ok, JSON.stringify(res)).toBe(true);
+    expect(versoes.find((v) => v.id === "v7")).toMatchObject(enviado);
+  });
+
+  it("sem versão de origem, as colunas não informadas ficam com o padrão do banco", async () => {
+    const versoes: VersaoRow[] = [];
+    const res = await salvar(versoes, null, MINIMO);
+    expect(res.ok, JSON.stringify(res)).toBe(true);
+    expect(versoes[0]).not.toHaveProperty("multimodal_input");
+    expect(versoes[0]).not.toHaveProperty("video_frames_enabled");
   });
 });
 

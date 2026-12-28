@@ -81,3 +81,23 @@ export const COLUNAS_DO_CONTEUDO = CAMPOS_DA_VERSAO.join(", ");
  * como pedir colunas diferentes (faltar uma recusaria toda publicação).
  */
 export const COLUNAS_DA_VERSAO = [...Object.keys(FORA_DA_COMPARACAO), ...CAMPOS_DA_VERSAO].join(", ");
+
+/**
+ * O conteúdo de uma versão NOVA: herda da origem toda coluna que o pedido não
+ * informou, e o que ele informou vale, inclusive `false` e `null`. Só `undefined`
+ * (ou a chave ausente) é "não informou". Sem valor em lugar nenhum, a coluna fica
+ * fora do INSERT e vale o padrão do banco.
+ *
+ * Percorre `CAMPOS_DA_VERSAO`: coluna nova entra sozinha em toda cópia.
+ */
+export function conteudoDaVersaoNova(
+  origem: ConteudoDaVersao | null,
+  pedido: ConteudoDaVersao = {},
+): Record<string, unknown> {
+  return Object.fromEntries(
+    CAMPOS_DA_VERSAO.map((campo) => [
+      campo,
+      pedido[campo] !== undefined ? pedido[campo] : origem?.[campo],
+    ]).filter(([, valor]) => valor !== undefined),
+  );
+}
