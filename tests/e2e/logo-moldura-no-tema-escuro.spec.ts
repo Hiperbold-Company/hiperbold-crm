@@ -609,7 +609,9 @@ test.describe("a moldura do logo no tema escuro", () => {
     // E ele continua sendo o `h-14` de sempre, no topo: a igualdade acima passaria
     // se os DOIS tivessem mudado junto.
     expect(escuro.altura, "o cabeçalho deixou de ser `h-14` (56px)").toBe(56);
-    expect(escuro.y, "o cabeçalho saiu do topo da barra").toBe(0);
+    // O topo é o da BARRA, não o da janela: uma faixa de aviso em cima do app empurra os dois.
+    const barra = await medirCaixa(page.locator("aside").first());
+    expect(escuro.y - barra.y, "o cabeçalho saiu do topo da barra").toBe(0);
   });
 
   test("(7) dois logos: troca real de tema, fachada e remoção independente", async ({

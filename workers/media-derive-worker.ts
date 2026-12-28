@@ -35,6 +35,14 @@ import type { EventRow, HandlerResult } from "@/lib/event-log/dispatcher";
 import { deriveMediaText, type DeriveDeps } from "@/lib/messaging/media/derive";
 import { isMediaPathInOrganization } from "@/lib/messaging/media/upload-validation";
 import { MARCADOR_NAO_LIDA, TIPOS_DERIVAVEIS } from "@/lib/messaging/media/derivable";
+import {
+  anotarHashDoAudio,
+  buscarTranscricaoIgual,
+  ehTranscricaoReaproveitavel,
+  hashDoAudio,
+  pegarVezDoAudio,
+  type VezDoAudio,
+} from "@/lib/messaging/media/transcricao-repetida";
 import { deriveVideoText } from "@/lib/messaging/media/video-derive";
 import {
   decidirTranscricao,
@@ -319,10 +327,15 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
       .filter("body", "isdistinct", MENSAGEM_REDIGIDA);
   };
 
+  /** sha256 do arquivo e a vez dele na fila deste processo — só áudio. */
+  let hashDoConteudo: string | undefined;
+  let vezDoAudio: VezDoAudio | null = null;
+
   // Grava o texto derivado (`ready`) e reage à conclusão. Devolve o resultado
   // quando a gravação não aconteceu; `null` quando gravou. Um caminho só para a
   // extração local (PDF) e para a derivação por modelo, com a mesma guarda LGPD.
-  const gravarDerivado = async (extraido: string): Promise<HandlerResult | null> => {
+  // `hash` (só áudio) deixa a linha pronta para servir às próximas cópias.
+  const gravarDerivado = async (extraido: string, hash?: string): Promise<HandlerResult | null> => {
     // O Postgres recusa o caractere nulo em texto ("unsupported Unicode escape sequence").
     const text = extraido.replaceAll("\u0000", "");
     const { data: gravados, error: erroDaGravacao } = await admin
@@ -331,11 +344,20 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
       .eq("id", msg.id)
       .eq("organization_id", msg.organization_id)
       .filter("body", "isdistinct", MENSAGEM_REDIGIDA)
-      .select("id");
+      .select("id, metadata, updated_at");
     // Lança para cair no catch: é ele que marca `failed` na última tentativa.
     if (erroDaGravacao) throw new Error(erroDaGravacao.message);
     if (!gravados || gravados.length === 0) {
       return { consumer_key, status: "skipped", detail: "message_redacted" };
+    }
+    if (hash && ehTranscricaoReaproveitavel(text)) {
+      await anotarHashDoAudio(admin, {
+        organizationId: msg.organization_id,
+        messageId: msg.id,
+        hash,
+        gravada: gravados[0],
+      });
+      vezDoAudio?.entregar(text);
     }
     // #2210 — o texto chegou. Se o turno já tiver rodado SEM ele e tiver
     // passado a conversa para humano por "não há transcrição de texto", é aqui
@@ -349,6 +371,57 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
       requestId: row.id,
     });
     return null;
+  };
+
+  // O fim comum da derivação: vale igual para o texto que o provedor acabou de
+  // devolver e para o reaproveitado de um áudio idêntico.
+  const gravarEConcluir = async (text: string): Promise<HandlerResult> => {
+    // ─── LGPD: nunca gravar transcrição em mensagem já redigida (#1991) ────
+    //
+    // A anonimização apaga o body (vira `'[mensagem anonimizada]'`) e zera a
+    // mídia. Se a virada acontece ENTRE a leitura desta mensagem e esta
+    // gravação, a linha já está redigida — e este UPDATE regravaria o
+    // `media_derived_text` que a cascata LGPD mandou zerar (a varredura diária
+    // do passo 9 só alcança em D+1). A guarda `body IS DISTINCT FROM '[...]'`
+    // faz o PostgREST casar ZERO linhas; conferimos o resultado para não
+    // devolver "ok" sobre uma escrita que o banco recusou.
+    //
+    // `isdistinct`, nunca `neq`: áudio sem legenda tem body NULL, e
+    // `NULL <> '...'` é NULL — o `neq` recusaria TODA nota de voz.
+    const recusaDaGravacao = await gravarDerivado(text, hashDoConteudo);
+    if (recusaDaGravacao) return recusaDaGravacao;
+    // ─── O pedido DITO no áudio, agora que ele virou texto (#2233) ──────────
+    //
+    // A cascata da onda 3 sobre a transcrição — a regra de hoje e, só onde ela
+    // disse não, o Jev —, que é o que faz um "não quero mais receber" falado
+    // ser tratado como o escrito. Aqui e não na ingestão: o `body` do áudio
+    // chegou vazio, e é o caminho que grava o bloqueio quem não o enxergava.
+    //
+    // Só ÁUDIO, só ENTRADA e nunca áudio do atendente (`user` /
+    // `external_device`): imagem e documento derivam DESCRIÇÃO, não fala, e
+    // rolar a regra sobre "o cliente mandou um comprovante" seria caçar
+    // palavra em texto que ninguém disse. A mensagem redigida já ficou de fora
+    // em cima: a gravação acima só escreve quando `body` não é a linha
+    // anonimizada (#1991 / #2191), e é depois dela que este caminho roda.
+    //
+    // Nada aqui bloqueia, passa, cala ou responde — só o aviso na Central
+    // (ver `./media-derive-worker.pedidos.ts`), e uma falha vira log: o áudio
+    // já virou texto, que era o que a derivação existia para conseguir.
+    if (
+      msg.type === "audio" &&
+      msg.direction === "inbound" &&
+      !ENVIADO_POR_PESSOA.has(msg.sent_via ?? "") &&
+      text.trim() !== ""
+    ) {
+      await avaliarPedidosFalados(admin, {
+        organizationId: msg.organization_id,
+        messageId: msg.id,
+        conversationId: msg.conversation_id,
+        transcricao: text,
+        recebidaEm: msg.created_at ?? null,
+      });
+    }
+    return { consumer_key, status: "ok" };
   };
 
   /**
@@ -416,6 +489,40 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
         throw new PdfExtractError("o texto extraído do PDF é vazio", undefined, "sem_texto");
       }
       return (await gravarDerivado(textoLocal)) ?? { consumer_key, status: "ok" };
+    }
+
+    // ─── ÁUDIO IDÊNTICO JÁ TRANSCRITO NÃO É PAGO DE NOVO ───────────────────
+    //
+    // Antes de credencial, escada e orçamento de propósito: reaproveitar não
+    // chama ninguém, então não gasta token nem grava linha em `llm_calls`. As
+    // travas que proíbem LER o áudio já ficaram para trás, antes do download.
+    if (msg.type === "audio" && buffer.length > 0) {
+      hashDoConteudo = hashDoAudio(buffer);
+      vezDoAudio = await pegarVezDoAudio(msg.organization_id, hashDoConteudo);
+      if (vezDoAudio.demorou) {
+        return {
+          consumer_key,
+          status: "retry",
+          retry_at: new Date(Date.now() + 60_000).toISOString(),
+          detail: "audio_identico_em_transcricao",
+        };
+      }
+      const textoIgual =
+        vezDoAudio.textoDaOutraCopia ??
+        (await buscarTranscricaoIgual(admin, {
+          organizationId: msg.organization_id,
+          messageId: msg.id,
+          direction: msg.direction,
+          hash: hashDoConteudo,
+          bytes: buffer.length,
+        }));
+      if (textoIgual) {
+        logger.info("[media-derive] áudio idêntico já transcrito; texto reaproveitado", {
+          organization_id: msg.organization_id,
+          message_id: msg.id,
+        });
+        return await gravarEConcluir(textoIgual);
+      }
     }
 
     // Credencial BYOK da org p/ visão (imagem).
@@ -780,52 +887,7 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
       return { consumer_key, status: "ok", detail: "transcricao_vazia" };
     }
 
-    // ─── LGPD: nunca gravar transcrição em mensagem já redigida (#1991) ────
-    //
-    // A anonimização apaga o body (vira `'[mensagem anonimizada]'`) e zera a
-    // mídia. Se a virada acontece ENTRE a leitura desta mensagem e esta
-    // gravação, a linha já está redigida — e este UPDATE regravaria o
-    // `media_derived_text` que a cascata LGPD mandou zerar (a varredura diária
-    // do passo 9 só alcança em D+1). A guarda `body IS DISTINCT FROM '[...]'`
-    // faz o PostgREST casar ZERO linhas; conferimos o resultado para não
-    // devolver "ok" sobre uma escrita que o banco recusou.
-    //
-    // `isdistinct`, nunca `neq`: áudio sem legenda tem body NULL, e
-    // `NULL <> '...'` é NULL — o `neq` recusaria TODA nota de voz.
-    const recusaDaGravacao = await gravarDerivado(text);
-    if (recusaDaGravacao) return recusaDaGravacao;
-    // ─── O pedido DITO no áudio, agora que ele virou texto (#2233) ──────────
-    //
-    // A cascata da onda 3 sobre a transcrição — a regra de hoje e, só onde ela
-    // disse não, o Jev —, que é o que faz um "não quero mais receber" falado
-    // ser tratado como o escrito. Aqui e não na ingestão: o `body` do áudio
-    // chegou vazio, e é o caminho que grava o bloqueio quem não o enxergava.
-    //
-    // Só ÁUDIO, só ENTRADA e nunca áudio do atendente (`user` /
-    // `external_device`): imagem e documento derivam DESCRIÇÃO, não fala, e
-    // rolar a regra sobre "o cliente mandou um comprovante" seria caçar
-    // palavra em texto que ninguém disse. A mensagem redigida já ficou de fora
-    // em cima: a gravação acima só escreve quando `body` não é a linha
-    // anonimizada (#1991 / #2191), e é depois dela que este caminho roda.
-    //
-    // Nada aqui bloqueia, passa, cala ou responde — só o aviso na Central
-    // (ver `./media-derive-worker.pedidos.ts`), e uma falha vira log: o áudio
-    // já virou texto, que era o que a derivação existia para conseguir.
-    if (
-      msg.type === "audio" &&
-      msg.direction === "inbound" &&
-      !ENVIADO_POR_PESSOA.has(msg.sent_via ?? "") &&
-      text.trim() !== ""
-    ) {
-      await avaliarPedidosFalados(admin, {
-        organizationId: msg.organization_id,
-        messageId: msg.id,
-        conversationId: msg.conversation_id,
-        transcricao: text,
-        recebidaEm: msg.created_at ?? null,
-      });
-    }
-    return { consumer_key, status: "ok" };
+    return await gravarEConcluir(text);
   } catch (err) {
     // ─── A MESMA CREDENCIAL TAMBÉM PODE FALTAR MAIS ADIANTE (#5862) ─────────
     //
@@ -915,6 +977,10 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
       );
     }
     return { consumer_key, status: "error", detail };
+  } finally {
+    // Só depois da gravação: soltar antes deixaria a cópia seguinte sem achar
+    // nem a transcrição em andamento nem a linha pronta.
+    vezDoAudio?.encerrar();
   }
 }
 

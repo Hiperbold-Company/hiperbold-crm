@@ -501,6 +501,14 @@ test.describe("Quadro do funil — agir em vários cards de uma vez", () => {
       await page.goto(`/app/pipelines/${pipelineId}`);
       await expect(page.getByText(TITULO(1), { exact: true })).toBeVisible({ timeout: 30_000 });
 
+      // A faixa da Política de Privacidade toma 77px desta janela de 600: com ela o quadro fica na
+      // altura mínima e a página rola. O que se mede aqui é o quadro sem faixa nenhuma no topo.
+      const entendi = page.getByRole("button", { name: "Entendi", exact: true });
+      if (await entendi.isVisible()) await entendi.click();
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--faixas-de-cima")))
+        .toMatch(/^(0px)?$/);
+
       const quadro = page.locator("[data-quadro-do-funil]");
       const medida = await quadro.evaluate((el) => ({
         pe: el.getBoundingClientRect().bottom,

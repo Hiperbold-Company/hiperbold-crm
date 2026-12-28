@@ -13248,5 +13248,8 @@
   "Confira os campos: nome da campanha, público ou segmento e de onde veio a lista.": "Alanları kontrol edin: kampanya adı, hedef kitle veya segment ve listenin kaynağı.",
   "Não foi possível conferir a planilha agora. Tente novamente.": "Tablo şu anda kontrol edilemedi. Tekrar deneyin.",
   "Nenhuma linha da planilha pode entrar: confira os motivos de cada linha recusada.": "Tablodaki hiçbir satır içe aktarılamıyor: reddedilen her satırın nedenini kontrol edin.",
-  "Não foi possível importar a planilha. Tente novamente.": "Tablo içe aktarılamadı. Tekrar deneyin."
+  "Não foi possível importar a planilha. Tente novamente.": "Tablo içe aktarılamadı. Tekrar deneyin.",
+  "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão vale a partir de {data}.": "Gizlilik Politikası'nı, CRM'in hangi Google Takvim verilerini sakladığını açıklamak için güncelledik. Yeni sürüm {data} tarihinde yürürlüğe girecek.",
+  "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão já está valendo.": "Gizlilik Politikası'nı, CRM'in hangi Google Takvim verilerini sakladığını açıklamak için güncelledik. Yeni sürüm artık yürürlükte.",
+  "Ler a Política de Privacidade": "Gizlilik Politikası'nı okuyun"
 }
