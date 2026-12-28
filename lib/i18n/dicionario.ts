@@ -16413,7 +16413,8 @@ export const DICIONARIO: Traducoes = {
   "EEEE, d 'de' MMM": { es: "EEEE, d 'de' MMM" },
   "Cancelando…": { es: "Cancelando…" },
   "Agenda conectada:": { es: "Agenda conectada:" },
-  "Conectar Google": { es: "Conectar Google" },
+  "Conectar com o Google Agenda": { es: "Conectar con Google Calendar" },
+  "Ao conectar, o {produto} lê os eventos das agendas que você usar aqui, para saber os horários ocupados e não marcar em cima deles, e cria, altera e cancela no Google os atendimentos marcados aqui, com o link do Meet quando a reunião for pelo Meet. Dos seus outros eventos, ele guarda só o horário, se você está ocupado ou livre, a situação do evento e códigos de identificação, nunca o título, a descrição ou os convidados. Também guarda o e-mail da conta, os nomes das agendas e as chaves de acesso, criptografadas.": { es: "Al conectar, {produto} lee los eventos de los calendarios que uses aquí, para saber los horarios ocupados y no agendar encima de ellos, y crea, modifica y cancela en Google las citas programadas aquí, con el enlace de Meet cuando la reunión sea por Meet. De tus otros eventos, solo guarda el horario, si estás ocupado o libre, el estado del evento y códigos de identificación, nunca el título, la descripción ni los invitados. También guarda el correo de la cuenta, los nombres de los calendarios y las claves de acceso, cifradas." },
   "atendido por": { es: "atendido por" },
 
   // ─── Agenda (módulo inteiro: grade, marcação, histórico, tipos, Google) ───
