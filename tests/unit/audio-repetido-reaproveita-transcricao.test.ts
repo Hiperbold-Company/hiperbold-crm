@@ -45,7 +45,7 @@ vi.mock("@/lib/agent-engine/edge/llm/credentials", () => ({
 
 import { logger } from "@/lib/logger";
 import { MENSAGEM_REDIGIDA } from "@/lib/lgpd/cascata";
-import { JANELA_DO_REAPROVEITAMENTO_DIAS } from "@/lib/messaging/media/transcricao-repetida";
+import { JANELA_DO_REAPROVEITAMENTO_DIAS, TETO_DA_ESPERA_MS } from "@/lib/messaging/media/transcricao-repetida";
 import { deriveMessageMedia, MARCADOR_NAO_LIDA } from "@/workers/media-derive-worker";
 
 type Linha = Record<string, unknown>;
@@ -259,6 +259,30 @@ describe("áudio idêntico na mesma organização", () => {
     // E a vez foi solta: a nova tentativa da primeira não fica esperando ninguém.
     expect(await derivar(a)).toMatchObject({ status: "ok" });
     expect(a.media_derived_text).toBe("agora foi");
+  });
+
+  it("se a primeira trava, a outra volta para a fila sem pagar e sem ficar presa", async () => {
+    vi.useFakeTimers();
+    try {
+      let soltar: (texto: string) => void = () => {};
+      transcrever.mockReset().mockImplementation(() => new Promise((resolve) => (soltar = resolve)));
+      const a = mensagem("a", "org1", AUDIO);
+      const b = mensagem("b", "org1", AUDIO);
+      const [ra, rb] = [derivar(a), derivar(b)];
+      await vi.advanceTimersByTimeAsync(TETO_DA_ESPERA_MS + 1);
+
+      expect(await rb).toMatchObject({ status: "retry", retry_at: expect.any(String) });
+      expect(transcrever).toHaveBeenCalledTimes(1);
+      expect(b.media_derived_status).toBeNull();
+
+      soltar("enfim");
+      expect(await ra).toMatchObject({ status: "ok" });
+      expect(await derivar(b)).toMatchObject({ status: "ok" });
+      expect(b.media_derived_text).toBe("enfim");
+      expect(transcrever).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

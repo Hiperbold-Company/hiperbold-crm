@@ -499,6 +499,14 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
     if (msg.type === "audio" && buffer.length > 0) {
       hashDoConteudo = hashDoAudio(buffer);
       vezDoAudio = await pegarVezDoAudio(msg.organization_id, hashDoConteudo);
+      if (vezDoAudio.demorou) {
+        return {
+          consumer_key,
+          status: "retry",
+          retry_at: new Date(Date.now() + 60_000).toISOString(),
+          detail: "audio_identico_em_transcricao",
+        };
+      }
       const textoIgual =
         vezDoAudio.textoDaOutraCopia ??
         (await buscarTranscricaoIgual(admin, {

@@ -34,6 +34,9 @@ export const JANELA_DO_REAPROVEITAMENTO_DIAS = 7;
 /** Consulta mais lenta que isto é abandonada: transcrever sai mais rápido que esperar. */
 const TETO_DA_CONSULTA_MS = 3_000;
 
+/** Quanto uma cópia espera pela que já está sendo transcrita antes de voltar para a fila. */
+export const TETO_DA_ESPERA_MS = 45_000;
+
 export function hashDoAudio(conteudo: Buffer): string {
   return createHash("sha256").update(conteudo).digest("hex");
 }
@@ -60,7 +63,8 @@ export async function buscarTranscricaoIgual(
       .from("messages")
       .select("id, organization_id, contact_id, media_derived_text, metadata")
       .eq("organization_id", d.organizationId)
-      // A direção é a segunda coluna do índice: sem ela a consulta não o usa inteiro.
+      // A direção é a segunda coluna do índice: sem ela a consulta não o usa inteiro. É também
+      // barreira: a linha criada pela API de envio nunca serve de fonte a um áudio RECEBIDO.
       .eq("direction", d.direction)
       .gte("sent_at", desde)
       .eq("type", "audio")
@@ -163,6 +167,8 @@ const emAndamento = new Map<string, Promise<string | null>>();
 export interface VezDoAudio {
   /** O texto que a outra cópia, já em andamento, acabou de gravar; `null` = siga por conta própria. */
   textoDaOutraCopia: string | null;
+  /** A outra cópia não terminou no teto: volte para a fila, que relê todas as travas. */
+  demorou: boolean;
   /** Entrega o texto às cópias que esperam. Chamar só depois de gravado. */
   entregar: (texto: string) => void;
   /** Solta a vez. Sem `entregar` antes, quem espera segue o caminho normal. */
@@ -178,7 +184,18 @@ export async function pegarVezDoAudio(organizationId: string, hash: string): Pro
   const chave = `${organizationId}:${hash}`;
   const outra = emAndamento.get(chave);
   if (outra) {
-    return { textoDaOutraCopia: await outra, entregar: () => {}, encerrar: () => {} };
+    let alarme: ReturnType<typeof setTimeout> | undefined;
+    const estouro = new Promise<"demorou">((resolve) => {
+      alarme = setTimeout(() => resolve("demorou"), TETO_DA_ESPERA_MS);
+    });
+    const desfecho = await Promise.race([outra.then((texto) => ({ texto })), estouro]);
+    clearTimeout(alarme);
+    return {
+      textoDaOutraCopia: desfecho === "demorou" ? null : desfecho.texto,
+      demorou: desfecho === "demorou",
+      entregar: () => {},
+      encerrar: () => {},
+    };
   }
   let resolver: (texto: string | null) => void = () => {};
   emAndamento.set(
@@ -189,6 +206,7 @@ export async function pegarVezDoAudio(organizationId: string, hash: string): Pro
   );
   return {
     textoDaOutraCopia: null,
+    demorou: false,
     entregar: (texto) => resolver(ehTranscricaoReaproveitavel(texto) ? texto : null),
     encerrar: () => {
       emAndamento.delete(chave);
