@@ -92,4 +92,15 @@ describe("altura de tela cheia e a reserva do rodapé", () => {
         culpados.map((c) => `  ${c.arquivo}: ${c.expressao}`).join("\n"),
     ).toEqual([]);
   });
+
+  it("quem mede dentro da casca também desconta as faixas do topo", () => {
+    // Diálogos e a conversa flutuante ficam por cima da casca: a faixa não os empurra.
+    const FORA_DA_CASCA = /^components\/(ui\/|kanban\/chat-flutuante\/)/;
+    const naCasca = alturasDeTelaCheia().filter(({ arquivo }) => !FORA_DA_CASCA.test(arquivo));
+    expect(naCasca.length).toBeGreaterThan(5);
+    expect(
+      naCasca.filter(({ expressao }) => !/--faixas-de-cima/.test(expressao)),
+      "com uma faixa de aviso no topo, esta tela passa do pé da janela: desconte `var(--faixas-de-cima,0px)`",
+    ).toEqual([]);
+  });
 });

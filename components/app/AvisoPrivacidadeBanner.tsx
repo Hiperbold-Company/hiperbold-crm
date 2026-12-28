@@ -74,14 +74,14 @@ export function AvisoPrivacidadeBanner() {
       role="status"
       aria-live="polite"
       data-testid="aviso-privacidade"
-      className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-2 text-sm text-foreground print:hidden"
+      className="flex flex-wrap md:flex-nowrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-2 text-sm text-foreground print:hidden"
     >
-      <span>
+      <span className="min-w-0 md:flex-1">
         {fase === "antes"
           ? t("Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão vale a partir de {data}.").replace("{data}", data)
           : t("Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão já está valendo.")}
       </span>
-      <span className="flex flex-wrap items-center gap-3">
+      <span className="flex shrink-0 flex-wrap items-center gap-3 max-md:shrink">
         <a
           href="/legal/privacy"
           target="_blank"
@@ -93,7 +93,7 @@ export function AvisoPrivacidadeBanner() {
         <button
           type="button"
           onClick={() => dispensar(chave)}
-          className="rounded-md border border-border bg-surface px-3 py-1 font-medium hover:bg-surface-elevated max-md:min-h-11"
+          className="rounded-md border border-border bg-surface-elevated px-3 py-1 font-medium hover:bg-surface max-md:min-h-11"
         >
           {t("Entendi")}
         </button>
