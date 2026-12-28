@@ -6827,6 +6827,20 @@
 }
 /* redesign: agenda — fim ─────────────────────── */
 
+/* Modo TV do Desempenho: os avisos que saltam no canto levam o nome e a mensagem do
+   cliente, e a TV fica à vista de todos. Quem fecha a TV só reencontra o aviso que não tem
+   prazo; por isso o de empresa trocada em outra aba aparece dentro da própria TV. */
+body:has([data-modo-tv]) [data-sonner-toaster] {
+  display: none !important;
+}
+
+/* Os quatro números de "Hoje": a letra segue a largura do CARTÃO, nunca a da tela,
+   e o valor não quebra no meio. 0,64em é a largura média de um algarismo tabular. */
+[data-modo-tv] [data-tv-numero] {
+  font-size: clamp(0.875rem, calc(100cqi / (var(--tv-letras, 12) * 0.64)), 4.5rem);
+  line-height: 1.2;
+}
+
 /* redesign: metricas ───────────────────────────────
    Desempenho e Agentes de IA no visual do protótipo v49 (Metricas.dc.html,
    MetricasCelular.dc.html, AgentesIA.dc.html). As peças levam `data-rd-metricas`
@@ -6979,6 +6993,7 @@
 
 /* ---- Painéis (áreas de gráfico e listas) e a meta do mês --------------- */
 [data-redesign="ligado"] [data-rd-metricas="painel"],
+[data-redesign="ligado"] [data-rd-metricas="tv-painel"],
 [data-redesign="ligado"] [data-rd-metricas="meta"] {
   border-color: var(--color-border);
   border-radius: 12px;
@@ -10052,6 +10067,15 @@
     top: 24px;
     right: 24px;
   }
+  /* "Modo TV" fica na linha da frase: a do título é do seletor de período, que flutua por cima. */
+  [data-redesign="ligado"] [data-rd-metricas="cabecalho"] > p {
+    align-self: start;
+  }
+  [data-redesign="ligado"] [data-rd-metricas="cabecalho"] > a {
+    grid-row: 2;
+    align-self: start;
+    margin-top: 12px;
+  }
 }
 /* Meta do mês: uma linha só, sem o respiro do cartão cheio. */
 [data-redesign="ligado"] [data-rd-meta="compacta"] {
@@ -12355,6 +12379,14 @@
 }
 [data-redesign="ligado"] [data-rd-agente="selo"][data-faixa="muito_alto"] {
   background: color-mix(in srgb, var(--color-danger) 12%, transparent); color: var(--color-danger);
+}
+/* Caixa de publicar: o que muda entre a versão no ar e o rascunho. Texto de leitura, em 16px. */
+[data-redesign="ligado"] [data-rd-agente="publicar"] {
+  padding: 14px 16px; border-color: var(--color-border); border-radius: 12px; font-size: 16px; line-height: 1.5;
+}
+[data-redesign="ligado"] [data-rd-agente="publicar"] [data-rd-agente="selo"] { font-size: 16px; line-height: 20px; }
+[data-redesign="ligado"] [data-rd-agente="publicar-aviso"] {
+  padding: 12px 16px; border: 0; border-radius: 10px; font-size: 16px;
 }
 @media (max-width: 767px) {
   [data-redesign="ligado"] [data-rd-agente="seg"] { flex: 1; }

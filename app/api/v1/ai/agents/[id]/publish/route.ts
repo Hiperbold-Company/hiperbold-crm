@@ -1,6 +1,6 @@
 import { requireSupportWrite } from "@/lib/impersonate/support";
 /**
- * POST /api/v1/ai/agents/:id/publish  body: { version_id }
+ * POST /api/v1/ai/agents/:id/publish  body: { version_id, impressao?, versao_no_ar? }
  *
  * Atomic flip via fn_publish_ai_agent_version (Spec 10 §4.5):
  *   - prev published version → 'superseded'
@@ -8,6 +8,11 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  *   - ai_agents.published_version_id → target
  * Valida credencial, channel_session, model e tool_ids antes do commit
  * (`capacidadesDesconhecidas` + `validarEscopoDaVersao`, em `lib/ai/agents/administracao.ts`).
+ *
+ * `impressao` (opcional) é a que a leitura do agente devolve em cada versão: enviada, a publicação só
+ * acontece se o conteúdo ainda for aquele; senão, 409 `rascunho_mudou`. `versao_no_ar` (opcional,
+ * `null` = nenhuma) é o `published_version_id` lido: se já for outro, 409 `versao_no_ar_mudou`. Sem
+ * elas, publica como sempre.
  *
  * Erros de validação viram 422 com código estável (PublishErrorCode).
  * Emite event_log 'ai_agent.published' fire-and-forget depois do commit.
@@ -82,6 +87,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
       },
       id,
       parsed.data.version_id,
+      { impressao: parsed.data.impressao, versaoNoAr: parsed.data.versao_no_ar },
     );
     return ok(publicada, { requestId });
   } catch (err) {

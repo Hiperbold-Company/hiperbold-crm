@@ -17,6 +17,7 @@ import { CAMPANHAS_VIVAS, limiteDeSilencio, temRecorte, usaNegocio, type FiltroD
 import { chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
 import { recortarValores } from "@/lib/campos/recorte-por-papel";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
+import { normalizarTag } from "@/lib/contacts/tag-normalizada";
 import { recusouMarketing, type CandidatoDaAudiencia } from "./elegibilidade";
 import { camposUsadosNoTexto, type CamposPersonalizados } from "./renderizador";
 import type { CampanhaQuePrende, StatusDaCampanha } from "./tipos";
@@ -214,11 +215,10 @@ export async function buscarCandidatos(
       .is("is_merged_into", null)
       .order("created_at", { ascending: true })
       .order("id", { ascending: true });
-    if (filtro.com_todas_tags.length > 0) consulta = consulta.contains("tags", filtro.com_todas_tags);
-    if (filtro.com_alguma_tag.length > 0) consulta = consulta.overlaps("tags", filtro.com_alguma_tag);
-    if (filtro.sem_tags.length > 0) {
-      consulta = consulta.not("tags", "ov", `{${filtro.sem_tags.map(citar).join(",")}}`);
-    }
+    // "Todas": uma condição por etiqueta (E), cada uma aceitando as suas grafias.
+    for (const tag of filtro.com_todas_tags) consulta = consulta.overlaps("tags", literalDeTags([tag]));
+    if (filtro.com_alguma_tag.length > 0) consulta = consulta.overlaps("tags", literalDeTags(filtro.com_alguma_tag));
+    if (filtro.sem_tags.length > 0) consulta = consulta.not("tags", "ov", literalDeTags(filtro.sem_tags));
     if (filtro.origens.length > 0) consulta = consulta.in("source", filtro.origens);
     if (filtro.sem_interacao_ha_dias !== null) {
       const limite = limiteDeSilencio(filtro.sem_interacao_ha_dias, agora).toISOString();
@@ -745,7 +745,24 @@ function ordinal(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** Aspas para o literal de array do Postgres — etiqueta com vírgula quebraria o `{a,b}`. */
+/**
+ * A etiqueta como foi digitada e como o banco a grava (minúsculas). Só a gravada não basta:
+ * há etiqueta antiga com maiúscula, de antes da normalização, e ela sairia do recorte.
+ */
+function grafiasDaTag(tags: readonly string[]): string[] {
+  return [...new Set(tags.flatMap((tag) => [tag, normalizarTag(tag)]))];
+}
+
+/**
+ * O literal de array do Postgres com as grafias, pronto para o `ov`. Vai como TEXTO:
+ * com lista, o `.overlaps()` do cliente junta por vírgula sem aspas, e a etiqueta
+ * "a,b" viraria "a" OU "b".
+ */
+function literalDeTags(tags: readonly string[]): string {
+  return `{${grafiasDaTag(tags).map(citar).join(",")}}`;
+}
+
+/** Aspas de um item do literal de array: vírgula, chaves e `null` passam a ser texto. */
 function citar(valor: string): string {
   return `"${valor.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }

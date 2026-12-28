@@ -15,6 +15,7 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { atorDoAudit, autorizarAdministracao, traducaoDe } from "@/lib/api/auth-dual-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { avisaRascunhoPorAplicativo } from "@/lib/ai/agents/aviso-de-rascunho-por-aplicativo";
 import { versionPatchSchema } from "@/lib/ai/agents/validation";
 import { codigoDoEscopo, mensagemDoEscopo, validarEscopoDaVersao } from "@/lib/ai/agents/escopo";
 import { recusaDaVersao } from "@/lib/ai/agents/provedor-permitido";
@@ -225,6 +226,12 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
     resourceId: vid,
     requestId,
     metadata: { agent_id: id, fields: Object.keys(update) },
+  });
+  // Rascunho regravado por chave de API ou aplicativo avisa na Central; pela sessão, não.
+  void avisaRascunhoPorAplicativo(admin, {
+    organizationId: authz.organizationId,
+    agentId: id,
+    porAplicativo: authz.via === "token",
   });
 
   return ok(data, { requestId });

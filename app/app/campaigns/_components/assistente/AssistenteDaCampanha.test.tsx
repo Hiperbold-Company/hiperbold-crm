@@ -67,6 +67,8 @@ vi.mock("@/hooks/auth/AuthProvider", async (original) => ({
   ...((await original()) as Record<string, unknown>),
   useFusoDaOrganizacao: () => "America/Sao_Paulo",
   usePapelNaOrganizacao: () => "admin",
+  // O aviso de etiqueta do passo Público lê a organização; sem ela, não consulta.
+  useActiveOrg: () => null,
 }));
 vi.mock("@/hooks/campanhas/useCampanhas", () => ({
   useCriarCampanha: () => ({ mutateAsync: vi.fn(), isPending: false }),

@@ -97,6 +97,36 @@ interface ApiResponse {
   };
 }
 
+/** O catálogo interno. Exportado para a caixa de publicar dar nome às capacidades. */
+export function useCatalogoDeFerramentas(enabled = true) {
+  return useQuery({
+    queryKey: ["mcp", "tools"],
+    queryFn: async () => {
+      const res = await apiClient.get<ApiResponse>("/api/v1/mcp/tools");
+      // `name` é o mesmo `id` — a regra de seleção fala em `name`, o wire em `id`.
+      return {
+        tools: res.data.tools.map((t) => ({ ...t, name: t.id })) as McpToolMeta[],
+        desligadas: res.data.desligadas_pela_organizacao ?? [],
+      };
+    },
+    staleTime: 60_000,
+    enabled,
+  });
+}
+
+/** As ferramentas das conexões MCP da organização. */
+export function useFerramentasExternas(enabled = true) {
+  return useQuery({
+    queryKey: ["mcp", "externas"],
+    queryFn: async () => {
+      const res = await apiClient.get<ApiResponse>("/api/v1/ai/mcp/ferramentas");
+      return res.data.tools.map((t) => ({ ...t, name: t.id })) as McpToolMeta[];
+    },
+    staleTime: 60_000,
+    enabled,
+  });
+}
+
 const TODOS_OS_PACOTES: ReadonlyArray<ToolBundle> = PACOTES.map((p) => p.id);
 
 const CLASSE_RISCO: Record<ToolRisk, string> = {
@@ -262,32 +292,14 @@ export function ToolPicker({ value: valorSalvo, onChange, disabled, ocultar }: P
     null,
   );
 
-  const query = useQuery({
-    queryKey: ["mcp", "tools"],
-    queryFn: async () => {
-      const res = await apiClient.get<ApiResponse>("/api/v1/mcp/tools");
-      // `name` é o mesmo `id` — a regra de seleção fala em `name`, o wire em `id`.
-      return {
-        tools: res.data.tools.map((t) => ({ ...t, name: t.id })) as McpToolMeta[],
-        desligadas: res.data.desligadas_pela_organizacao ?? [],
-      };
-    },
-    staleTime: 60_000,
-  });
+  const query = useCatalogoDeFerramentas();
 
   /**
    * As ferramentas das conexões MCP da organização, numa consulta SEPARADA:
    * quem falha aqui não pode derrubar o catálogo interno, que é o essencial da
    * tela. `staleTime` igual ao do catálogo — as duas envelhecem juntas.
    */
-  const queryExternas = useQuery({
-    queryKey: ["mcp", "externas"],
-    queryFn: async () => {
-      const res = await apiClient.get<ApiResponse>("/api/v1/ai/mcp/ferramentas");
-      return res.data.tools.map((t) => ({ ...t, name: t.id })) as McpToolMeta[];
-    },
-    staleTime: 60_000,
-  });
+  const queryExternas = useFerramentasExternas();
 
   const doCatalogo = React.useMemo<McpToolMeta[]>(
     () => (query.data?.tools ?? []).filter((c) => !(ocultar ?? []).includes(c.name)),

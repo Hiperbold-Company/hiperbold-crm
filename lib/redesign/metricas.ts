@@ -23,6 +23,7 @@ export type PecaDasMetricas =
   | "tabela"
   | "tabela-sub"
   | "vazio"
+  | "tv-painel"
   | "agentes-tela"
   | "agentes-cabecalho"
   | "agentes-filtros"

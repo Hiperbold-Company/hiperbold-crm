@@ -309,6 +309,44 @@ describe("negócios dos contatos para {{lead.x}}", () => {
   });
 });
 
+describe("etiqueta digitada com maiúscula encontra a gravada em minúscula", () => {
+  it("cada filtro leva a grafia digitada e a normalizada; \"todas\" vira uma condição por etiqueta", async () => {
+    const banco = bancoFalso([uuid(1)], []);
+    await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, com_todas_tags: ["VIP", "ativo"], com_alguma_tag: ["Aluno"], sem_tags: ["Saiu"] },
+      agora: new Date(Date.UTC(2026, 5, 1)),
+      corpo: "Oi",
+    });
+    const url = new URL(banco.urlsDeContatos().find((u) => new URL(u).searchParams.has("tags"))!);
+    expect(url.searchParams.getAll("tags")).toEqual([
+      'ov.{"VIP","vip"}',
+      'ov.{"ativo"}',
+      'ov.{"Aluno","aluno"}',
+      'not.ov.{"Saiu","saiu"}',
+    ]);
+  });
+
+  // Sem aspas, `{a,b}` são duas etiquetas: "com todas" viraria "com alguma" e o público cresceria.
+  it.each([
+    ["vírgula", "a,b", '{"a,b"}'],
+    ["aspas", 'a"b', '{"a\\"b"}'],
+    ["chaves", "{a}", '{"{a}"}'],
+    ["barra invertida", "a\\b", '{"a\\\\b"}'],
+    ["a palavra null", "null", '{"null"}'],
+  ])("%s no nome continua sendo UMA etiqueta nos três filtros", async (_nome, tag, literal) => {
+    const banco = bancoFalso([uuid(1)], []);
+    await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, com_todas_tags: [tag], com_alguma_tag: [tag], sem_tags: [tag] },
+      agora: new Date(Date.UTC(2026, 5, 1)),
+      corpo: "Oi",
+    });
+    const url = new URL(banco.urlsDeContatos().find((u) => new URL(u).searchParams.has("tags"))!);
+    expect(url.searchParams.getAll("tags")).toEqual([`ov.${literal}`, `ov.${literal}`, `not.ov.${literal}`]);
+  });
+});
+
 describe("recorte de funil grande não estoura a URL (#2358)", () => {
   const comFunil = (extra: Partial<FiltroDeAudiencia>) => ({
     ...FILTRO_VAZIO,
