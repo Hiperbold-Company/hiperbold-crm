@@ -34,6 +34,7 @@ import { ehOperante } from "@/lib/organizacao/operante";
 import {
   ImpersonateBanner,
 } from "@/components/app/ImpersonateBanner";
+import { AvisoPrivacidadeBanner } from "@/components/app/AvisoPrivacidadeBanner";
 import { ConexaoCaidaBanner } from "@/components/app/ConexaoCaidaBanner";
 import { EmailNaoConfirmadoBanner } from "@/components/app/EmailNaoConfirmadoBanner";
 import { ExclusaoProgramadaBanner } from "@/components/app/ExclusaoProgramadaBanner";
@@ -444,6 +445,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <EmailNaoConfirmadoBanner />
           <ExclusaoProgramadaBanner excluirEm={exclusaoEm} nomeDoCrm={nomeDoCrm} />
           <PagamentoAtrasadoBanner atrasada={assinaturaInativa === "atrasada"} podePagar={podePagar} />
+          <AvisoPrivacidadeBanner />
           <AvisoDeVersaoNova versaoCarregada={identificadorDaVersao()} />
         </FaixasDeCima>
         {/* Assinatura suspensa: bloqueia toda rota de /app fora das que resolvem (a atrasada só tem a faixa). O

@@ -205,7 +205,9 @@ test.describe("condição com várias regras — uma bolinha por regra", () => {
     await painel.getByRole("button", { name: "Condição", exact: true }).click();
     await preencherRegra(1, "Tem a etiqueta atrasado", "atrasado");
 
-    await page.locator(".react-flow__pane").click({ position: { x: 20, y: 20 } });
+    // Com duas regras o painel passa da altura da janela e a página rola: o canto de cima da
+    // tela do fluxo fica sob a barra do topo (e sob uma faixa de aviso). O meio fica livre.
+    await page.locator(".react-flow__pane").click({ position: { x: 30, y: 500 } });
     await expect(page.getByTestId("node-config-sheet")).toHaveCount(0);
 
     // ─── 4. A QUEIXA, respondida na tela ─────────────────────────────────

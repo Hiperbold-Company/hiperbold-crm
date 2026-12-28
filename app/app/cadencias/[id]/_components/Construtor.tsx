@@ -92,7 +92,7 @@ export function Construtor({ id }: { id: string }) {
     // Altura presa à janela (menos a barra do app): só o canvas rola, e o zoom e
     // as abas ficam sempre à vista, como no construtor da HubSpot.
     <div
-      className="flex h-[calc(100dvh-8rem)] min-h-[560px] flex-col overflow-hidden rounded-md border border-border"
+      className="flex h-[calc(100dvh-var(--faixas-de-cima,0px)-8rem)] min-h-[calc(560px-var(--faixas-de-cima,0px))] flex-col overflow-hidden rounded-md border border-border"
       data-testid="construtor-cadencia"
       data-rd-cadencia={rd("editor")}
     >

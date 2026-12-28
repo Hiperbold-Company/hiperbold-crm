@@ -16893,5 +16893,8 @@
   "Confira os campos: nome da campanha, público ou segmento e de onde veio a lista.": "Check the fields: campaign name, audience or segment, and where the list came from.",
   "Não foi possível conferir a planilha agora. Tente novamente.": "The spreadsheet could not be checked right now. Try again.",
   "Nenhuma linha da planilha pode entrar: confira os motivos de cada linha recusada.": "No row in the spreadsheet can be imported: check the reason for each rejected row.",
-  "Não foi possível importar a planilha. Tente novamente.": "The spreadsheet could not be imported. Try again."
+  "Não foi possível importar a planilha. Tente novamente.": "The spreadsheet could not be imported. Try again.",
+  "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão vale a partir de {data}.": "We updated our Privacy Policy to explain which Google Calendar data the CRM stores. The new version takes effect on {data}.",
+  "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão já está valendo.": "We updated our Privacy Policy to explain which Google Calendar data the CRM stores. The new version is now in effect.",
+  "Ler a Política de Privacidade": "Read the Privacy Policy"
 }
