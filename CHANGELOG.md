@@ -8,6 +8,14 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.35.8] — 2026-12-28
+
+### Corrigido
+
+- **PDF escaneado não é mais lido cinco vezes nem fica marcado como falha** Quando alguém manda um PDF feito só de imagens, o sistema tentava extrair o texto cinco vezes e registrava uma falha. Agora
+  reconhece na primeira vez que não há texto para ler, e o atendente de IA segue a conversa sem esperar. A importação de
+  planilhas também passa a responder os erros de arquivo no idioma de quem usa.
+
 ## [2.35.7] — 2026-12-27
 
 ### Corrigido
@@ -16470,7 +16478,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.7...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.8...HEAD
+[2.35.8]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.7...v2.35.8
 [2.35.7]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.6...v2.35.7
 [2.35.6]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.5...v2.35.6
 [2.35.5]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.4...v2.35.5
