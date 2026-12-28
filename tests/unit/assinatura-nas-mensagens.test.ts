@@ -201,10 +201,12 @@ describe("a assinatura sai pela cadeia de envio, sem poluir messages.body", () =
       conversaCompleta({ providerConversationId: THREAD }),
       { assinatura_mensagens: { humanos: true, ia: false, nome_ia: "Assistente Virtual" } },
     );
-    await sendMessageHandler(supabase, ctx, texto({ metadata: { sem_assinatura: true } }));
+    await sendMessageHandler(supabase, ctx, texto({ metadata: { sem_assinatura: true, media_sha256: "a".repeat(64) } }));
 
     expect(mensagemEnviadoNaRede(fetchMock)).toEqual(expect.objectContaining({ message: "*Carlos Gaban*\noi" }));
     expect(capturas.inserts.messages!.at(-1)?.["metadata"]).not.toHaveProperty("sem_assinatura");
+    // Idem o hash do áudio: plantado, daria a um áudio a transcrição de outro.
+    expect(capturas.inserts.messages!.at(-1)?.["metadata"]).not.toHaveProperty("media_sha256");
   });
 
   // Sem o campo (o caminho de quem não usa a opção), a assinatura continua.

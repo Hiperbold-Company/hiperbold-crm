@@ -109,6 +109,7 @@ import {
   configAssinatura,
   linhaDeAssinatura,
 } from "@/lib/messaging/assinatura";
+import { CHAVE_DO_HASH } from "@/lib/messaging/media/transcricao-repetida";
 import { conversaSemMensagem } from "@/lib/messaging/ritmo-de-conversas-novas";
 import { nomeDoAgenteDeIA } from "@/lib/messaging/nome-do-agente-de-ia";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
@@ -1265,6 +1266,8 @@ export async function sendMessageHandler(
     [CHAVE_RESPOSTA_AUTOMATICA]: _marcaDoCliente,
     // Do servidor também: nasce de `input.sem_assinatura` com ator humano.
     [CHAVE_SEM_ASSINATURA]: _semAssinaturaDoCliente,
+    // Só o worker calcula, dos bytes do arquivo: aceito daqui, daria a um áudio a fala de outro.
+    [CHAVE_DO_HASH]: _hashDoCliente,
     ...metadataDeEntrada
   } = input.metadata ?? {};
   // O nome que a PESSOA deu ao arquivo. O caminho no bucket nasce

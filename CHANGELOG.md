@@ -17,6 +17,9 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 ### Corrigido
 
 - **Telas que passavam do pé da janela quando havia um aviso no topo** O quadro do funil, os casos, as cadências e os editores de automação agora descontam a altura da faixa de aviso, inclusive a de WhatsApp desconectado. Antes, o final dessas telas ficava escondido abaixo da janela.
+- **O mesmo áudio enviado a muitos contatos é transcrito uma vez só** Quando alguém enviava o mesmo áudio a vários contatos, cada cópia era transcrita de novo e descontada dos tokens do plano.
+  Agora o sistema reconhece o áudio idêntico já transcrito nos últimos 7 dias e reaproveita o texto, sem novo desconto. O texto
+  continua aparecendo em todas as conversas, e nada é compartilhado entre empresas.
 
 ## [2.35.8] — 2026-12-28
 
