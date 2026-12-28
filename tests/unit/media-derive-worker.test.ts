@@ -124,6 +124,7 @@ vi.mock("@/lib/agent-engine/edge/llm/credentials", () => ({
   })),
 }));
 
+import { PdfExtractError } from "@/lib/ai/rag/extractors/pdf";
 import { deriveMessageMedia, MARCADOR_NAO_LIDA } from "@/workers/media-derive-worker";
 import { deriveMediaText } from "@/lib/messaging/media/derive";
 import { DETALHE_TECNICO } from "@/lib/event-log/aviso-de-evento-morto";
@@ -458,6 +459,38 @@ describe("deriveMessageMedia", () => {
         media_derived_status: "failed",
       }),
     );
+  });
+
+  it("PDF escaneado encerra na primeira tentativa, sem repetir nem matar o evento", async () => {
+    messageRow.type = "document";
+    messageRow.media_mime = "application/pdf";
+    vi.mocked(deriveMediaText).mockRejectedValue(
+      new PdfExtractError("pdfjs-dist extracted no text (possibly image-only PDF)", undefined, "sem_texto"),
+    );
+
+    const r = await deriveMessageMedia(eventRow(0));
+
+    expect(r).toMatchObject({ status: "skipped", detail: "pdf_sem_texto" });
+    expect(updateEqMock).toHaveBeenCalledWith(
+      expect.objectContaining({ media_derived_text: MARCADOR_NAO_LIDA, media_derived_status: "failed" }),
+    );
+  });
+
+  it("PDF que falhou por outro motivo continua sendo tentado de novo", async () => {
+    messageRow.type = "document";
+    messageRow.media_mime = "application/pdf";
+    vi.mocked(deriveMediaText).mockRejectedValue(new PdfExtractError("a extração do PDF excedeu 1 ms"));
+
+    expect((await deriveMessageMedia(eventRow(0))).status).toBe("error");
+    expect(updateEqMock).not.toHaveBeenCalled();
+  });
+
+  it("caractere nulo no texto extraído não vai para o banco", async () => {
+    vi.mocked(deriveMediaText).mockResolvedValue("a\u0000b");
+
+    await deriveMessageMedia(eventRow(0));
+
+    expect(updateEqMock).toHaveBeenCalledWith(expect.objectContaining({ media_derived_text: "ab" }));
   });
 
   /**

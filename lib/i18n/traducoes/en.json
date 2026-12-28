@@ -16884,5 +16884,14 @@
   "socio\nequipe": "partner\nteam",
   "O CSV terminou com aspas abertas. Feche as aspas do campo e tente novamente.": "The CSV ended with an unclosed quote. Close the field's quotes and try again.",
   "Não foi possível copiar a imagem da campanha, então a cópia não foi criada. Tente novamente.": "The campaign image could not be copied, so the copy was not created. Try again.",
-  "A imagem da campanha original não existe mais. A cópia foi criada sem imagem.": "The original campaign's image no longer exists. The copy was created without an image."
+  "A imagem da campanha original não existe mais. A cópia foi criada sem imagem.": "The original campaign's image no longer exists. The copy was created without an image.",
+  "Arquivo grande demais.": "File is too large.",
+  "Formato não suportado — envie .csv ou .xlsx.": "Unsupported format: send a .csv or .xlsx file.",
+  "Importar planilha exige a tela.": "Spreadsheets can only be imported from the screen.",
+  "Arquivo grande demais (máximo de 2 MB).": "File is too large (2 MB maximum).",
+  "Envie o formulário com o arquivo da planilha.": "Submit the form with the spreadsheet file.",
+  "Confira os campos: nome da campanha, público ou segmento e de onde veio a lista.": "Check the fields: campaign name, audience or segment, and where the list came from.",
+  "Não foi possível conferir a planilha agora. Tente novamente.": "The spreadsheet could not be checked right now. Try again.",
+  "Nenhuma linha da planilha pode entrar: confira os motivos de cada linha recusada.": "No row in the spreadsheet can be imported: check the reason for each rejected row.",
+  "Não foi possível importar a planilha. Tente novamente.": "The spreadsheet could not be imported. Try again."
 }

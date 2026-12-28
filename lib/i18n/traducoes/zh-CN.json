@@ -8794,5 +8794,14 @@
   "socio\nequipe": "合伙人\n团队",
   "O CSV terminou com aspas abertas. Feche as aspas do campo e tente novamente.": "CSV 文件末尾有未闭合的引号。请闭合该字段的引号后重试。",
   "Não foi possível copiar a imagem da campanha, então a cópia não foi criada. Tente novamente.": "无法复制活动图片，因此未创建副本。请重试。",
-  "A imagem da campanha original não existe mais. A cópia foi criada sem imagem.": "原活动的图片已不存在。副本已在没有图片的情况下创建。"
+  "A imagem da campanha original não existe mais. A cópia foi criada sem imagem.": "原活动的图片已不存在。副本已在没有图片的情况下创建。",
+  "Arquivo grande demais.": "文件太大。",
+  "Formato não suportado — envie .csv ou .xlsx.": "不支持的格式:请上传 .csv 或 .xlsx。",
+  "Importar planilha exige a tela.": "只能在页面上导入表格。",
+  "Arquivo grande demais (máximo de 2 MB).": "文件太大(最大 2 MB)。",
+  "Envie o formulário com o arquivo da planilha.": "请连同表格文件一起提交表单。",
+  "Confira os campos: nome da campanha, público ou segmento e de onde veio a lista.": "请检查以下字段:活动名称、受众或细分,以及名单来源。",
+  "Não foi possível conferir a planilha agora. Tente novamente.": "目前无法检查表格。请重试。",
+  "Nenhuma linha da planilha pode entrar: confira os motivos de cada linha recusada.": "表格中没有可导入的行:请查看每个被拒绝行的原因。",
+  "Não foi possível importar a planilha. Tente novamente.": "无法导入表格。请重试。"
 }
