@@ -8804,5 +8804,6 @@
   "Confira os campos: nome da campanha, público ou segmento e de onde veio a lista.": "请检查以下字段:活动名称、受众或细分,以及名单来源。",
   "Não foi possível conferir a planilha agora. Tente novamente.": "目前无法检查表格。请重试。",
   "Nenhuma linha da planilha pode entrar: confira os motivos de cada linha recusada.": "表格中没有可导入的行:请查看每个被拒绝行的原因。",
-  "Não foi possível importar a planilha. Tente novamente.": "无法导入表格。请重试。"
+  "Não foi possível importar a planilha. Tente novamente.": "无法导入表格。请重试。",
+  "A etiqueta “{nome}” não existe nesta empresa. Confira como está escrita.": "本公司中不存在标签“{nome}”。请检查拼写。"
 }

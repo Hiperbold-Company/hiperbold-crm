@@ -17,6 +17,7 @@ import { CAMPANHAS_VIVAS, limiteDeSilencio, temRecorte, usaNegocio, type FiltroD
 import { chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
 import { recortarValores } from "@/lib/campos/recorte-por-papel";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
+import { normalizarTag } from "@/lib/contacts/tag-normalizada";
 import { recusouMarketing, type CandidatoDaAudiencia } from "./elegibilidade";
 import { camposUsadosNoTexto, type CamposPersonalizados } from "./renderizador";
 import type { CampanhaQuePrende, StatusDaCampanha } from "./tipos";
@@ -214,10 +215,11 @@ export async function buscarCandidatos(
       .is("is_merged_into", null)
       .order("created_at", { ascending: true })
       .order("id", { ascending: true });
-    if (filtro.com_todas_tags.length > 0) consulta = consulta.contains("tags", filtro.com_todas_tags);
-    if (filtro.com_alguma_tag.length > 0) consulta = consulta.overlaps("tags", filtro.com_alguma_tag);
+    // "Todas": uma condição por etiqueta (E), cada uma aceitando as suas grafias.
+    for (const tag of filtro.com_todas_tags) consulta = consulta.overlaps("tags", grafiasDaTag([tag]));
+    if (filtro.com_alguma_tag.length > 0) consulta = consulta.overlaps("tags", grafiasDaTag(filtro.com_alguma_tag));
     if (filtro.sem_tags.length > 0) {
-      consulta = consulta.not("tags", "ov", `{${filtro.sem_tags.map(citar).join(",")}}`);
+      consulta = consulta.not("tags", "ov", `{${grafiasDaTag(filtro.sem_tags).map(citar).join(",")}}`);
     }
     if (filtro.origens.length > 0) consulta = consulta.in("source", filtro.origens);
     if (filtro.sem_interacao_ha_dias !== null) {
@@ -743,6 +745,14 @@ async function lerDestinatarios<T>(
 
 function ordinal(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * A etiqueta como foi digitada e como o banco a grava (minúsculas). Só a gravada não basta:
+ * há etiqueta antiga com maiúscula, de antes da normalização, e ela sairia do recorte.
+ */
+function grafiasDaTag(tags: readonly string[]): string[] {
+  return [...new Set(tags.flatMap((tag) => [tag, normalizarTag(tag)]))];
 }
 
 /** Aspas para o literal de array do Postgres — etiqueta com vírgula quebraria o `{a,b}`. */

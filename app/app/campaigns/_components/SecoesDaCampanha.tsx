@@ -25,6 +25,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { legendaPassaDoTeto, TETO_DA_LEGENDA } from "@/lib/campanhas/imagem";
 import { DESCRICAO_DA_VARIAVEL, VARIAVEIS_DA_CAMPANHA } from "@/lib/campanhas/renderizador";
 
+import { AvisoDeEtiquetas } from "./AvisoDeEtiquetas";
 import { legendaComTeto, legendaDosCampos, type CamposDaCampanha } from "./camposDaCampanha";
 import { ImagemDaCampanha } from "./ImagemDaCampanha";
 import { IntervaloDaCampanha } from "./IntervaloDaCampanha";
@@ -234,6 +235,7 @@ export function CamposDeEtiquetas({ campos, setCampos }: PropsDosCampos) {
           onChange={(e) => mudar("comAlgumaTag", e.target.value)}
           placeholder={t("separe por vírgula")}
         />
+        <AvisoDeEtiquetas texto={campos.comAlgumaTag} />
       </div>
       <div className="space-y-2">
         <Label htmlFor="sem-tags">{t("Sem nenhuma destas tags")}</Label>
@@ -243,6 +245,7 @@ export function CamposDeEtiquetas({ campos, setCampos }: PropsDosCampos) {
           onChange={(e) => mudar("semTags", e.target.value)}
           placeholder={t("separe por vírgula")}
         />
+        <AvisoDeEtiquetas texto={campos.semTags} />
       </div>
       <div className="space-y-2">
         <Label htmlFor="silencio">{t("Sem falar com a gente há (dias)")}</Label>
