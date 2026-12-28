@@ -9,16 +9,37 @@ import { Suspense } from "react";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { marcaDasMetricas } from "@/lib/redesign/metricas";
 
+import { AbrirModoTv } from "./_components/AbrirModoTv";
 import { MetricsClient } from "./_components/MetricsClient";
+import { ModoTvDoDesempenho } from "./_components/ModoTvDoDesempenho";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Desempenho" };
 
-export default async function MetricsPage() {
+export default async function MetricsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+} = {}) {
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
   // spec 13 §6.1: agent vê as próprias (RLS); a comparação por atendente é manager+.
   const canCompare = !!activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
+  // O modo TV lê as mesmas rotas desta tela, que pedem `agent`: abaixo disso não há porta nem modo.
+  const podeAbrirATv = !!activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent;
+  if (activeOrg && podeAbrirATv && (await searchParams)?.modo === "tv") {
+    return (
+      <ModoTvDoDesempenho
+        empresa={{
+          orgId: activeOrg.orgId,
+          nome: activeOrg.name ?? null,
+          fuso: activeOrg.timezone ?? null,
+          moeda: activeOrg.currency ?? null,
+        }}
+        veAEquipe={canCompare}
+      />
+    );
+  }
   // Permissões por perfil: o painel de Perdas segue `relatorios.perdas` (padrão
   // gerente+), o mesmo portão de `GET /api/v1/metrics/lost`.
   const podeVerPerdas = !!activeOrg && papelPode(activeOrg.role, "relatorios.perdas", activeOrg.permissoes);
@@ -55,13 +76,18 @@ export default async function MetricsPage() {
 
   return (
     <div className="flex h-full flex-col gap-4 sm:gap-6 md:p-6" data-rd-metricas={rd("tela")}>
-      <header data-rd-metricas={rd("cabecalho")}>
+      {/* O botão entra por colunas da grade: o redesign alcança o título e a frase como filhos diretos. */}
+      <header
+        data-rd-metricas={rd("cabecalho")}
+        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4"
+      >
         <h1 className="text-2xl font-semibold tracking-tight">{rd("tela") ? t("Métricas") : t("Desempenho")}</h1>
-        <p className="text-sm text-muted-foreground">
+        <p className="col-span-2 text-sm text-muted-foreground sm:col-span-1 sm:col-start-1">
           {canCompare
             ? t("Negócios, origens e atendimento da equipe, com filtro de período, funil e atendente.")
             : t("Seus negócios, origens e atendimentos, com filtro de período e funil.")}
         </p>
+        {podeAbrirATv ? <AbrirModoTv className="col-start-2 row-start-1 sm:row-span-2" /> : null}
       </header>
 
       <Suspense fallback={<p className="text-sm text-muted-foreground">{t("Carregando…")}</p>}>

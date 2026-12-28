@@ -32811,6 +32811,22 @@ export const DICIONARIO: Traducoes = {
   "A moeda deste negócio mudou depois de um envio à Meta. Para não contar em dobro, o valor na moeda nova não é enviado sozinho. Se a moeda estiver errada, corrija no negócio e use o botão de reprocessamento.": { es: "La moneda de este negocio cambió después de un envío a Meta. Para no contar dos veces, el valor en la moneda nueva no se envía solo. Si la moneda está equivocada, corrígela en el negocio y usa el botón de reprocesamiento.", en: "This deal's currency changed after an event was sent to Meta. To avoid double counting, the value in the new currency is not sent automatically. If the currency is wrong, correct it on the deal and use the reprocess button." },
   "Este contato reúne outras fichas da mesma pessoa e não pode ser excluído. Para apagar os dados dela, use Anonimizar contato.": { es: "Este contacto reúne otras fichas de la misma persona y no se puede eliminar. Para borrar sus datos, usa Anonimizar contacto.", en: "This contact combines other records of the same person and can't be deleted. To erase their data, use Anonymize contact." },
   "não foram excluídos: têm negócio em aberto, compromisso na agenda ou outras fichas unidas.": { es: "no se eliminaron: tienen un negocio abierto, una cita en la agenda u otras fichas unidas.", en: "were not deleted: they have an open deal, an appointment on the calendar or other combined records." },
+  "meta no Desempenho": { es: "meta en Rendimiento", en: "more goal in Performance" },
+  "metas no Desempenho": { es: "metas en Rendimiento", en: "more goals in Performance" },
+  "Modo TV": { es: "Modo TV", en: "TV mode" },
+  "Tela cheia": { es: "Pantalla completa", en: "Full screen" },
+  "Desempenho do mês": { es: "Rendimiento del mes", en: "This month's performance" },
+  "Valor vendido": { es: "Valor vendido", en: "Amount sold" },
+  "Ranking de vendedores": { es: "Ranking de vendedores", en: "Sales ranking" },
+  "Carregando o ranking": { es: "Cargando el ranking", en: "Loading the ranking" },
+  "Nenhuma venda neste mês ainda.": { es: "Ninguna venta este mes todavía.", en: "No sales this month yet." },
+  "vendedor com venda": { es: "vendedor con venta", en: "more salesperson with sales" },
+  "vendedores com venda": { es: "vendedores con venta", en: "more salespeople with sales" },
+  "Os números são só dos negócios que esta conta pode ver.": { es: "Los números son solo de los negocios que esta cuenta puede ver.", en: "The numbers only cover the deals this account can see." },
+  "Não consegui atualizar os números. Estes são de": { es: "No pude actualizar los números. Estos son de", en: "I couldn't update the numbers. These are from" },
+  "A TV continua tentando sozinha.": { es: "La TV sigue intentándolo sola.", en: "The TV keeps trying on its own." },
+  "Não consegui carregar os números de hoje. A TV continua tentando sozinha.": { es: "No pude cargar los números de hoy. La TV sigue intentándolo sola.", en: "I couldn't load today's numbers. The TV keeps trying on its own." },
+  "Não consegui carregar o ranking. A TV continua tentando sozinha.": { es: "No pude cargar el ranking. La TV sigue intentándolo sola.", en: "I couldn't load the ranking. The TV keeps trying on its own." },
 };
 
 /**
