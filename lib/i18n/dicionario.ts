@@ -21641,6 +21641,7 @@ export const DICIONARIO: Traducoes = {
       es: "Cancelar es definitivo: quien aún no recibió ya no recibe, y la campaña no vuelve a ejecutarse.",
     },
   "Com alguma destas tags": { es: "Con alguna de estas tags" },
+  "A etiqueta “{nome}” não existe nesta empresa. Confira como está escrita.": { es: "La etiqueta “{nome}” no existe en esta empresa. Revisa cómo está escrita." },
   começa: { es: "empieza" },
   "Começar a enviar para": { es: "Empezar a enviar a" },
   começou: { es: "empezó" },

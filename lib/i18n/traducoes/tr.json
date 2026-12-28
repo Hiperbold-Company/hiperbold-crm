@@ -1879,6 +1879,7 @@
   "Com a opção ligada, quem abre uma conversa sem responsável não consegue digitar nem enviar até clicar em Assumir. O botão Assumir continua sempre visível, e quem já assumiu continua respondendo normalmente.": "Seçenek açıkken, sorumlusu olmayan bir konuşmayı açan kişi Devral'a tıklayana kadar yazamaz ve gönderemez. Devral düğmesi her zaman görünür kalır; konuşmayı zaten devralmış kişi normal şekilde yanıt vermeye devam eder.",
   "Com a tela aberta": "Ekran açıkken",
   "Com alguma destas tags": "Bu etiketlerden herhangi biriyle",
+  "A etiqueta “{nome}” não existe nesta empresa. Confira como está escrita.": "“{nome}” etiketi bu şirkette yok. Yazımını kontrol edin.",
   "Com assinatura ativa, teste a partir do sistema que envia os dados.": "İmza etkinken, verileri gönderen sistemden test edin.",
   "Com atendente": "Temsilcili",
   "Com erro": "Hatalı",

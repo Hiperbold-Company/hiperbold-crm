@@ -2373,6 +2373,7 @@
   "Com a opção ligada, quem abre uma conversa sem responsável não consegue digitar nem enviar até clicar em Assumir. O botão Assumir continua sempre visível, e quem já assumiu continua respondendo normalmente.": "With the option on, whoever opens a conversation with no owner cannot type or send until they click Take over. The Take over button is always visible, and whoever has already taken over keeps replying normally.",
   "Com a tela aberta": "With the screen open",
   "Com alguma destas tags": "With any of these tags",
+  "A etiqueta “{nome}” não existe nesta empresa. Confira como está escrita.": "The tag “{nome}” does not exist in this company. Check the spelling.",
   "Com assinatura ativa, teste a partir do sistema que envia os dados.": "With the signature on, test from the system that sends the data.",
   "Com atendente": "With agent",
   "Com carência vencida": "With an expired grace period",
