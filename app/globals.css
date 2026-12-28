@@ -6834,6 +6834,13 @@ body:has([data-modo-tv]) [data-sonner-toaster] {
   display: none !important;
 }
 
+/* Os quatro números de "Hoje": a letra segue a largura do CARTÃO, nunca a da tela,
+   e o valor não quebra no meio. 0,64em é a largura média de um algarismo tabular. */
+[data-modo-tv] [data-tv-numero] {
+  font-size: clamp(0.875rem, calc(100cqi / (var(--tv-letras, 12) * 0.64)), 4.5rem);
+  line-height: 1.2;
+}
+
 /* redesign: metricas ───────────────────────────────
    Desempenho e Agentes de IA no visual do protótipo v49 (Metricas.dc.html,
    MetricasCelular.dc.html, AgentesIA.dc.html). As peças levam `data-rd-metricas`

@@ -16234,6 +16234,10 @@ export const DICIONARIO: Traducoes = {
   // "Google Calendar" em espanhol.
   "Google Agenda": { es: "Google Calendar" },
 
+  // ─── Comparação das instruções do agente: o sinal falado pelo leitor de tela ───
+  "entrou": { es: "entró" },
+  "saiu": { es: "salió" },
+
   // ─── Acervo de conhecimento da 1.8.0 (PR #354) — telas novas do merge ───
   //
   // As cinco telas que a 1.8.0 trouxe (`NovoMaterialDialog`,

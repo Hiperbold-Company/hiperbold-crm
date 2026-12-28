@@ -8,7 +8,7 @@ const CLASSE = {
   saiu: "bg-destructive/10 text-destructive",
   entrou: "bg-success-bg text-success-fg",
 } as const;
-const SINAL = { igual: "  ", saiu: "- ", entrou: "+ " } as const;
+const SINAL = { igual: "", saiu: "−", entrou: "+" } as const;
 
 /**
  * As instruções comparadas linha a linha, a MESMA comparação no Histórico e na
@@ -23,7 +23,7 @@ export function DiffDoTexto({ antes, depois }: { antes: string; depois: string }
       tabIndex={0}
       role="group"
       aria-label={t("O que mudou nas instruções")}
-      className="max-h-96 min-w-0 overflow-y-auto rounded-md border border-border/60 bg-muted/30 p-2 text-base leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap"
+      className="max-h-96 min-w-0 overflow-y-auto rounded-md border border-border/60 bg-muted/30 p-2 text-base leading-relaxed [overflow-wrap:anywhere]"
     >
       {diferencaDeTexto(antes, depois).map((linha, i) => {
         if (linha.tipo === "omitidas") {
@@ -35,19 +35,27 @@ export function DiffDoTexto({ antes, depois }: { antes: string; depois: string }
         }
         const trecho = linha.tipo === "igual" ? undefined : linha.trecho;
         return (
-          <span key={i} data-linha={linha.tipo} className={cn("block px-1", CLASSE[linha.tipo])}>
-            {SINAL[linha.tipo]}
-            {trecho ? (
-              <>
-                {trecho.antes}
-                {trecho.meio ? (
-                  <strong className="font-bold underline underline-offset-4">{trecho.meio}</strong>
-                ) : null}
-                {trecho.depois}
-              </>
-            ) : (
-              linha.texto || " "
+          <span key={i} data-linha={linha.tipo} className={cn("relative block pr-1 pl-6", CLASSE[linha.tipo])}>
+            {/* Coluna própria do sinal: a linha que quebra continua alinhada ao texto. */}
+            <span aria-hidden data-sinal="" className="absolute top-0 left-1 w-4 text-center select-none">
+              {SINAL[linha.tipo]}
+            </span>
+            {linha.tipo === "igual" ? null : (
+              <span className="sr-only select-none">{linha.tipo === "entrou" ? t("entrou") : t("saiu")}: </span>
             )}
+            <span data-texto="" className="block whitespace-pre-wrap">
+              {trecho ? (
+                <>
+                  {trecho.antes}
+                  {trecho.meio ? (
+                    <strong className="font-bold underline underline-offset-4">{trecho.meio}</strong>
+                  ) : null}
+                  {trecho.depois}
+                </>
+              ) : (
+                linha.texto || " "
+              )}
+            </span>
           </span>
         );
       })}

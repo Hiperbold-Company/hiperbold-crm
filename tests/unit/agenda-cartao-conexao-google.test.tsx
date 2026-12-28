@@ -154,4 +154,15 @@ describe("cartão da conexão do Google", () => {
     const link = within(aviso).getByRole("link", { name: "Política de Privacidade" });
     expect(link.getAttribute("href")).toBe("/legal/privacy");
   });
+
+  it("o cartão tem título, e o aviso de dados inteiro vem antes do botão, sem recolher", () => {
+    render(<CartaoDaConexaoGoogle configurado falta={[]} contaConectada={null} />);
+    expect(screen.getByRole("heading", { name: "Google Agenda" })).toBeTruthy();
+    const aviso = screen.getByTestId("aviso-do-que-o-google-acessa");
+    expect(aviso.textContent).toContain("Ao conectar,");
+    expect(aviso.textContent).toContain("o mesmo vale para o e-mail de outro convidado que você informar.");
+    expect(aviso.closest("details, [hidden], [aria-hidden='true']")).toBeNull();
+    const botao = screen.getByTestId("conectar-google");
+    expect(aviso.compareDocumentPosition(botao) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

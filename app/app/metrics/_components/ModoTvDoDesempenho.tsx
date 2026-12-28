@@ -11,7 +11,7 @@
  *
  * Fica em `z-[55]`: acima da casca e abaixo do bloqueio de assinatura suspensa (`z-[60]`).
  */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -383,6 +383,8 @@ function Hoje({ estado, hoje, moeda, tag }: { estado: Estado; hoje: HojeDaTv | n
       destaque: false,
     },
   ];
+  // O cartão mais comprido dita o tamanho dos quatro: mesma letra, mesma altura.
+  const letras = Math.max(8, ...cartoes.map((c) => c.valor?.length ?? 0));
   return (
     <section data-testid="tv-hoje" className="flex flex-col gap-2 2xl:gap-4">
       <h2 className="text-lg font-semibold 2xl:text-3xl">
@@ -392,18 +394,19 @@ function Hoje({ estado, hoje, moeda, tag }: { estado: Estado; hoje: HojeDaTv | n
       {estado === "erro" ? (
         <Recado>{t("Não consegui carregar os números de hoje. A TV continua tentando sozinha.")}</Recado>
       ) : (
-        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4 2xl:gap-6" aria-busy={estado === "carregando"}>
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4 2xl:gap-6" aria-busy={estado === "carregando"} style={{ "--tv-letras": letras } as CSSProperties}>
           {cartoes.map((c) => (
             <div
               key={c.chave}
               data-hoje={c.chave}
               data-rd-metricas={rd("tv-painel")}
-              className="flex min-w-0 flex-col justify-between gap-1 rounded-md border border-border bg-surface p-3 sm:px-5 2xl:p-6"
+              className="@container flex min-w-0 flex-col justify-between gap-1 rounded-md border border-border bg-surface p-3 sm:px-5 2xl:p-6"
             >
               <dt className="text-sm text-text-muted xl:text-base 2xl:text-2xl">{c.rotulo}</dt>
               <dd
+                data-tv-numero=""
                 className={cn(
-                  "text-xl font-semibold wrap-anywhere tabular-nums sm:text-3xl 2xl:text-6xl",
+                  "font-semibold whitespace-nowrap tabular-nums",
                   c.destaque && hoje && hoje.vendas > 0 ? "text-success" : null,
                 )}
               >
@@ -572,11 +575,12 @@ function Ranking({
               >
                 {i + 1}
               </span>
+              <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3 2xl:gap-6">
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-lg font-medium xl:text-xl 2xl:text-3xl">
+                <span className="block wrap-break-word sm:truncate text-lg font-medium xl:text-xl 2xl:text-3xl">
                   {l.nome ?? `${t("Atendente")} ${l.id.slice(0, 8)}`}
                 </span>
-                <span className="block truncate text-xs text-text-muted tabular-nums xl:text-sm 2xl:text-xl">
+                <span className="block wrap-break-word sm:truncate text-xs text-text-muted tabular-nums xl:text-sm 2xl:text-xl">
                   {contar(l.vendas)}
                   {l.percentualDaMeta !== null ? ` · ${l.percentualDaMeta}% ${t("da meta")}` : ""}
                 </span>
@@ -584,6 +588,7 @@ function Ranking({
               <span className="shrink-0 text-lg font-semibold tabular-nums xl:text-2xl 2xl:text-4xl" data-tv-valor="">
                 {dinheiro(l.valorCents, moeda)}
               </span>
+              </div>
             </li>
           ))}
         </ol>

@@ -75,7 +75,7 @@ function AvisosDaEmpresa({ texto, exclusao }: { texto: string; exclusao: boolean
           <AvisoDeUmaEtiqueta key={nome} orgId={orgId} nome={nome} exclusao={exclusao} />
         ))}
       {digitados.length > TETO_DE_NOMES && atuais.size > TETO_DE_NOMES && (
-        <p role="status" className="text-base text-text-muted">
+        <p role="status" className="text-sm text-text-muted">
           {t("Só as {n} primeiras etiquetas deste campo foram conferidas. As demais não foram conferidas.").replace(
             "{n}",
             String(TETO_DE_NOMES),
@@ -99,7 +99,7 @@ function AvisoDeUmaEtiqueta({ orgId, nome, exclusao }: { orgId: string; nome: st
         ? t("A etiqueta “{nome}” existe, mas nenhum contato a tem. Por isso, ela não vai excluir ninguém.")
         : t("A etiqueta “{nome}” existe, mas nenhum contato a tem.");
   return (
-    <p role="status" className="text-base break-words text-warning-fg">
+    <p role="status" className="text-sm break-words text-warning-fg">
       {frase.replace("{nome}", () => nome)}
     </p>
   );

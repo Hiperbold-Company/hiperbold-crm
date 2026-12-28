@@ -160,6 +160,7 @@ export function CartaoDaConexaoGoogle({
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-3 sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1 space-y-2">
+        <h2 className="text-base font-semibold text-text">{t("Google Agenda")}</h2>
         <p className="text-base text-text-muted">
           {t("Conecte sua agenda do Google para ver aqui o que já está marcado lá — e enviar para lá o que for marcado aqui.")}
         </p>
@@ -171,7 +172,7 @@ export function CartaoDaConexaoGoogle({
           `lib/agenda/google/sync-executor.ts` e `transport.ts`. Mudou o que se lê ou se
           guarda, muda a frase.
         */}
-        <p data-testid="aviso-do-que-o-google-acessa" className="text-base text-text-muted">
+        <p data-testid="aviso-do-que-o-google-acessa" className="text-sm text-text-muted">
           {t(
             "Ao conectar, o {produto} lê os eventos das agendas que você usar aqui, para saber os horários ocupados e não marcar em cima deles, e cria, altera e cancela no Google os atendimentos marcados aqui, com o link do Meet quando a reunião for pelo Meet. Dos seus outros eventos, ele guarda só o horário, se você está ocupado ou livre, a situação do evento e códigos de identificação, nunca o título, a descrição ou os convidados. Também guarda o e-mail da conta, os nomes das agendas e as chaves de acesso, criptografadas.",
           ).replace("{produto}", () => produto)}{" "}

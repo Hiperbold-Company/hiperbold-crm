@@ -191,7 +191,7 @@ export function PublishConfirmDialog({
           tabIndex={0}
           role="group"
           aria-label={t("O que muda")}
-          className="max-h-[50dvh] min-w-0 space-y-3 overflow-y-auto rounded-md border border-border/60 p-3 text-base [overflow-wrap:anywhere]"
+          className="max-h-[50dvh] min-w-0 space-y-3 overflow-y-auto text-base [overflow-wrap:anywhere]"
         >
           {mudancas.length === 0 ? (
             <p>{t("Nada mudou: este rascunho é igual à versão comparada, e publicar não muda o atendimento.")}</p>
