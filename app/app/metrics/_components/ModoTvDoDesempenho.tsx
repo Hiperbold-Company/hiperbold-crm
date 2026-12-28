@@ -11,7 +11,7 @@
  *
  * Fica em `z-[55]`: acima da casca e abaixo do bloqueio de assinatura suspensa (`z-[60]`).
  */
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -49,6 +49,11 @@ import { ArrowsOutSimple, Warning, X } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 import { dinheiro } from "./paineis-compartilhados";
+
+/** A permissão de tela cheia não muda com a página aberta: não há o que assinar. */
+const semAssinatura = () => () => {};
+const navegadorPermiteTelaCheia = () => document.fullscreenEnabled === true;
+const semTelaCheiaNoServidor = () => false;
 
 export interface EmpresaDaTv {
   orgId: string;
@@ -281,7 +286,7 @@ function useSaidaETelaCheia() {
   const router = useRouter();
   const raiz = useRef<HTMLDivElement>(null);
   const [telaCheia, setTelaCheia] = useState(false);
-  const [podeTelaCheia] = useState(() => typeof document !== "undefined" && document.fullscreenEnabled === true);
+  const podeTelaCheia = useSyncExternalStore(semAssinatura, navegadorPermiteTelaCheia, semTelaCheiaNoServidor);
 
   const sair = useCallback(() => router.replace("/app/metrics"), [router]);
   const entrarEmTelaCheia = useCallback(() => {
