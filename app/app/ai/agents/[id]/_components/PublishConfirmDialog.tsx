@@ -50,7 +50,7 @@ interface Props {
   isPending: boolean;
   /** Nome de cada item citado, por id. Sem ele, aparece o id. */
   itens?: ItensNomeados;
-  /** A publicação foi recusada: o rascunho mudou com a caixa aberta. */
+  /** O rascunho ou a versão no ar mudou com a caixa aberta (recusa do servidor ou tela atualizada). */
   rascunhoMudou?: boolean;
   /** O conteúdo novo ainda está chegando: confirmar espera por ele. */
   rascunhoChegando?: boolean;
@@ -177,9 +177,9 @@ export function PublishConfirmDialog({
             className="rounded-md border border-warning/30 bg-warning-bg p-3 text-base text-warning-fg"
           >
             {rascunhoChegando
-              ? t("O rascunho mudou depois que você abriu esta caixa, e nada foi publicado. Buscando o conteúdo novo…")
+              ? t("O rascunho ou a versão no ar mudou depois que você abriu esta caixa, e nada foi publicado. Buscando o conteúdo novo…")
               : t(
-                  "O rascunho mudou depois que você abriu esta caixa, e nada foi publicado. O que aparece abaixo já é o conteúdo novo: confira e publique de novo.",
+                  "O rascunho ou a versão no ar mudou depois que você abriu esta caixa, e nada foi publicado. O que aparece abaixo já é o conteúdo novo: confira e publique de novo.",
                 )}
           </p>
         ) : null}
@@ -210,7 +210,7 @@ export function PublishConfirmDialog({
                       ? ` ${Math.abs(caracteres)} ${caracteres > 0 ? t("caracteres a mais") : t("caracteres a menos")}`
                       : null}
                   </p>
-                  <DiffDoTexto antes={String(doTexto.antes ?? "")} depois={String(doTexto.depois ?? "")} />
+                  <DiffDoTexto antes={anterior ? String(doTexto.antes ?? "") : ""} depois={String(doTexto.depois ?? "")} />
                 </div>
               ) : (
                 <p data-ajuste="system_prompt">{t("As instruções não mudaram.")}</p>
@@ -254,7 +254,7 @@ function LinhaDaMudanca({
   if (ehLista(ajuste)) {
     const a = antes as string[];
     const d = depois as string[];
-    const nome = (id: string) => (ajuste === "handoff_keywords" ? id : nomeDoItem(ajuste, id, itens, t));
+    const nome = (id: string) => nomeDoItem(ajuste, id, itens, t);
     const linhas = [
       ...d.filter((id) => !a.includes(id)).map((id) => ({ id, entrou: true })),
       ...a.filter((id) => !d.includes(id)).map((id) => ({ id, entrou: false })),
@@ -269,6 +269,7 @@ function LinhaDaMudanca({
               {nome(id)}
             </li>
           ))}
+          {linhas.length === 0 ? <li>{t("nenhum item")}</li> : null}
         </ul>
       </div>
     );
@@ -276,9 +277,17 @@ function LinhaDaMudanca({
 
   // O valor é dinheiro do custo da IA: diz a direção, nunca a quantia.
   if (ajuste === "cost_budget_cents") {
+    const subiu = Number(depois) > Number(antes);
+    const direcao = primeira
+      ? subiu
+        ? t("acima do padrão")
+        : t("abaixo do padrão")
+      : subiu
+        ? t("aumentou")
+        : t("diminuiu");
     return (
       <p data-ajuste={ajuste}>
-        {rotulo} {Number(depois) > Number(antes) ? t("aumentou") : t("diminuiu")}
+        {rotulo} {direcao}
       </p>
     );
   }

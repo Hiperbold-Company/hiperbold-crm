@@ -12,7 +12,8 @@ import { audit } from "@/lib/audit";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { COLUNAS_DO_CONTEUDO, type ConteudoDaVersao } from "./campos-da-versao";
 import { impressaoDaVersao } from "./impressao-da-versao";
-import { RASCUNHO_MUDOU } from "./mesmo-rascunho";
+import { resolveAvisoDeRascunho } from "./aviso-de-rascunho-por-aplicativo";
+import { RASCUNHO_MUDOU, VERSAO_NO_AR_MUDOU } from "./mesmo-rascunho";
 import { PUBLISH_ERROR_CODES, type PublishErrorCode } from "./validation";
 
 /**
@@ -65,9 +66,16 @@ export async function publishAgentVersion(
      * onboarding, proposta): publica como sempre. A tela sempre a envia.
      */
     impressaoVista?: string;
+    /**
+     * A versão que estava NO AR quando quem publica comparou (`null` = nenhuma). Mesma regra: se já
+     * for outra, nada é publicado (`versao_no_ar_mudou`), porque a diferença vista era contra ela.
+     */
+    versaoNoArVista?: string | null;
   },
 ): Promise<PublishResult> {
-  const { data, error: readError } = await admin
+  // Antes das leituras: nada lento pode ficar entre conferir o que foi visto e publicar.
+  const modelos = await modelosDaInstalacao();
+  const lerVersao = admin
     .from("ai_agent_versions")
     .select(
       params.impressaoVista === undefined
@@ -78,15 +86,32 @@ export async function publishAgentVersion(
     .eq("agent_id", params.agentId)
     .eq("id", params.versionId)
     .maybeSingle();
+  const lerNoAr =
+    params.versaoNoArVista === undefined
+      ? null
+      : admin
+          .from("ai_agents")
+          .select("published_version_id")
+          .eq("organization_id", params.orgId)
+          .eq("id", params.agentId)
+          .maybeSingle();
+  const [{ data, error: readError }, noAr] = await Promise.all([lerVersao, lerNoAr]);
   const version = data as unknown as
     | (ConteudoDaVersao & { provider: string; credential_id: string | null; handoff_legal_enabled?: boolean })
     | null;
   if (readError || !version)
     return { ok: false, code: "version_not_found", message: "version_not_found" };
-  // Publica-se o que foi visto. Entre esta leitura e a função de publicar sobra uma janela de
-  // milissegundos; fechá-la pede a conferência dentro de `fn_publish_ai_agent_version` (migration).
+  // Publica-se o que foi visto. Daqui até a RPC só há conta em memória: sobra a janela de
+  // milissegundos entre esta leitura e a trava da linha em `fn_publish_ai_agent_version`, que só
+  // fecha com a conferência dentro da própria função (migration).
   if (params.impressaoVista !== undefined && impressaoDaVersao(version) !== params.impressaoVista)
     return { ok: false, code: RASCUNHO_MUDOU, message: RASCUNHO_MUDOU };
+  if (noAr) {
+    if (noAr.error || !noAr.data)
+      return { ok: false, code: "agent_not_found", message: "agent_not_found" };
+    if ((noAr.data.published_version_id ?? null) !== params.versaoNoArVista)
+      return { ok: false, code: VERSAO_NO_AR_MUDOU, message: VERSAO_NO_AR_MUDOU };
+  }
   const platform = version.credential_id === null;
   if (platform && !chaveDePlataforma(version.provider))
     return { ok: false, code: "credential_missing", message: "credential_missing" };
@@ -98,7 +123,7 @@ export async function publishAgentVersion(
       model: String((version as { model?: unknown }).model ?? ""),
       credential_id: (version.credential_id as string | null) ?? null,
     },
-    await modelosDaInstalacao(),
+    modelos,
   );
   if (recusa) return { ok: false, code: recusa.code, message: recusa.message };
   const { data: publicada, error } = await admin.rpc("fn_publish_ai_agent_version", {
@@ -136,6 +161,12 @@ export async function publishAgentVersion(
     previousVersionId: row.previous_version_id,
     enabled: version.handoff_legal_enabled ?? true,
     quemPublicou: params.quemPublicou,
+  });
+
+  await resolveAvisoDeRascunho(admin, {
+    organizationId: params.orgId,
+    agentId: params.agentId,
+    versionId: row.version_id,
   });
 
   return {

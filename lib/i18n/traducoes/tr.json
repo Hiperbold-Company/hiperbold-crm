@@ -13252,8 +13252,8 @@
   "Nada mudou: este rascunho é igual à versão comparada, e publicar não muda o atendimento.": "Hiçbir şey değişmedi: bu taslak karşılaştırılan sürümle aynı ve yayınlamak görüşmeleri değiştirmez.",
   "Não há versão anterior para comparar.": "Karşılaştırılacak önceki bir sürüm yok.",
   "O que mudou nas instruções": "Talimatlarda ne değişti",
-  "O rascunho mudou depois que você abriu esta caixa, e nada foi publicado. Buscando o conteúdo novo…": "Siz bu pencereyi açtıktan sonra taslak değişti ve hiçbir şey yayınlanmadı. Yeni içerik getiriliyor…",
-  "O rascunho mudou depois que você abriu esta caixa, e nada foi publicado. O que aparece abaixo já é o conteúdo novo: confira e publique de novo.": "Siz bu pencereyi açtıktan sonra taslak değişti ve hiçbir şey yayınlanmadı. Aşağıda görünen artık yeni içerik: kontrol edip tekrar yayınlayın.",
+  "O rascunho ou a versão no ar mudou depois que você abriu esta caixa, e nada foi publicado. Buscando o conteúdo novo…": "Siz bu pencereyi açtıktan sonra taslak veya yayındaki sürüm değişti ve hiçbir şey yayınlanmadı. Yeni içerik getiriliyor…",
+  "O rascunho ou a versão no ar mudou depois que você abriu esta caixa, e nada foi publicado. O que aparece abaixo já é o conteúdo novo: confira e publique de novo.": "Siz bu pencereyi açtıktan sonra taslak veya yayındaki sürüm değişti ve hiçbir şey yayınlanmadı. Aşağıda görünen artık yeni içerik: kontrol edip tekrar yayınlayın.",
   "Um aplicativo conectado a esta conta salvou um rascunho do agente «{nome}». Nada foi ao ar: abra o agente, confira o que mudou e publique se estiver de acordo.": "Bu hesaba bağlı bir uygulama «{nome}» asistanının bir taslağını kaydetti. Hiçbir şey yayına girmedi: asistanı açın, nelerin değiştiğini kontrol edin ve onaylıyorsanız yayınlayın.",
   "Um aplicativo conectado preparou um rascunho do agente «{nome}»": "Bağlı bir uygulama «{nome}» asistanı için bir taslak hazırladı",
   "Ver as imagens e os arquivos que o cliente envia": "Müşterinin gönderdiği görselleri ve dosyaları görme",
@@ -13267,5 +13267,8 @@
   "linhas sem mudança": "değişmeyen satır",
   "padrão da instalação": "kurulum varsayılanı",
   "qualquer assunto": "herhangi bir konu",
-  "sem pausa": "duraklatma yok"
+  "sem pausa": "duraklatma yok",
+  "nenhum item": "öğe yok",
+  "acima do padrão": "varsayılanın üzerinde",
+  "abaixo do padrão": "varsayılanın altında"
 }

@@ -23,13 +23,23 @@ const RESOLVIDOS_POR_INTEIRO = new Set<Ajuste>([
   "followup.flow_pointer_ids",
 ]);
 
+/** O que o cliente escreveu: aparece como foi escrito, sem procurar nome nem tradução. */
+const TEXTO_LIVRE = new Set<Ajuste>([
+  "handoff_keywords",
+  "gatilho.include_tags",
+  "gatilho.exclude_tags",
+  "gatilho.keyword_regex",
+  "gatilho.notice",
+]);
+
 export function nomeDoItem(
   ajuste: Ajuste,
   id: string,
   itens: ItensNomeados | undefined,
   t: (texto: string) => string,
 ): string {
-  const item = itens?.nomes[id];
+  if (TEXTO_LIVRE.has(ajuste)) return id;
+  const item = itens && Object.hasOwn(itens.nomes, id) ? itens.nomes[id] : undefined;
   if (item) return item.arquivado ? `${item.nome} (${t("arquivado")})` : item.nome;
   if (itens && !itens.leituraFalhou && RESOLVIDOS_POR_INTEIRO.has(ajuste)) return t("item que não existe mais");
   // Ferramenta externa que saiu da conexão: o nome está dentro do próprio id.

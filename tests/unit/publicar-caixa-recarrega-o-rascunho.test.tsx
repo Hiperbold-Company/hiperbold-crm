@@ -86,7 +86,7 @@ const RASCUNHO = {
 
 const NOVO = { ...RASCUNHO, system_prompt: "Texto que outra pessoa gravou nesse meio-tempo." };
 
-function editor(versao: typeof RASCUNHO, qc: QueryClient) {
+function editor(versao: typeof RASCUNHO, qc: QueryClient, noAr: typeof RASCUNHO | null = null) {
   return (
     <QueryClientProvider client={qc}>
       <AgentForm
@@ -96,7 +96,7 @@ function editor(versao: typeof RASCUNHO, qc: QueryClient) {
         provedoresDaInstalacao={["openrouter"]}
         channelSessions={[{ id: CANAL, display_name: "Recepção", status: "WORKING" }] as never}
         draft={versao as never}
-        published={null}
+        published={noAr as never}
         base={versao as never}
         draftObsoleto={null}
         impressaoDoRascunho={impressaoDaVersao(versao)}
@@ -119,7 +119,7 @@ it("recusa: a caixa segue aberta com o conteúdo novo, e a segunda confirmação
   fireEvent.click(within(caixa).getByRole("button", { name: /publicar v1/i }));
 
   await waitFor(() => expect(refresh).toHaveBeenCalled());
-  expect(publicar).toHaveBeenLastCalledWith(AGENTE, "v1", impressaoDaVersao(RASCUNHO));
+  expect(publicar).toHaveBeenLastCalledWith(AGENTE, "v1", impressaoDaVersao(RASCUNHO), null);
   expect(await screen.findByTestId("rascunho-mudou")).toBeInTheDocument();
 
   rerender(editor(NOVO, qc));
@@ -128,6 +128,46 @@ it("recusa: a caixa segue aberta com o conteúdo novo, e a segunda confirmação
 
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: /publicar v1/i }));
   await waitFor(() => expect(publicar).toHaveBeenCalledTimes(2));
-  expect(publicar).toHaveBeenLastCalledWith(AGENTE, "v1", impressaoDaVersao(NOVO));
+  expect(publicar).toHaveBeenLastCalledWith(AGENTE, "v1", impressaoDaVersao(NOVO), null);
   await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+});
+
+const abrir = async () => {
+  fireEvent.click(screen.getByRole("button", { name: /publicar/i }));
+  await screen.findByRole("alertdialog");
+};
+const cliente = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+it("a página se atualizou sozinha com a caixa aberta: avisa, sem ninguém ter tentado publicar", async () => {
+  const qc = cliente();
+  const { rerender } = render(editor(RASCUNHO, qc));
+  await abrir();
+  // Refresh que não mudou nada não alarma.
+  rerender(editor({ ...RASCUNHO }, qc));
+  expect(screen.queryByTestId("rascunho-mudou")).not.toBeInTheDocument();
+
+  rerender(editor(NOVO, qc));
+  expect(screen.getByTestId("rascunho-mudou")).toBeInTheDocument();
+  expect(screen.getByDisplayValue(NOVO.system_prompt)).toBeInTheDocument();
+  expect(publicar).not.toHaveBeenCalled();
+});
+
+it("a versão no ar mudou com a caixa aberta: avisa, e publica dizendo a nova", async () => {
+  publicar.mockResolvedValueOnce({ ok: true, data: { version_id: "v1", previous_version_id: "no-ar" } });
+  const qc = cliente();
+  const { rerender } = render(editor(RASCUNHO, qc));
+  await abrir();
+  rerender(editor(RASCUNHO, qc, { ...RASCUNHO, id: "no-ar", version_number: 0, status: "published" }));
+  expect(screen.getByTestId("rascunho-mudou")).toBeInTheDocument();
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: /publicar v1/i }));
+  await waitFor(() => expect(publicar).toHaveBeenCalledWith(AGENTE, "v1", impressaoDaVersao(RASCUNHO), "no-ar"));
+});
+
+it("recusa por versão no ar: a caixa também fica aberta e recarrega", async () => {
+  publicar.mockResolvedValueOnce({ ok: false, error: "versao_no_ar_mudou" });
+  render(editor(RASCUNHO, cliente()));
+  await abrir();
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: /publicar v1/i }));
+  await waitFor(() => expect(refresh).toHaveBeenCalled());
+  expect(screen.getByTestId("rascunho-mudou")).toBeInTheDocument();
 });

@@ -41,7 +41,7 @@ function buildFieldChanges(a: AgentVersionRow, b: AgentVersionRow): FieldChange[
     ["channel_session_id", "Canal"],
     ["max_steps", "max_steps"],
     ["token_budget", "token_budget"],
-    ["cost_budget_cents", "cost_budget_cents"],
+    ["cost_budget_cents", "Limite de custo por atendimento"],
     ["history_message_window", "history_message_window"],
     ["history_token_window", "history_token_window"],
     ["handoff_tool_enabled", "handoff_tool_enabled"],
@@ -102,8 +102,17 @@ export function VersionDiff({ versionA, versionB }: Props) {
                 {fields.map((f) => (
                   <tr key={f.key} className="border-t border-border/40">
                     <td className="whitespace-nowrap py-1 pr-3 font-mono">{t(f.label)}</td>
-                    <td className="whitespace-nowrap py-1 pr-3 font-mono text-destructive">{String(f.a)}</td>
-                    <td className="whitespace-nowrap py-1 font-mono text-success-fg">{String(f.b)}</td>
+                    {f.key === "cost_budget_cents" ? (
+                      // Custo da IA em dinheiro: diz a direção, nunca a quantia.
+                      <td colSpan={2} className="whitespace-nowrap py-1">
+                        {Number(f.b) > Number(f.a) ? t("aumentou") : t("diminuiu")}
+                      </td>
+                    ) : (
+                      <>
+                        <td className="whitespace-nowrap py-1 pr-3 font-mono text-destructive">{String(f.a)}</td>
+                        <td className="whitespace-nowrap py-1 font-mono text-success-fg">{String(f.b)}</td>
+                      </>
+                    )}
                   </tr>
                 ))}
               </tbody>

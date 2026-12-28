@@ -8807,8 +8807,8 @@
   "Nada mudou: este rascunho é igual à versão comparada, e publicar não muda o atendimento.": "没有任何变化：此草稿与所比较的版本相同，发布不会改变客户接待。",
   "Não há versão anterior para comparar.": "没有可供比较的先前版本。",
   "O que mudou nas instruções": "指令中的变化",
-  "O rascunho mudou depois que você abriu esta caixa, e nada foi publicado. Buscando o conteúdo novo…": "打开此窗口后草稿已发生变化，未发布任何内容。正在获取新内容…",
-  "O rascunho mudou depois que você abriu esta caixa, e nada foi publicado. O que aparece abaixo já é o conteúdo novo: confira e publique de novo.": "打开此窗口后草稿已发生变化，未发布任何内容。下面显示的已是新内容：请核对后重新发布。",
+  "O rascunho ou a versão no ar mudou depois que você abriu esta caixa, e nada foi publicado. Buscando o conteúdo novo…": "打开此窗口后草稿或线上版本已发生变化，未发布任何内容。正在获取新内容…",
+  "O rascunho ou a versão no ar mudou depois que você abriu esta caixa, e nada foi publicado. O que aparece abaixo já é o conteúdo novo: confira e publique de novo.": "打开此窗口后草稿或线上版本已发生变化，未发布任何内容。下面显示的已是新内容：请核对后重新发布。",
   "Um aplicativo conectado a esta conta salvou um rascunho do agente «{nome}». Nada foi ao ar: abra o agente, confira o que mudou e publique se estiver de acordo.": "已连接到此账户的某个应用保存了 AI 智能体“{nome}”的草稿。没有任何内容上线：请打开该 AI 智能体，核对变化，确认无误后再发布。",
   "Um aplicativo conectado preparou um rascunho do agente «{nome}»": "已连接的应用准备了 AI 智能体“{nome}”的草稿",
   "Ver as imagens e os arquivos que o cliente envia": "查看客户发送的图片和文件",
@@ -8822,5 +8822,8 @@
   "linhas sem mudança": "行未变化",
   "padrão da instalação": "安装默认值",
   "qualquer assunto": "任何主题",
-  "sem pausa": "无暂停"
+  "sem pausa": "无暂停",
+  "nenhum item": "无项目",
+  "acima do padrão": "高于默认值",
+  "abaixo do padrão": "低于默认值"
 }

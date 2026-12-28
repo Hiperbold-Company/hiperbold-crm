@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { conteudoDaPrimeira, mudancasEntre } from "./comparar-versoes";
 import { diferencaDeTexto } from "./diferenca-de-texto";
 import { nomeDoItem } from "./nomes-da-versao";
+import { versionCreateSchema } from "./validation";
 
 const horario = (h: Record<string, unknown>) => ({
   trigger_config: {
@@ -79,13 +80,50 @@ describe("mudancasEntre — follow-up e listas", () => {
   });
 });
 
-it("a primeira publicação mostra o essencial e as listas preenchidas, sem os ajustes de fábrica", () => {
-  const vistos = conteudoDaPrimeira({ system_prompt: "Oi", provider: "openrouter", model: "m", tool_ids: ["a"], max_steps: 10 });
-  expect(vistos.map((m) => m.ajuste)).toEqual(
-    expect.arrayContaining(["system_prompt", "provider", "model", "channel_session_id", "tool_ids"]),
-  );
-  expect(vistos.map((m) => m.ajuste)).not.toContain("max_steps");
-  expect(vistos.map((m) => m.ajuste)).not.toContain("pipeline_ids");
+describe("conteudoDaPrimeira", () => {
+  const padrao = versionCreateSchema.parse({
+    system_prompt: "Atenda com acolhimento.",
+    provider: "openrouter",
+    model: "m",
+    credential_id: null,
+    channel_session_id: null,
+  });
+  const vistos = (extra: object) =>
+    conteudoDaPrimeira({ ...padrao, multimodal_input: true, video_frames_enabled: false, ...extra }).map((m) => m.ajuste);
+
+  it("tudo de fábrica: só o essencial e as listas preenchidas", () => {
+    expect(vistos({ tool_ids: ["a"] }).sort()).toEqual(
+      [
+        "system_prompt",
+        "provider",
+        "model",
+        "credential_id",
+        "channel_session_id",
+        "tool_ids",
+        "handoff_keywords",
+        "gatilho.business_hours",
+      ].sort(),
+    );
+  });
+
+  it.each<[string, object]>([
+    ["handoff_tool_enabled", { handoff_tool_enabled: false }],
+    ["handoff_legal_enabled", { handoff_legal_enabled: false }],
+    ["handoff_keywords", { handoff_keywords: [] }],
+    ["proposal_ai_draft_enabled", { proposal_ai_draft_enabled: false }],
+    ["cases_enabled", { cases_enabled: true }],
+    ["cost_budget_cents", { cost_budget_cents: 500 }],
+    ["max_steps", { max_steps: 25 }],
+    ["voz_enabled", { voz_enabled: true }],
+    ["inbound_debounce_ms", { inbound_debounce_ms: 5000 }],
+    ["video_frames_enabled", { video_frames_enabled: true }],
+    ["gatilho.ignore_groups", { trigger_config: { filters: { ignore_groups: false } } }],
+    ["gatilho.outros", { trigger_config: { novidade: 1 } }],
+    ["followup.enabled", { followup: { enabled: true } }],
+    ["followup.callback_enabled", { followup: { callback_enabled: false } }],
+  ])("%s fora do padrão aparece", (ajuste, extra) => {
+    expect(vistos(extra)).toContain(ajuste);
+  });
 });
 
 describe("nomeDoItem", () => {
@@ -99,6 +137,23 @@ describe("nomeDoItem", () => {
     expect(nomeDoItem("pipeline_ids", "f3", { nomes, leituraFalhou: true }, t)).toBe("f3");
     expect(nomeDoItem("tool_ids", "crm_x", { nomes, leituraFalhou: false }, t)).toBe("crm_x");
     expect(nomeDoItem("tool_ids", "mcp_externo:escrita:criar_pedido", { nomes, leituraFalhou: false }, t)).toBe("criar_pedido");
+  });
+});
+
+describe("nomeDoItem — texto do cliente", () => {
+  const traduz = (texto: string) => `traduzido:${texto}`;
+  const itens = { nomes: { vip: { nome: "Outra coisa" } }, leituraFalhou: false };
+
+  it("etiqueta aparece como foi escrita, mesmo igual a um id ou a uma chave herdada", () => {
+    for (const texto of ["vip", "constructor", "__proto__", "Sempre"]) {
+      expect(nomeDoItem("gatilho.include_tags", texto, itens, traduz)).toBe(texto);
+      expect(nomeDoItem("gatilho.exclude_tags", texto, itens, traduz)).toBe(texto);
+      expect(nomeDoItem("handoff_keywords", texto, itens, traduz)).toBe(texto);
+    }
+  });
+
+  it("id que coincide com propriedade herdada não vira nome", () => {
+    expect(nomeDoItem("tool_ids", "constructor", itens, traduz)).toBe("constructor");
   });
 });
 

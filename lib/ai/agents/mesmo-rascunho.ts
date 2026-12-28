@@ -66,5 +66,8 @@ export function mesmoRascunho(a: unknown, b: unknown): boolean {
  */
 export const RASCUNHO_MUDOU = "rascunho_mudou";
 
+/** O mesmo, quando quem mudou foi a versão no ar, com que o rascunho foi comparado. */
+export const VERSAO_NO_AR_MUDOU = "versao_no_ar_mudou";
+
 /** A forma de `impressaoDaVersao`: sha256 em hexadecimal. */
 export const IMPRESSAO_RX = /^[0-9a-f]{64}$/;

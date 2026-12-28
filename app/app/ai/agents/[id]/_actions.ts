@@ -34,6 +34,7 @@ import {
   versionCreateSchema,
   versionPatchSchema,
 } from "@/lib/ai/agents/validation";
+import { COLUNAS_DA_VERSAO } from "@/lib/ai/agents/campos-da-versao";
 import { IMPRESSAO_RX } from "@/lib/ai/agents/mesmo-rascunho";
 import { publishAgentVersion } from "@/lib/ai/agents/publish";
 import { escolherVersoesDaTela } from "@/lib/ai/agents/versoes-da-tela";
@@ -412,12 +413,15 @@ export async function publishAgentAction(
    * tela só se publica o que foi visto. Se a linha já não der a mesma, a resposta é `rascunho_mudou`.
    */
   impressaoVista: string,
+  /** A versão no ar com que a caixa comparou (`null` = nenhuma). OBRIGATÓRIA: se mudou, `versao_no_ar_mudou`. */
+  versaoNoArVista: string | null,
 ): Promise<ActionResult<{ version_id: string; previous_version_id: string | null }>> {
   if (
     !UUID_RX.test(agentId) ||
     !UUID_RX.test(versionId) ||
     typeof impressaoVista !== "string" ||
-    !IMPRESSAO_RX.test(impressaoVista)
+    !IMPRESSAO_RX.test(impressaoVista) ||
+    (versaoNoArVista !== null && !(typeof versaoNoArVista === "string" && UUID_RX.test(versaoNoArVista)))
   ) {
     return { ok: false, error: "invalid_request" };
   }
@@ -464,6 +468,7 @@ export async function publishAgentAction(
     versionId,
     quemPublicou: { actorUserId: authUser.id, requestId },
     impressaoVista,
+    versaoNoArVista,
   });
 
   if (!result.ok) {
@@ -554,15 +559,19 @@ export async function revertToVersionAction(
 
   const { data: source } = await admin
     .from("ai_agent_versions")
-    .select(VERSION_COLUMNS)
+    .select(COLUNAS_DA_VERSAO)
     .eq("id", versionId)
     .eq("organization_id", activeOrg.orgId)
     .eq("agent_id", agentId)
     .maybeSingle();
   if (!source) return { ok: false, error: "version_not_found" };
+  // Reverter publica na hora: por um rascunho, isso pularia a caixa que mostra o que muda.
+  if ((source as unknown as { status: string }).status === "draft") {
+    return { ok: false, error: "version_invalid_state" };
+  }
 
   // Espelha tool_id check do publish.
-  const tools = ((source as { tool_ids: string[] | null }).tool_ids ?? []) as string[];
+  const tools = ((source as unknown as { tool_ids: string[] | null }).tool_ids ?? []) as string[];
   // Duas famílias de ferramenta externa convivem: as conexões MCP da
   // organização (Hiperbold, `mcp_<apelido>__<nome>`) e os servidores MCP por
   // agente (upstream, `toolIdAceito`). Inválido é o que nenhuma das duas aceita.
@@ -575,7 +584,7 @@ export async function revertToVersionAction(
   // Voltar a uma versão de quando a assinatura estava ligada regravaria o
   // provedor que a instalação desligou — a mesma régua do salvar.
   const escopo = await validarEscopoDaVersao(admin, activeOrg.orgId, {
-    provider: (source as { provider: string }).provider,
+    provider: (source as unknown as { provider: string }).provider,
   });
   if (!escopo.ok) {
     return { ok: false, error: codigoDoEscopo(escopo), message: mensagemDoEscopo(escopo) };
@@ -614,6 +623,8 @@ export async function revertToVersionAction(
     followup: unknown;
     voz_enabled: boolean;
     voz_quando: "nunca" | "espelhar" | "sempre";
+    multimodal_input: boolean;
+    video_frames_enabled: boolean;
   };
   const src = source as unknown as SourceRow;
 
@@ -674,6 +685,9 @@ export async function revertToVersionAction(
         // e ela voltar calada seria publicar uma configuração que nunca existiu.
         voz_enabled: src.voz_enabled,
         voz_quando: src.voz_quando,
+        // Nenhuma tela as grava, e o motor as lê: sem elas a versão voltava com o padrão do banco.
+        multimodal_input: src.multimodal_input,
+        video_frames_enabled: src.video_frames_enabled,
         status: "draft",
         created_by: authUser.id,
       })

@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   CAMPOS_DA_VERSAO,
+  COLUNAS_DA_VERSAO,
   COLUNAS_DO_CONTEUDO,
   FORA_DA_COMPARACAO,
   type CampoDaVersao,
@@ -78,6 +79,10 @@ describe("toda coluna da versão tem decisão", () => {
       colunasDoBanco().sort(),
       "decida em lib/ai/agents/campos-da-versao.ts: a coluna muda o que o agente faz?",
     ).toEqual(decididas.sort());
+  });
+
+  it("o select da linha inteira pede exatamente as colunas do banco", () => {
+    expect(COLUNAS_DA_VERSAO.split(", ").sort()).toEqual(colunasDoBanco().sort());
   });
 
   it("o select da conferência traz todos os campos comparados", () => {

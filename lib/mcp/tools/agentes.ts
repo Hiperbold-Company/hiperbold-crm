@@ -134,6 +134,15 @@ const publishShape = {
       "Opcional: a `impressao` que crm_get_ai_agent devolveu para esta versão. Enviada, só publica se o conteúdo " +
         "ainda for o que você leu; senão recusa com rascunho_mudou.",
     ),
+  versao_no_ar: z
+    .string()
+    .uuid()
+    .nullable()
+    .optional()
+    .describe(
+      "Opcional: o `published_version_id` do agente que você leu (null = nenhuma versão no ar). Enviado, só " +
+        "publica se ele ainda for o mesmo; senão recusa com versao_no_ar_mudou.",
+    ),
 };
 
 export const crmPublishAiAgentVersion: McpToolDefinition<typeof publishShape> = {
@@ -147,7 +156,10 @@ export const crmPublishAiAgentVersion: McpToolDefinition<typeof publishShape> = 
   requiresRole: "admin",
   requiresScope: "mcp:write",
   handler: async (input, ctx) =>
-    publicarVersaoDoAgente(await dependencias(ctx, false), input.agent_id, input.version_id, input.impressao),
+    publicarVersaoDoAgente(await dependencias(ctx, false), input.agent_id, input.version_id, {
+      impressao: input.impressao,
+      versaoNoAr: input.versao_no_ar,
+    }),
 };
 
 const pauseShape = { agent_id: z.string().uuid() };

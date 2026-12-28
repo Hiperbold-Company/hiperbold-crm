@@ -399,10 +399,15 @@ export const agentMcpPatchSchema = z
 
 /**
  * `impressao` é opcional: sem ela publica como sempre. Enviada (a que a leitura do agente devolve em
- * cada versão), a publicação só acontece se o conteúdo ainda for aquele.
+ * cada versão), a publicação só acontece se o conteúdo ainda for aquele. `versao_no_ar`, também
+ * opcional, é a versão publicada que se viu (`null` = nenhuma): se já for outra, recusa.
  */
 export const publishSchema = z
-  .object({ version_id: UUID, impressao: z.string().regex(IMPRESSAO_RX).optional() })
+  .object({
+    version_id: UUID,
+    impressao: z.string().regex(IMPRESSAO_RX).optional(),
+    versao_no_ar: UUID.nullable().optional(),
+  })
   .strict();
 
 export const testRunSchema = z
@@ -454,7 +459,9 @@ export type PublishErrorCode =
   | "model_not_allowed"
   | "tool_id_invalid"
   /** O conteúdo já não é o que quem publicou viu (`impressaoVista`, em `./publish.ts`). */
-  | "rascunho_mudou";
+  | "rascunho_mudou"
+  /** A versão no ar já não é a que foi comparada (`versaoNoArVista`, em `./publish.ts`). */
+  | "versao_no_ar_mudou";
 
 export const PUBLISH_ERROR_CODES: ReadonlySet<string> = new Set<PublishErrorCode>([
   "agent_not_found",
@@ -474,4 +481,5 @@ export const PUBLISH_ERROR_CODES: ReadonlySet<string> = new Set<PublishErrorCode
   "model_not_allowed",
   "tool_id_invalid",
   "rascunho_mudou",
+  "versao_no_ar_mudou",
 ]);

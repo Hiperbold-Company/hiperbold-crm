@@ -72,11 +72,12 @@ export const ROTULO_DO_CAMPO: Record<CampoDaVersao, string> = {
 
 export const CAMPOS_DA_VERSAO = Object.keys(ROTULO_DO_CAMPO) as CampoDaVersao[];
 
-/** O `select` que traz o conteúdo inteiro. */
+/** O `select` do conteúdo: é sobre ele que a impressão é calculada. */
 export const COLUNAS_DO_CONTEUDO = CAMPOS_DA_VERSAO.join(", ");
 
 /**
- * As duas que o motor lê e nenhuma tela grava (só se mudam direto no banco).
- * `VERSION_COLUMNS` não as traz; quem compara versões as acrescenta.
+ * O `select` da linha inteira, para quem devolve a versão E calcula a impressão.
+ * Sai das mesmas listas: a leitura da tela e a conferência do servidor não têm
+ * como pedir colunas diferentes (faltar uma recusaria toda publicação).
  */
-export const COLUNAS_SEM_TELA = "multimodal_input, video_frames_enabled";
+export const COLUNAS_DA_VERSAO = [...Object.keys(FORA_DA_COMPARACAO), ...CAMPOS_DA_VERSAO].join(", ");

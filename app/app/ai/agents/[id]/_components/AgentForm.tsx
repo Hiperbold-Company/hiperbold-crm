@@ -61,7 +61,7 @@ import {
   horarioParaGravar,
   publicadaIgnoraOHorario,
 } from "@/lib/ai/agents/horario-por-dia";
-import { mesmoRascunho, RASCUNHO_MUDOU } from "@/lib/ai/agents/mesmo-rascunho";
+import { mesmoRascunho, RASCUNHO_MUDOU, VERSAO_NO_AR_MUDOU } from "@/lib/ai/agents/mesmo-rascunho";
 import type { ItensNomeados } from "@/lib/ai/agents/nomes-da-versao";
 import { ToolPicker, useCatalogoDeFerramentas, useFerramentasExternas } from "./ToolPicker";
 import { TriggerEditor, type TriggerValue } from "./TriggerEditor";
@@ -601,10 +601,14 @@ function useNomesDaCaixa(aberta: boolean, itens: ItensNomeados | undefined): Ite
   const catalogo = useCatalogoDeFerramentas(aberta).data?.tools;
   const externas = useFerramentasExternas(aberta).data;
   return React.useMemo(() => {
-    const capacidades = [...(catalogo ?? []), ...(externas ?? [])];
     return {
       leituraFalhou: itens?.leituraFalhou ?? true,
-      nomes: { ...Object.fromEntries(capacidades.map((c) => [c.id, { nome: t(c.rotulo) }])), ...itens?.nomes },
+      nomes: {
+        ...Object.fromEntries((catalogo ?? []).map((c) => [c.id, { nome: t(c.rotulo) }])),
+        // Nome dado pelo servidor externo: não é texto nosso, não se traduz.
+        ...Object.fromEntries((externas ?? []).map((c) => [c.id, { nome: c.rotulo }])),
+        ...itens?.nomes,
+      },
     };
   }, [catalogo, externas, itens, t]);
 }
@@ -678,25 +682,33 @@ export function AgentForm(props: Props) {
   const [saving, setSaving] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
   const [confirmOpen, setConfirmOpen] = React.useState(false);
-  /** O servidor recusou publicar: o rascunho já não é o que a caixa mostrou. */
+  /** O rascunho ou a versão no ar mudou com a caixa aberta. */
   const [rascunhoMudou, setRascunhoMudou] = React.useState(false);
-  /** A impressão recusada, até o rascunho novo chegar pelo refresh. */
-  const [impressaoRecusada, setImpressaoRecusada] = React.useState<string | null>(null);
+  /** O que a caixa mostrou por último; `null` = caixa fechada. */
+  const [visto, setVisto] = React.useState<string | null>(null);
   const [atualizando, comecarAtualizacao] = React.useTransition();
   const itensDaCaixa = useNomesDaCaixa(confirmOpen, isEdit ? props.itensCitados : undefined);
+  const aMostra = isEdit ? `${props.impressaoDoRascunho ?? ""}|${props.published?.id ?? ""}` : "";
 
-  // O rascunho novo chegou depois da recusa: o formulário passa a mostrar o que o servidor tem. Publicar
-  // só acende sem alteração pendente, então não há edição local a perder; sem isto, o conteúdo antigo
-  // ficaria como "alteração pendente", e salvar o gravaria por cima do que a caixa acabou de mostrar.
-  if (
-    impressaoRecusada !== null &&
-    props.mode === "edit" &&
-    (props.impressaoDoRascunho ?? null) !== impressaoRecusada
-  ) {
-    setImpressaoRecusada(null);
+  function abrirOuFecharCaixa(aberta: boolean) {
+    setConfirmOpen(aberta);
+    setVisto(aberta ? aMostra : null);
+    if (!aberta) setRascunhoMudou(false);
+  }
+
+  // O conteúdo mudou com a caixa aberta: pela recusa do servidor ou por um refresh de fundo
+  // (`InterfaceRefresh`). A caixa avisa e o formulário passa a mostrar o que o servidor tem. Publicar só
+  // acende sem alteração pendente, então não há edição local a perder; sem isto, o conteúdo antigo ficaria
+  // como "alteração pendente", e salvar o gravaria por cima do que a caixa acabou de mostrar.
+  // `publishing`: a própria publicação atualiza a página antes de a caixa fechar.
+  if (visto !== null && visto !== aMostra && !publishing && props.mode === "edit") {
     setForm(baseline);
-    // Alguém publicou ou descartou o rascunho nesse meio-tempo: não há o que confirmar.
-    if (!props.draft) {
+    if (props.draft) {
+      setVisto(aMostra);
+      setRascunhoMudou(true);
+    } else {
+      // Alguém publicou ou descartou o rascunho nesse meio-tempo: não há o que confirmar.
+      setVisto(null);
       setConfirmOpen(false);
       setRascunhoMudou(false);
     }
@@ -1115,23 +1127,25 @@ export function AgentForm(props: Props) {
     if (!isEdit || !props.draft) return;
     setPublishing(true);
     try {
-      const vista = props.impressaoDoRascunho ?? "";
-      const res = await publishAgentAction(props.agent.id, props.draft.id, vista);
+      const res = await publishAgentAction(
+        props.agent.id,
+        props.draft.id,
+        props.impressaoDoRascunho ?? "",
+        props.published?.id ?? null,
+      );
       if (!res.ok) {
-        if (res.error === RASCUNHO_MUDOU) {
+        if (res.error === RASCUNHO_MUDOU || res.error === VERSAO_NO_AR_MUDOU) {
           // A caixa segue aberta e recarrega com o conteúdo novo.
           setRascunhoMudou(true);
-          setImpressaoRecusada(vista);
           comecarAtualizacao(() => router.refresh());
           return;
         }
-        setConfirmOpen(false);
+        abrirOuFecharCaixa(false);
         toast.error(`${t("Falha ao publicar:")} ${res.error}`);
         return;
       }
       toast.success(`v${props.draft.version_number} ${t("publicada e ativa.")}`);
-      setConfirmOpen(false);
-      setRascunhoMudou(false);
+      abrirOuFecharCaixa(false);
       router.refresh();
     } finally {
       setPublishing(false);
@@ -1225,7 +1239,7 @@ export function AgentForm(props: Props) {
             <span title={publishBlockReason ?? undefined}>
               <Button
                 variant="default"
-                onClick={() => setConfirmOpen(true)}
+                onClick={() => abrirOuFecharCaixa(true)}
                 disabled={disabled || publishBlockReason !== null}
                 aria-describedby={publishBlockReason ? ID_DO_MOTIVO_DO_PUBLICAR : undefined}
               >
@@ -2250,10 +2264,7 @@ export function AgentForm(props: Props) {
       {isEdit && props.draft ? (
         <PublishConfirmDialog
           open={confirmOpen}
-          onOpenChange={(aberta) => {
-            setConfirmOpen(aberta);
-            if (!aberta) setRascunhoMudou(false);
-          }}
+          onOpenChange={abrirOuFecharCaixa}
           draft={props.draft}
           published={props.published}
           ultimaNoAr={props.ultimaNoAr}

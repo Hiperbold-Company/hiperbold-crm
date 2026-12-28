@@ -32825,8 +32825,8 @@ export const DICIONARIO: Traducoes = {
   "Nada mudou: este rascunho é igual à versão comparada, e publicar não muda o atendimento.": { es: "Nada cambió: este borrador es igual a la versión comparada, y publicar no cambia la atención." },
   "Não há versão anterior para comparar.": { es: "No hay versión anterior para comparar." },
   "O que mudou nas instruções": { es: "Lo que cambió en las instrucciones" },
-  "O rascunho mudou depois que você abriu esta caixa, e nada foi publicado. Buscando o conteúdo novo…": { es: "El borrador cambió después de que abriste este cuadro, y no se publicó nada. Buscando el contenido nuevo…" },
-  "O rascunho mudou depois que você abriu esta caixa, e nada foi publicado. O que aparece abaixo já é o conteúdo novo: confira e publique de novo.": { es: "El borrador cambió después de que abriste este cuadro, y no se publicó nada. Lo que aparece abajo ya es el contenido nuevo: revísalo y publica de nuevo." },
+  "O rascunho ou a versão no ar mudou depois que você abriu esta caixa, e nada foi publicado. Buscando o conteúdo novo…": { es: "El borrador o la versión en línea cambió después de que abriste este cuadro, y no se publicó nada. Buscando el contenido nuevo…" },
+  "O rascunho ou a versão no ar mudou depois que você abriu esta caixa, e nada foi publicado. O que aparece abaixo já é o conteúdo novo: confira e publique de novo.": { es: "El borrador o la versión en línea cambió después de que abriste este cuadro, y no se publicó nada. Lo que aparece abajo ya es el contenido nuevo: revísalo y publica de nuevo." },
   "Um aplicativo conectado a esta conta salvou um rascunho do agente «{nome}». Nada foi ao ar: abra o agente, confira o que mudou e publique se estiver de acordo.": { es: "Una aplicación conectada a esta cuenta guardó un borrador del agente «{nome}». No se publicó nada: abre el agente, revisa lo que cambió y publica si estás de acuerdo." },
   "Um aplicativo conectado preparou um rascunho do agente «{nome}»": { es: "Una aplicación conectada preparó un borrador del agente «{nome}»" },
   "Ver as imagens e os arquivos que o cliente envia": { es: "Ver las imágenes y los archivos que envía el cliente" },
@@ -32841,6 +32841,9 @@ export const DICIONARIO: Traducoes = {
   "padrão da instalação": { es: "valor predeterminado de la instalación" },
   "qualquer assunto": { es: "cualquier tema" },
   "sem pausa": { es: "sin pausa" },
+  "nenhum item": { es: "ningún elemento" },
+  "acima do padrão": { es: "por encima del valor predeterminado" },
+  "abaixo do padrão": { es: "por debajo del valor predeterminado" },
 };
 
 /**

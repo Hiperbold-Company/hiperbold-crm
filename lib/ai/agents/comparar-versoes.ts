@@ -26,7 +26,7 @@ import {
 } from "./campos-da-versao";
 import { gradeDoHorario, type GradeDeHorario } from "./horario-por-dia";
 import { textoEstavel } from "./mesmo-rascunho";
-import type { FollowupConfig, TriggerConfig } from "./validation";
+import { versionCreateSchema, type FollowupConfig, type TriggerConfig } from "./validation";
 
 type ChaveDoGatilho =
   | Exclude<keyof TriggerConfig, "filters">
@@ -166,7 +166,8 @@ export function ajustesDaVersao(versao: ConteudoDaVersao): Map<Ajuste, unknown> 
     } else if (campo === "followup") {
       for (const [chave, valor] of Object.entries(ajustesDoFollowup(versao.followup)))
         ajustes.set(`followup.${chave as ChaveDoFollowup}`, valor);
-    } else {
+    } else if (versao[campo] !== undefined) {
+      // `undefined` = a leitura não trouxe a coluna; não é um valor a comparar.
       ajustes.set(campo, ehLista(campo) ? lista(versao[campo]) : (versao[campo] ?? null));
     }
   }
@@ -198,13 +199,35 @@ const ESSENCIAIS_DA_PRIMEIRA = new Set<Ajuste>([
   "gatilho.business_hours",
 ]);
 
-/** Sem versão anterior: o que entra no ar, sem uma linha por ajuste de fábrica. */
+/**
+ * Os ajustes de fábrica: os padrões do próprio schema, mais os das duas colunas
+ * que ele não conhece (padrão do banco).
+ */
+const DE_FABRICA: ConteudoDaVersao = {
+  ...versionCreateSchema.parse({
+    system_prompt: "0123456789",
+    provider: "openrouter",
+    model: "-",
+    credential_id: null,
+    channel_session_id: null,
+  }),
+  multimodal_input: true,
+  video_frames_enabled: false,
+};
+
+/**
+ * Sem versão anterior: o que entra no ar (instruções, modelo, listas) e TODO
+ * ajuste fora do padrão de fábrica. `antes` é o padrão, só para dizer a direção.
+ */
 export function conteudoDaPrimeira(versao: ConteudoDaVersao): Mudanca[] {
+  const foraDoPadrao = new Set(mudancasEntre(DE_FABRICA, versao).map((m) => m.ajuste));
+  const fabrica = ajustesDaVersao(DE_FABRICA);
   return [...ajustesDaVersao(versao)]
-    .filter(([ajuste, valor]) =>
-      ehLista(ajuste)
-        ? ajuste !== "gatilho.events" && (valor as string[]).length > 0
-        : ESSENCIAIS_DA_PRIMEIRA.has(ajuste),
+    .filter(
+      ([ajuste, valor]) =>
+        foraDoPadrao.has(ajuste) ||
+        ESSENCIAIS_DA_PRIMEIRA.has(ajuste) ||
+        (ehLista(ajuste) && ajuste !== "gatilho.events" && (valor as string[]).length > 0),
     )
-    .map(([ajuste, depois]) => ({ ajuste, antes: ehLista(ajuste) ? [] : null, depois }));
+    .map(([ajuste, depois]) => ({ ajuste, antes: ehLista(ajuste) ? [] : fabrica.get(ajuste), depois }));
 }

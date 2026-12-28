@@ -21,7 +21,7 @@ const ROOT = process.cwd();
 /** Todo arquivo que carrega uma cópia da lista de colunas de versão. */
 const FILES_WITH_VERSION_COLUMNS = [
   "app/app/ai/agents/[id]/_actions.ts",
-  "app/app/ai/agents/[id]/page.tsx",
+  // A página do agente saiu: lê `COLUNAS_DA_VERSAO`, derivada em `lib/ai/agents/campos-da-versao.ts`.
   // A criação do agente (e a da versão) moveu para o núcleo compartilhado com as tools MCP.
   "lib/ai/agents/administracao.ts",
   "app/api/v1/ai/agents/[id]/versions/route.ts",

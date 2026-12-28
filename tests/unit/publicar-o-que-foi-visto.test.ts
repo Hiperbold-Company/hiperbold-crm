@@ -7,7 +7,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined), isServiceRoleConfigured: () => true }));
-vi.mock("@/lib/ai/modelos-da-instalacao-leitura", () => ({ modelosDaInstalacao: vi.fn(async () => []) }));
+vi.mock("@/lib/ai/modelos-da-instalacao-leitura", () => ({ modelosDaInstalacao: vi.fn(async () => {
+    ordem.push("modelos");
+    return [];
+  }) }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/auth/server", () => ({
   loadAuthUser: vi.fn(async () => ({ id: "user-1", email: "u@example.com" })),
@@ -34,10 +37,13 @@ const VERSAO = "99999999-9999-4999-8999-999999999999";
 type Linha = Record<string, unknown>;
 let versao: Linha;
 let publicacoes: Linha[];
+let noAr: string | null;
+/** O que acontece no banco, em ordem: prova que nada lento fica entre conferir e publicar. */
+let ordem: string[];
 
 function banco() {
   const tabelas: Record<string, () => Linha[]> = {
-    ai_agents: () => [{ id: AGENTE, organization_id: ORG, name: "Sofia", archived_at: null }],
+    ai_agents: () => [{ id: AGENTE, organization_id: ORG, name: "Sofia", archived_at: null, published_version_id: noAr }],
     ai_agent_versions: () => [versao],
   };
   return {
@@ -56,12 +62,16 @@ function banco() {
         order() { return q; },
         limit() { return q; },
         insert: async () => ({ error: null }),
-        maybeSingle: async () => ({ data: ler()[0] ?? null, error: null }),
+        maybeSingle: async () => {
+          ordem.push(`le:${tabela}`);
+          return { data: ler()[0] ?? null, error: null };
+        },
         then: (r: (v: unknown) => unknown) => Promise.resolve({ data: ler(), error: null }).then(r),
       };
       return q;
     },
     rpc: async (_nome: string, args: Linha) => {
+      ordem.push("publica");
       publicacoes.push(args);
       return {
         data: [{ agent_id: AGENTE, version_id: VERSAO, previous_version_id: null, published_at: "2026-12-28T00:00:00Z" }],
@@ -83,6 +93,8 @@ const deps = () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   publicacoes = [];
+  noAr = null;
+  ordem = [];
   versao = {
     id: VERSAO,
     organization_id: ORG,
@@ -106,7 +118,7 @@ beforeEach(() => {
 
 describe("pela tela", () => {
   it("publica quando o rascunho é o que a caixa mostrou", async () => {
-    const r = await publishAgentAction(AGENTE, VERSAO, impressaoDaVersao(versao));
+    const r = await publishAgentAction(AGENTE, VERSAO, impressaoDaVersao(versao), null);
     expect(r.ok, JSON.stringify(r)).toBe(true);
     expect(publicacoes).toHaveLength(1);
   });
@@ -118,15 +130,56 @@ describe("pela tela", () => {
   ])("recusa e não publica quando mudou %s com a caixa aberta", async (_oQue, mudanca) => {
     const vista = impressaoDaVersao(versao);
     versao = { ...versao, ...mudanca };
-    const r = await publishAgentAction(AGENTE, VERSAO, vista);
+    const r = await publishAgentAction(AGENTE, VERSAO, vista, null);
     expect(r).toMatchObject({ ok: false, error: "rascunho_mudou" });
     expect(publicacoes).toHaveLength(0);
   });
 
   it.each([undefined, "", "abc"])("sem a impressão (%s) nada é publicado", async (vista) => {
-    const r = await publishAgentAction(AGENTE, VERSAO, vista as string);
+    const r = await publishAgentAction(AGENTE, VERSAO, vista as string, null);
     expect(r.ok).toBe(false);
     expect(publicacoes).toHaveLength(0);
+  });
+});
+
+describe("a versão no ar com que se comparou", () => {
+  const OUTRA = "88888888-8888-4888-8888-888888888888";
+
+  it.each<[string | null, string | null]>([
+    [null, OUTRA],
+    [OUTRA, null],
+    [OUTRA, VERSAO],
+  ])("comparou com %s e no ar está %s: recusa e não publica", async (vista, agora) => {
+    noAr = agora;
+    const r = await publishAgentAction(AGENTE, VERSAO, impressaoDaVersao(versao), vista);
+    expect(r).toMatchObject({ ok: false, error: "versao_no_ar_mudou" });
+    expect(publicacoes).toHaveLength(0);
+  });
+
+  it("a mesma publica; pela tela, sem dizer qual, não", async () => {
+    noAr = OUTRA;
+    const semDizer = await publishAgentAction(AGENTE, VERSAO, impressaoDaVersao(versao), undefined as never);
+    expect(semDizer).toMatchObject({ ok: false, error: "invalid_request" });
+    const r = await publishAgentAction(AGENTE, VERSAO, impressaoDaVersao(versao), OUTRA);
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+  });
+
+  it("pela API é opcional, e vale quando enviada", async () => {
+    noAr = OUTRA;
+    expect(publishSchema.safeParse({ version_id: VERSAO, versao_no_ar: null }).success).toBe(true);
+    await expect(
+      publicarVersaoDoAgente(deps(), AGENTE, VERSAO, { versaoNoAr: null }),
+    ).rejects.toMatchObject({ status: 409, code: "versao_no_ar_mudou" });
+    expect(publicacoes).toHaveLength(0);
+    await publicarVersaoDoAgente(deps(), AGENTE, VERSAO);
+    expect(publicacoes).toHaveLength(1);
+  });
+
+  it("as duas leituras conferidas são as últimas antes de publicar", async () => {
+    await publishAgentAction(AGENTE, VERSAO, impressaoDaVersao(versao), null);
+    const i = ordem.indexOf("publica");
+    expect(ordem.slice(i - 2, i).sort()).toEqual(["le:ai_agent_versions", "le:ai_agents"]);
+    expect(ordem.slice(0, i)).toContain("modelos");
   });
 });
 
@@ -161,11 +214,11 @@ describe("pela API e pelo MCP", () => {
     const vista = lido.versions[0]!.impressao;
     expect(publishSchema.safeParse({ version_id: VERSAO, impressao: vista }).success).toBe(true);
     expect(publishSchema.safeParse({ version_id: VERSAO, impressao: "x" }).success).toBe(false);
-    await publicarVersaoDoAgente(deps(), AGENTE, VERSAO, vista);
+    await publicarVersaoDoAgente(deps(), AGENTE, VERSAO, { impressao: vista });
     expect(publicacoes).toHaveLength(1);
 
     versao = { ...versao, model: "gpt-y" };
-    await expect(publicarVersaoDoAgente(deps(), AGENTE, VERSAO, vista)).rejects.toMatchObject({
+    await expect(publicarVersaoDoAgente(deps(), AGENTE, VERSAO, { impressao: vista })).rejects.toMatchObject({
       status: 409,
       code: "rascunho_mudou",
     });

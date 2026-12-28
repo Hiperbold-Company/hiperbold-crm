@@ -12,6 +12,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { PublishConfirmDialog } from "@/app/app/ai/agents/[id]/_components/PublishConfirmDialog";
+import { VersionDiff } from "@/app/app/ai/agents/[id]/_components/VersionDiff";
 import type { AgentVersionRow } from "@/hooks/ai/useAgentVersions";
 import type { ItensNomeados } from "@/lib/ai/agents/nomes-da-versao";
 
@@ -177,5 +178,23 @@ describe("Publicar v? — o que muda", () => {
     expect(botao).toHaveProperty("disabled", true);
     fireEvent.click(botao);
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("primeira publicação: ajuste fora do padrão aparece, e o custo sem quantia", () => {
+    abrir(versao({ version_number: 1, handoff_legal_enabled: false, handoff_keywords: [], cost_budget_cents: 987 }), null);
+    expect(quadro()).toContain("Passar para uma pessoa quando o cliente falar de assunto jurídico (Procon, advogado, processo): Desligado");
+    expect(quadro()).toContain("Palavras que chamam uma pessoa na hora:nenhum item");
+    expect(quadro()).toContain("Limite de custo por atendimento: acima do padrão");
+    expect(quadro()).not.toContain("987");
+  });
+});
+
+describe("Histórico — comparação de versões", () => {
+  it("o limite de custo diz a direção, nunca a quantia", () => {
+    const { container } = render(
+      <VersionDiff versionA={versao({ cost_budget_cents: 654 })} versionB={versao({ version_number: 8, cost_budget_cents: 987 })} />,
+    );
+    expect(container.textContent).toContain("aumentou");
+    expect(container.textContent).not.toMatch(/654|987|cost_budget/);
   });
 });

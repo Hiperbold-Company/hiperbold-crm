@@ -5,19 +5,25 @@
  * publicar pela tela. Sem este aviso, só a auditoria sabia dele. O botão leva à
  * tela do agente, onde a caixa de publicar mostra o que mudou.
  *
- * `kind = 'other'` + `ref_kind = 'ai_agent'`, como `aviso-de-busca-vazia.ts`: os
- * dois já existem no banco e em `lib/ai/inbox-destino.ts`; sem migration.
+ * `kind = 'other'` + `ref_kind = 'ai_agent_rascunho'`, sem migration: `ref_kind`
+ * não tem CHECK. A chave do aviso é o par (`ref_kind`, id do agente), e não o
+ * título, que muda com o nome do agente e com o idioma; e não `ai_agent`, que o
+ * aviso de busca vazia já usa para o mesmo agente.
  *
- * Quem salva pela TELA não gera aviso. Um aviso aberto (ou já visto) por agente:
- * o título é a chave. Resolvido, o próximo rascunho avisa de novo.
+ * Quem salva pela TELA não gera aviso. Um aviso ABERTO por agente. Aviso já
+ * visto (`ack`) não cala um rascunho novo: dá lugar a outro. Publicar resolve
+ * (`resolveAvisoDeRascunho`).
  *
  * NUNCA LANÇA: o rascunho já foi salvo.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type { InboxRefKind } from "@/lib/ai/inbox-destino";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { idiomaDoAviso, preencher } from "@/lib/i18n/idioma-do-aviso";
 import { logger } from "@/lib/logger";
+
+const REF_KIND = "ai_agent_rascunho" satisfies InboxRefKind;
 
 const TITULO = "Um aplicativo conectado preparou um rascunho do agente «{nome}»";
 const CORPO =
@@ -29,6 +35,50 @@ export interface RascunhoSalvo {
   agentId: string;
   /** Quem gravou foi uma chave de API ou um aplicativo, e não uma pessoa na tela. */
   porAplicativo: boolean;
+}
+
+async function resolver(
+  admin: SupabaseClient,
+  alvo: { organizationId: string; agentId: string },
+  estados: Array<"open" | "ack">,
+): Promise<void> {
+  const { error } = await admin
+    .from("agent_inbox_items")
+    .update({ status: "resolved", resolved_at: new Date().toISOString() })
+    .eq("organization_id", alvo.organizationId)
+    .eq("ref_kind", REF_KIND)
+    .eq("ref_id", alvo.agentId)
+    .in("status", estados);
+  if (error) throw new Error(`aviso não resolvido: ${error.message}`);
+}
+
+/**
+ * Publicou: o aviso cumpriu o papel. Fica aberto só se ainda houver um rascunho
+ * mais novo que a versão publicada (publicaram outra por API). Nunca lança: a
+ * publicação já aconteceu.
+ */
+export async function resolveAvisoDeRascunho(
+  admin: SupabaseClient,
+  alvo: { organizationId: string; agentId: string; versionId: string },
+): Promise<void> {
+  try {
+    const { data, error } = await admin
+      .from("ai_agent_versions")
+      .select("id, version_number, status")
+      .eq("organization_id", alvo.organizationId)
+      .eq("agent_id", alvo.agentId);
+    if (error) throw new Error(`leitura das versões: ${error.message}`);
+    const versoes = (data ?? []) as Array<{ id: string; version_number: number; status: string }>;
+    const publicada = versoes.find((v) => v.id === alvo.versionId)?.version_number ?? Infinity;
+    if (versoes.some((v) => v.status === "draft" && v.version_number > publicada)) return;
+    await resolver(admin, alvo, ["open", "ack"]);
+  } catch (err) {
+    logger.warn("[rascunho-por-aplicativo] não resolvi o aviso na Central", {
+      organizationId: alvo.organizationId,
+      agentId: alvo.agentId,
+      error: (err instanceof Error ? err.message : String(err)).slice(0, 200),
+    });
+  }
 }
 
 /** Abre o aviso quando o rascunho veio de um aplicativo conectado, e diz se gravou. */
@@ -53,21 +103,19 @@ export async function avisaRascunhoPorAplicativo(
     const idioma = await idiomaDoAviso(admin, entrada.organizationId);
     const titulo = preencher(traduzir(TITULO, idioma), { nome });
 
-    // `ack` conta como aberto: alguém já viu e o aviso segue na Central.
-    // Ler e gravar não é atômico — dois salvamentos no mesmo instante
-    // podem abrir dois avisos. Se virar ruído, índice único parcial (migration).
+    // Ler e gravar não é atômico: dois salvamentos no mesmo instante podem abrir
+    // dois avisos. Publicar resolve os dois.
     const { data: abertos, error: erroDaBusca } = await admin
       .from("agent_inbox_items")
       .select("id")
       .eq("organization_id", entrada.organizationId)
-      .eq("kind", "other")
-      .eq("ref_kind", "ai_agent")
+      .eq("ref_kind", REF_KIND)
       .eq("ref_id", entrada.agentId)
-      .eq("title", titulo)
-      .in("status", ["open", "ack"])
+      .eq("status", "open")
       .limit(1);
     if (erroDaBusca) throw new Error(`busca de aviso existente: ${erroDaBusca.message}`);
     if ((abertos ?? []).length > 0) return false;
+    await resolver(admin, entrada, ["ack"]);
 
     const { error: erroDoInsert } = await admin.from("agent_inbox_items").insert({
       organization_id: entrada.organizationId,
@@ -76,7 +124,7 @@ export async function avisaRascunhoPorAplicativo(
       severity: "info",
       title: titulo,
       body: preencher(traduzir(CORPO, idioma), { nome }),
-      ref_kind: "ai_agent",
+      ref_kind: REF_KIND,
       ref_id: entrada.agentId,
     });
     if (erroDoInsert) throw new Error(`aviso não entrou na Central: ${erroDoInsert.message}`);
