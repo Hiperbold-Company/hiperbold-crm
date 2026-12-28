@@ -6828,7 +6828,8 @@
 /* redesign: agenda — fim ─────────────────────── */
 
 /* Modo TV do Desempenho: os avisos que saltam no canto levam o nome e a mensagem do
-   cliente, e a TV fica à vista de todos. Some só o desenho; o aviso volta ao sair. */
+   cliente, e a TV fica à vista de todos. Quem fecha a TV só reencontra o aviso que não tem
+   prazo; por isso o de empresa trocada em outra aba aparece dentro da própria TV. */
 body:has([data-modo-tv]) [data-sonner-toaster] {
   display: none !important;
 }

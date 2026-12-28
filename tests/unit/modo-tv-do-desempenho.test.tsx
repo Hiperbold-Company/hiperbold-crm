@@ -4,6 +4,8 @@
  *    desenhadas com a mesma resposta e comparadas);
  *  · a TV só pede o que a RLS já recorta, declara a empresa da aba, e nada de cliente chega à tela;
  *  · leitura que falha mantém o último dado bom, com a hora; aba oculta não pede nada;
+ *  · sessão encerrada, acesso retirado e empresa trocada apagam os números e param a TV;
+ *  · enquanto está aberta, nenhum aviso do CRM aparece nem toca nesta aba;
  *  · os estados sem meta, sem venda, carregando e erro; Esc e botão saem.
  */
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -23,16 +25,24 @@ import { diaLocalISO } from "@/lib/agenda/fuso";
 import { HEADER_ORG_DA_ABA } from "@/lib/auth/org-da-aba";
 import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 import { consultasDaTv, INTERVALO_DA_TV_MS } from "@/lib/metrics/modo-tv";
+import { emitNotification } from "@/lib/notifications/emit";
+import { TRAVA_DA_TV } from "@/lib/notifications/tv-aberta";
+import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
 
 const navegar = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
+const recarregar = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/auth/recarregar-aba", () => ({ recarregarAba: recarregar }));
 vi.mock("next/navigation", () => ({
+  redirect: (para: string) => {
+    throw new Error(`redirect:${para}`);
+  },
   useRouter: () => navegar,
   usePathname: () => "/app/metrics",
   useSearchParams: () => new URLSearchParams("periodo=mes"),
 }));
 
 // A sessão e o banco do componente de servidor: a fronteira, não o que se mede.
-const sessao = vi.hoisted(() => ({ role: "admin" }));
+const sessao = vi.hoisted(() => ({ role: "admin", visibilidade: undefined as string | undefined }));
 vi.mock("@/lib/auth/server", () => ({
   requireAuth: async () => ({ id: "eu", idioma: "pt-BR" }),
   resolveActiveOrg: async () => ({ orgId: "org-1", name: "Loja Modelo", role: sessao.role, timezone: "America/New_York", currency: "USD" }),
@@ -41,6 +51,7 @@ vi.mock("@/lib/redesign/chave", () => ({ redesignNaRequisicao: async () => false
 vi.mock("@/lib/supabase/server", () => {
   const consulta: Record<string, unknown> = { then: (ok: (r: unknown) => void) => ok({ data: [], error: null }) };
   for (const m of ["select", "eq", "order"]) consulta[m] = () => consulta;
+  consulta.maybeSingle = async () => ({ data: { settings: { visibility_mode: sessao.visibilidade } }, error: null });
   return { createClient: async () => ({ from: () => consulta }) };
 });
 
@@ -117,7 +128,8 @@ beforeEach(() => {
     pedidos.push({ url, org: new Headers(init?.headers).get(HEADER_ORG_DA_ABA) });
     const rota = new URL(url, "http://x").pathname;
     const corpo = rota === "/api/v1/metrics/metas" ? resposta.metas : rota === "/api/v1/metrics/negocios" ? resposta.negocios : null;
-    if (corpo === null || resposta.status !== 200) return json({ error: { code: "internal_error", message: "x" } }, 500);
+    if (corpo === null) return json({ error: { code: "internal_error", message: "x" } }, 500);
+    if (resposta.status !== 200) return json({ error: { code: "x", message: "x" } }, resposta.status);
     return json({ data: corpo });
   });
 });
@@ -130,8 +142,8 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function desenhar(no: ReactNode, locale: "pt-BR" | "en" = "pt-BR") {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+const novoCache = () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+function desenhar(no: ReactNode, locale: "pt-BR" | "en" = "pt-BR", qc = novoCache()) {
   return render(
     <QueryClientProvider client={qc}>
       <IdiomaProvider locale={locale}>{no}</IdiomaProvider>
@@ -181,7 +193,6 @@ describe("os números são os do Desempenho", () => {
 
   it("a meta escreve o mesmo realizado, alvo, falta e percentual do painel «Meta do mês»", async () => {
     // O painel do redesign é o que desenha a meta de receita da empresa em barra.
-    const { ProvedorDoRedesign } = await import("@/lib/redesign/contexto");
     const { container } = desenhar(
       <ProvedorDoRedesign ligado>
         <MetaDoMesPanel estado="ok" periodo={COM_META.periodo} metas={COM_META.metas} podeConfigurar metaReceita={COM_META.meta_receita} />
@@ -193,7 +204,11 @@ describe("os números são os do Desempenho", () => {
       vendas: PARTES.map((p) => limpo(container.querySelector(`[data-meta="${p}"]`)?.textContent)),
     };
     cleanup();
-    tv();
+    desenhar(
+      <ProvedorDoRedesign ligado>
+        <ModoTvDoDesempenho empresa={EMPRESA} veAEquipe />
+      </ProvedorDoRedesign>,
+    );
     await screen.findByText("Ana Souza");
     const daTv = (chave: string) =>
       PARTES.map((p) => limpo(document.querySelector(`[data-tv-meta="${chave}"] [data-tv-meta-parte="${p}"]`)?.textContent));
@@ -255,6 +270,29 @@ describe("quem vê o quê", () => {
     expect(screen.getByTestId("tv-so-o-que-ve")).toBeTruthy();
   });
 
+  it("meta de receita da empresa: só onde o Desempenho a mostra, que é o novo visual", async () => {
+    tv();
+    await screen.findByText("Ana Souza");
+    expect(document.querySelector('[data-tv-meta="m-emp"]')).not.toBeNull();
+    expect(document.querySelector('[data-tv-meta="receita-empresa"]')).toBeNull();
+    cleanup();
+    // Só ela cadastrada, no visual clássico: não diz que falta cadastrar.
+    resposta.metas = { ...COM_META, metas: [], motivo: "sem_meta" };
+    tv();
+    await screen.findByText("Nenhuma meta para mostrar aqui.");
+  });
+
+  it.each([false, true])("atendente restrito (novo visual: %s) não vê a meta da empresa contra o realizado só dele", async (v2) => {
+    // A rota devolve a ele as metas da empresa, com o realizado que a RLS recortou.
+    desenhar(
+      <ProvedorDoRedesign ligado={v2}>
+        <ModoTvDoDesempenho empresa={EMPRESA} veAEquipe={false} />
+      </ProvedorDoRedesign>,
+    );
+    await screen.findByText("Ana Souza");
+    expect([...document.querySelectorAll("[data-tv-meta]")].map((e) => e.getAttribute("data-tv-meta"))).toEqual(["m-bia"]);
+  });
+
   it("nada de cliente na tela, mesmo que a resposta traga; os avisos do canto somem", async () => {
     const comCliente = { contato: "Carlos Cliente", telefone: "+5535999990000", titulo: "Reforma do Carlos" };
     resposta.negocios = {
@@ -278,10 +316,10 @@ describe("a porta", () => {
     Array.isArray(no)
       ? no.some((x) => achar(x, tipo))
       : !!no && typeof no === "object" && (no.type === tipo || achar(no.props?.children as No, tipo));
-  const abrir = async (role: string, modo?: string) => {
+  const abrir = async (role: string, modo?: string, empresa: string | null = "org-1") => {
     sessao.role = role;
     const { default: MetricsPage } = await import("@/app/app/metrics/page");
-    return (await MetricsPage({ searchParams: Promise.resolve(modo ? { modo } : {}) })) as unknown as {
+    return (await MetricsPage({ searchParams: Promise.resolve(modo ? { modo, ...(empresa === null ? {} : { empresa }) } : {}) })) as unknown as {
       type: unknown;
       props: Record<string, unknown>;
     };
@@ -294,6 +332,7 @@ describe("a porta", () => {
       expect(tela.type).toBe(ModoTvDoDesempenho);
       expect(tela.props).toEqual({
         empresa: { orgId: "org-1", nome: "Loja Modelo", fuso: "America/New_York", moeda: "USD" },
+        abertaParaOutraEmpresa: false,
         veAEquipe: role !== "agent",
       });
     }
@@ -301,9 +340,30 @@ describe("a porta", () => {
     expect((await abrir("viewer", "tv")).type).not.toBe(ModoTvDoDesempenho);
   });
 
-  it("o botão leva ao modo TV", () => {
-    desenhar(<AbrirModoTv />);
-    expect(screen.getByRole("link", { name: "Modo TV" }).getAttribute("href")).toBe("/app/metrics?modo=tv");
+  it("atendente de empresa sem restrição vê a equipe; nos outros modos, e sem resposta, não", async () => {
+    for (const [modo, ve] of [["all", true], ["own", false], ["own_and_unassigned", false], [undefined, false]] as const) {
+      sessao.visibilidade = modo;
+      expect((await abrir("agent", "tv")).props.veAEquipe).toBe(ve);
+    }
+    sessao.visibilidade = undefined;
+  });
+
+  it("a empresa do endereço só é comparada com a da sessão: divergiu, a TV não lê nada e diz qual é a ativa", async () => {
+    const tela = await abrir("admin", "tv", "org-2");
+    expect(tela.props).toMatchObject({ empresa: { orgId: "org-1" }, abertaParaOutraEmpresa: true });
+    await expect(abrir("admin", "tv", null)).rejects.toThrow("redirect:/app/metrics?modo=tv&empresa=org-1");
+
+    tv({ abertaParaOutraEmpresa: true });
+    const aviso = await screen.findByTestId("tv-bloqueada");
+    expect(aviso.textContent).toContain("A empresa ativa agora é Loja Modelo.");
+    expect(within(aviso).getByRole("link").getAttribute("href")).toBe("/app/metrics?modo=tv&empresa=org-1");
+    expect(document.querySelector("[data-hoje], [data-tv-meta], [data-tv-vendedor]")).toBeNull();
+    expect(pedidos).toHaveLength(0);
+  });
+
+  it("o botão leva ao modo TV, com a empresa no endereço", () => {
+    desenhar(<AbrirModoTv orgId="org-1" />);
+    expect(screen.getByRole("link", { name: "Modo TV" }).getAttribute("href")).toBe("/app/metrics?modo=tv&empresa=org-1");
   });
 });
 
@@ -329,6 +389,49 @@ describe("atualização", () => {
     await passar(INTERVALO_DA_TV_MS + 50);
     expect(cartao("vendas")).toBe("3");
     expect(screen.queryByTestId("tv-parada")).toBeNull();
+  });
+
+  it.each([
+    [401, "sessao", "Sua sessão expirou"],
+    [403, "acesso", "não tem mais acesso"],
+    [409, "empresa", "mudou em outra aba"],
+  ])("recusa %i: apaga os números da tela e do cache, para de pedir e diz o que houve", async (status, motivo, frase) => {
+    vi.useFakeTimers();
+    const qc = novoCache();
+    desenhar(<ModoTvDoDesempenho empresa={EMPRESA} veAEquipe />, "pt-BR", qc);
+    await passar(50);
+    expect(cartao("vendas")).toBe("2");
+    resposta.status = status;
+    await passar(INTERVALO_DA_TV_MS + 50);
+    const aviso = screen.getByTestId("tv-bloqueada");
+    expect(aviso.getAttribute("data-motivo")).toBe(motivo);
+    expect(aviso.textContent).toContain(frase);
+    expect(document.body.textContent).not.toMatch(/Ana Souza|R\$/);
+    expect(screen.queryByTestId("tv-atualizado")).toBeNull();
+    expect(qc.getQueryCache().getAll().filter((q) => q.state.data !== undefined)).toEqual([]);
+
+    // Nem o intervalo nem a volta à aba pedem de novo, mesmo com o servidor respondendo.
+    const antes = pedidos.length;
+    resposta.status = 200;
+    await passar(INTERVALO_DA_TV_MS * 3);
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await passar(50);
+    expect(pedidos).toHaveLength(antes);
+    fireEvent.click(within(aviso).getByRole("button", { name: "Recarregar" }));
+    expect(recarregar).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([429, 503])("resposta %i: mantém os números e tenta uma vez só por rodada", async (status) => {
+    vi.useFakeTimers();
+    tv();
+    await passar(50);
+    resposta.status = status;
+    await passar(INTERVALO_DA_TV_MS + 30_000);
+    expect(pedidos).toHaveLength(4); // duas rodadas, duas rotas
+    expect(cartao("vendas")).toBe("2");
+    expect(screen.getByTestId("tv-parada")).toBeTruthy();
+    expect(screen.queryByTestId("tv-bloqueada")).toBeNull();
   });
 
   it("aba oculta não pede nada; ao voltar, uma leitura só", async () => {
@@ -403,7 +506,7 @@ describe("estados e saída", () => {
     expect(document.querySelectorAll("[data-tv-vendedor]")).toHaveLength(5);
     expect(screen.getByTestId("tv-ranking").textContent).toContain("+3 vendedores com venda");
     expect(document.querySelectorAll("[data-tv-meta]")).toHaveLength(3);
-    expect(screen.getByTestId("tv-mais-metas").textContent).toBe("+3 metas no Desempenho");
+    expect(screen.getByTestId("tv-mais-metas").textContent).toBe("+2 metas no Desempenho");
   });
 
   it("uma leitura falha e a outra não: cada painel fala por si", async () => {
@@ -429,5 +532,41 @@ describe("estados e saída", () => {
     expect(navegar.replace).toHaveBeenCalledTimes(2);
     emTelaCheia(null);
     expect(navegar.replace).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("os avisos do CRM com a TV aberta", () => {
+  it("não saem na bandeja nem tocam nesta aba, e voltam ao sair", async () => {
+    const aviso = vi.fn();
+    const som = vi.fn();
+    vi.stubGlobal("Notification", Object.assign(function (titulo: string) { aviso(titulo); }, { permission: "granted" }));
+    vi.stubGlobal("AudioContext", function () { som(); });
+    window.localStorage.setItem("alerts.enabled", "1");
+    const chega = () => emitNotification({ kind: "message_inbound", title: "Carlos Cliente", body: "oi", force: true });
+    const { unmount } = tv();
+    await screen.findByText("Ana Souza");
+    chega();
+    expect(aviso).not.toHaveBeenCalled();
+    expect(som).not.toHaveBeenCalled();
+    unmount();
+    chega();
+    expect(aviso).toHaveBeenCalledWith("Carlos Cliente");
+    window.localStorage.clear();
+  });
+
+  it("segura a trava que as outras abas e o service worker leem, e a solta ao sair", async () => {
+    let solta = false;
+    const request = vi.fn(async (_nome: string, _o: unknown, fn: () => Promise<void>) => {
+      await fn();
+      solta = true;
+    });
+    vi.stubGlobal("navigator", Object.create(window.navigator, { locks: { value: { request } } }));
+    const { unmount } = tv();
+    await screen.findByText("Ana Souza");
+    expect(request.mock.calls[0]?.[0]).toBe(TRAVA_DA_TV);
+    expect(solta).toBe(false);
+    unmount();
+    await waitFor(() => expect(solta).toBe(true));
+    expect(fs.readFileSync(path.join(process.cwd(), "public/notify-sw.js"), "utf8")).toContain(`"${TRAVA_DA_TV}"`);
   });
 });

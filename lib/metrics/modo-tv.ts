@@ -9,14 +9,32 @@
  * fuso errado, e a série diária do banco já é por dia da empresa.
  */
 import { diaLocalISO, instanteDe, offsetEmMinutos, partesNoFuso } from "@/lib/agenda/fuso";
+import { ApiError } from "@/lib/api/types";
 import type { MetaDoMes, MetasDoMes } from "@/hooks/metrics/useMetasDoMes";
 import type { DesempenhoNegocios } from "@/hooks/metrics/useDesempenho";
 import type { ProgressoDaReceita, ProgressoDaReceitaDoVendedor } from "@/lib/metas/receita";
 import { fimDeHoje } from "@/lib/metrics/fim-de-hoje";
 import { MOEDA_PADRAO } from "@/lib/money";
 
-/** O endereço do modo TV: um modo da tela Desempenho, não uma página à parte. */
-export const CAMINHO_DO_MODO_TV = "/app/metrics?modo=tv";
+/**
+ * O endereço do modo TV: um modo da tela Desempenho, não uma página à parte. A empresa vai
+ * junto só para ser COMPARADA com a da sessão; nunca escolhe os dados.
+ */
+export function caminhoDoModoTv(orgId: string): string {
+  return `/app/metrics?modo=tv&empresa=${encodeURIComponent(orgId)}`;
+}
+
+/** Por que a TV parou de mostrar números. Nestes casos o último dado sai da tela. */
+export type BloqueioDaTv = "sessao" | "acesso" | "empresa" | "outra_empresa";
+
+/** Recusa que tentar de novo não resolve. Rede, 429 e 5xx devolvem `null`: o último dado fica. */
+export function bloqueioDoErro(erro: unknown): BloqueioDaTv | null {
+  if (!(erro instanceof ApiError)) return null;
+  if (erro.status === 401) return "sessao";
+  if (erro.status === 403) return "acesso";
+  if (erro.status === 409) return "empresa";
+  return null;
+}
 /** Uma leitura por minuto. */
 export const INTERVALO_DA_TV_MS = 60_000;
 /** Sem leitura boa por mais que isto, a TV avisa que os números estão parados. */
@@ -65,8 +83,12 @@ export type BlocoDeMeta =
 /**
  * As metas na ordem da TV: receita da empresa, vendas da empresa, funis. As de vendedor só
  * entram quando não há nenhuma dessas (é o caso de quem só tem a própria meta).
+ *
+ * `daEmpresa: false` para quem não vê os negócios de todos: o realizado que a rota devolve a
+ * essa pessoa é só o dela, e contra a meta da empresa seria um percentual falso.
+ * `receitaDaEmpresa` segue o painel "Meta do mês", que só a desenha no novo visual.
  */
-export function metasDaTv(m: MetasDoMes): BlocoDeMeta[] {
+export function metasDaTv(m: MetasDoMes, ve: { daEmpresa: boolean; receitaDaEmpresa: boolean }): BlocoDeMeta[] {
   const vendas = (x: MetaDoMes): BlocoDeMeta => ({
     tipo: "vendas",
     chave: x.id,
@@ -83,12 +105,12 @@ export function metasDaTv(m: MetasDoMes): BlocoDeMeta[] {
     projecao: x.projecao_cents,
   });
   const daEmpresa: BlocoDeMeta[] = [
-    ...(m.meta_receita
+    ...(m.meta_receita && ve.receitaDaEmpresa
       ? [{ tipo: "receita" as const, chave: "receita-empresa", vendedor: undefined, meta: m.meta_receita, projecao: null }]
       : []),
     ...m.metas.filter((x) => x.escopo !== "vendedor").map(vendas),
   ];
-  if (daEmpresa.length > 0) return daEmpresa;
+  if (ve.daEmpresa && daEmpresa.length > 0) return daEmpresa;
   return [...(m.metas_receita_vendedores ?? []).map(receita), ...m.metas.filter((x) => x.escopo === "vendedor").map(vendas)];
 }
 

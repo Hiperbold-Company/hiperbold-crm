@@ -5,14 +5,14 @@ import Link from "next/link";
 
 import { useT } from "@/hooks/i18n/useT";
 import { Button } from "@/components/ui/button";
-import { CAMINHO_DO_MODO_TV } from "@/lib/metrics/modo-tv";
+import { caminhoDoModoTv } from "@/lib/metrics/modo-tv";
 import { MonitorPlay } from "@/lib/ui/icons";
 
-export function AbrirModoTv({ className }: { className?: string }) {
+export function AbrirModoTv({ orgId, className }: { orgId: string; className?: string }) {
   const t = useT();
   return (
     <Button asChild variant="outline" className={className}>
-      <Link href={CAMINHO_DO_MODO_TV} data-testid="abrir-modo-tv">
+      <Link href={caminhoDoModoTv(orgId)} data-testid="abrir-modo-tv">
         <MonitorPlay aria-hidden />
         {t("Modo TV")}
       </Link>

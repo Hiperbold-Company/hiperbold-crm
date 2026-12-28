@@ -37,6 +37,7 @@ function carregar(
     janelas?: Janela[];
     fetch?: (r: unknown, init?: unknown) => Promise<unknown>;
     lingua?: string;
+    travas?: string[];
     pushManager?: {
       getSubscription: () => Promise<unknown>;
       subscribe: (o: unknown) => Promise<unknown>;
@@ -52,7 +53,12 @@ function carregar(
   const fetch = vi.fn(opcoes.fetch ?? (async () => new Response("ok")));
   const self = {
     location: { origin: ORIGEM },
-    navigator: { language: opcoes.lingua ?? "pt-BR" },
+    navigator: {
+      language: opcoes.lingua ?? "pt-BR",
+      ...(opcoes.travas
+        ? { locks: { query: async () => ({ held: opcoes.travas?.map((name) => ({ name })) }) } }
+        : {}),
+    },
     registration: {
       showNotification,
       getNotifications,
@@ -138,6 +144,26 @@ describe("push: todo push vira notificação", () => {
     await disparar(sw.handlers.push, pushDe({ title: "Maria", body: "oi", tag: "msg:c1" }));
     expect(sw.showNotification).toHaveBeenCalledTimes(1);
     expect(sw.fechar).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["pela URL da janela", { janelas: [janela("/app/metrics?modo=tv&empresa=o1", "hidden")] }],
+    ["pela trava que a TV segura", { janelas: [janela("/app/metrics")], travas: ["modo-tv-aberto"] }],
+  ])("Modo TV aberto (%s): todo aviso sai calado, sem nome, mensagem nem foto", async (_nome, opcoes) => {
+    for (const tag of ["msg:c1", "task:t1"]) {
+      const sw = carregar(opcoes);
+      await disparar(sw.handlers.push, pushDe({ title: "Maria", body: "oi", tag, icon: "https://foto", href: "/app/x" }));
+      expect(sw.showNotification).toHaveBeenCalledTimes(1);
+      const [titulo, o] = sw.showNotification.mock.calls[0] ?? [];
+      expect(titulo).toBe("Novo aviso");
+      expect(o).toMatchObject({ body: "", tag, icon: undefined, silent: true, renotify: false });
+    }
+  });
+
+  it("o Desempenho aberto sem o Modo TV não muda o aviso", async () => {
+    const sw = carregar({ janelas: [janela("/app/metrics")], travas: ["outra"] });
+    await disparar(sw.handlers.push, pushDe({ title: "Maria", body: "oi", tag: "task:t1" }));
+    expect(sw.showNotification.mock.calls[0]?.[0]).toBe("Maria");
   });
 
   it("janela à vista fora do app (login) não cala: lá não há aviso local", async () => {

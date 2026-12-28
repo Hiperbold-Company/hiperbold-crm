@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { ROLE_RANK } from "@/lib/auth/types";
+import { caminhoDoModoTv } from "@/lib/metrics/modo-tv";
 import { papelPode } from "@/lib/permissoes/resolver";
 import { createClient } from "@/lib/supabase/server";
 import { Suspense } from "react";
@@ -16,6 +18,16 @@ import { ModoTvDoDesempenho } from "./_components/ModoTvDoDesempenho";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Desempenho" };
 
+/**
+ * O atendente vê os negócios de todos? É o modo `all` da empresa, o mesmo que a RLS consulta
+ * (`fn_can_view_lead`). Sem resposta, não: a TV esconde a meta da empresa em vez de comparar errado.
+ */
+async function atendenteVeTudo(orgId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("organizations").select("settings").eq("id", orgId).maybeSingle();
+  return (data?.settings as { visibility_mode?: unknown } | null | undefined)?.visibility_mode === "all";
+}
+
 export default async function MetricsPage({
   searchParams,
 }: {
@@ -27,7 +39,10 @@ export default async function MetricsPage({
   const canCompare = !!activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
   // O modo TV lê as mesmas rotas desta tela, que pedem `agent`: abaixo disso não há porta nem modo.
   const podeAbrirATv = !!activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent;
-  if (activeOrg && podeAbrirATv && (await searchParams)?.modo === "tv") {
+  const parametros = await searchParams;
+  if (activeOrg && podeAbrirATv && parametros?.modo === "tv") {
+    // Sem a empresa no endereço (favorito antigo), entra a ativa: é ela que a recarga vai comparar.
+    if (parametros.empresa === undefined) redirect(caminhoDoModoTv(activeOrg.orgId));
     return (
       <ModoTvDoDesempenho
         empresa={{
@@ -36,7 +51,8 @@ export default async function MetricsPage({
           fuso: activeOrg.timezone ?? null,
           moeda: activeOrg.currency ?? null,
         }}
-        veAEquipe={canCompare}
+        abertaParaOutraEmpresa={parametros.empresa !== activeOrg.orgId}
+        veAEquipe={canCompare || (await atendenteVeTudo(activeOrg.orgId))}
       />
     );
   }
@@ -87,7 +103,7 @@ export default async function MetricsPage({
             ? t("Negócios, origens e atendimento da equipe, com filtro de período, funil e atendente.")
             : t("Seus negócios, origens e atendimentos, com filtro de período e funil.")}
         </p>
-        {podeAbrirATv ? <AbrirModoTv className="col-start-2 row-start-1 sm:row-span-2" /> : null}
+        {podeAbrirATv ? <AbrirModoTv orgId={activeOrg.orgId} className="col-start-2 row-start-1 sm:row-span-2" /> : null}
       </header>
 
       <Suspense fallback={<p className="text-sm text-muted-foreground">{t("Carregando…")}</p>}>

@@ -6,13 +6,14 @@
  *
  * Os números vêm das rotas da tela Desempenho (`useModoTv`), então cada pessoa vê aqui o
  * que já vê lá. Só nomes da equipe e números: nada de contato, título de negócio ou telefone.
- * Os avisos que saltam no canto da tela (mensagem nova leva o nome do cliente) ficam
- * escondidos enquanto a TV está aberta — `data-modo-tv`, em `app/globals.css`.
+ * Os avisos do CRM (mensagem nova leva o nome do cliente) não aparecem nem tocam enquanto a
+ * TV está aberta: `data-modo-tv`, lido por `app/globals.css` e `lib/notifications/tv-aberta.ts`.
  *
  * Fica em `z-[55]`: acima da casca e abaixo do bloqueio de assinatura suspensa (`z-[60]`).
  */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { useT } from "@/hooks/i18n/useT";
@@ -22,22 +23,27 @@ import { useDepoisDeMontar } from "@/hooks/ui/useDepoisDeMontar";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { recarregarAba } from "@/lib/auth/recarregar-aba";
 import { diaLocalISO } from "@/lib/agenda/fuso";
 import { mesLegivel } from "@/lib/metas/periodo";
 import { rotuloPorQuantidade } from "@/lib/metrics/meta-do-mes";
 import {
   ATRASO_TOLERADO_MS,
+  caminhoDoModoTv,
   hojeDaTv,
   LIMITE_DE_METAS,
   metasDaTv,
   moedaDaTv,
   rankingDaTv,
   type BlocoDeMeta,
+  type BloqueioDaTv,
   type HojeDaTv,
   type RankingDaTv,
 } from "@/lib/metrics/modo-tv";
 import { formatCents, MOEDA_PADRAO } from "@/lib/money";
+import { marcarTvAberta } from "@/lib/notifications/tv-aberta";
 import { useMarcaDasMetricas } from "@/lib/redesign/metricas";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { fusoUtilizavel } from "@/lib/tempo/fusos";
 import { ArrowsOutSimple, Warning, X } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
@@ -59,22 +65,40 @@ function estadoDe(q: { data: unknown; errorUpdateCount: number }): Estado {
   return q.errorUpdateCount > 0 ? "erro" : "carregando";
 }
 
-export function ModoTvDoDesempenho({ empresa, veAEquipe }: { empresa: EmpresaDaTv; veAEquipe: boolean }) {
+interface Props {
+  /** A empresa ATIVA da sessão: é dela que saem os dados, sempre. */
+  empresa: EmpresaDaTv;
+  /** Vê os negócios de todos (gerência, ou atendente numa empresa sem restrição). */
+  veAEquipe: boolean;
+  /** A empresa do endereço não é a ativa: a TV não lê nem mostra número nenhum. */
+  abertaParaOutraEmpresa?: boolean;
+}
+
+export function ModoTvDoDesempenho(props: Props) {
   const montado = useDepoisDeMontar();
   if (!montado) return null;
   // No `body`: dentro da casca, a barra lateral e as faixas do topo passariam por cima.
-  return createPortal(<Tela empresa={empresa} veAEquipe={veAEquipe} />, document.body);
+  return createPortal(<Tela {...props} />, document.body);
 }
 
-function Tela({ empresa, veAEquipe }: { empresa: EmpresaDaTv; veAEquipe: boolean }) {
+function Tela({ empresa, veAEquipe, abertaParaOutraEmpresa = false }: Props) {
   const t = useT();
   const tag = useTagDeIdioma();
   const fuso = fusoUtilizavel(empresa.fuso);
-  const { metas, negocios } = useModoTv(empresa.orgId, fuso);
+  const { metas, negocios, bloqueio } = useModoTv(
+    empresa.orgId,
+    fuso,
+    abertaParaOutraEmpresa ? "outra_empresa" : null,
+  );
+  const novoVisual = useRedesign();
   const agora = useRelogio();
   const { raiz, telaCheia, podeTelaCheia, entrarEmTelaCheia, sair } = useSaidaETelaCheia();
 
-  const lidos = [metas.data?.lidoEm, negocios.data?.lidoEm].filter((x): x is number => x !== undefined);
+  useEffect(() => marcarTvAberta(), []);
+
+  const lidos = (bloqueio ? [] : [metas.data?.lidoEm, negocios.data?.lidoEm]).filter(
+    (x): x is number => x !== undefined,
+  );
   // A hora mostrada é a da leitura MAIS ANTIGA na tela: nenhum número é mais velho do que ela diz.
   const atualizadoEm = lidos.length > 0 ? Math.min(...lidos) : null;
   const parado =
@@ -92,6 +116,7 @@ function Tela({ empresa, veAEquipe }: { empresa: EmpresaDaTv; veAEquipe: boolean
 
   const dadosDeMeta = metas.data?.dados ?? null;
   const d = negocios.data?.dados ?? null;
+  const blocos = dadosDeMeta ? metasDaTv(dadosDeMeta, { daEmpresa: veAEquipe, receitaDaEmpresa: novoVisual }) : [];
   const hoje = d && negocios.data ? hojeDaTv(d, new Date(negocios.data.lidoEm), fuso) : null;
   const moeda = d ? moedaDaTv(d, empresa.moeda) : MOEDA_PADRAO;
   // O percentual individual só acompanha o ranking do MESMO mês (as duas leituras falham separadas).
@@ -113,7 +138,7 @@ function Tela({ empresa, veAEquipe }: { empresa: EmpresaDaTv; veAEquipe: boolean
       <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <h1 id="modo-tv-titulo" className="truncate text-2xl font-semibold tracking-tight 2xl:text-4xl">
-            {empresa.nome ?? t("Desempenho")}
+            {(abertaParaOutraEmpresa ? null : empresa.nome) ?? t("Modo TV")}
           </h1>
           <p className="text-sm text-text-muted xl:text-base 2xl:text-xl">
             {atualizadoEm === null ? (
@@ -142,6 +167,7 @@ function Tela({ empresa, veAEquipe }: { empresa: EmpresaDaTv; veAEquipe: boolean
         </div>
       </header>
 
+      {bloqueio ? <Bloqueada motivo={bloqueio} empresa={empresa} /> : null}
       {parado && atualizadoEm !== null ? (
         <p
           role="status"
@@ -156,28 +182,68 @@ function Tela({ empresa, veAEquipe }: { empresa: EmpresaDaTv; veAEquipe: boolean
           </span>
         </p>
       ) : null}
-      {!veAEquipe ? (
+      {!veAEquipe && !bloqueio ? (
         <p className="text-sm text-text-muted xl:text-base 2xl:text-xl" data-testid="tv-so-o-que-ve">
           {t("Os números são só dos negócios que esta conta pode ver.")}
         </p>
       ) : null}
 
-      <Hoje estado={estadoDe(negocios)} hoje={hoje} moeda={moeda} tag={tag} />
+      {bloqueio ? null : (
+        <>
+          <Hoje estado={estadoDe(negocios)} hoje={hoje} moeda={moeda} tag={tag} />
 
-      <div className="grid flex-1 grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] 2xl:gap-8">
-        <Metas
-          estado={estadoDe(metas)}
-          blocos={dadosDeMeta ? metasDaTv(dadosDeMeta) : []}
-          mes={mesLegivel(dadosDeMeta?.periodo ?? null)}
-        />
-        <Ranking
-          estado={estadoDe(negocios)}
-          ranking={d ? rankingDaTv(d, metasDoRanking) : null}
-          mes={mesLegivel(hoje?.dia ?? null)}
-          moeda={moeda}
-          foraDaMoeda={d?.fora_da_moeda ?? 0}
-        />
-      </div>
+          <div className="grid flex-1 grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] 2xl:gap-8">
+            <Metas
+              estado={estadoDe(metas)}
+              blocos={blocos}
+              temMetaNoMes={dadosDeMeta?.motivo !== "sem_meta" || !!dadosDeMeta.meta_receita}
+              mes={mesLegivel(dadosDeMeta?.periodo ?? null)}
+            />
+            <Ranking
+              estado={estadoDe(negocios)}
+              ranking={d ? rankingDaTv(d, metasDoRanking) : null}
+              mes={mesLegivel(hoje?.dia ?? null)}
+              moeda={moeda}
+              foraDaMoeda={d?.fora_da_moeda ?? 0}
+            />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** No lugar dos números: o que houve e o que fazer. Aqui dentro porque os avisos do canto estão escondidos. */
+function Bloqueada({ motivo, empresa }: { motivo: BloqueioDaTv; empresa: EmpresaDaTv }) {
+  const t = useT();
+  const textos: Record<BloqueioDaTv, string> = {
+    sessao: t("Sua sessão expirou. Entre de novo para continuar."),
+    acesso: t("Esta conta não tem mais acesso a estes números."),
+    empresa: t("A empresa ativa mudou em outra aba, e os números desta TV foram retirados."),
+    outra_empresa: t("Esta TV foi aberta para outra empresa. A empresa ativa agora é"),
+  };
+  const daAtiva = motivo === "outra_empresa";
+  return (
+    <div
+      role="alert"
+      data-testid="tv-bloqueada"
+      data-motivo={motivo}
+      className="flex flex-1 flex-col items-center justify-center gap-6 text-center"
+    >
+      <Warning aria-hidden className="size-12 text-warning 2xl:size-20" />
+      <p className="max-w-4xl text-xl font-medium text-balance sm:text-3xl 2xl:text-5xl">
+        {textos[motivo]}
+        {daAtiva ? ` ${empresa.nome ?? "—"}.` : ""}
+      </p>
+      {daAtiva ? (
+        <Button asChild size="lg">
+          <Link href={caminhoDoModoTv(empresa.orgId)}>{t("Abrir o Modo TV desta empresa")}</Link>
+        </Button>
+      ) : (
+        <Button size="lg" onClick={recarregarAba}>
+          {t("Recarregar")}
+        </Button>
+      )}
     </div>
   );
 }
@@ -195,7 +261,7 @@ function useRelogio(): Date {
 /** Tab circula só dentro da TV: a tela de trás está coberta. */
 function prenderFoco(e: KeyboardEvent<HTMLDivElement>) {
   if (e.key !== "Tab") return;
-  const alvos = [...e.currentTarget.querySelectorAll<HTMLElement>("button:not([disabled])")];
+  const alvos = [...e.currentTarget.querySelectorAll<HTMLElement>("button:not([disabled]), a[href]")];
   const primeiro = alvos[0];
   const ultimo = alvos.at(-1);
   if (!primeiro || !ultimo) return;
@@ -346,7 +412,18 @@ function Hoje({ estado, hoje, moeda, tag }: { estado: Estado; hoje: HojeDaTv | n
   );
 }
 
-function Metas({ estado, blocos, mes }: { estado: Estado; blocos: BlocoDeMeta[]; mes: string | null }) {
+function Metas({
+  estado,
+  blocos,
+  temMetaNoMes,
+  mes,
+}: {
+  estado: Estado;
+  blocos: BlocoDeMeta[];
+  /** Há meta cadastrada, mesmo que não caiba mostrá-la aqui: "nenhuma cadastrada" seria falso. */
+  temMetaNoMes: boolean;
+  mes: string | null;
+}) {
   const t = useT();
   return (
     <PainelDaTv titulo={t("Meta do mês")} mes={mes} testId="tv-metas">
@@ -356,7 +433,11 @@ function Metas({ estado, blocos, mes }: { estado: Estado; blocos: BlocoDeMeta[];
           {t("Não consegui carregar a meta do mês — isto é uma falha de leitura, não a ausência de meta.")}
         </Recado>
       ) : null}
-      {estado === "ok" && blocos.length === 0 ? <Recado>{t("Nenhuma meta cadastrada para este mês.")}</Recado> : null}
+      {estado === "ok" && blocos.length === 0 ? (
+        <Recado>
+          {temMetaNoMes ? t("Nenhuma meta para mostrar aqui.") : t("Nenhuma meta cadastrada para este mês.")}
+        </Recado>
+      ) : null}
       {estado === "ok"
         ? blocos.slice(0, LIMITE_DE_METAS).map((b, i) => <UmaMeta key={b.chave} bloco={b} principal={i === 0} />)
         : null}
