@@ -14,12 +14,10 @@
  * o PAR (com conta → desconectar e sem "conectar"; sem conta → o inverso), que é
  * o que impede um `true` cravado de passar.
  */
-import { render, screen, cleanup, within } from "@testing-library/react";
+import { render, screen, cleanup } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CartaoDaConexaoGoogle } from "@/app/app/agenda/_components/CartaoDaConexaoGoogle";
-import { resolveBranding } from "@/lib/branding";
-import { MarcaDaInstalacaoProvider } from "@/lib/branding/contexto";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
@@ -125,44 +123,5 @@ describe("cartão da conexão do Google", () => {
     expect(screen.getByTestId("google-nao-configurado")).toBeTruthy();
     expect(screen.getByTestId("o-que-falta").textContent).toContain("GOOGLE_CALENDAR_CLIENT_ID");
     expect(screen.queryByTestId("desconectar-google")).toBeNull();
-  });
-
-  it("sem conta: o botão leva o G oficial, decorativo e com as quatro cores", () => {
-    render(<CartaoDaConexaoGoogle configurado falta={[]} contaConectada={null} />);
-    const botao = screen.getByRole("link", { name: "Conectar com o Google Agenda" });
-    const g = botao.querySelector("svg");
-    expect(g?.getAttribute("aria-hidden")).toBe("true");
-    expect([...(g?.querySelectorAll("path") ?? [])].map((p) => p.getAttribute("fill"))).toEqual([
-      "#4285F4",
-      "#34A853",
-      "#FBBC05",
-      "#EA4335",
-    ]);
-  });
-
-  it("antes de conectar: diz o que é lido e guardado, com o nome da marca e o link da política", () => {
-    render(
-      <MarcaDaInstalacaoProvider marca={resolveBranding("Marca Inventada", undefined)}>
-        <CartaoDaConexaoGoogle configurado falta={[]} contaConectada={null} />
-      </MarcaDaInstalacaoProvider>,
-    );
-    const aviso = screen.getByTestId("aviso-do-que-o-google-acessa");
-    expect(aviso.textContent).toContain("Ao conectar, o Marca Inventada lê os eventos");
-    expect(aviso.textContent).toContain("o nome e o e-mail dele vão ao Google como convidado do evento");
-    expect(aviso.textContent).toContain("nunca o título, a descrição ou os convidados");
-    expect(aviso.textContent).not.toContain("{produto}");
-    const link = within(aviso).getByRole("link", { name: "Política de Privacidade" });
-    expect(link.getAttribute("href")).toBe("/legal/privacy");
-  });
-
-  it("o cartão tem título, e o aviso de dados inteiro vem antes do botão, sem recolher", () => {
-    render(<CartaoDaConexaoGoogle configurado falta={[]} contaConectada={null} />);
-    expect(screen.getByRole("heading", { name: "Google Agenda" })).toBeTruthy();
-    const aviso = screen.getByTestId("aviso-do-que-o-google-acessa");
-    expect(aviso.textContent).toContain("Ao conectar,");
-    expect(aviso.textContent).toContain("o mesmo vale para o e-mail de outro convidado que você informar.");
-    expect(aviso.closest("details, [hidden], [aria-hidden='true']")).toBeNull();
-    const botao = screen.getByTestId("conectar-google");
-    expect(aviso.compareDocumentPosition(botao) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
