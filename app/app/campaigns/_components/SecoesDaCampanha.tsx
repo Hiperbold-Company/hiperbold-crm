@@ -245,7 +245,7 @@ export function CamposDeEtiquetas({ campos, setCampos }: PropsDosCampos) {
           onChange={(e) => mudar("semTags", e.target.value)}
           placeholder={t("separe por vírgula")}
         />
-        <AvisoDeEtiquetas texto={campos.semTags} />
+        <AvisoDeEtiquetas texto={campos.semTags} exclusao />
       </div>
       <div className="space-y-2">
         <Label htmlFor="silencio">{t("Sem falar com a gente há (dias)")}</Label>

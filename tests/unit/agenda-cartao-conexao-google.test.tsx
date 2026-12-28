@@ -148,6 +148,7 @@ describe("cartão da conexão do Google", () => {
     );
     const aviso = screen.getByTestId("aviso-do-que-o-google-acessa");
     expect(aviso.textContent).toContain("Ao conectar, o Marca Inventada lê os eventos");
+    expect(aviso.textContent).toContain("o nome e o e-mail dele vão ao Google como convidado do evento");
     expect(aviso.textContent).toContain("nunca o título, a descrição ou os convidados");
     expect(aviso.textContent).not.toContain("{produto}");
     const link = within(aviso).getByRole("link", { name: "Política de Privacidade" });

@@ -167,13 +167,17 @@ export function CartaoDaConexaoGoogle({
           O QUE O GOOGLE VÊ E O QUE FICA GUARDADO — junto do botão, antes do
           clique (verificação do app pelo Google). Cada frase descreve o código:
           escopos em `lib/agenda/google/oauth.ts`; título gravado `null` em
-          `lib/agenda/google/calendar-executor.ts`. Mudou o que se lê ou se
+          `lib/agenda/google/calendar-executor.ts`; convidado e convite em
+          `lib/agenda/google/sync-executor.ts` e `transport.ts`. Mudou o que se lê ou se
           guarda, muda a frase.
         */}
         <p data-testid="aviso-do-que-o-google-acessa" className="text-base text-text-muted">
           {t(
             "Ao conectar, o {produto} lê os eventos das agendas que você usar aqui, para saber os horários ocupados e não marcar em cima deles, e cria, altera e cancela no Google os atendimentos marcados aqui, com o link do Meet quando a reunião for pelo Meet. Dos seus outros eventos, ele guarda só o horário, se você está ocupado ou livre, a situação do evento e códigos de identificação, nunca o título, a descrição ou os convidados. Também guarda o e-mail da conta, os nomes das agendas e as chaves de acesso, criptografadas.",
           ).replace("{produto}", () => produto)}{" "}
+          {t(
+            "Quando um atendimento marcado ou alterado aqui é de um cliente com e-mail na ficha, o nome e o e-mail dele vão ao Google como convidado do evento, e o Google envia a ele o convite por e-mail; o mesmo vale para o e-mail de outro convidado que você informar.",
+          )}{" "}
           <a
             href="/legal/privacy"
             target="_blank"

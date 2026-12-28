@@ -216,11 +216,9 @@ export async function buscarCandidatos(
       .order("created_at", { ascending: true })
       .order("id", { ascending: true });
     // "Todas": uma condição por etiqueta (E), cada uma aceitando as suas grafias.
-    for (const tag of filtro.com_todas_tags) consulta = consulta.overlaps("tags", grafiasDaTag([tag]));
-    if (filtro.com_alguma_tag.length > 0) consulta = consulta.overlaps("tags", grafiasDaTag(filtro.com_alguma_tag));
-    if (filtro.sem_tags.length > 0) {
-      consulta = consulta.not("tags", "ov", `{${grafiasDaTag(filtro.sem_tags).map(citar).join(",")}}`);
-    }
+    for (const tag of filtro.com_todas_tags) consulta = consulta.overlaps("tags", literalDeTags([tag]));
+    if (filtro.com_alguma_tag.length > 0) consulta = consulta.overlaps("tags", literalDeTags(filtro.com_alguma_tag));
+    if (filtro.sem_tags.length > 0) consulta = consulta.not("tags", "ov", literalDeTags(filtro.sem_tags));
     if (filtro.origens.length > 0) consulta = consulta.in("source", filtro.origens);
     if (filtro.sem_interacao_ha_dias !== null) {
       const limite = limiteDeSilencio(filtro.sem_interacao_ha_dias, agora).toISOString();
@@ -755,7 +753,16 @@ function grafiasDaTag(tags: readonly string[]): string[] {
   return [...new Set(tags.flatMap((tag) => [tag, normalizarTag(tag)]))];
 }
 
-/** Aspas para o literal de array do Postgres — etiqueta com vírgula quebraria o `{a,b}`. */
+/**
+ * O literal de array do Postgres com as grafias, pronto para o `ov`. Vai como TEXTO:
+ * com lista, o `.overlaps()` do cliente junta por vírgula sem aspas, e a etiqueta
+ * "a,b" viraria "a" OU "b".
+ */
+function literalDeTags(tags: readonly string[]): string {
+  return `{${grafiasDaTag(tags).map(citar).join(",")}}`;
+}
+
+/** Aspas de um item do literal de array: vírgula, chaves e `null` passam a ser texto. */
 function citar(valor: string): string {
   return `"${valor.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }

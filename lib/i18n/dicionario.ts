@@ -1154,9 +1154,9 @@ export const DICIONARIO: Traducoes = {
     {
       es: "crear espacios de reunión de Google Meet cuando la organización activa Meet con acceso abierto; solo el enlace generado lo devuelve Google y se guarda en el servidor del operador para la invitación.",
     },
-  "mostrar a ocupação da agenda, criar, alterar e cancelar os agendamentos feitos pelo próprio usuário e evitar choque de horários. Dos eventos que não foram criados aqui, o sistema guarda no servidor do operador o horário, se a pessoa está ocupada ou livre, a situação e códigos de identificação, sem título, descrição nem convidados; o cálculo de horários livres usa apenas o início, o fim e a situação deles. O sistema não lê e-mails.":
+  "mostrar a ocupação da agenda, criar, alterar e cancelar os agendamentos feitos pelo próprio usuário e evitar choque de horários. Dos eventos que não foram criados aqui, o sistema guarda no servidor do operador o horário, se a pessoa está ocupada ou livre, a situação e códigos de identificação, sem título, descrição nem convidados; o cálculo de horários livres usa o início, o fim, a situação e se o evento ocupa a agenda, o que depende de ele estar marcado como ocupado ou disponível, do tipo do evento e de o dono da agenda ter recusado o convite. O sistema não lê e-mails.":
     {
-      es: "mostrar la ocupación de la agenda, crear, modificar y cancelar las citas hechas por el propio usuario y evitar choques de horario. De los eventos que no se crearon aquí, el sistema guarda en el servidor del operador el horario, si la persona está ocupada o libre, el estado y códigos de identificación, sin título, descripción ni invitados; el cálculo de horarios libres usa solo el inicio, el fin y el estado de ellos. El sistema no lee correos electrónicos.",
+      es: "mostrar la ocupación de la agenda, crear, modificar y cancelar las citas hechas por el propio usuario y evitar choques de horario. De los eventos que no se crearon aquí, el sistema guarda en el servidor del operador el horario, si la persona está ocupada o libre, el estado y códigos de identificación, sin título, descripción ni invitados; el cálculo de horarios libres usa el inicio, el fin, el estado y si el evento ocupa la agenda, lo que depende de que esté marcado como ocupado o disponible, del tipo de evento y de que el dueño de la agenda haya rechazado la invitación. El sistema no lee correos electrónicos.",
     },
   "Google Ads:": { es: "Google Ads:" },
   "enviar ao Google Ads as vendas que um anúncio trouxe, para que ele aprenda com elas, criar e listar ações de conversão e ler as métricas das campanhas da própria conta de anúncios.":
@@ -16415,6 +16415,7 @@ export const DICIONARIO: Traducoes = {
   "Agenda conectada:": { es: "Agenda conectada:" },
   "Conectar com o Google Agenda": { es: "Conectar con Google Calendar" },
   "Ao conectar, o {produto} lê os eventos das agendas que você usar aqui, para saber os horários ocupados e não marcar em cima deles, e cria, altera e cancela no Google os atendimentos marcados aqui, com o link do Meet quando a reunião for pelo Meet. Dos seus outros eventos, ele guarda só o horário, se você está ocupado ou livre, a situação do evento e códigos de identificação, nunca o título, a descrição ou os convidados. Também guarda o e-mail da conta, os nomes das agendas e as chaves de acesso, criptografadas.": { es: "Al conectar, {produto} lee los eventos de los calendarios que uses aquí, para saber los horarios ocupados y no agendar encima de ellos, y crea, modifica y cancela en Google las citas programadas aquí, con el enlace de Meet cuando la reunión sea por Meet. De tus otros eventos, solo guarda el horario, si estás ocupado o libre, el estado del evento y códigos de identificación, nunca el título, la descripción ni los invitados. También guarda el correo de la cuenta, los nombres de los calendarios y las claves de acceso, cifradas." },
+  "Quando um atendimento marcado ou alterado aqui é de um cliente com e-mail na ficha, o nome e o e-mail dele vão ao Google como convidado do evento, e o Google envia a ele o convite por e-mail; o mesmo vale para o e-mail de outro convidado que você informar.": { es: "Cuando una cita programada o modificada aquí es de un cliente con correo en su ficha, su nombre y su correo se envían a Google como invitado del evento, y Google le envía la invitación por correo; lo mismo vale para el correo de otro invitado que indiques." },
   "atendido por": { es: "atendido por" },
 
   // ─── Agenda (módulo inteiro: grade, marcação, histórico, tipos, Google) ───
@@ -21652,6 +21653,9 @@ export const DICIONARIO: Traducoes = {
     },
   "Com alguma destas tags": { es: "Con alguna de estas tags" },
   "A etiqueta “{nome}” não existe nesta empresa. Confira como está escrita.": { es: "La etiqueta “{nome}” no existe en esta empresa. Revisa cómo está escrita." },
+  "A etiqueta “{nome}” existe, mas nenhum contato a tem.": { es: "La etiqueta “{nome}” existe, pero ningún contacto la tiene." },
+  "A etiqueta “{nome}” existe, mas nenhum contato a tem. Por isso, ela não vai excluir ninguém.": { es: "La etiqueta “{nome}” existe, pero ningún contacto la tiene. Por eso, no va a excluir a nadie." },
+  "Só as {n} primeiras etiquetas deste campo foram conferidas. As demais não foram conferidas.": { es: "Solo se revisaron las primeras {n} etiquetas de este campo. Las demás no se revisaron." },
   começa: { es: "empieza" },
   "Começar a enviar para": { es: "Empezar a enviar a" },
   começou: { es: "empezó" },
