@@ -10060,6 +10060,15 @@ body:has([data-modo-tv]) [data-sonner-toaster] {
     top: 24px;
     right: 24px;
   }
+  /* "Modo TV" fica na linha da frase: a do título é do seletor de período, que flutua por cima. */
+  [data-redesign="ligado"] [data-rd-metricas="cabecalho"] > p {
+    align-self: start;
+  }
+  [data-redesign="ligado"] [data-rd-metricas="cabecalho"] > a {
+    grid-row: 2;
+    align-self: start;
+    margin-top: 12px;
+  }
 }
 /* Meta do mês: uma linha só, sem o respiro do cartão cheio. */
 [data-redesign="ligado"] [data-rd-meta="compacta"] {
