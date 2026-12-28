@@ -44,7 +44,7 @@ const FICHAS = {
 } as const;
 /** Os tipos da empresa: de toda a organização. */
 const DA_EMPRESA = [
-  "organization", "plano", "ai_budget", "ai_agent", "ai_provider_credential", "ai_knowledge_source",
+  "organization", "plano", "ai_budget", "ai_agent", "ai_agent_rascunho", "ai_provider_credential", "ai_knowledge_source",
   "cache_hit_ratio", "followup_flow", "followup_flow_pointer", "job_queue", "cron_jobs", "channel_session",
   "number_health", "janela_de_envio_fechada", "agenda_reminder_sender", "catalog_feed_source",
   "billing_limite", "billing_carteira", "billing_assinatura",
