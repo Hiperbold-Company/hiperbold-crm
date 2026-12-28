@@ -25,6 +25,8 @@ import type { FerramentaEmCache } from "@/lib/ai/mcp-externo/tipos";
 const ORG = "org-1";
 const AGENT = "44444444-4444-4444-8444-444444444444";
 const VERSAO = "99999999-9999-4999-8999-999999999999";
+// A tela sempre a envia; a conferência é medida em `publicar-o-que-foi-visto.test.ts`.
+const IMPRESSAO = "a".repeat(64);
 
 // ─── Passo 1: capacidadesDesconhecidas separa desconhecido de externo ───────
 
@@ -368,13 +370,13 @@ describe("publishAgentAction — ferramenta externa e conferência de escopo", (
       [versaoBase({ tool_ids: ["mcp_n8n__buscar"] })],
       [{ organization_id: ORG, slug: "n8n", is_active: true, tools_cache: [ferramenta("n8n", "buscar")] }],
     );
-    const r = await publishAgentAction(AGENT, VERSAO);
+    const r = await publishAgentAction(AGENT, VERSAO, IMPRESSAO);
     expect(r.ok, JSON.stringify(r)).toBe(true);
   });
 
   it("recusa um id que não é do catálogo nem externo bem formado", async () => {
     montarAdmin([versaoBase({ tool_ids: ["crm_list_tags", "inventada"] })]);
-    const r = await publishAgentAction(AGENT, VERSAO);
+    const r = await publishAgentAction(AGENT, VERSAO, IMPRESSAO);
     expect(r.ok).toBe(false);
     expect((r as { error: string }).error).toBe("tool_id_invalid");
     expect((r as { details?: { invalid: string[] } }).details?.invalid).toEqual(["inventada"]);
@@ -387,7 +389,7 @@ describe("publishAgentAction — ferramenta externa e conferência de escopo", (
       // não está mais disponível para o turno.
       [{ organization_id: ORG, slug: "n8n", is_active: false, tools_cache: [ferramenta("n8n", "buscar")] }],
     );
-    const r = await publishAgentAction(AGENT, VERSAO);
+    const r = await publishAgentAction(AGENT, VERSAO, IMPRESSAO);
     expect(r.ok).toBe(false);
     expect((r as { error: string }).error).toBe("validation_failed");
     expect((r as { message?: string }).message).toMatch(/Ferramentas externas da IA/);

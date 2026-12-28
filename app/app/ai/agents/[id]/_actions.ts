@@ -34,6 +34,7 @@ import {
   versionCreateSchema,
   versionPatchSchema,
 } from "@/lib/ai/agents/validation";
+import { IMPRESSAO_RX } from "@/lib/ai/agents/mesmo-rascunho";
 import { publishAgentVersion } from "@/lib/ai/agents/publish";
 import { escolherVersoesDaTela } from "@/lib/ai/agents/versoes-da-tela";
 import { capacidadesDesconhecidas } from "@/lib/ai/agents/capacidades-conhecidas";
@@ -406,8 +407,18 @@ export async function saveAgentDraftAction(
 export async function publishAgentAction(
   agentId: string,
   versionId: string,
+  /**
+   * A impressão do rascunho que a caixa de publicar mostrou, calculada pela página. OBRIGATÓRIA: pela
+   * tela só se publica o que foi visto. Se a linha já não der a mesma, a resposta é `rascunho_mudou`.
+   */
+  impressaoVista: string,
 ): Promise<ActionResult<{ version_id: string; previous_version_id: string | null }>> {
-  if (!UUID_RX.test(agentId) || !UUID_RX.test(versionId)) {
+  if (
+    !UUID_RX.test(agentId) ||
+    !UUID_RX.test(versionId) ||
+    typeof impressaoVista !== "string" ||
+    !IMPRESSAO_RX.test(impressaoVista)
+  ) {
     return { ok: false, error: "invalid_request" };
   }
   const guard = await ensureAdmin();
@@ -452,6 +463,7 @@ export async function publishAgentAction(
     agentId,
     versionId,
     quemPublicou: { actorUserId: authUser.id, requestId },
+    impressaoVista,
   });
 
   if (!result.ok) {

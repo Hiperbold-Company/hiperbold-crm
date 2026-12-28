@@ -61,8 +61,9 @@ import {
   horarioParaGravar,
   publicadaIgnoraOHorario,
 } from "@/lib/ai/agents/horario-por-dia";
-import { mesmoRascunho } from "@/lib/ai/agents/mesmo-rascunho";
-import { ToolPicker } from "./ToolPicker";
+import { mesmoRascunho, RASCUNHO_MUDOU } from "@/lib/ai/agents/mesmo-rascunho";
+import type { ItensNomeados } from "@/lib/ai/agents/nomes-da-versao";
+import { ToolPicker, useCatalogoDeFerramentas, useFerramentasExternas } from "./ToolPicker";
 import { TriggerEditor, type TriggerValue } from "./TriggerEditor";
 import { HandoffKeywordsInput } from "./HandoffKeywordsInput";
 import { LimiarDeSentimento } from "./LimiarDeSentimento";
@@ -180,6 +181,16 @@ interface EditProps extends BaseProps {
   base?: AgentVersionRow | null;
   /** Rascunho anterior à publicada — mostrado como aviso, nunca aberto. */
   draftObsoleto?: AgentVersionRow | null;
+  /**
+   * A impressão do conteúdo de `draft`, calculada no servidor sobre a mesma linha
+   * que a caixa de publicar mostra. Vai junto no publicar: se o rascunho mudou
+   * desde então, o servidor recusa.
+   */
+  impressaoDoRascunho?: string | null;
+  /** Agente pausado: a última versão que atendeu, com que a caixa compara. */
+  ultimaNoAr?: AgentVersionRow | null;
+  /** O nome do que as versões citam, para a caixa de publicar. */
+  itensCitados?: ItensNomeados;
 }
 
 interface CreateProps extends BaseProps {
@@ -580,6 +591,24 @@ export function temConfiguracaoAvancada(
 const CAMPOS_DO_MODO_SIMPLES = ["name", "system_prompt"];
 const PREFERENCIA_DO_MODO = "agente-configuracao-avancada";
 
+/**
+ * Os nomes que a página resolveu, mais os das capacidades: elas moram no catálogo
+ * que o navegador lê, buscado só com a caixa aberta (no modo simples nada mais o
+ * carrega). Sem o catálogo, a capacidade aparece pelo id.
+ */
+function useNomesDaCaixa(aberta: boolean, itens: ItensNomeados | undefined): ItensNomeados {
+  const t = useT();
+  const catalogo = useCatalogoDeFerramentas(aberta).data?.tools;
+  const externas = useFerramentasExternas(aberta).data;
+  return React.useMemo(() => {
+    const capacidades = [...(catalogo ?? []), ...(externas ?? [])];
+    return {
+      leituraFalhou: itens?.leituraFalhou ?? true,
+      nomes: { ...Object.fromEntries(capacidades.map((c) => [c.id, { nome: t(c.rotulo) }])), ...itens?.nomes },
+    };
+  }, [catalogo, externas, itens, t]);
+}
+
 export function AgentForm(props: Props) {
   const t = useT();
   const tagDoIdioma = useTagDeIdioma();
@@ -649,6 +678,29 @@ export function AgentForm(props: Props) {
   const [saving, setSaving] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
   const [confirmOpen, setConfirmOpen] = React.useState(false);
+  /** O servidor recusou publicar: o rascunho já não é o que a caixa mostrou. */
+  const [rascunhoMudou, setRascunhoMudou] = React.useState(false);
+  /** A impressão recusada, até o rascunho novo chegar pelo refresh. */
+  const [impressaoRecusada, setImpressaoRecusada] = React.useState<string | null>(null);
+  const [atualizando, comecarAtualizacao] = React.useTransition();
+  const itensDaCaixa = useNomesDaCaixa(confirmOpen, isEdit ? props.itensCitados : undefined);
+
+  // O rascunho novo chegou depois da recusa: o formulário passa a mostrar o que o servidor tem. Publicar
+  // só acende sem alteração pendente, então não há edição local a perder; sem isto, o conteúdo antigo
+  // ficaria como "alteração pendente", e salvar o gravaria por cima do que a caixa acabou de mostrar.
+  if (
+    impressaoRecusada !== null &&
+    props.mode === "edit" &&
+    (props.impressaoDoRascunho ?? null) !== impressaoRecusada
+  ) {
+    setImpressaoRecusada(null);
+    setForm(baseline);
+    // Alguém publicou ou descartou o rascunho nesse meio-tempo: não há o que confirmar.
+    if (!props.draft) {
+      setConfirmOpen(false);
+      setRascunhoMudou(false);
+    }
+  }
   /**
    * Qual papel está aberto. Estado LOCAL e não rota: trocar de papel não é
    * navegação — o rascunho é um só, e uma URL por papel faria o usuário achar
@@ -1063,13 +1115,23 @@ export function AgentForm(props: Props) {
     if (!isEdit || !props.draft) return;
     setPublishing(true);
     try {
-      const res = await publishAgentAction(props.agent.id, props.draft.id);
+      const vista = props.impressaoDoRascunho ?? "";
+      const res = await publishAgentAction(props.agent.id, props.draft.id, vista);
       if (!res.ok) {
+        if (res.error === RASCUNHO_MUDOU) {
+          // A caixa segue aberta e recarrega com o conteúdo novo.
+          setRascunhoMudou(true);
+          setImpressaoRecusada(vista);
+          comecarAtualizacao(() => router.refresh());
+          return;
+        }
+        setConfirmOpen(false);
         toast.error(`${t("Falha ao publicar:")} ${res.error}`);
         return;
       }
       toast.success(`v${props.draft.version_number} ${t("publicada e ativa.")}`);
       setConfirmOpen(false);
+      setRascunhoMudou(false);
       router.refresh();
     } finally {
       setPublishing(false);
@@ -2188,11 +2250,18 @@ export function AgentForm(props: Props) {
       {isEdit && props.draft ? (
         <PublishConfirmDialog
           open={confirmOpen}
-          onOpenChange={setConfirmOpen}
+          onOpenChange={(aberta) => {
+            setConfirmOpen(aberta);
+            if (!aberta) setRascunhoMudou(false);
+          }}
           draft={props.draft}
           published={props.published}
+          ultimaNoAr={props.ultimaNoAr}
           onConfirm={handlePublish}
           isPending={publishing}
+          itens={itensDaCaixa}
+          rascunhoMudou={rascunhoMudou}
+          rascunhoChegando={atualizando}
         />
       ) : null}
     </div>

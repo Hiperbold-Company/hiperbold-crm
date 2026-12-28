@@ -41,7 +41,10 @@ export type PecaDoAgente =
   | "teste-modo"
   | "teste-contato"
   | "teste-aviso"
-  | "teste-busca";
+  | "teste-busca"
+  // Caixa de publicar: o quadro do que muda e o aviso de que o rascunho mudou.
+  | "publicar"
+  | "publicar-aviso";
 
 export type MarcaDoAgente = (peca: PecaDoAgente) => PecaDoAgente | undefined;
 

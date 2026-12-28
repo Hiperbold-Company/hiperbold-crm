@@ -16,6 +16,7 @@ import { RunsTable } from "./RunsTable";
 import { UsoDasCapacidades } from "./UsoDasCapacidades";
 import { VersionHistory } from "./VersionHistory";
 import { ProposalsPanel } from "./ProposalsPanel";
+import type { ItensNomeados } from "@/lib/ai/agents/nomes-da-versao";
 import type { AgentRow } from "@/hooks/ai/useAgent";
 import type { AgentVersionRow } from "@/hooks/ai/useAgentVersions";
 import type { CredentialRow } from "@/hooks/ai/useCredentials";
@@ -35,6 +36,12 @@ interface Props {
   base?: AgentVersionRow | null;
   /** Rascunho anterior à publicada: existe, mas não abre nem publica. */
   draftObsoleto?: AgentVersionRow | null;
+  /** A impressão do conteúdo de `draft` — ver `AgentForm`. */
+  impressaoDoRascunho?: string | null;
+  /** A última versão que atendeu, quando não há nenhuma no ar — ver `AgentForm`. */
+  ultimaNoAr?: AgentVersionRow | null;
+  /** O nome do que as versões citam — ver `AgentForm`. */
+  itensCitados?: ItensNomeados;
   versions: AgentVersionRow[];
   credentials: CredentialRow[];
   /** Provedores cuja chave veio na instalação — ver `AgentForm`. */
@@ -89,6 +96,9 @@ export function AgentTabs(props: Props) {
           published={props.published}
           base={props.base}
           draftObsoleto={props.draftObsoleto}
+          impressaoDoRascunho={props.impressaoDoRascunho}
+          ultimaNoAr={props.ultimaNoAr}
+          itensCitados={props.itensCitados}
           credentials={props.credentials}
           provedoresDaInstalacao={props.provedoresDaInstalacao}
           provedoresOferecidos={props.provedoresOferecidos}

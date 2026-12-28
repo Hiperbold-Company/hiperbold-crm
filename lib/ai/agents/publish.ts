@@ -10,6 +10,9 @@ import { modelosDaInstalacao } from "@/lib/ai/modelos-da-instalacao-leitura";
 import { recusaDaChaveDaInstalacao } from "./provedor-permitido";
 import { audit } from "@/lib/audit";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { COLUNAS_DO_CONTEUDO, type ConteudoDaVersao } from "./campos-da-versao";
+import { impressaoDaVersao } from "./impressao-da-versao";
+import { RASCUNHO_MUDOU } from "./mesmo-rascunho";
 import { PUBLISH_ERROR_CODES, type PublishErrorCode } from "./validation";
 
 /**
@@ -50,17 +53,40 @@ interface PublishRow {
 
 export async function publishAgentVersion(
   admin: SupabaseClient,
-  params: { orgId: string; agentId: string; versionId: string; expectedProvenance?: "onboarding" | "legacy_reconciliation"; quemPublicou?: QuemPublicou },
+  params: {
+    orgId: string;
+    agentId: string;
+    versionId: string;
+    expectedProvenance?: "onboarding" | "legacy_reconciliation";
+    quemPublicou?: QuemPublicou;
+    /**
+     * A impressão (`impressaoDaVersao`) do conteúdo que quem publica VIU. Presente: a linha de agora
+     * tem de dar a mesma, senão nada é publicado (`rascunho_mudou`). Ausente (chave de API, MCP,
+     * onboarding, proposta): publica como sempre. A tela sempre a envia.
+     */
+    impressaoVista?: string;
+  },
 ): Promise<PublishResult> {
-  const { data: version, error: readError } = await admin
+  const { data, error: readError } = await admin
     .from("ai_agent_versions")
-    .select("provider,model,credential_id,handoff_legal_enabled")
+    .select(
+      params.impressaoVista === undefined
+        ? "provider,model,credential_id,handoff_legal_enabled"
+        : COLUNAS_DO_CONTEUDO,
+    )
     .eq("organization_id", params.orgId)
     .eq("agent_id", params.agentId)
     .eq("id", params.versionId)
     .maybeSingle();
+  const version = data as unknown as
+    | (ConteudoDaVersao & { provider: string; credential_id: string | null; handoff_legal_enabled?: boolean })
+    | null;
   if (readError || !version)
     return { ok: false, code: "version_not_found", message: "version_not_found" };
+  // Publica-se o que foi visto. Entre esta leitura e a função de publicar sobra uma janela de
+  // milissegundos; fechá-la pede a conferência dentro de `fn_publish_ai_agent_version` (migration).
+  if (params.impressaoVista !== undefined && impressaoDaVersao(version) !== params.impressaoVista)
+    return { ok: false, code: RASCUNHO_MUDOU, message: RASCUNHO_MUDOU };
   const platform = version.credential_id === null;
   if (platform && !chaveDePlataforma(version.provider))
     return { ok: false, code: "credential_missing", message: "credential_missing" };
@@ -75,7 +101,7 @@ export async function publishAgentVersion(
     await modelosDaInstalacao(),
   );
   if (recusa) return { ok: false, code: recusa.code, message: recusa.message };
-  const { data, error } = await admin.rpc("fn_publish_ai_agent_version", {
+  const { data: publicada, error } = await admin.rpc("fn_publish_ai_agent_version", {
     p_org_id: params.orgId,
     p_agent_id: params.agentId,
     p_version_id: params.versionId,
@@ -91,9 +117,9 @@ export async function publishAgentVersion(
     return { ok: false, code: "internal_error", message: raw || "publish_failed" };
   }
 
-  const row = Array.isArray(data)
-    ? (data[0] as PublishRow | undefined)
-    : (data as PublishRow | null);
+  const row = Array.isArray(publicada)
+    ? (publicada[0] as PublishRow | undefined)
+    : (publicada as PublishRow | null);
   if (!row) {
     return { ok: false, code: "internal_error", message: "no_row_returned" };
   }
