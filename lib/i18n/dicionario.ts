@@ -14948,9 +14948,9 @@ export const DICIONARIO: Traducoes = {
   },
   "Configurar meus horários de atendimento": { es: "Configurar mis horarios de atención" },
   "Não consegui carregar os horários": { es: "No pude cargar los horarios" },
-  "Os dias ficam bloqueados até eu conseguir — é mais seguro que oferecer um horário que talvez não exista. Numa instalação nova, isso costuma ser a jornada de atendimento que ainda não foi publicada.":
+  "Os dias ficam bloqueados até eu conseguir — é mais seguro que oferecer um horário que talvez não exista.":
     {
-      es: "Los días quedan bloqueados hasta que lo consiga; es más seguro que ofrecer un horario que quizá no exista. En una instalación nueva, esto suele ocurrir porque la jornada de atención aún no se ha publicado.",
+      es: "Los días quedan bloqueados hasta que lo consiga; es más seguro que ofrecer un horario que quizá no exista.",
     },
   "Nenhum horário livre em": { es: "Ningún horario libre en" },
   "Não há horário livre publicado neste mês.": {

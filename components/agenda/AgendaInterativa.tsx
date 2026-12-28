@@ -5,6 +5,7 @@ import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 
 import { differenceInMinutes, format } from "date-fns";
+import Link from "next/link";
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
@@ -282,7 +283,14 @@ export function AgendaInterativa({
                     da dona). Quem é, o cabeçalho acima já nomeia. */}
                 {t("A jornada de atendimento ainda não foi publicada.")}
               </span>{" "}
-              {t("Sem eles ninguém consegue marcar clicando na grade — nem você, nem o agente.")}
+              {t("Sem eles ninguém consegue marcar clicando na grade — nem você, nem o agente.")}{" "}
+              <Link
+                href="/app/team?aba=atendimento"
+                data-testid="grade-ir-configurar-horarios"
+                className="font-medium text-accent underline underline-offset-2 hover:text-accent-strong"
+              >
+                {t("Configurar meus horários de atendimento")}
+              </Link>
             </>
           ) : motivo === "erro" ? (
             <>

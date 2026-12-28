@@ -4346,7 +4346,7 @@
   "Sem eles ninguém consegue marcar — nem você, nem o agente.": "没有它们，没有人能预约——你不行，AI 智能体也不行。",
   "Configurar meus horários de atendimento": "配置我的接待时间",
   "Não consegui carregar os horários": "无法加载时间安排",
-  "Os dias ficam bloqueados até eu conseguir — é mais seguro que oferecer um horário que talvez não exista. Numa instalação nova, isso costuma ser a jornada de atendimento que ainda não foi publicada.": "在我成功加载之前，日期会保持锁定——这比提供可能不存在的时间更安全。在新安装中，这通常是尚未发布的接待排班。",
+  "Os dias ficam bloqueados até eu conseguir — é mais seguro que oferecer um horário que talvez não exista.": "在我成功加载之前，日期会保持锁定——这比提供可能不存在的时间更安全。",
   "Nenhum horário livre em": "没有空闲时间：",
   "Não há horário livre publicado neste mês.": "本月没有已公布的空闲时间。",
   "Conferindo a chave com a OpenAI — leva alguns segundos.": "正在向 OpenAI 验证密钥——需要几秒钟。",
