@@ -8881,5 +8881,7 @@
   "Nenhuma meta para mostrar aqui.": "这里没有可显示的目标。",
   "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão vale a partir de {data}.": "我们更新了隐私政策，说明 CRM 会存储哪些 Google 日历数据。新版本自 {data} 起生效。",
   "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão já está valendo.": "我们更新了隐私政策，说明 CRM 会存储哪些 Google 日历数据。新版本现已生效。",
-  "Ler a Política de Privacidade": "阅读隐私政策"
+  "Ler a Política de Privacidade": "阅读隐私政策",
+  "O pagamento ainda não está liberado para esta empresa. Avise quem enviou este link.": "该公司尚未开通付款。请告知向您发送此链接的人。",
+  "Esta empresa ainda não tem um administrador com acesso. O pagamento pelo link só funciona depois que alguém da empresa aceitar o convite de administrador.": "该公司还没有可登录的管理员。只有公司中有人接受管理员邀请后，才能通过此链接付款。"
 }
