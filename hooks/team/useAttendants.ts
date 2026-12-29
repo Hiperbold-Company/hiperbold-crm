@@ -82,6 +82,8 @@ export function useUpdateAvailability() {
     onSuccess: () => {
       toast.success(t("Atendente atualizado."));
       qc.invalidateQueries({ queryKey: ATTENDANTS_KEY });
+      // A Agenda lê esta jornada: sem isto ela segue dizendo "não publicada".
+      qc.invalidateQueries({ queryKey: ["agenda"] });
     },
   });
 }

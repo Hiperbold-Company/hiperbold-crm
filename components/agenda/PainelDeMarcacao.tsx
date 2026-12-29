@@ -167,8 +167,8 @@ export function PainelDeMarcacao({
    * A consulta de horários FALHOU. Sem este fio a tela mente por default: o
    * `publicouHorarios` do chamador é `horarios?.publicou_horarios ?? true`, e
    * com a resposta ausente (erro) o `?? true` diz "publicou" — dias travados,
-   * aviso nenhum. É o estado exato de uma instalação fresca, onde a rota devolve
-   * 422 porque ninguém está em `attendant_availability`.
+   * aviso nenhum. (Instalação fresca não é este caso: a rota responde 200 com
+   * `publicou_horarios: false`.)
    */
   erroAoCarregar?: boolean;
   /** O fuso veio do padrão, ninguém escolheu — e o agente oferece horário com ele. */
@@ -423,8 +423,7 @@ export function PainelDeMarcacao({
    * data), e o aviso por `publicouHorarios` (as janelas lidas do banco). Dois
    * booleanos independentes — então havia estado em que trava sem avisar nada:
    *
-   *   - instalação fresca: ninguém em `attendant_availability` ⇒ a rota devolve
-   *     422 ⇒ o hook joga o erro num toast e `data` fica `undefined` ⇒ o
+   *   - a rota recusa ⇒ o hook joga o erro num toast e `data` fica `undefined` ⇒ o
    *     `?? true` do chamador diz "publicou" ⇒ 42 dias mortos, zero aviso.
    *
    * `nenhumDiaClicavel` é LITERALMENTE a expressão do `disponivel` de cada dia,
@@ -1042,7 +1041,7 @@ export function PainelDeMarcacao({
           >
             <p className="text-sm font-semibold text-text">{t("Não consegui carregar os horários")}</p>
             <p className="mt-1 text-xs leading-4 text-text-muted">
-              {t("Os dias ficam bloqueados até eu conseguir — é mais seguro que oferecer um horário que talvez não exista. Numa instalação nova, isso costuma ser a jornada de atendimento que ainda não foi publicada.")}
+              {t("Os dias ficam bloqueados até eu conseguir — é mais seguro que oferecer um horário que talvez não exista.")}
             </p>
             <Link
               href="/app/team?aba=atendimento"
@@ -1070,7 +1069,7 @@ export function PainelDeMarcacao({
         )}
 
         {googleCoberturaParcial && <p role="status" className="mb-2 text-xs text-warning-fg">{t("Ocupação do Google ainda não verificada neste período.")}</p>}
-        {fusoSuposto && (
+        {fusoSuposto && publicouHorarios && (
           <p data-testid="fuso-suposto" className="mb-2 text-2xs leading-4 text-text-subtle">
             {t("Estamos supondo o fuso")} <span className="font-mono">{(fuso ?? "").replace("_", " ")}</span> {t("— ninguém escolheu ainda. O agente oferece horário usando ele.")}
           </p>

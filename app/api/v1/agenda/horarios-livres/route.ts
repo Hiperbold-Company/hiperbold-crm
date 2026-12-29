@@ -45,6 +45,7 @@ import {
 import { DURACAO_MAXIMA_MIN, DURACAO_MINIMA_MIN } from "@/lib/agenda/duracao-escolhida";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { availabilityScheduleSchema } from "@/lib/schemas/routing";
 import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -120,6 +121,24 @@ export async function GET(req: NextRequest): Promise<Response> {
     // para exigir o tamanho certo livre em cada slot (issue #3709).
     duracaoMin: parsed.data.duracao_minutos ?? null,
   });
+
+  // Quem nunca cadastrou a jornada não é erro: é o estado de toda conta nova, e a
+  // tela já tem o aviso certo para `publicou_horarios: false`. Como 422 ele virava
+  // toast vermelho com ID para qualquer pessoa que só abrisse a Agenda.
+  if (!consulta.ok && consulta.nuncaConfigurou) {
+    return ok(
+      {
+        slots: [],
+        fuso_da_regra: availabilityScheduleSchema.parse({ windows: [] }).timezone,
+        publicou_horarios: false,
+        fuso_suposto: true,
+        fontes_defasadas: [],
+        google_cobertura_parcial: false,
+        agenda_externa_nunca_lida: false,
+      },
+      { requestId },
+    );
+  }
 
   if (!consulta.ok) {
     // O consumidor desta rota é a TELA DO OPERADOR, então vai o motivo com o

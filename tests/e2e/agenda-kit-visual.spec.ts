@@ -669,10 +669,11 @@ test.describe("kit visual da Agenda", () => {
     // é o mesmo defeito de "tela oferece o que o código ignora", invertido.
     const painel = page.getByTestId("secao-nao-configurado").getByTestId("painel-de-marcacao");
 
-    await expect(painel.getByTestId("fuso-suposto")).toContainText(/supondo o fuso/i);
-
     const defasada = painel.getByTestId("fontes-defasadas");
     await expect(defasada).toBeVisible();
+    // Sem jornada ninguém oferece horário: o aviso do fuso suposto seria falso aqui.
+    // Com jornada ele aparece — `tests/unit/agenda-encaixe-no-painel.test.tsx`.
+    await expect(painel.getByTestId("fuso-suposto")).toHaveCount(0);
     // Falha fechado na AÇÃO e aberto na INFORMAÇÃO: diz que bloqueou E desde quando.
     await expect(defasada).toContainText(/bloquead/i);
     await expect(defasada).toContainText(/desde/i);

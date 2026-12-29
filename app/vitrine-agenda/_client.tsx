@@ -227,7 +227,7 @@ export function VitrineDaAgenda() {
       <Secao
         id="nao-configurado"
         titulo="Quando ninguém publicou horário — e o que a rota conta além dos slots"
-        descricao="“Não publiquei meus horários” e “não tenho vaga” chegariam como a mesma lista vazia se a API não os separasse. A rota separa, e a tela usa: aqui aparecem os três avisos que ela devolve além dos horários — jornada não publicada, fuso suposto por ninguém ter escolhido, e agenda conectada que parou de atualizar."
+        descricao="“Não publiquei meus horários” e “não tenho vaga” chegariam como a mesma lista vazia se a API não os separasse. A rota separa, e a tela usa: aqui aparecem os avisos que ela devolve além dos horários — jornada não publicada e agenda conectada que parou de atualizar. O de fuso suposto só vale para quem já publicou: sem jornada ninguém oferece horário."
       >
         <PainelDeMarcacao
           ancora={ANCORA}
