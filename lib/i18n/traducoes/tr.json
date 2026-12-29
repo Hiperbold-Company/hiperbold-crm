@@ -13324,5 +13324,7 @@
   "Nenhuma meta para mostrar aqui.": "Burada gösterilecek hedef yok.",
   "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão vale a partir de {data}.": "Gizlilik Politikası'nı, CRM'in hangi Google Takvim verilerini sakladığını açıklamak için güncelledik. Yeni sürüm {data} tarihinde yürürlüğe girecek.",
   "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão já está valendo.": "Gizlilik Politikası'nı, CRM'in hangi Google Takvim verilerini sakladığını açıklamak için güncelledik. Yeni sürüm artık yürürlükte.",
-  "Ler a Política de Privacidade": "Gizlilik Politikası'nı okuyun"
+  "Ler a Política de Privacidade": "Gizlilik Politikası'nı okuyun",
+  "O pagamento ainda não está liberado para esta empresa. Avise quem enviou este link.": "Bu şirket için ödeme henüz açık değil. Bu bağlantıyı size gönderen kişiye haber verin.",
+  "Esta empresa ainda não tem um administrador com acesso. O pagamento pelo link só funciona depois que alguém da empresa aceitar o convite de administrador.": "Bu şirketin henüz erişimi olan bir yöneticisi yok. Bağlantı üzerinden ödeme yalnızca şirketten biri yönetici davetini kabul ettikten sonra çalışır."
 }

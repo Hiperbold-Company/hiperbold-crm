@@ -16933,5 +16933,7 @@
   "abaixo do padrão": "below the default",
   "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão vale a partir de {data}.": "We updated our Privacy Policy to explain which Google Calendar data the CRM stores. The new version takes effect on {data}.",
   "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão já está valendo.": "We updated our Privacy Policy to explain which Google Calendar data the CRM stores. The new version is now in effect.",
-  "Ler a Política de Privacidade": "Read the Privacy Policy"
+  "Ler a Política de Privacidade": "Read the Privacy Policy",
+  "O pagamento ainda não está liberado para esta empresa. Avise quem enviou este link.": "Payment isn't enabled for this company yet. Let whoever sent you this link know.",
+  "Esta empresa ainda não tem um administrador com acesso. O pagamento pelo link só funciona depois que alguém da empresa aceitar o convite de administrador.": "This company doesn't have an administrator with access yet. Payment through the link only works after someone from the company accepts the administrator invitation."
 }

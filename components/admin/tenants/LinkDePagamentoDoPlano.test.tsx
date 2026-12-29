@@ -76,4 +76,12 @@ describe("LinkDePagamentoDoPlano", () => {
     render(<LinkDePagamentoDoPlano organizationId={ORG} ativoDesde={null} leituraFalhou provedor="stripe" podeEscrever />);
     expect(screen.queryByTestId("gerar-link-de-pagamento")).toBeNull();
   });
+
+  it("empresa sem administrador: avisa que o pagamento pelo link não funciona; com administrador, o aviso some", () => {
+    const props = { organizationId: ORG, ativoDesde: null, leituraFalhou: false, provedor: "stripe" as const, podeEscrever: true };
+    const { rerender } = render(<LinkDePagamentoDoPlano {...props} semAdmin />);
+    expect(screen.getByTestId("link-sem-admin")).toHaveTextContent("ainda não tem um administrador com acesso");
+    rerender(<LinkDePagamentoDoPlano {...props} semAdmin={false} />);
+    expect(screen.queryByTestId("link-sem-admin")).toBeNull();
+  });
 });

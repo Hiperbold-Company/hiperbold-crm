@@ -19,7 +19,10 @@ const auditado = vi.fn();
 vi.mock("@/lib/audit", () => ({ audit: (e: unknown) => auditado(e) }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
 vi.mock("@/lib/env", () => ({ env: { NEXT_PUBLIC_APP_URL: "https://crm.exemplo.com" } }));
-vi.mock("@/lib/cobranca/emails", () => ({ emailDoAdminDaEmpresa: async () => "admin.antigo@gilson.com" }));
+const emailDoAdmin = vi.fn<() => Promise<string | null>>();
+const avisado = vi.fn();
+vi.mock("@/lib/cobranca/emails", () => ({ emailDoAdminDaEmpresa: () => emailDoAdmin() }));
+vi.mock("@/lib/logger", () => ({ logger: { warn: (...a: unknown[]) => avisado(...a), error: vi.fn(), info: vi.fn() } }));
 vi.mock("@/lib/billing/link-de-pagamento/dependencias", () => ({
   dependenciasDoLink: (): DependenciasDoLink => {
     const fetch = (async (url: string) =>
@@ -66,7 +69,12 @@ async function postar(cabecalhos: Record<string, string>) {
   return POST(pedido(cabecalhos), { params: Promise.resolve({ token: CODIGO }) });
 }
 
-beforeEach(() => auditado.mockReset());
+beforeEach(() => {
+  auditado.mockReset();
+  avisado.mockReset();
+  emailDoAdmin.mockReset();
+  emailDoAdmin.mockResolvedValue("admin.antigo@gilson.com");
+});
 
 describe("POST /pagar/<código>/checkout — IP da auditoria", () => {
   it("com IP válido: vai ao Checkout e audita esse IP, sem o código", async () => {
@@ -90,5 +98,24 @@ describe("POST /pagar/<código>/checkout — IP da auditoria", () => {
   it("cabeçalho que não é IP: audita null (a coluna é inet)", async () => {
     await postar({ "x-forwarded-for": "lixo-que-nao-e-ip" });
     expect((auditado.mock.calls[0]![0] as { ip: unknown }).ip).toBeNull();
+  });
+});
+
+describe("POST /pagar/<código>/checkout — empresa sem administrador", () => {
+  it("volta com erro=sem_admin, avisa no log sem o código e não audita checkout", async () => {
+    emailDoAdmin.mockResolvedValue(null);
+    const r = await postar({ "x-request-id": "req-1" });
+    expect(r.status).toBe(303);
+    expect(r.headers.get("location")).toBe(`/pagar/${CODIGO}?erro=sem_admin`);
+    expect(avisado).toHaveBeenCalledWith("pagar_link_sem_admin", { requestId: "req-1", organization_id: ORG });
+    expect(JSON.stringify(avisado.mock.calls)).not.toContain(CODIGO);
+    expect(auditado).not.toHaveBeenCalled();
+  });
+
+  it("leitura do admin que falha continua em erro=falhou", async () => {
+    emailDoAdmin.mockRejectedValue(new Error("x"));
+    const r = await postar({});
+    expect(r.headers.get("location")).toBe(`/pagar/${CODIGO}?erro=falhou`);
+    expect(auditado).not.toHaveBeenCalled();
   });
 });

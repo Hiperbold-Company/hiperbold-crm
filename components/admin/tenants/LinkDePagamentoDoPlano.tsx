@@ -23,6 +23,8 @@ export interface LinkDePagamentoDoPlanoProps {
   /** Quem cobra a empresa (o mesmo provedor do "Assinar"). Só a Stripe tem página de pagamento por link. */
   provedor: "stripe" | "asaas" | null;
   podeEscrever: boolean;
+  /** A empresa não tem admin com e-mail: o "Pagar" do link não segue. Só o booleano, nunca o e-mail. */
+  semAdmin?: boolean;
 }
 
 function dataCurta(iso: string): string {
@@ -36,7 +38,7 @@ function dataCurta(iso: string): string {
  * aparece uma vez, na volta do "Gerar" (com o botão de copiar); depois a tela diz só "link ativo desde
  * DD/MM", com "Gerar novo" (o anterior deixa de valer) e "Revogar".
  */
-export function LinkDePagamentoDoPlano({ organizationId, ativoDesde, leituraFalhou, provedor, podeEscrever }: LinkDePagamentoDoPlanoProps) {
+export function LinkDePagamentoDoPlano({ organizationId, ativoDesde, leituraFalhou, provedor, podeEscrever, semAdmin = false }: LinkDePagamentoDoPlanoProps) {
   const t = useT();
   const [pendente, iniciar] = useTransition();
   const [linkNovo, setLinkNovo] = useState<string | null>(null);
@@ -76,6 +78,11 @@ export function LinkDePagamentoDoPlano({ organizationId, ativoDesde, leituraFalh
         <p className="text-text-muted">
           {t("Endereço fixo do CRM para a empresa pagar sem login: quem abre vai ao pagamento do plano desta empresa.")}
         </p>
+        {semAdmin && provedor !== "asaas" && (
+          <p role="alert" className="text-warning-fg" data-testid="link-sem-admin">
+            {t("Esta empresa ainda não tem um administrador com acesso. O pagamento pelo link só funciona depois que alguém da empresa aceitar o convite de administrador.")}
+          </p>
+        )}
         {provedor === "asaas" ? (
           <p data-testid="link-so-stripe">{t("Por enquanto o link de pagamento é só para empresas cobradas pela Stripe.")}</p>
         ) : leituraFalhou ? (

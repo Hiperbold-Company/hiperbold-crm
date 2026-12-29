@@ -12,7 +12,8 @@
  * - Código malformado, desconhecido e revogado dão a MESMA resposta (`invalido`): o link não enumera.
  * - O limite por IP vem ANTES de qualquer leitura.
  * - O e-mail do customer é o do admin mais antigo da EMPRESA (`emailDoAdmin`), nunca o de quem abriu o link
- *   nem o da plataforma. Sem conseguir lê-lo, a compra não segue (falha fechada).
+ *   nem o da plataforma. Sem conseguir lê-lo, a compra não segue (falha fechada); empresa sem admin com
+ *   e-mail é `sem_admin`, porque tentar de novo não resolve.
  * - O código e o hash nunca vão para log, auditoria nem para a Stripe.
  *
  * Só a Stripe por enquanto: a compra do Asaas exige CPF/CNPJ, endereço e forma de pagamento do pagador
@@ -168,6 +169,7 @@ export type ResultadoDoPagamento =
   | { tipo: "limitado" }
   | { tipo: "termos" }
   | { tipo: "voltar" }
+  | { tipo: "sem_admin"; organizationId: string }
   | { tipo: "recusado"; codigo: CodigoDaRecusa }
   | {
       tipo: "checkout";
@@ -183,8 +185,8 @@ export type ResultadoDoPagamento =
 
 /**
  * O "Pagar": confere tudo de novo (o estado pode ter mudado desde que a página abriu) e cria o Checkout.
- * `voltar` = a página explica (link inválido, em dia, indisponível); `recusado` = a Stripe ou o banco
- * recusaram agora.
+ * `voltar` = a página explica (link inválido, em dia, indisponível); `sem_admin` = a empresa não tem admin
+ * com e-mail; `recusado` = a Stripe ou o banco recusaram agora.
  */
 export async function pagarPeloLink(
   deps: DependenciasDoLink & {
@@ -210,7 +212,7 @@ export async function pagarPeloLink(
     return { tipo: "recusado", codigo: "erro_interno" };
   }
   // Sem admin com e-mail, a Stripe pediria o e-mail a quem abriu o link: não segue.
-  if (!email) return { tipo: "recusado", codigo: "erro_interno" };
+  if (!email) return { tipo: "sem_admin", organizationId: link.organizationId };
 
   const r = await iniciarCheckoutStripe(
     { db: deps.stripe, cliente: venda.cliente, modo: venda.modo, urlDoApp: deps.urlDoApp, origem: "link" },
