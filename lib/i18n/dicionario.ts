@@ -8233,6 +8233,7 @@ export const DICIONARIO: Traducoes = {
   "E-mail atual": { es: "Correo actual" },
   "Novo e-mail": { es: "Nuevo correo" },
   "Este já é o e-mail desta pessoa.": { es: "Este ya es el correo de esta persona." },
+  "Usar:": { es: "Usar:" },
   "Salvar e-mail": { es: "Guardar correo" },
   "Tenant redigido — ações de gestão não disponíveis.": {
     es: "Tenant anonimizado — acciones de gestión no disponibles.",

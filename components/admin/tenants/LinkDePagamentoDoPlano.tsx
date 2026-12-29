@@ -214,18 +214,16 @@ export function LinkDePagamentoDoPlano({
                     {t("Informe um e-mail válido.")}
                   </p>
                 )}
-                <p id="email-de-cobranca-ajuda" className="text-xs text-text-muted">
-                  {t("É o e-mail do cadastro do cliente na Stripe. O cliente não precisa ter aceitado o convite.")}
-                </p>
                 {sugestoesDeEmail.length > 0 && (
-                  <div role="group" aria-label={t("Sugestões de e-mail")} className="flex flex-wrap gap-2" data-testid="sugestoes-de-email">
+                  <div role="group" aria-label={t("Sugestões de e-mail")} className="flex flex-wrap items-center gap-1" data-testid="sugestoes-de-email">
+                    <span className="text-xs text-text-muted">{t("Usar:")}</span>
                     {sugestoesDeEmail.map((s) => (
                       <Button
                         key={s}
                         type="button"
                         size="sm"
-                        variant="outline"
-                        className="max-w-full"
+                        variant="ghost"
+                        className="max-w-full font-normal"
                         disabled={pendente}
                         onClick={() => mudarEmail(s)}
                       >
@@ -234,6 +232,9 @@ export function LinkDePagamentoDoPlano({
                     ))}
                   </div>
                 )}
+                <p id="email-de-cobranca-ajuda" className="text-xs text-text-muted">
+                  {t("É o e-mail do cadastro do cliente na Stripe. O cliente não precisa ter aceitado o convite.")}
+                </p>
               </div>
             )}
             {podeEscrever && (

@@ -8891,5 +8891,6 @@
   "É o e-mail do cadastro do cliente na Stripe. O cliente não precisa ter aceitado o convite.": "这是客户在 Stripe 上登记的邮箱。客户无需已接受邀请。",
   "Não foi possível salvar o e-mail de cobrança. Tente de novo.": "无法保存账单邮箱，请重试。",
   "Esta empresa não tem mais um link ativo. Gere um novo.": "该公司已没有有效链接，请重新生成。",
+  "Usar:": "使用：",
   "Salvar e-mail": "保存邮箱"
 }
