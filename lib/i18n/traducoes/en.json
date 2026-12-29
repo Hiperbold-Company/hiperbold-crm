@@ -16936,5 +16936,11 @@
   "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão já está valendo.": "We updated our Privacy Policy to explain which Google Calendar data the CRM stores. The new version is now in effect.",
   "Ler a Política de Privacidade": "Read the Privacy Policy",
   "O pagamento ainda não está liberado para esta empresa. Avise quem enviou este link.": "Payment isn't enabled for this company yet. Let whoever sent you this link know.",
-  "Esta empresa ainda não tem um administrador com acesso. O pagamento pelo link só funciona depois que alguém da empresa aceitar o convite de administrador.": "This company doesn't have an administrator with access yet. Payment through the link only works after someone from the company accepts the administrator invitation."
+  "Esta empresa ainda não tem um administrador com acesso. Informe o e-mail de cobrança para o cliente conseguir pagar pelo link sem aceitar o convite.": "This company doesn't have an administrator with access yet. Enter the billing email so the customer can pay through the link without accepting the invitation.",
+  "E-mail de cobrança": "Billing email",
+  "E-mail de cobrança salvo. O link continua o mesmo.": "Billing email saved. The link stays the same.",
+  "Sugestões de e-mail": "Email suggestions",
+  "É o e-mail do cadastro do cliente na Stripe. O cliente não precisa ter aceitado o convite.": "This is the customer's email on Stripe. The customer doesn't need to have accepted the invitation.",
+  "Não foi possível salvar o e-mail de cobrança. Tente de novo.": "Couldn't save the billing email. Try again.",
+  "Esta empresa não tem mais um link ativo. Gere um novo.": "This company no longer has an active link. Generate a new one."
 }

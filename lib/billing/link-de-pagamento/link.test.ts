@@ -49,6 +49,8 @@ function montar(over: {
   /** O e-mail que o customer já existente tem na Stripe (`GET /customers/{id}`). */
   emailNaStripe?: string | null;
   email?: () => Promise<string | null>;
+  /** O e-mail de cobrança gravado no link vivo (1319). */
+  emailDeCobranca?: string | null;
 } = {}) {
   const fetch = vi.fn(async (url: string, _init?: RequestInit) => {
     if (url.endsWith("/customers")) return resposta(200, { id: "cus_novo" });
@@ -61,7 +63,7 @@ function montar(over: {
   });
   const cliente = criarClienteStripePlanos({ chave: "sk_test_0123456789abcdef", fetch: fetch as unknown as typeof globalThis.fetch });
   // O banco tem o hash do link vivo e o do revogado (que `resolver` não devolve: só vivo).
-  const vivos = new Map([[hashDoCodigo(CODIGO), { id: LINK_ID, organizationId: ORG, criadoPor: CRIADOR }]]);
+  const vivos = new Map([[hashDoCodigo(CODIGO), { id: LINK_ID, organizationId: ORG, criadoPor: CRIADOR, emailDeCobranca: over.emailDeCobranca ?? null }]]);
   const db: DbDoLink = {
     resolver: vi.fn(async (hash: string) => vivos.get(hash) ?? null),
     empresa: vi.fn(async (org: string) => (org === ORG ? { nome: "Gilson Realtor", pais: "US" } : null)),
@@ -228,8 +230,9 @@ describe("pagarPeloLink (o botão Pagar)", () => {
     });
     expect(emailDoAdmin).toHaveBeenCalledWith(ORG);
     const [cliente] = corpos(fetch, "/customers");
-    expect(cliente!.get("email")).toBe("admin.antigo@gilson.com");
     expect(cliente!.get("metadata[organization_id]")).toBe(ORG);
+    const [comEmail] = corpos(fetch, "/customers/cus_novo");
+    expect(comEmail!.get("email")).toBe("admin.antigo@gilson.com");
     const [sessao] = corpos(fetch, "/checkout/sessions");
     expect(sessao!.get("metadata[organization_id]")).toBe(ORG);
     expect(sessao!.get("client_reference_id")).toBe(ORG);
@@ -308,6 +311,28 @@ describe("pagarPeloLink (o botão Pagar)", () => {
     const { pagar, fetch } = montar({ email: async () => null });
     expect(await pagar(CODIGO)).toEqual({ tipo: "sem_admin", organizationId: ORG });
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("e-mail de cobrança do link ganha do admin: vai à Stripe e o do admin nem é lido", async () => {
+    const { pagar, fetch, emailDoAdmin } = montar({ emailDeCobranca: "financeiro@cliente.com" });
+    expect((await pagar(CODIGO)).tipo).toBe("checkout");
+    expect(emailDoAdmin).not.toHaveBeenCalled();
+    expect(corpos(fetch, "/customers/cus_novo")[0]!.get("email")).toBe("financeiro@cliente.com");
+  });
+
+  it("empresa sem administrador, mas com e-mail de cobrança no link: o pagamento abre", async () => {
+    const { pagar } = montar({ emailDeCobranca: "financeiro@cliente.com", email: async () => null });
+    expect((await pagar(CODIGO)).tipo).toBe("checkout");
+  });
+
+  it("e-mail de cobrança escolhido substitui o que o customer já tem na Stripe", async () => {
+    const { pagar, fetch } = montar({
+      stripe: { lerCliente: vi.fn(async () => "cus_existente") },
+      emailNaStripe: "antigo@cliente.com",
+      emailDeCobranca: "financeiro@cliente.com",
+    });
+    expect((await pagar(CODIGO)).tipo).toBe("checkout");
+    expect(corpos(fetch, "/customers/cus_existente").map((c) => c.get("email"))).toEqual(["financeiro@cliente.com"]);
   });
 
   it("leitura do e-mail do admin que falha: erro_interno, sem Stripe", async () => {

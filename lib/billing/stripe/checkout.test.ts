@@ -287,6 +287,101 @@ describe("iniciarCheckoutStripe grava a sessão na trava (1268, D-254)", () => {
   });
 });
 
+describe("e-mail do customer (link de pagamento, 1319)", () => {
+  /** Stripe em memória com idempotência de verdade: chave repetida devolve a resposta guardada, sem reaplicar; com outro corpo, 400. */
+  function stripeComMemoria() {
+    const customers = new Map<string, { email: string | null }>();
+    const guardadas = new Map<string, { corpo: string; resposta: unknown }>();
+    let sessoes = 0;
+    let recusarEmail = false;
+    const fetch = vi.fn(async (url: string, init: RequestInit) => {
+      const caminho = url.replace("https://api.stripe.com/v1", "");
+      const id = caminho.match(/^\/customers\/(.+)$/)?.[1];
+      if (init.method === "GET") return resposta(200, { id, email: customers.get(id!)?.email ?? null });
+      const corpo = String(init.body);
+      const chave = (init.headers as Record<string, string>)["idempotency-key"]!;
+      const guardada = guardadas.get(chave);
+      if (guardada) return guardada.corpo === corpo ? resposta(200, guardada.resposta) : resposta(400, { error: { type: "idempotency_error" } });
+      const dados = new URLSearchParams(corpo);
+      let r: unknown;
+      if (caminho === "/customers") {
+        const novo = `cus_${customers.size + 1}`;
+        customers.set(novo, { email: dados.get("email") });
+        r = { id: novo };
+      } else if (id) {
+        if (recusarEmail) return resposta(400, { error: { code: "email_invalid" } });
+        customers.get(id)!.email = dados.get("email");
+        r = { id };
+      } else {
+        sessoes += 1;
+        r = { id: `cs_test_s${sessoes}`, url: `https://checkout.stripe.com/c/pay/cs_test_s${sessoes}` };
+      }
+      guardadas.set(chave, { corpo, resposta: r });
+      return resposta(200, r);
+    }) as unknown as typeof globalThis.fetch;
+    return { customers, sessoes: () => sessoes, recusar: () => (recusarEmail = true), cliente: criarClienteStripePlanos({ chave: CHAVE, fetch }) };
+  }
+
+  /** O vínculo como no banco: o primeiro customer gravado vence. */
+  function bancoComVinculo() {
+    let gravado: string | null = null;
+    return db({ lerCliente: vi.fn(async () => gravado), vincularCliente: vi.fn(async (_o, _m, c: string) => (gravado ??= c)) });
+  }
+
+  const pagar = (s: ReturnType<typeof stripeComMemoria>, banco: DbDaStripePlanos, email: string | null, substituirEmail = true) =>
+    iniciarCheckoutStripe(
+      { db: banco, cliente: s.cliente, modo: "teste", urlDoApp: "https://crm.exemplo.com" },
+      { organizationId: ORG, actorId: ATOR, planCode: "pro", ciclo: "monthly", termosVersao: "v1", email, substituirEmail },
+    );
+
+  it("A, B, A, B: cada troca vale na Stripe, num customer só", async () => {
+    const s = stripeComMemoria();
+    const banco = bancoComVinculo();
+    for (const email of ["a@cliente.com", "b@cliente.com", "a@cliente.com", "b@cliente.com"]) {
+      expect((await pagar(s, banco, email)).ok).toBe(true);
+      expect([...s.customers.values()]).toEqual([{ email }]);
+    }
+  });
+
+  it("dois cliques simultâneos na primeira compra: um customer só, com o e-mail", async () => {
+    const s = stripeComMemoria();
+    const banco = bancoComVinculo();
+    const rs = await Promise.all([pagar(s, banco, "a@cliente.com"), pagar(s, banco, "a@cliente.com")]);
+    expect(rs.every((r) => r.ok)).toBe(true);
+    expect([...s.customers.values()]).toEqual([{ email: "a@cliente.com" }]);
+  });
+
+  it("o e-mail mudou entre duas tentativas de criação (a 1ª não gravou o vínculo): segue, sem customer órfão", async () => {
+    const s = stripeComMemoria();
+    const quebrado = db({ vincularCliente: vi.fn(async () => { throw new Error("57014"); }) });
+    await expect(pagar(s, quebrado, "a@cliente.com")).rejects.toThrow("57014");
+    expect((await pagar(s, bancoComVinculo(), "b@cliente.com")).ok).toBe(true);
+    expect([...s.customers.values()]).toEqual([{ email: "b@cliente.com" }]);
+  });
+
+  it("sem substituir (e-mail do admin): preenche o vazio e não troca o que já existe", async () => {
+    const s = stripeComMemoria();
+    const banco = bancoComVinculo();
+    await pagar(s, banco, "admin@cliente.com", false);
+    await pagar(s, banco, "outro@cliente.com", false);
+    expect([...s.customers.values()]).toEqual([{ email: "admin@cliente.com" }]);
+  });
+
+  it("e-mail longo vai inteiro, nunca cortado", async () => {
+    const s = stripeComMemoria();
+    const longo = `${"a".repeat(60)}@${"b".repeat(60)}.${"c".repeat(60)}.${"d".repeat(60)}.com`;
+    await pagar(s, bancoComVinculo(), longo);
+    expect([...s.customers.values()]).toEqual([{ email: longo }]);
+  });
+
+  it("a Stripe recusou o e-mail: não abre a sessão (quem abriu o link daria o dele)", async () => {
+    const s = stripeComMemoria();
+    s.recusar();
+    expect(await pagar(s, bancoComVinculo(), "a@cliente.com")).toEqual({ ok: false, codigo: "provedor_indisponivel" });
+    expect(s.sessoes()).toBe(0);
+  });
+});
+
 describe("temPrecoEmDolar", () => {
   it("só com algum ciclo preenchido e positivo", () => {
     expect(temPrecoEmDolar(PLANO)).toBe(true);

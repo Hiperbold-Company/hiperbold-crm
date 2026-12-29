@@ -80,6 +80,33 @@ export async function emailDoAdminDaEmpresa(admin: SupabaseClient, orgId: string
   return (await emailsDosAdmins(admin, orgId, { semProvisorio: true, exceto: donos, estrito: true }))[0] ?? null;
 }
 
+/**
+ * Sugestões para o "E-mail de cobrança" do link de pagamento: os administradores da empresa com acesso e os
+ * convites de administrador ainda não aceitos nem revogados (os vencidos também: a pessoa é a mesma). Sem repetir e
+ * sem os donos da plataforma, inclusive o dono convidado por e-mail. LANÇA se qualquer leitura falhar.
+ */
+export async function sugestoesDeEmailDeCobranca(admin: SupabaseClient, orgId: string): Promise<string[]> {
+  const donosRes = await admin.from("platform_admins").select("user_id").is("revoked_at", null);
+  if (donosRes.error) throw new Error(`donos ilegíveis (${donosRes.error.code ?? "sem_codigo"})`);
+  const donos = ((donosRes.data ?? []) as Array<{ user_id: string }>).map((l) => l.user_id);
+  const [doAcesso, dosDonos, convitesRes] = await Promise.all([
+    emailsDosAdmins(admin, orgId, { semProvisorio: true, exceto: donos, estrito: true }),
+    emailsDe(admin, donos, true),
+    admin
+      .from("team_invites")
+      .select("email")
+      .eq("organization_id", orgId)
+      .eq("role", "admin")
+      .is("accepted_at", null)
+      .is("revoked_at", null)
+      .order("created_at"),
+  ]);
+  if (convitesRes.error) throw new Error(`convites ilegíveis (${convitesRes.error.code ?? "sem_codigo"})`);
+  const convidados = ((convitesRes.data ?? []) as Array<{ email: string }>).map((c) => c.email);
+  const fora = new Set(dosDonos.map((e) => e.trim().toLowerCase()));
+  return [...new Set([...doAcesso, ...convidados].map((e) => e.trim().toLowerCase()))].filter((e) => !fora.has(e));
+}
+
 async function enviarParaCada(
   para: readonly string[],
   email: { subject: string; html: string; text: string },

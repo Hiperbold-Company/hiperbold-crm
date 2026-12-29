@@ -3726,6 +3726,7 @@ export type Database = {
         Row: {
           created_at: string;
           criado_por: string;
+          email_cobranca: string | null;
           id: string;
           organization_id: string;
           revogado_em: string | null;
@@ -3736,6 +3737,7 @@ export type Database = {
         Insert: {
           created_at?: string;
           criado_por: string;
+          email_cobranca?: string | null;
           id?: string;
           organization_id: string;
           revogado_em?: string | null;
@@ -3745,6 +3747,7 @@ export type Database = {
         Update: {
           created_at?: string;
           criado_por?: string;
+          email_cobranca?: string | null;
           id?: string;
           organization_id?: string;
           revogado_em?: string | null;
@@ -18414,10 +18417,14 @@ export type Database = {
       fn_billing_limites_efetivos: { Args: { p_org: string }; Returns: Json };
       fn_billing_limites_validos: { Args: { l: Json; parcial: boolean }; Returns: boolean };
       fn_billing_link_de_pagamento_gerar: {
-        Args: { p_actor: string; p_hash: string; p_org: string };
+        Args: { p_actor: string; p_email?: string; p_hash: string; p_org: string };
         Returns: { link_criado_em: string; link_id: string; revogados: number }[];
       };
       fn_billing_link_de_pagamento_revogar: { Args: { p_actor: string; p_org: string }; Returns: number };
+      fn_billing_link_de_pagamento_trocar_email: {
+        Args: { p_email: string; p_org: string };
+        Returns: { link_id: string; mudou: boolean }[];
+      };
       fn_billing_livro_caixa_do_ciclo: { Args: { p_ciclo: string; p_org: string }; Returns: Json };
       fn_billing_margem_do_ciclo: { Args: { p_ciclo: string; p_org: string }; Returns: Json };
       fn_billing_modo_leitura: { Args: { p_org: string }; Returns: boolean };

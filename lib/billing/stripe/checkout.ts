@@ -8,7 +8,7 @@
  * assinatura, que só o servidor escreve; o webhook confere esse metadata
  * contra o customer gravado em `billing_stripe_clientes` ANTES da sessão.
  */
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
 import type { ModoDaChaveStripe } from "@/lib/stripe/comum";
 
@@ -200,10 +200,6 @@ export function assinaturaViva(c: ContratoParaStripe | null): boolean {
   return assinaturaVivaEmAlgumGateway(c);
 }
 
-function chaveDoEmail(customer: string, email: string): string {
-  return `hc-planos-cliente-email-${customer}-${createHash("sha256").update(email).digest("hex").slice(0, 16)}`;
-}
-
 export async function iniciarCheckoutStripe(
   deps: DependenciasDoCheckout,
   entrada: {
@@ -214,10 +210,12 @@ export async function iniciarCheckoutStripe(
     termosVersao: string;
     chave?: string;
     /**
-     * O e-mail do customer na Stripe (link de pagamento: o admin mais antigo da EMPRESA, nunca o de quem abriu o
-     * link). Ausente, segue como o "Assinar": a Stripe pede no Checkout.
+     * O e-mail do customer na Stripe (link de pagamento: o de cobrança do link ou o do admin mais antigo da
+     * EMPRESA, nunca o de quem abriu o link). Ausente, segue como o "Assinar": a Stripe pede no Checkout.
      */
     email?: string | null;
+    /** `true`: troca o e-mail que a Stripe já tiver. Senão, só preenche o customer que não tem nenhum. */
+    substituirEmail?: boolean;
   },
 ): Promise<ResultadoDoCheckout> {
   const urls = urlsDeVoltaDaStripe(deps.urlDoApp, deps.origem);
@@ -243,22 +241,19 @@ export async function iniciarCheckoutStripe(
   }
 
   try {
-    const email = entrada.email ?? null;
     let customer = await deps.db.lerCliente(entrada.organizationId, deps.modo);
     if (!customer) {
       const criado = await deps.cliente.criarCliente(
-        { organizationId: entrada.organizationId, nome: await deps.db.nomeDaOrganizacao(entrada.organizationId), email },
-        // Determinística: dois cliques simultâneos não criam dois customers na Stripe. Com e-mail o corpo muda, e
-        // a Stripe recusa a mesma chave com outro corpo: o sufixo separa as duas formas.
-        `hc-planos-cliente-${deps.modo}-${entrada.organizationId}${email ? "-com-email" : ""}`,
+        { organizationId: entrada.organizationId, nome: await deps.db.nomeDaOrganizacao(entrada.organizationId) },
+        // Determinística: dois cliques simultâneos não criam dois customers na Stripe. O e-mail fica FORA da criação:
+        // com ele o corpo mudaria a cada troca, e a Stripe recusa a mesma chave com outro corpo.
+        `hc-planos-cliente-${deps.modo}-${entrada.organizationId}`,
       );
       customer = await deps.db.vincularCliente(entrada.organizationId, deps.modo, criado, entrada.actorId);
-      if (customer !== criado && email && deps.cliente.definirEmailDoCliente) {
-        await deps.cliente.definirEmailDoCliente(customer, email, chaveDoEmail(customer, email));
-      }
-    } else if (email && deps.cliente.definirEmailDoCliente) {
-      // Customer criado antes (pelo "Assinar", sem e-mail): o Checkout pediria o e-mail a quem abriu o link.
-      await deps.cliente.definirEmailDoCliente(customer, email, chaveDoEmail(customer, email));
+    }
+    // Antes da sessão: sem e-mail no customer, o Checkout o pediria a quem abriu o link. Falhou, não abre a sessão.
+    if (entrada.email) {
+      await deps.cliente.definirEmailDoCliente(customer, entrada.email, { substituir: entrada.substituirEmail ?? false });
     }
 
     const validade = validadeDaSessao((deps.agora ?? (() => new Date()))());
