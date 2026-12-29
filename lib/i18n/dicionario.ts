@@ -53,6 +53,7 @@ export const DICIONARIO: Traducoes = {
   "Pagamento indisponível por este link": { es: "Pago no disponible por este enlace", en: "Payment unavailable through this link" },
   "A assinatura desta empresa é feita em Meu plano, pelo administrador.": { es: "La suscripción de esta empresa la hace el administrador en Mi plan.", en: "This company's subscription is handled by the administrator in My plan." },
   "Fale com o suporte para assinar.": { es: "Habla con soporte para suscribirte.", en: "Contact support to subscribe." },
+  "Aceitamos só cartões Visa e Mastercard, de crédito ou débito.": { es: "Solo aceptamos tarjetas Visa y Mastercard, de crédito o débito.", en: "We accept Visa and Mastercard only, credit or debit." },
   "O pagamento é feito na página segura da Stripe.": { es: "El pago se hace en la página segura de Stripe.", en: "Payment is made on Stripe's secure page." },
   "Pagamento não concluído": { es: "Pago no completado", en: "Payment not completed" },
   "Pagamento recebido": { es: "Pago recibido", en: "Payment received" },

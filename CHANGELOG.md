@@ -13,6 +13,7 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 ### Adicionado
 
 - **Escolha o e-mail de cobrança no link de pagamento** No painel do administrador da plataforma, na aba Plano da empresa, o link de pagamento da Stripe agora tem o campo "E-mail de cobrança". O cliente consegue pagar pelo link mesmo sem ter aceitado o convite de administrador. A tela sugere os e-mails dos administradores e dos convidados, e dá para trocar o e-mail depois sem gerar outro link. Se a empresa já tem cadastro na Stripe, a troca atualiza o e-mail lá também.
+- **Aviso de bandeiras aceitas antes de pagar pela Stripe** O link de pagamento, a tela Assinar e a página da Stripe agora dizem que só são aceitos cartões Visa e Mastercard, de crédito ou débito.
 
 ## [2.36.2] — 2026-12-29
 

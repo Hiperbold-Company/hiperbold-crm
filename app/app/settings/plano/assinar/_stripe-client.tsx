@@ -209,6 +209,9 @@ export function AssinarPelaStripeClient(
               </Card>
             ))}
           </div>
+          <p className="text-sm font-medium" data-testid="bandeiras-aceitas">
+            {t("Aceitamos só cartões Visa e Mastercard, de crédito ou débito.")}
+          </p>
           <p className="text-xs text-muted-foreground">
             {t("Você termina o pagamento na página segura da Stripe e volta para cá.")}
           </p>

@@ -121,6 +121,9 @@ export default async function PagarPeloLinkPage({
                 </a>
               </span>
             </label>
+            <p className="font-medium" data-testid="bandeiras-aceitas">
+              {t("Aceitamos só cartões Visa e Mastercard, de crédito ou débito.")}
+            </p>
             <Button type="submit" className="w-full" data-testid="pagar">
               {t("Pagar")}
             </Button>

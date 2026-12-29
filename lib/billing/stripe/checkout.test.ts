@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { STRIPE_VERSION } from "@/lib/stripe/comum";
 
 import {
+  AVISO_DE_BANDEIRAS,
   corpoDaSessaoDeCheckout,
   iniciarCheckoutStripe,
   temPrecoEmDolar,
@@ -60,6 +61,7 @@ describe("corpoDaSessaoDeCheckout", () => {
       customer: "cus_abc",
       billing_address_collection: "required",
       allow_promotion_codes: true,
+      custom_text: { submit: { message: AVISO_DE_BANDEIRAS } },
       line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: 49000, recurring: { interval: "year", interval_count: 1 } } }],
       metadata: { organization_id: ORG, plan_id: PLANO.id, ciclo: "yearly" },
       subscription_data: { metadata: { organization_id: ORG, plan_id: PLANO.id, ciclo: "yearly" } },

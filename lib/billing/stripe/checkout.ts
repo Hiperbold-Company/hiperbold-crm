@@ -82,6 +82,12 @@ export function validadeDaSessao(agora: Date): { janela: number; expiraEm: numbe
   return { janela, expiraEm: (janela + 1) * JANELA_DA_SESSAO_S + VALIDADE_MINIMA_DA_SESSAO_S };
 }
 
+/**
+ * A conta da Stripe é do Brasil, e nela só passam Visa e Mastercard, emitidos em qualquer país (Amex e Discover
+ * são recusados). Em inglês porque o Checkout abre em `locale: "en"`. As telas do CRM dizem o mesmo antes.
+ */
+export const AVISO_DE_BANDEIRAS = "We accept Visa and Mastercard only (credit or debit). American Express and Discover are not accepted.";
+
 /** O corpo do POST /checkout/sessions. Função pura, testada direto. */
 export function corpoDaSessaoDeCheckout(e: EntradaDaSessao): Record<string, unknown> {
   const metadata = {
@@ -112,6 +118,7 @@ export function corpoDaSessaoDeCheckout(e: EntradaDaSessao): Record<string, unkn
     billing_address_collection: "required",
     customer_update: { address: "auto", name: "auto" },
     locale: "en",
+    custom_text: { submit: { message: AVISO_DE_BANDEIRAS } },
     success_url: e.urlDeSucesso,
     cancel_url: e.urlDeCancelamento,
     expires_at: e.expiraEm,
