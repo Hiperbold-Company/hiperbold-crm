@@ -44,6 +44,8 @@
  * varrendo TODOS os negócios e chamando `fn_can_view_lead` em cada um: 2,7 s para
  * 9 atividades e, às vezes, o statement_timeout de 8 s. Se a policy de atividades
  * ganhar uma condição própria (por tipo, por autor), esta rota TEM de repeti-la.
+ * A policy restritiva de MFA (`sessao_com_prova_de_mfa`) também valia nessa leitura;
+ * aqui quem a cobre é o `requireRole`, que não pode sair desta rota.
  *
  * No escopo contato os ids são os negócios do contato que a sessão enxerga: em
  * visibilidade `own` o negócio de outro dono não entra. O critério é o contato DO
