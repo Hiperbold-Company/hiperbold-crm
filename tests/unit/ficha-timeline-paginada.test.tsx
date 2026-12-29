@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { piorStatus, useLeadTimeline } from "@/hooks/leads/useLeadTimeline";
+import { chaveDaTimeline, piorStatus, useLeadTimeline } from "@/hooks/leads/useLeadTimeline";
 
 /**
  * A timeline da ficha PAGINA: a primeira página não é a história inteira, e o
@@ -37,8 +37,10 @@ function tresPaginas() {
   });
 }
 
-function monta(contactId: string | null = CONTATO) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function monta(
+  contactId: string | null = CONTATO,
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   );
@@ -107,6 +109,21 @@ describe("paginação da timeline da ficha", () => {
       await result.current.revelarEvento("a1");
     });
     expect(get).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("atualização que falha com a lista já carregada", () => {
+  it("isError fica verdadeiro e os itens continuam (é o caso que a tela não pode tratar como vazio)", async () => {
+    tresPaginas();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = monta(CONTATO, qc);
+    await waitFor(() => expect(result.current.itens).toHaveLength(2));
+    get.mockRejectedValue(new Error("500"));
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: chaveDaTimeline(LEAD) });
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.itens.map((i) => i.id)).toEqual(["a1", "a2"]);
   });
 });
 

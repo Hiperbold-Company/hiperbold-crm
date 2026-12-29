@@ -7633,6 +7633,7 @@
   "Não consegui carregar a configuração de IA": "Couldn't load the AI configuration",
   "Não consegui carregar a fila de ligações.": "I couldn't load the call queue.",
   "Não consegui carregar a linha do tempo. Tente de novo em instantes.": "I couldn't load the timeline. Try again in a moment.",
+  "Não consegui atualizar o histórico agora. Pode faltar algo recente nesta lista.": "I couldn't update the history right now. Something recent may be missing from this list.",
   "Não consegui carregar a lista de modelos. Digite o identificador abaixo.": "Couldn't load the model list. Enter the identifier below.",
   "Não consegui carregar a meta do mês — isto é uma falha de leitura, não a ausência de meta.": "I couldn't load this month's goal — this is a read failure, not a missing goal.",
   "Não consegui carregar as automações agora. Recarregue a página; se continuar, avise quem cuida da instalação.": "I couldn't load the automations right now. Reload the page; if it continues, let whoever manages the installation know.",

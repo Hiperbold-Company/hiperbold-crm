@@ -13763,6 +13763,9 @@ export const DICIONARIO: Traducoes = {
   "Não consegui carregar a linha do tempo. Tente de novo em instantes.": {
     es: "No pude cargar la línea de tiempo. Intenta de nuevo en unos instantes.",
   },
+  "Não consegui atualizar o histórico agora. Pode faltar algo recente nesta lista.": {
+    es: "No pude actualizar el historial ahora. Puede faltar algo reciente en esta lista.",
+  },
   "Nada aconteceu com este negócio ainda.": { es: "Todavía no ha pasado nada con este negocio." },
   "Informe o motivo. Essa informação ajuda a melhorar o funil.": {
     es: "Indica el motivo. Esta información ayuda a mejorar el embudo.",

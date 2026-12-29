@@ -120,6 +120,30 @@ describe("evento manual na linha do tempo", () => {
   });
 });
 
+describe("falha de leitura na linha do tempo", () => {
+  const base = { leadId: LEAD, chegouAoVivo: new Set<string>(), isLoading: false, isError: true };
+  const MENSAGEM_CHEIA = /Não consegui carregar a linha do tempo/;
+
+  it("com itens na tela, a lista CONTINUA e um aviso diz que não atualizou", () => {
+    render(<LeadTimeline {...base} itens={[item({ id: "a" })]} temMais aoCarregarMais={vi.fn()} />);
+    expect(screen.getByText("Movido de Novo para Proposta")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Não consegui atualizar o histórico agora");
+    expect(screen.getByRole("button", { name: "Carregar mais" })).toBeInTheDocument();
+    expect(screen.queryByText(MENSAGEM_CHEIA)).not.toBeInTheDocument();
+  });
+
+  it("sem itens, a falha continua dizendo que não carregou, e não que nada aconteceu", () => {
+    render(<LeadTimeline {...base} itens={[]} />);
+    expect(screen.getByText(MENSAGEM_CHEIA)).toBeInTheDocument();
+    expect(screen.queryByText(/Nada aconteceu/)).not.toBeInTheDocument();
+  });
+
+  it("sem falha não há aviso", () => {
+    render(<LeadTimeline {...base} isError={false} itens={[item({ id: "a" })]} />);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+});
+
 describe("Carregar mais e registro retroativo na linha", () => {
   const base = { leadId: LEAD, chegouAoVivo: new Set<string>(), isLoading: false, isError: false };
 
