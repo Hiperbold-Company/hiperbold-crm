@@ -176,7 +176,11 @@ export function LeadTimeline({
   // TRÊS estados, não dois: "não consegui ler" é diferente de "não há nada".
   // Transformar erro em lista vazia diria ao usuário que o lead não tem
   // história, quando o que houve foi uma falha de leitura.
-  if (isError) {
+  //
+  // Só SEM itens: no react-query `isError` também fica verdadeiro quando uma
+  // ATUALIZAÇÃO falha com a lista já na tela, e trocar a lista pela mensagem
+  // esconderia o histórico (e o evento que a pessoa acabou de registrar).
+  if (isError && itens.length === 0) {
     return (
       <p className="py-4 text-xs text-warning-fg">
         {t("Não consegui carregar a linha do tempo. Tente de novo em instantes.")}
@@ -193,6 +197,11 @@ export function LeadTimeline({
 
   return (
     <div>
+    {isError && (
+      <p role="status" className="pb-2 text-2xs text-warning-fg">
+        {t("Não consegui atualizar o histórico agora. Pode faltar algo recente nesta lista.")}
+      </p>
+    )}
     <ul className="border-l border-border pl-3">
       {blocos.map((b, i) => {
         if (b.tipo === "item") {

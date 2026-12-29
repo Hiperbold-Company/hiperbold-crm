@@ -65,6 +65,10 @@ export async function POST(request: Request, contexto: { params: Promise<{ token
     }
     if (r.tipo === "termos") return para(`${pagina}?erro=termos`);
     if (r.tipo === "limitado") return para(`${pagina}?erro=limitado`);
+    if (r.tipo === "sem_admin") {
+      logger.warn("pagar_link_sem_admin", { requestId, organization_id: r.organizationId });
+      return para(`${pagina}?erro=sem_admin`);
+    }
     if (r.tipo === "recusado") {
       // Assinatura viva ou período pago: a página já mostra "Assinatura em dia" na volta.
       if (r.codigo === "assinatura_ativa" || r.codigo === "periodo_ou_cobranca_em_aberto") return para(pagina);

@@ -8,6 +8,14 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.36.2] — 2026-12-29
+
+### Corrigido
+
+- **O histórico do negócio abre rápido também em empresas grandes** Em empresas com muitos negócios, o histórico da ficha podia demorar vários segundos ou nem abrir para quem só vê os próprios negócios. Agora ele abre rápido, e cada pessoa continua vendo só o que já podia ver. Se uma atualização falhar com o histórico aberto, a lista continua na tela com um aviso, em vez de sumir. Não é preciso mudar nada para atualizar.
+
+- **O link de pagamento explica quando ainda não está liberado** Quando a empresa ainda não tinha um administrador com acesso, o link de pagamento pedia para tentar de novo, e nunca funcionava. Agora a página avisa que o pagamento ainda não está liberado, e a aba Plano do painel da plataforma mostra o motivo: alguém da empresa precisa aceitar o convite de administrador. Não é preciso mudar nada para atualizar.
+
 ## [2.36.1] — 2026-12-28
 
 ### Corrigido
@@ -16512,7 +16520,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.36.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.36.2...HEAD
+[2.36.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.36.1...v2.36.2
 [2.36.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.36.0...v2.36.1
 [2.36.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.9...v2.36.0
 [2.35.9]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.8...v2.35.9

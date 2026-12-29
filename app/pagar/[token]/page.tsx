@@ -108,6 +108,9 @@ export default async function PagarPeloLinkPage({
             {erro === "falhou" && (
               <p className="text-destructive">{t("Não conseguimos iniciar o pagamento. Tente de novo em instantes.")}</p>
             )}
+            {erro === "sem_admin" && (
+              <p className="text-destructive">{t("O pagamento ainda não está liberado para esta empresa. Avise quem enviou este link.")}</p>
+            )}
             {erro === "limitado" && <p className="text-destructive">{t("Muitas tentativas seguidas. Aguarde um minuto e tente de novo.")}</p>}
             <label className="flex items-start gap-2">
               <input type="checkbox" name="termos" value={termosDoPais(estado.pais).versao} required className="mt-1" />

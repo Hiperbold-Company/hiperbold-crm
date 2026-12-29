@@ -19,6 +19,7 @@ import { livroCaixaDoCiclo } from "@/lib/billing/tokens/livro-caixa-do-ciclo";
 import { painelDeMargem } from "@/lib/billing/tokens/margem";
 import { saldoDaOrganizacao } from "@/lib/billing/tokens/saldo-da-organizacao";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { emailDoAdminDaEmpresa } from "@/lib/cobranca/emails";
 import { provedorDaOrganizacao } from "@/lib/billing/stripe/db-supabase";
 import { cobrancaDoSeletor } from "@/lib/billing/planos/preco-no-seletor";
 import { PERFIS_DO_PAIS } from "@/lib/legal/perfil-do-pais";
@@ -165,6 +166,19 @@ export default async function TenantPlanoPage({ params }: TenantPlanoPageProps) 
     log.error("alarme_planos_leitura", {
       organization_id: id,
       etapa: "link_de_pagamento",
+      error: (err instanceof Error ? err.message : String(err)).slice(0, 300),
+    });
+  }
+
+  // O "Pagar" do link exige um admin da empresa com e-mail. Só o booleano vai para a tela, nunca o e-mail;
+  // falha de leitura só esconde o aviso.
+  let semAdmin = false;
+  try {
+    semAdmin = (await emailDoAdminDaEmpresa(admin, id)) === null;
+  } catch (err) {
+    log.error("alarme_planos_leitura", {
+      organization_id: id,
+      etapa: "admin_da_empresa_para_o_link",
       error: (err instanceof Error ? err.message : String(err)).slice(0, 300),
     });
   }
@@ -330,6 +344,7 @@ export default async function TenantPlanoPage({ params }: TenantPlanoPageProps) 
           leituraFalhou={leituraDoLinkFalhou}
           provedor={provedorRes?.provedor ?? null}
           podeEscrever={platformAdmin.scope === "full"}
+          semAdmin={semAdmin}
         />
       }
     />

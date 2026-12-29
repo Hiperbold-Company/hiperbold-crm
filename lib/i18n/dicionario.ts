@@ -13763,6 +13763,9 @@ export const DICIONARIO: Traducoes = {
   "Não consegui carregar a linha do tempo. Tente de novo em instantes.": {
     es: "No pude cargar la línea de tiempo. Intenta de nuevo en unos instantes.",
   },
+  "Não consegui atualizar o histórico agora. Pode faltar algo recente nesta lista.": {
+    es: "No pude actualizar el historial ahora. Puede faltar algo reciente en esta lista.",
+  },
   "Nada aconteceu com este negócio ainda.": { es: "Todavía no ha pasado nada con este negocio." },
   "Informe o motivo. Essa informação ajuda a melhorar o funil.": {
     es: "Indica el motivo. Esta información ayuda a mejorar el embudo.",
@@ -27630,6 +27633,8 @@ export const DICIONARIO: Traducoes = {
   "Indo para a Stripe…": { es: "Yendo a Stripe…" },
   "Não conseguimos abrir o portal de pagamento. Tente de novo em instantes.": { es: "No pudimos abrir el portal de pago. Inténtalo de nuevo en un momento." },
   "Não conseguimos iniciar o pagamento. Tente de novo em instantes.": { es: "No pudimos iniciar el pago. Inténtalo de nuevo en un momento." },
+  "O pagamento ainda não está liberado para esta empresa. Avise quem enviou este link.": { es: "El pago todavía no está habilitado para esta empresa. Avise a quien le envió este enlace." },
+  "Esta empresa ainda não tem um administrador com acesso. O pagamento pelo link só funciona depois que alguém da empresa aceitar o convite de administrador.": { es: "Esta empresa todavía no tiene un administrador con acceso. El pago por el enlace solo funciona después de que alguien de la empresa acepte la invitación de administrador." },
   "Não foi possível gravar o preço agora.": { es: "No fue posible guardar el precio ahora." },
   "O pagamento on-line ainda não está disponível. Fale com o suporte para assinar.": { es: "El pago en línea todavía no está disponible. Habla con soporte para suscribirte." },
   "Pagamento cancelado. Nada foi cobrado.": { es: "Pago cancelado. No se cobró nada." },

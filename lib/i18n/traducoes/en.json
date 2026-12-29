@@ -7633,6 +7633,7 @@
   "Não consegui carregar a configuração de IA": "Couldn't load the AI configuration",
   "Não consegui carregar a fila de ligações.": "I couldn't load the call queue.",
   "Não consegui carregar a linha do tempo. Tente de novo em instantes.": "I couldn't load the timeline. Try again in a moment.",
+  "Não consegui atualizar o histórico agora. Pode faltar algo recente nesta lista.": "I couldn't update the history right now. Something recent may be missing from this list.",
   "Não consegui carregar a lista de modelos. Digite o identificador abaixo.": "Couldn't load the model list. Enter the identifier below.",
   "Não consegui carregar a meta do mês — isto é uma falha de leitura, não a ausência de meta.": "I couldn't load this month's goal — this is a read failure, not a missing goal.",
   "Não consegui carregar as automações agora. Recarregue a página; se continuar, avise quem cuida da instalação.": "I couldn't load the automations right now. Reload the page; if it continues, let whoever manages the installation know.",
@@ -16933,5 +16934,7 @@
   "abaixo do padrão": "below the default",
   "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão vale a partir de {data}.": "We updated our Privacy Policy to explain which Google Calendar data the CRM stores. The new version takes effect on {data}.",
   "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão já está valendo.": "We updated our Privacy Policy to explain which Google Calendar data the CRM stores. The new version is now in effect.",
-  "Ler a Política de Privacidade": "Read the Privacy Policy"
+  "Ler a Política de Privacidade": "Read the Privacy Policy",
+  "O pagamento ainda não está liberado para esta empresa. Avise quem enviou este link.": "Payment isn't enabled for this company yet. Let whoever sent you this link know.",
+  "Esta empresa ainda não tem um administrador com acesso. O pagamento pelo link só funciona depois que alguém da empresa aceitar o convite de administrador.": "This company doesn't have an administrator with access yet. Payment through the link only works after someone from the company accepts the administrator invitation."
 }

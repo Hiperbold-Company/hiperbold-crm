@@ -304,12 +304,16 @@ describe("pagarPeloLink (o botão Pagar)", () => {
     expect(porOrg.fetch).not.toHaveBeenCalled();
   });
 
-  it("sem e-mail de admin (ou leitura que falha): falha fechada, sem Stripe", async () => {
-    for (const email of [async () => null, async () => { throw new Error("x"); }]) {
-      const { pagar, fetch } = montar({ email });
-      expect(await pagar(CODIGO)).toEqual({ tipo: "recusado", codigo: "erro_interno" });
-      expect(fetch).not.toHaveBeenCalled();
-    }
+  it("empresa sem admin com e-mail: sem_admin, sem Stripe", async () => {
+    const { pagar, fetch } = montar({ email: async () => null });
+    expect(await pagar(CODIGO)).toEqual({ tipo: "sem_admin", organizationId: ORG });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("leitura do e-mail do admin que falha: erro_interno, sem Stripe", async () => {
+    const { pagar, fetch } = montar({ email: async () => { throw new Error("x"); } });
+    expect(await pagar(CODIGO)).toEqual({ tipo: "recusado", codigo: "erro_interno" });
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("o link de uma empresa nunca cobra outra: a organização do checkout é a do hash", async () => {
