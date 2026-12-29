@@ -67,8 +67,8 @@ export async function emailsDosAdmins(
 
 /**
  * O e-mail do cliente da empresa no provedor quando quem gera o link é o dono
- * (D-15): fica gravado no cliente para sempre, então nunca o de um dono da
- * instalação. O filtro de provisório não basta: o vínculo de quem criou a
+ * (D-15). Escolha automática, então nunca o de um dono da instalação (no link da
+ * Stripe ele só vale digitado à mão no "E-mail de cobrança"). O filtro de provisório não basta: o vínculo de quem criou a
  * empresa antes da migration 0237 ficou `provisional_until_handover = false`
  * (sem expurgo retroativo) e sobrevive ao aceite do convite, ativo e mais antigo
  * que o do cliente. Os avisos (`enviarAvisoAosAdmins`) seguem chegando a ele.
@@ -83,7 +83,7 @@ export async function emailDoAdminDaEmpresa(admin: SupabaseClient, orgId: string
 /**
  * Sugestões para o "E-mail de cobrança" do link de pagamento: os administradores da empresa com acesso e os
  * convites de administrador ainda não aceitos nem revogados (os vencidos também: a pessoa é a mesma). Sem repetir e
- * sem os donos da plataforma, inclusive o dono convidado por e-mail. LANÇA se qualquer leitura falhar.
+ * sem os donos da plataforma, inclusive o dono convidado por e-mail (o deles só vale digitado à mão). LANÇA se qualquer leitura falhar.
  */
 export async function sugestoesDeEmailDeCobranca(admin: SupabaseClient, orgId: string): Promise<string[]> {
   const donosRes = await admin.from("platform_admins").select("user_id").is("revoked_at", null);

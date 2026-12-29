@@ -63,6 +63,7 @@ export function LinkDePagamentoDoPlano({
   // Com link vivo, o e-mail dele. Sem link, só preenche quando não há dúvida: com várias sugestões a pessoa escolhe.
   const [email, setEmail] = useState(emailDeCobranca ?? (!ativoDesde && sugestoesDeEmail.length === 1 ? sugestoesDeEmail[0]! : ""));
   const [emailInvalido, setEmailInvalido] = useState(false);
+  const [stripeFalhou, setStripeFalhou] = useState(false);
   const campoDoEmail = useRef<HTMLInputElement>(null);
 
   function mudarEmail(valor: string) {
@@ -91,6 +92,7 @@ export function LinkDePagamentoDoPlano({
       setDesde(r.criadoEm);
       setEmail(conferido);
       setEmailSalvo(conferido);
+      setStripeFalhou(false);
     });
   }
 
@@ -105,6 +107,8 @@ export function LinkDePagamentoDoPlano({
       }
       setEmail(r.email);
       setEmailSalvo(r.email);
+      setStripeFalhou(r.stripeFalhou);
+      if (r.stripeFalhou) return;
       toast.success(t("E-mail de cobrança salvo. O link continua o mesmo."));
     });
   }
@@ -119,6 +123,7 @@ export function LinkDePagamentoDoPlano({
       setLinkNovo(null);
       setDesde(null);
       setEmailSalvo(null);
+      setStripeFalhou(false);
       toast.success(t("Link revogado. Quem tiver o endereço antigo não consegue mais pagar por ele."));
     });
   }
@@ -190,7 +195,8 @@ export function LinkDePagamentoDoPlano({
                     <Button
                       size="sm"
                       variant="outline"
-                      disabled={pendente || email.trim().toLowerCase() === (emailSalvo ?? "")}
+                      // Clicável mesmo sem mudança: salvar de novo repete a Stripe que falhou antes, inclusive após recarregar.
+                      disabled={pendente}
                       onClick={salvarEmail}
                       data-testid="salvar-email-de-cobranca"
                     >
@@ -198,6 +204,11 @@ export function LinkDePagamentoDoPlano({
                     </Button>
                   )}
                 </div>
+                {stripeFalhou && (
+                  <p role="alert" className="text-xs text-warning-fg" data-testid="email-sem-stripe">
+                    {t('O e-mail foi salvo no link, mas a Stripe não foi atualizada. Clique em "Salvar e-mail" de novo.')}
+                  </p>
+                )}
                 {emailInvalido && (
                   <p id="email-de-cobranca-erro" role="alert" className="text-xs text-destructive">
                     {t("Informe um e-mail válido.")}

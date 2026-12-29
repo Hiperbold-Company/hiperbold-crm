@@ -13328,6 +13328,7 @@
   "O pagamento ainda não está liberado para esta empresa. Avise quem enviou este link.": "Bu şirket için ödeme henüz açık değil. Bu bağlantıyı size gönderen kişiye haber verin.",
   "Esta empresa ainda não tem um administrador com acesso. Informe o e-mail de cobrança para o cliente conseguir pagar pelo link sem aceitar o convite.": "Bu şirketin henüz erişimi olan bir yöneticisi yok. Müşterinin daveti kabul etmeden bağlantı üzerinden ödeyebilmesi için fatura e-postasını girin.",
   "E-mail de cobrança": "Fatura e-postası",
+  "O e-mail foi salvo no link, mas a Stripe não foi atualizada. Clique em \"Salvar e-mail\" de novo.": "E-posta bağlantıya kaydedildi ancak Stripe güncellenmedi. \"E-postayı kaydet\"e yeniden tıklayın.",
   "E-mail de cobrança salvo. O link continua o mesmo.": "Fatura e-postası kaydedildi. Bağlantı aynı kalıyor.",
   "Sugestões de e-mail": "E-posta önerileri",
   "É o e-mail do cadastro do cliente na Stripe. O cliente não precisa ter aceitado o convite.": "Müşterinin Stripe kaydındaki e-postadır. Müşterinin daveti kabul etmiş olması gerekmez.",

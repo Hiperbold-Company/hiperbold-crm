@@ -159,11 +159,11 @@ export interface ClienteStripePlanos {
   criarCliente(dados: { organizationId: string; nome: string }, chaveDeIdempotencia: string): Promise<string>;
   /**
    * Grava o e-mail no customer, lendo antes o que ele tem (`GET /customers/{id}`). Por padrão só preenche o vazio;
-   * com `substituir`, troca o que for diferente. Só o link de pagamento usa, para o Checkout não pedir (e gravar)
+   * com `substituir`, troca o que for diferente. Devolve se gravou. Só o link de pagamento usa, para o Checkout não pedir (e gravar)
    * o e-mail de quem abriu o link. Cada gravação leva chave de idempotência nova: uma chave por e-mail faria a
    * Stripe devolver a resposta guardada (24 h) na volta a um e-mail anterior, sem gravar nada.
    */
-  definirEmailDoCliente(customer: string, email: string, opcoes: { substituir: boolean }): Promise<void>;
+  definirEmailDoCliente(customer: string, email: string, opcoes: { substituir: boolean }): Promise<boolean>;
   criarSessaoDeCheckout(corpo: Record<string, unknown>, chaveDeIdempotencia: string): Promise<{ id: string; url: string }>;
   criarSessaoDoPortal(customer: string, urlDeVolta: string): Promise<string>;
   lerAssinatura(id: string, opcoes?: OpcoesDaChamadaStripe): Promise<AssinaturaDaStripe>;
@@ -284,9 +284,10 @@ export function criarClienteStripePlanos(dep: DependenciasDoClienteStripe): Clie
       if (!/^cus_[A-Za-z0-9]{1,64}$/.test(customer)) throw new ErroDaStripePlanos(null, "customer_invalido", false);
       const atual = ler(comEmail, await chamar("GET", `/customers/${customer}`));
       const gravado = atual.email?.trim().toLowerCase() ?? "";
-      if (gravado !== "" && (!substituir || gravado === email.trim().toLowerCase())) return;
+      if (gravado !== "" && (!substituir || gravado === email.trim().toLowerCase())) return false;
       // Inteiro, nunca cortado: e-mail cortado é o endereço de outra pessoa.
       ler(comId, await chamar("POST", `/customers/${customer}`, { email }));
+      return true;
     },
     async criarSessaoDeCheckout(corpo, chaveDeIdempotencia) {
       const r = ler(sessao, await chamar("POST", "/checkout/sessions", corpo, chaveDeIdempotencia));

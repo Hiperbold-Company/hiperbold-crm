@@ -12,8 +12,9 @@
  * - Código malformado, desconhecido e revogado dão a MESMA resposta (`invalido`): o link não enumera.
  * - O limite por IP vem ANTES de qualquer leitura.
  * - O e-mail do customer é o de cobrança, escolhido no painel e gravado no link (1319); sem ele, o do admin mais
- *   antigo da EMPRESA (`emailDoAdmin`). Nunca o de quem abriu o link nem o da plataforma. Sem conseguir lê-lo, a
- *   compra não segue (falha fechada); sem nenhum dos dois é `sem_admin`, porque tentar de novo não resolve.
+ *   antigo da EMPRESA (`emailDoAdmin`). Nunca o de quem abriu o link. O de um dono da plataforma não é escolhido
+ *   sozinho nem sugerido, mas vale se alguém o digitar no painel. Sem conseguir lê-lo, a compra não segue (falha
+ *   fechada); sem nenhum dos dois é `sem_admin`, porque tentar de novo não resolve.
  * - O código e o hash nunca vão para log, auditoria nem para a Stripe.
  *
  * Só a Stripe por enquanto: a compra do Asaas exige CPF/CNPJ, endereço e forma de pagamento do pagador

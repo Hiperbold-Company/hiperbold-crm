@@ -16938,6 +16938,7 @@
   "O pagamento ainda não está liberado para esta empresa. Avise quem enviou este link.": "Payment isn't enabled for this company yet. Let whoever sent you this link know.",
   "Esta empresa ainda não tem um administrador com acesso. Informe o e-mail de cobrança para o cliente conseguir pagar pelo link sem aceitar o convite.": "This company doesn't have an administrator with access yet. Enter the billing email so the customer can pay through the link without accepting the invitation.",
   "E-mail de cobrança": "Billing email",
+  "O e-mail foi salvo no link, mas a Stripe não foi atualizada. Clique em \"Salvar e-mail\" de novo.": "The email was saved on the link, but Stripe wasn't updated. Click \"Save email\" again.",
   "E-mail de cobrança salvo. O link continua o mesmo.": "Billing email saved. The link stays the same.",
   "Sugestões de e-mail": "Email suggestions",
   "É o e-mail do cadastro do cliente na Stripe. O cliente não precisa ter aceitado o convite.": "This is the customer's email on Stripe. The customer doesn't need to have accepted the invitation.",

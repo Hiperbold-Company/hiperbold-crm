@@ -27,7 +27,8 @@ export interface StripeParaExpirar {
   modo: ModoDaChaveStripe;
 }
 
-async function stripeDaInstalacao(): Promise<StripeParaExpirar | null> {
+/** O cliente e o modo pela chave da instalação, mesmo com a venda desligada; `null` sem chave válida. */
+export async function stripeDaInstalacao(): Promise<StripeParaExpirar | null> {
   // Import tardio: `./config` lê `@/lib/env`, e este módulo está no grafo do worker. Só carrega com sessão aberta.
   const { configDaChaveStripePlanos } = await import("./config");
   const config = configDaChaveStripePlanos();

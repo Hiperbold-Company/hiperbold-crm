@@ -19,6 +19,9 @@ import { escritaDeAdminOuRecusa } from "@/lib/auth/escritaDeAdminOuRecusa";
 import { MENSAGEM_DA_RECUSA_DE_ESCRITA } from "@/lib/auth/recusa-de-escrita-de-admin";
 import { gerarLinkDePagamento, revogarLinkDePagamento, trocarEmailDoLinkDePagamento } from "@/lib/billing/link-de-pagamento/db-supabase";
 import { emailDeCobranca } from "@/lib/billing/link-de-pagamento/email";
+import { codigoDoErro } from "@/lib/billing/stripe/checkout";
+import { clienteStripeDaOrganizacao } from "@/lib/billing/stripe/db-supabase";
+import { stripeDaInstalacao } from "@/lib/billing/stripe/expirar-checkout";
 import { env } from "@/lib/env";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 import { logger } from "@/lib/logger";
@@ -31,7 +34,7 @@ export type ResultadoDoLinkDePagamento =
   | { ok: true; link: string; criadoEm: string }
   | { ok: false; error: string };
 
-export type ResultadoDaTrocaDeEmail = { ok: true; email: string } | { ok: false; error: string };
+export type ResultadoDaTrocaDeEmail = { ok: true; email: string; stripeFalhou: boolean } | { ok: false; error: string };
 
 export type ResultadoDaRevogacao = { ok: true; revogados: number } | { ok: false; error: string };
 
@@ -88,22 +91,44 @@ export async function gerarLinkDePagamentoDaEmpresa(input: { organizationId: str
   return { ok: true, link: `${base}/pagar/${gerado.codigo}`, criadoEm: gerado.criadoEm };
 }
 
-/** Troca o e-mail de cobrança do link vivo: o endereço que o cliente já recebeu continua valendo. */
+/**
+ * Leva o e-mail ao customer que a empresa JÁ tem na Stripe (quem já assina não passa de novo pelo "Pagar"). Nunca
+ * cria customer. A falha não desfaz o link: a tela avisa e salvar de novo repete só esta parte.
+ */
+async function levarEmailAoCustomer(
+  admin: ReturnType<typeof createAdminClient>,
+  orgId: string,
+  email: string,
+): Promise<"alterada" | "sem_mudanca" | "falhou"> {
+  try {
+    const stripe = await stripeDaInstalacao();
+    const customer = stripe && (await clienteStripeDaOrganizacao(admin, orgId, stripe.modo));
+    if (!stripe || !customer) return "sem_mudanca";
+    return (await stripe.cliente.definirEmailDoCliente(customer, email, { substituir: true })) ? "alterada" : "sem_mudanca";
+  } catch (e) {
+    logger.error("[linkDePagamento] e-mail não chegou à Stripe", { organization_id: orgId, erro: codigoDoErro(e) });
+    return "falhou";
+  }
+}
+
+/** Troca o e-mail de cobrança do link vivo (o endereço que o cliente já recebeu continua valendo) e o da Stripe. */
 export async function salvarEmailDeCobrancaDoLink(input: { organizationId: string; email: string }): Promise<ResultadoDaTrocaDeEmail> {
   const g = await gate();
   if (!g.ok) return g;
   const parsed = entradaComEmail.safeParse(input);
   if (!parsed.success) return { ok: false, error: recusaDaEntrada(parsed.error) };
   const { organizationId: orgId, email } = parsed.data;
+  const admin = createAdminClient();
   let troca: Awaited<ReturnType<typeof trocarEmailDoLinkDePagamento>>;
   try {
-    troca = await trocarEmailDoLinkDePagamento(createAdminClient(), orgId, email);
+    troca = await trocarEmailDoLinkDePagamento(admin, orgId, email);
   } catch (e) {
     logger.error("[linkDePagamento] trocar e-mail falhou", { organization_id: orgId, erro: (e instanceof Error ? e.message : "").slice(0, 120) });
     return { ok: false, error: "Não foi possível salvar o e-mail de cobrança. Tente de novo." };
   }
   if (!troca) return { ok: false, error: "Esta empresa não tem mais um link ativo. Gere um novo." };
-  if (troca.mudou) {
+  const stripe = await levarEmailAoCustomer(admin, orgId, email);
+  if (troca.mudou || stripe === "alterada") {
     const { requestId, ip, userAgent } = await contexto();
     await audit({
       action: "billing.payment_link_email_changed",
@@ -112,14 +137,14 @@ export async function salvarEmailDeCobrancaDoLink(input: { organizationId: strin
       organizationId: orgId,
       resourceType: "organization",
       resourceId: orgId,
-      metadata: { link_id: troca.linkId },
+      metadata: { link_id: troca.linkId, link_alterado: troca.mudou, stripe_alterada: stripe === "alterada" },
       requestId,
       ip,
       userAgent,
     });
   }
   revalidatePath(`/admin/tenants/${orgId}/plano`);
-  return { ok: true, email };
+  return { ok: true, email, stripeFalhou: stripe === "falhou" };
 }
 
 export async function revogarLinkDePagamentoDaEmpresa(input: { organizationId: string }): Promise<ResultadoDaRevogacao> {

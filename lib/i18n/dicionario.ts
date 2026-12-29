@@ -27636,6 +27636,7 @@ export const DICIONARIO: Traducoes = {
   "O pagamento ainda não está liberado para esta empresa. Avise quem enviou este link.": { es: "El pago todavía no está habilitado para esta empresa. Avise a quien le envió este enlace." },
   "Esta empresa ainda não tem um administrador com acesso. Informe o e-mail de cobrança para o cliente conseguir pagar pelo link sem aceitar o convite.": { es: "Esta empresa todavía no tiene un administrador con acceso. Informe el correo de facturación para que el cliente pueda pagar por el enlace sin aceptar la invitación." },
   "E-mail de cobrança": { es: "Correo de facturación" },
+  "O e-mail foi salvo no link, mas a Stripe não foi atualizada. Clique em \"Salvar e-mail\" de novo.": { es: "El correo se guardó en el enlace, pero Stripe no se actualizó. Haz clic en \"Guardar correo\" de nuevo." },
   "E-mail de cobrança salvo. O link continua o mesmo.": { es: "Correo de facturación guardado. El enlace sigue siendo el mismo." },
   "Sugestões de e-mail": { es: "Sugerencias de correo" },
   "É o e-mail do cadastro do cliente na Stripe. O cliente não precisa ter aceitado o convite.": { es: "Es el correo del registro del cliente en Stripe. El cliente no necesita haber aceptado la invitación." },

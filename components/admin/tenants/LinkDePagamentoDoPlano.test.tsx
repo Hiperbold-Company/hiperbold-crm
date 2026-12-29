@@ -120,16 +120,29 @@ describe("LinkDePagamentoDoPlano", () => {
   });
 
   it("link vivo: mostra o e-mail dele (não a sugestão) e 'Salvar e-mail' troca sem gerar outro link", async () => {
-    salvar.mockResolvedValue({ ok: true, email: "novo@cliente.com" });
+    salvar.mockResolvedValue({ ok: true, email: "novo@cliente.com", stripeFalhou: false });
     render(<LinkDePagamentoDoPlano {...vivo} emailDeCobranca="ana@cliente.com" sugestoesDeEmail={["bia@cliente.com"]} />);
     expect(campo()).toHaveValue("ana@cliente.com");
-    expect(screen.getByTestId("salvar-email-de-cobranca")).toBeDisabled();
     fireEvent.change(campo(), { target: { value: "novo@cliente.com" } });
     await act(async () => fireEvent.click(screen.getByTestId("salvar-email-de-cobranca")));
     expect(salvar).toHaveBeenCalledWith({ organizationId: ORG, email: "novo@cliente.com" });
     expect(gerar).not.toHaveBeenCalled();
     expect(screen.getByTestId("link-ativo-desde")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByTestId("salvar-email-de-cobranca")).toBeDisabled());
+    expect(screen.queryByTestId("email-sem-stripe")).toBeNull();
+  });
+
+  it("salvo no link, mas não na Stripe: avisa, o botão segue clicável e salvar de novo tira o aviso", async () => {
+    salvar.mockResolvedValueOnce({ ok: true, email: "novo@cliente.com", stripeFalhou: true });
+    salvar.mockResolvedValueOnce({ ok: true, email: "novo@cliente.com", stripeFalhou: false });
+    render(<LinkDePagamentoDoPlano {...vivo} emailDeCobranca="ana@cliente.com" />);
+    fireEvent.change(campo(), { target: { value: "novo@cliente.com" } });
+    const botao = screen.getByTestId("salvar-email-de-cobranca");
+    await act(async () => fireEvent.click(botao));
+    await waitFor(() => expect(screen.getByTestId("email-sem-stripe")).toHaveTextContent("a Stripe não foi atualizada"));
+    expect(botao).toBeEnabled();
+    await act(async () => fireEvent.click(botao));
+    await waitFor(() => expect(screen.queryByTestId("email-sem-stripe")).toBeNull());
+    expect(salvar).toHaveBeenCalledTimes(2);
   });
 
   it("link vivo sem e-mail: não preenche sozinho com a sugestão; sem link, não há 'Salvar e-mail'", () => {
