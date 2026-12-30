@@ -13,7 +13,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { ArrowRight, DotsThree, PaperPlaneTilt } from "@/lib/ui/icons";
+import { ArrowRight, Note, PaperPlaneTilt, PencilSimple, Plus } from "@/lib/ui/icons";
 import { Button } from "@/components/ui/button";
 import { AttachMenu } from "@/components/inbox/composer/AttachMenu";
 import { AttachmentPreviewDialog } from "@/components/inbox/composer/AttachmentPreviewDialog";
@@ -95,6 +95,8 @@ import { lerRespostaRapidaGravada } from "@/lib/inbox/resposta-rapida";
 import type { Message } from "@/lib/types/messaging";
 import { useMarcaDoChat } from "@/components/inbox/redesign/marca";
 import { useRedesign } from "@/lib/redesign/contexto";
+import { useAbaixoDeMd } from "@/hooks/useAbaixoDeMd";
+import { AZULEJO } from "@/components/inbox/composer/azulejo";
 
 /**
  * O que o atendente deixou no campo de UMA conversa. O `InboxLayout` guarda isto
@@ -110,6 +112,14 @@ export interface RascunhoDoComposer {
   mencoes: MencaoEscolhida[];
   cursor: number;
   sugestaoUsada: boolean;
+  /** Celular: o texto do modo que NÃO está aberto (ver `trocarModo`). */
+  outroModo?: TextoDoModo;
+}
+
+/** O que ficou escrito em um dos modos: resposta ou nota interna. */
+interface TextoDoModo {
+  texto: string;
+  mencoes: MencaoEscolhida[];
 }
 
 export interface ComposerHandle {
@@ -290,12 +300,17 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   const redesignLigado = useRedesign();
   /** O painel de mensagens (botão de aspas): respostas rápidas e modelos. */
   const [painelAberto, setPainelAberto] = useState(false);
-  // Celular (abaixo de `sm`), visual antigo: os ícones secundários ficam atrás do "Mais".
+  /**
+   * CELULAR (abaixo de `md`): o campo é UMA linha, com o "+", o campo e o
+   * microfone ou o Enviar. O resto mora na área que o "+" abre logo abaixo.
+   */
+  const celular = useAbaixoDeMd();
   const [maisAberto, setMaisAberto] = useState(false);
+  const botaoMaisRef = useRef<HTMLButtonElement>(null);
   const botaoDoPainelRef = useRef<HTMLButtonElement>(null);
   function fecharPainel() {
     setPainelAberto(false);
-    requestAnimationFrame(() => botaoDoPainelRef.current?.focus());
+    requestAnimationFrame(() => (celular ? botaoMaisRef : botaoDoPainelRef).current?.focus());
   }
   const anexos = anexosOferecidos(provider);
   const ofereceAnexo = anexos.imagem || anexos.video || anexos.documento || anexos.contato;
@@ -364,6 +379,20 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   const [menuDismissed, setMenuDismissed] = useState(false);
   const [mode, setMode] = useState<"reply" | "note">(rascunhoGuardado?.modo ?? initialMode);
   /**
+   * NO CELULAR CADA MODO GUARDA O PRÓPRIO TEXTO. Sem as abas à vista, sair da
+   * nota pelo X com o texto ainda no campo deixaria a nota pronta para ser
+   * enviada ao cliente. `modoAtual` é o espelho síncrono de `mode`, pelo mesmo
+   * motivo de `textoAtual`: duas falhas podem chegar antes de o React redesenhar.
+   */
+  const modoAtual = useRef(mode);
+  const outroModo = useRef<{ conversationId: string; guardado: TextoDoModo | undefined }>({
+    conversationId,
+    guardado: rascunhoGuardado?.outroModo,
+  });
+  /** O texto do modo fechado, só se for desta conversa. */
+  const lerOutroModo = () =>
+    outroModo.current.conversationId === conversationId ? outroModo.current.guardado : undefined;
+  /**
    * Menção de atendente (#2372) — e o motivo de ser quatro estados.
    *
    * `caret` porque o gatilho `@` é relativo à POSIÇÃO do cursor, não ao fim do
@@ -431,6 +460,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     setAgenda(null);
     setModeloAgendado(null);
     setSemAssinaturaArmada(false);
+    setMaisAberto(false);
   }
   const fusoDaOrganizacao = useFusoDaOrganizacao() ?? FUSO_PADRAO;
   const agendar = useAgendarMensagem();
@@ -460,13 +490,36 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   }, []);
   useLayoutEffect(() => {
     citacaoAtual.current = respondendo;
+    modoAtual.current = mode;
     agendaAtual.current = agendaAqui;
   });
   /** Devolve ao campo o texto de um envio que falhou. */
   const receberFalha = useRef<(falha: EnvioFalho) => void>(() => {});
   useLayoutEffect(() => {
     receberFalha.current = (falha) => {
-      const volta = recompor(conversationId, textoAtual.current, falha);
+      const outro = celular && falha.nota !== (modoAtual.current === "note") ? lerOutroModo() : null;
+      if (outro !== null && !falha.nota) {
+        // A resposta falhou enquanto a pessoa escreve uma nota: volta para o
+        // texto da RESPOSTA, que reaparece quando ela sair da nota.
+        const volta = recompor(conversationId, outro?.texto ?? "", falha);
+        outroModo.current = {
+          conversationId,
+          guardado: { texto: volta.texto, mencoes: outro?.mencoes ?? [] },
+        };
+        if (falha.semAssinatura) setSemAssinaturaArmada(true);
+        const { agenda: horario } = falha;
+        if (horario) setAgenda((a) => (a?.conversationId === conversationId ? a : { conversationId, ...horario }));
+        return;
+      }
+      let base = textoAtual.current;
+      if (outro !== null) {
+        // A nota falhou com a resposta aberta: a resposta em curso fica guardada
+        // e o campo passa para a nota, sem misturar os dois textos.
+        outroModo.current = { conversationId, guardado: { texto: base, mencoes: [] } };
+        base = outro?.texto ?? "";
+        modoAtual.current = "note";
+      }
+      const volta = recompor(conversationId, base, falha);
       setText(volta.texto);
       if (falha.nota) {
         // Texto de nota interna nunca volta para o campo que fala com o cliente.
@@ -474,7 +527,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         setMencoes((atual) =>
           podarMencoes(volta.texto, [
             ...volta.mencoes,
-            ...atual.filter((m) => !volta.mencoesAnteriores.includes(m)),
+            ...(outro?.mencoes ?? atual).filter((m) => !volta.mencoesAnteriores.includes(m)),
           ]),
         );
       }
@@ -560,6 +613,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       mencoes,
       cursor: caret,
       sugestaoUsada: rascunhoUsado,
+      outroModo: lerOutroModo(),
     }),
   }));
 
@@ -681,6 +735,24 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     setPendingFiles(files);
     setLegendaInicial(null);
     setPendingEm(mode);
+  }
+
+  /** Celular: troca entre resposta e nota, cada uma com o próprio texto. */
+  function trocarModo(novo: "reply" | "note") {
+    setMaisAberto(false);
+    if (novo === modoAtual.current) return;
+    const volta = lerOutroModo() ?? { texto: "", mencoes: [] };
+    outroModo.current = { conversationId, guardado: { texto: textoAtual.current, mencoes } };
+    modoAtual.current = novo;
+    setText(volta.texto);
+    setMencoes(volta.mencoes);
+    setCaret(volta.texto.length);
+    setMode(novo);
+    taRef.current?.focus();
+    requestAnimationFrame(() => {
+      taRef.current?.focus();
+      autoresize();
+    });
   }
 
   /** A escolha de UM arquivo — o menu "+" e a imagem colada chamam por aqui. */
@@ -894,6 +966,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
    * critério central da issue, e o teste o cobre.
    */
   function escolherRecurso(recurso: Recurso) {
+    setMaisAberto(false);
     void applyTemplate(recurso);
   }
 
@@ -1288,6 +1361,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     mode === "reply" ? (
             <AgendarMensagemButton
               disabled={calendarioBarrado}
+              emGrade={celular}
               fuso={fusoDaOrganizacao}
               onEscolher={(quando, repeticao) => {
                 setAgenda({ conversationId, quando, repeticao });
@@ -1302,7 +1376,22 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   // Com o menu ao lado, o raio fica só nas pontas de fora. No celular o menu mora
   // no "+", e o botão continua inteiro.
   const coladoAoMenu = ofereceSemAssinatura && !armadaAqui && "md:rounded-r-none";
-  const botaoEnviar = redesignLigado ? (
+  const botaoEnviar = celular ? (
+    // Sem a marca do redesign: o CSS dele deixa o botão com 36px, e aqui o alvo é 44.
+    <Button
+      type="button"
+      size="icon"
+      className={cn(
+        "shrink-0 rounded-full",
+        mode === "note" && "bg-warning text-warning-fg hover:bg-warning/90",
+      )}
+      onClick={() => handleSubmit()}
+      disabled={envioTravado}
+      aria-label={rotuloDoEnviar}
+    >
+      <PaperPlaneTilt size={18} weight="fill" aria-hidden />
+    </Button>
+  ) : redesignLigado ? (
     <Button
       type="button"
       data-rd-chat="enviar"
@@ -1365,6 +1454,232 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         </div>
   );
 
+  const barraDeRecursos = mode === "reply" && (
+    <BarraDeRecursos
+      recursos={templates.data ?? []}
+      grupos={grupos.data ?? []}
+      disabled={respostaBarrada || rascunhoNoCampo}
+      dica={
+        rascunhoNoCampo
+          ? t(
+              "A resposta rápida substitui o texto do campo. Envie ou apague o rascunho antes.",
+            )
+          : undefined
+      }
+      onEscolher={escolherRecurso}
+      usuarioId={usuarioId}
+    />
+  );
+  const anexar = (
+    <AttachMenu
+      disabled={respostaBarrada}
+      emGrade={celular}
+      agendando={agendando}
+      onPick={(file) => {
+        setMaisAberto(false);
+        escolherArquivo(file);
+      }}
+      onPickContact={mode === "reply" && anexos.contato ? () => { setMaisAberto(false); setContactPickerOpen(true); } : undefined}
+      onPickProduct={mode === "reply" ? () => { setMaisAberto(false); setProductPickerOpen(true); } : undefined}
+      onSemAssinatura={
+        ofereceSemAssinatura
+          ? () => {
+              setMaisAberto(false);
+              setSemAssinaturaArmada(true);
+              requestAnimationFrame(() => taRef.current?.focus());
+            }
+          : undefined
+      }
+      aceita={mode === "reply" ? anexos : undefined}
+    />
+  );
+  const emoji = (
+    <EmojiButton
+      disabled={isDisabled}
+      emGrade={celular}
+      onPick={(emoji) => {
+        const ta = taRef.current;
+        if (!ta) {
+          setText((t) => t + emoji);
+          return;
+        }
+        const start = ta.selectionStart ?? text.length;
+        const end = ta.selectionEnd ?? text.length;
+        const next = text.slice(0, start) + emoji + text.slice(end);
+        setText(next);
+        // O emoji entra no meio do texto e desloca o que está à direita
+        // dele — as menções andam junto (#2463).
+        setMencoes((atual) => podarMencoesDaEdicao(text, next, atual));
+        requestAnimationFrame(() => {
+          ta.focus();
+          ta.selectionStart = ta.selectionEnd = start + emoji.length;
+          autoresize();
+        });
+      }}
+    />
+  );
+  const sugerir = mode === "reply" && !sugestao && (
+    <DraftReplyButton
+      conversationId={conversationId}
+      disabled={isDisabled}
+      comRotulo={redesignLigado && !celular}
+      className={celular ? "h-11 w-11" : undefined}
+      onDraft={() => {
+        void invalidar();
+      }}
+    />
+  );
+  const campoDeTexto = (
+    <textarea
+      ref={amarrarCampo}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        const pos = e.target.selectionStart ?? e.target.value.length;
+        setCaret(pos);
+        setMencaoIndice(0);
+        // A escolha que sumiu do texto sai da lista AGORA (#2463): com
+        // duas pessoas de mesmo rótulo, a escolha apagada roubava o
+        // `@Nome` da próxima e a nota notificava quem não foi mencionado.
+        // A régua é a posição guardada em cada escolha, não a presença do
+        // rótulo — "apagar a primeira de duas `@Ana Lima`" deixa a lista
+        // com a SEGUNDA, e é a ela que o aviso vai.
+        //
+        // Só na edição À MÃO, de propósito: o envio limpa o campo sem
+        // passar por aqui, e é isso que mantém as menções valendo para o
+        // retry depois de uma falha. Quem digita DURANTE o envio poda as
+        // escolhas aqui — o `onError` da nota devolve as que foram enviadas.
+        setMencoes((atual) => podarMencoesDaEdicao(text, e.target.value, atual));
+        // Sumiu o `@` (apagou, ou o Enter escolheu): o Esc de uma vez
+        // não pode travar a lista da PRÓXIMA menção.
+        if (!resolverMencao(e.target.value, pos)) setMencaoDispensada(false);
+        autoresize();
+      }}
+      // Seta e clique movem o cursor sem digitar: sem isto o `caret`
+      // ficaria parado no fim e a lista abriria onde o texto não está.
+      // Celular: o teclado e a área do "+" nunca dividem a tela.
+      onFocus={celular ? () => setMaisAberto(false) : undefined}
+      onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+      onKeyDown={onKeyDown}
+      onPaste={onPaste}
+      rows={1}
+      // O atalho saiu do placeholder e foi para o diálogo de atalhos (`?`)
+      // e para o `title` aqui. Dois motivos, nesta ordem: ele some assim
+      // que se digita a primeira letra — isto é, some justamente quando
+      // você ia quebrar linha —; e, com a coluna do inbox mais estreita
+      // depois do conserto do layout, a frase quebrava em duas linhas
+      // dentro de um campo de uma linha só.
+      //
+      // "(só o time vê)" FICA: não é atalho, é consequência. Quem escreve
+      // uma nota interna precisa saber que ela não vai para o cliente, e
+      // essa informação não pode depender de abrir um diálogo.
+      placeholder={
+        mode === "note"
+          ? celular
+            ? t("Nota interna")
+            : t("Escreva uma nota interna… (só o time vê)")
+          : rotuloDoPlaceholder(
+              agendando ? t("Escreva a mensagem agendada…") : t("Escreva uma mensagem…"),
+              t("Mensagem…"),
+              larguraUtilDoCampo,
+              agendando ? LARGURA_DA_FRASE_AGENDADA : LARGURA_DA_FRASE_COMUM,
+            )
+      }
+      title={
+        mode === "note"
+          ? t("Enter salva a nota · Shift+Enter quebra linha")
+          : t("Enter envia · Shift+Enter quebra linha")
+      }
+      className={cn(
+        // 16px abaixo do `md`: o Safari do iPhone AMPLIA a página ao focar
+        // campo com fonte menor, e a conversa sai do quadro. 44px de alvo
+        // até o `lg`, como o resto dos botões de toque.
+        "max-h-40 min-h-11 min-w-20 flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-base md:text-sm lg:min-h-9",
+        "placeholder:text-muted-foreground focus:ring-1 focus:ring-ring focus:outline-hidden",
+        celular && "block w-full rounded-3xl",
+        celular && mode === "reply" && !sugestao && "pr-12",
+        celular && mode === "note" && "border-dashed border-warning",
+      )}
+      disabled={mode === "note" ? isDisabled : respostaBarrada}
+      aria-label={t("Mensagem")}
+      data-rd-chat={rd("campo")}
+    />
+  );
+  /**
+   * O MICROFONE VIRA ENVIAR. Com o campo vazio, gravar é o que sobra a fazer;
+   * com texto, nota, horário marcado ou envio sem assinatura escolhido, é o
+   * Enviar. Canal sem voz mostra sempre o Enviar.
+   */
+  const mostraGravador =
+    mode === "reply" && !text.trim() && !agendando && !armadaAqui && active && anexos.voz;
+  const linhaDoCelular = celular && (
+    <>
+      {/* `flex-wrap`: a linha só quebra se algo não couber; gravando, o "+" e o
+          campo saem e o gravador fica com a linha inteira. */}
+      <div data-composer-linha data-rd-chat={rd("caixa")} className="group/caixa flex flex-wrap items-end gap-1">
+        <button
+          ref={botaoMaisRef}
+          type="button"
+          aria-label={t("Mais opções")}
+          aria-expanded={maisAberto}
+          aria-controls="composer-mais"
+          disabled={isDisabled}
+          onClick={() => {
+            // Sem o foco no campo o teclado do celular desce e a área cabe.
+            taRef.current?.blur();
+            setMaisAberto((v) => !v);
+          }}
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 group-has-[[data-gravando]]/caixa:hidden"
+        >
+          <Plus size={22} className={cn("transition-transform", maisAberto && "rotate-45")} aria-hidden />
+        </button>
+        <div className="relative min-w-20 flex-1 group-has-[[data-gravando]]/caixa:hidden">
+          {campoDeTexto}
+          <div className="absolute right-0.5 bottom-0 empty:hidden">{sugerir}</div>
+        </div>
+        {mostraGravador ? (
+          <div className="ml-auto shrink-0">
+            <AudioRecorder conversationId={conversationId} disabled={respostaBarrada} />
+          </div>
+        ) : (
+          botaoEnviar
+        )}
+      </div>
+      {/* Sempre na página, só escondida: os seletores de arquivo moram aqui
+          dentro, e um seletor desmontado no meio do toque não abre nada. */}
+      <div id="composer-mais" data-testid="composer-mais" hidden={!maisAberto} className="max-h-[45dvh] overflow-y-auto pt-1.5">
+        <div className="grid grid-cols-4 gap-1">
+          {anexar}
+          {mode === "reply" && (
+            <button
+              type="button"
+              aria-label={t("Mensagens rápidas e modelos")}
+              aria-haspopup="dialog"
+              disabled={isDisabled}
+              onClick={() => {
+                setMaisAberto(false);
+                setPainelAberto(true);
+              }}
+              className={AZULEJO}
+            >
+              <Quotes size={22} aria-hidden />
+              {t("Mensagens rápidas")}
+            </button>
+          )}
+          {agendarNo}
+          {mode === "reply" && (
+            <button type="button" onClick={() => trocarModo("note")} className={AZULEJO}>
+              <Note size={22} aria-hidden />
+              {t("Nota interna")}
+            </button>
+          )}
+          {emoji}
+        </div>
+        {barraDeRecursos && <div className="pt-1.5 [&_[role=toolbar]>button]:min-h-11">{barraDeRecursos}</div>}
+      </div>
+    </>
+  );
+
   return (
     <>
       <div
@@ -1376,7 +1691,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         onDragLeave={onDragLeave}
         onDrop={onDrop}
         className={cn(
-          "relative border-t border-border bg-background px-3 py-2",
+          "relative border-t border-border bg-background",
+          celular ? "px-2 py-1.5" : "px-3 py-2",
           mode === "note" && "border-warning/40 bg-warning-bg",
         )}
       >
@@ -1500,7 +1816,26 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             </p>
           </div>
         )}
-        {redesignLigado ? (
+        {celular ? (
+          mode === "note" && (
+            <div
+              data-testid="faixa-da-nota"
+              data-rd-chat={rd("nota-faixa")}
+              className="flex items-center gap-2 pl-2 text-sm font-semibold text-warning-fg"
+            >
+              <Note size={18} className="shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1">{t("Nota interna · só o time vê")}</span>
+              <button
+                type="button"
+                aria-label={t("Voltar a responder ao cliente")}
+                onClick={() => trocarModo("reply")}
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-warning/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X size={18} aria-hidden />
+              </button>
+            </div>
+          )
+        ) : redesignLigado ? (
           <div data-rd-chat="modos-linha">
             {modosEl}
             <span data-rd-chat="dica">
@@ -1585,22 +1920,24 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             onInserir={(resposta) => void applyTemplate(resposta)}
           />
         )}
-        {mode === "reply" && (
-          <BarraDeRecursos
-            recursos={templates.data ?? []}
-            grupos={grupos.data ?? []}
-            disabled={respostaBarrada || rascunhoNoCampo}
-            dica={
-              rascunhoNoCampo
-                ? t(
-                    "A resposta rápida substitui o texto do campo. Envie ou apague o rascunho antes.",
-                  )
-                : undefined
-            }
-            onEscolher={escolherRecurso}
-            usuarioId={usuarioId}
-          />
+        {!celular && barraDeRecursos}
+        {celular && armadaAqui && (
+          <div className="mb-1 flex items-center gap-2 rounded-md bg-muted/60 pl-2 text-xs font-medium">
+            <PencilSimple size={16} className="shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1">{t("Enviar sem assinatura")}</span>
+            <button
+              type="button"
+              aria-label={t("Voltar a enviar com assinatura")}
+              onClick={() => setSemAssinaturaArmada(false)}
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <X size={16} aria-hidden />
+            </button>
+          </div>
         )}
+        {celular ? (
+          linhaDoCelular
+        ) : (
         <div data-rd-chat={rd("caixa")} className="flex flex-wrap items-end gap-2">
           {/* O "+" existe nos DOIS modos desde a F3 da #1863: em "Nota interna"
               ele abre o mesmo menu, com as DUAS primeiras opções — foto/vídeo e
@@ -1613,56 +1950,12 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
               (`anexosOferecidos(provider)`); a nota é interna e não depende do canal. */}
           <div
             data-composer-secundarios
-            className={cn(
-              // Abaixo de `sm` (visual antigo) o grupo vira uma linha própria acima do
-              // campo, só com o "Mais" aberto; de `sm` em diante e no redesign ele não
-              // existe como caixa (`contents`) e a linha é a de sempre.
-              redesignLigado
-                ? "contents"
-                : cn(
-                    maisAberto ? "order-first flex basis-full items-center gap-2" : "hidden",
-                    "sm:contents",
-                  ),
-            )}
+            // Só um agrupador: `contents` não cria caixa e a linha é a de sempre. O
+            // `hidden` cobre o instante antes de a página hidratar no celular.
+            className={redesignLigado ? "contents" : "hidden sm:contents"}
           >
-          <AttachMenu
-            disabled={respostaBarrada}
-            agendando={agendando}
-            onPick={escolherArquivo}
-            onPickContact={mode === "reply" && anexos.contato ? () => setContactPickerOpen(true) : undefined}
-            onPickProduct={mode === "reply" ? () => setProductPickerOpen(true) : undefined}
-            onSemAssinatura={
-              ofereceSemAssinatura
-                ? () => {
-                    setSemAssinaturaArmada(true);
-                    requestAnimationFrame(() => taRef.current?.focus());
-                  }
-                : undefined
-            }
-            aceita={mode === "reply" ? anexos : undefined}
-          />
-          <EmojiButton
-            disabled={isDisabled}
-            onPick={(emoji) => {
-              const ta = taRef.current;
-              if (!ta) {
-                setText((t) => t + emoji);
-                return;
-              }
-              const start = ta.selectionStart ?? text.length;
-              const end = ta.selectionEnd ?? text.length;
-              const next = text.slice(0, start) + emoji + text.slice(end);
-              setText(next);
-              // O emoji entra no meio do texto e desloca o que está à direita
-              // dele — as menções andam junto (#2463).
-              setMencoes((atual) => podarMencoesDaEdicao(text, next, atual));
-              requestAnimationFrame(() => {
-                ta.focus();
-                ta.selectionStart = ta.selectionEnd = start + emoji.length;
-                autoresize();
-              });
-            }}
-          />
+          {anexar}
+          {emoji}
           {/*
             O BOTÃO DE ÍCONE DA ASSISTÊNCIA (issue #3027) — "Sugerir resposta",
             o mesmo gesto do bloco, no lugar onde ele NÃO custa faixa nenhuma:
@@ -1698,98 +1991,10 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           {redesignLigado && mode === "reply" && active && anexos.voz && (
             <AudioRecorder conversationId={conversationId} disabled={respostaBarrada} discreto />
           )}
-          {mode === "reply" && !sugestao && (
-            <DraftReplyButton
-              conversationId={conversationId}
-              disabled={isDisabled}
-              comRotulo={redesignLigado}
-              onDraft={() => {
-                void invalidar();
-              }}
-            />
-          )}
+          {sugerir}
           </div>
-          {!redesignLigado && (
-            <button
-              type="button"
-              data-composer-mais
-              aria-label={t("Mais")}
-              aria-expanded={maisAberto}
-              title={t("Mais")}
-              onClick={() => setMaisAberto((v) => !v)}
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:hidden"
-            >
-              <DotsThree size={20} weight="bold" aria-hidden />
-            </button>
-          )}
           <CampoEEnvio solto={redesignLigado}>
-          <textarea
-            ref={amarrarCampo}
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              const pos = e.target.selectionStart ?? e.target.value.length;
-              setCaret(pos);
-              setMencaoIndice(0);
-              // A escolha que sumiu do texto sai da lista AGORA (#2463): com
-              // duas pessoas de mesmo rótulo, a escolha apagada roubava o
-              // `@Nome` da próxima e a nota notificava quem não foi mencionado.
-              // A régua é a posição guardada em cada escolha, não a presença do
-              // rótulo — "apagar a primeira de duas `@Ana Lima`" deixa a lista
-              // com a SEGUNDA, e é a ela que o aviso vai.
-              //
-              // Só na edição À MÃO, de propósito: o envio limpa o campo sem
-              // passar por aqui, e é isso que mantém as menções valendo para o
-              // retry depois de uma falha. Quem digita DURANTE o envio poda as
-              // escolhas aqui — o `onError` da nota devolve as que foram enviadas.
-              setMencoes((atual) => podarMencoesDaEdicao(text, e.target.value, atual));
-              // Sumiu o `@` (apagou, ou o Enter escolheu): o Esc de uma vez
-              // não pode travar a lista da PRÓXIMA menção.
-              if (!resolverMencao(e.target.value, pos)) setMencaoDispensada(false);
-              autoresize();
-            }}
-            // Seta e clique movem o cursor sem digitar: sem isto o `caret`
-            // ficaria parado no fim e a lista abriria onde o texto não está.
-            onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
-            onKeyDown={onKeyDown}
-            onPaste={onPaste}
-            rows={1}
-            // O atalho saiu do placeholder e foi para o diálogo de atalhos (`?`)
-            // e para o `title` aqui. Dois motivos, nesta ordem: ele some assim
-            // que se digita a primeira letra — isto é, some justamente quando
-            // você ia quebrar linha —; e, com a coluna do inbox mais estreita
-            // depois do conserto do layout, a frase quebrava em duas linhas
-            // dentro de um campo de uma linha só.
-            //
-            // "(só o time vê)" FICA: não é atalho, é consequência. Quem escreve
-            // uma nota interna precisa saber que ela não vai para o cliente, e
-            // essa informação não pode depender de abrir um diálogo.
-            placeholder={
-              mode === "note"
-                ? t("Escreva uma nota interna… (só o time vê)")
-                : rotuloDoPlaceholder(
-                    agendando ? t("Escreva a mensagem agendada…") : t("Escreva uma mensagem…"),
-                    t("Mensagem…"),
-                    larguraUtilDoCampo,
-                    agendando ? LARGURA_DA_FRASE_AGENDADA : LARGURA_DA_FRASE_COMUM,
-                  )
-            }
-            title={
-              mode === "note"
-                ? t("Enter salva a nota · Shift+Enter quebra linha")
-                : t("Enter envia · Shift+Enter quebra linha")
-            }
-            className={cn(
-              // 16px abaixo do `md`: o Safari do iPhone AMPLIA a página ao focar
-              // campo com fonte menor, e a conversa sai do quadro. 44px de alvo
-              // até o `lg`, como o resto dos botões de toque.
-              "max-h-40 min-h-11 min-w-20 flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-base md:text-sm lg:min-h-9",
-              "placeholder:text-muted-foreground focus:ring-1 focus:ring-ring focus:outline-hidden",
-            )}
-            disabled={mode === "note" ? isDisabled : respostaBarrada}
-            aria-label={t("Mensagem")}
-            data-rd-chat={rd("campo")}
-          />
+          {campoDeTexto}
           {redesignLigado && agendarNo && (
             <span data-rd-chat="agendar">{agendarNo}</span>
           )}
@@ -1825,6 +2030,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           )}
           </CampoEEnvio>
         </div>
+        )}
       </div>
       <AttachmentPreviewDialog
         files={pendingFiles}

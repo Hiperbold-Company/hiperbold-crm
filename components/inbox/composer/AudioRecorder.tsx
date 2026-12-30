@@ -157,7 +157,7 @@ export function AudioRecorder({ conversationId, disabled, discreto }: Props) {
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div data-gravando className="flex items-center gap-2">
       <Button
         type="button"
         size="icon"

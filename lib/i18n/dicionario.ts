@@ -3429,6 +3429,8 @@ export const DICIONARIO: Traducoes = {
   Lembrar: { es: "Recordar" },
   Fechar: { es: "Cerrar" },
   "Devolver ao automático": { es: "Devolver al automático" },
+  "Devolver": { es: "Devolver", en: "Return" },
+  "Voltar a responder ao cliente": { es: "Volver a responder al cliente", en: "Go back to replying to the customer" },
 
   // ─── Inbox: caixa bloqueada até assumir (#3012) ───
   "Assuma esta conversa para responder.": { es: "Asume esta conversación para responder." },

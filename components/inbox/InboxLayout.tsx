@@ -49,9 +49,9 @@ import { EncaminharDialog } from "./EncaminharDialog";
 import { useEncaminharMensagem } from "@/hooks/inbox/useEncaminharMensagem";
 import { OpenConversationProvider } from "@/hooks/notifications/OpenConversationContext";
 // ADR-05: ícone de feature sai do mapa canônico, nunca do pacote direto.
-import { CaretLeft, ChatCircle, IdentificationCard, MagnifyingGlass, X } from "@/lib/ui/icons";
+import { CaretLeft, ChatCircle, MagnifyingGlass, X } from "@/lib/ui/icons";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import type { BloqueioDoBotao } from "@/lib/billing/planos/estado-do-bloqueio";
 import { cn } from "@/lib/utils";
 import { comandosDaFila } from "@/lib/inbox/comando-da-conversa";
@@ -437,6 +437,7 @@ export function InboxLayout({
   const [busca, setBusca] = useState<{ conversaId: string; termo: string } | null>(null);
   const buscaAberta = busca !== null && busca.conversaId === selectedId;
   const botaoBuscaRef = useRef<HTMLButtonElement | null>(null);
+  const nomeDaConversaRef = useRef<HTMLButtonElement | null>(null);
   const campoDaBuscaRef = useRef<HTMLInputElement | null>(null);
   const fecharBusca = useCallback(() => {
     setBusca(null);
@@ -481,7 +482,7 @@ export function InboxLayout({
     const rascunho = composerRef.current?.guardarRascunho?.();
     if (
       atual && rascunho &&
-      (rascunho.texto || rascunho.arquivos.length || rascunho.modo === "note" || rascunho.sugestaoUsada)
+      (rascunho.texto || rascunho.arquivos.length || rascunho.modo === "note" || rascunho.sugestaoUsada || rascunho.outroModo?.texto)
     ) {
       rascunhosPorConversa.current.set(atual, rascunho);
     }
@@ -1235,42 +1236,40 @@ export function InboxLayout({
         )}
       >
         {/*
-          A barra do celular vive FORA do ramo da conversa carregada: o caminho
-          de volta tem de existir inclusive quando não há o que mostrar — é aí
-          que ele é a única saída. A porta da ficha, essa sim, depende da
-          conversa, e só aparece quando há uma.
+          CELULAR, SEM A CONVERSA CARREGADA: o caminho de volta tem de existir
+          inclusive quando não há o que mostrar — é aí que ele é a única saída.
+          Com a conversa na tela, o voltar e a ficha moram no cabeçalho dela.
         */}
-        {selectedId && (
-          <div data-rd-chat={rd("barra-celular")} className="flex items-center gap-1 border-b border-border px-1 py-1 md:hidden">
+        {selectedId && !selectedConversation && (
+          <div data-rd-chat={rd("barra-celular")} className="flex items-center border-b border-border p-1 md:hidden">
             <Button
               variant="ghost"
-              size="sm"
-              className="gap-1 px-2"
+              size="icon"
+              aria-label={t("Conversas")}
               onClick={() => handleSelect(null)}
             >
-              <CaretLeft size={16} />
-              {t("Conversas")}
+              <CaretLeft size={20} aria-hidden />
             </Button>
-            <div className="flex-1" />
-            {selectedConversation && (
-              <Sheet open={fichaAberta} onOpenChange={setFichaAberta}>
-                <SheetTrigger asChild>
-                  <Button variant="ghost" size="sm" className="gap-1 px-2 xl:hidden">
-                    <IdentificationCard size={16} />
-                    {t("Ficha")}
-                  </Button>
-                </SheetTrigger>
-                <SheetContent side="right" className="w-[min(22rem,90vw)] overflow-y-auto p-0">
-                  <SheetTitle className="sr-only">{t("Ficha do contato")}</SheetTitle>
-                  <CRMSidePanel
-                    conversation={selectedConversation}
-                    bloqueio={bloqueio}
-                    modulosIniciais={modulosDaLateral}
-                  />
-                </SheetContent>
-              </Sheet>
-            )}
           </div>
+        )}
+        {selectedConversation && (
+          <Sheet open={fichaAberta} onOpenChange={setFichaAberta}>
+            <SheetContent
+              side="right"
+              className="w-[min(22rem,90vw)] overflow-y-auto p-0"
+              onCloseAutoFocus={(e) => {
+                e.preventDefault();
+                nomeDaConversaRef.current?.focus();
+              }}
+            >
+              <SheetTitle className="sr-only">{t("Ficha do contato")}</SheetTitle>
+              <CRMSidePanel
+                conversation={selectedConversation}
+                bloqueio={bloqueio}
+                modulosIniciais={modulosDaLateral}
+              />
+            </SheetContent>
+          </Sheet>
         )}
         {selectedConversation ? (
           <>
@@ -1289,6 +1288,9 @@ export function InboxLayout({
               }
               buscaAberta={buscaAberta}
               botaoBuscaRef={botaoBuscaRef}
+              onVoltar={() => handleSelect(null)}
+              onAbrirFicha={() => setFichaAberta(true)}
+              nomeRef={nomeDaConversaRef}
             />
             {buscaAberta && (
               <div className="flex items-center gap-2 border-b border-border px-4 py-1.5">

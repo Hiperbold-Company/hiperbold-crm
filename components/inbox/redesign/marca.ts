@@ -81,6 +81,7 @@ export type PecaDoChat =
   | "nota"
   | "compositor"
   | "modos"
+  | "nota-faixa"
   | "modo-responder"
   | "modo-nota"
   | "caixa"

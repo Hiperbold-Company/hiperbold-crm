@@ -2770,23 +2770,26 @@
   [data-redesign="ligado"] [data-rd-chat="previa"] {
     font-size: 14px;
   }
-  /* O campo ocupa a linha inteira; as ferramentas ficam embaixo. */
-  [data-redesign="ligado"] [data-rd-chat="caixa"] {
-    flex-wrap: wrap;
-  }
+  /* Uma linha só: "+", campo em pílula e microfone ou Enviar. */
   [data-redesign="ligado"] [data-rd-chat="campo"] {
-    order: -1;
-    flex: 1 1 100%;
     min-height: 44px;
-    padding: 11px 14px;
+    padding-top: 11px;
+    padding-bottom: 11px;
+    padding-left: 14px;
     border: 1px solid var(--color-border-strong);
     border-radius: 22px;
     background: var(--color-surface);
   }
+  [data-redesign="ligado"] [data-rd-chat="compositor"][data-rd-modo="note"] {
+    border-top-color: var(--rd-chat-nota-borda);
+    background: var(--rd-chat-nota-bg);
+  }
+  [data-redesign="ligado"] [data-rd-chat="nota-faixa"] {
+    color: var(--rd-chat-nota-fg);
+  }
   [data-redesign="ligado"] [data-rd-modo="note"] [data-rd-chat="campo"] {
     border-style: dashed;
     border-color: var(--rd-chat-nota-borda);
-    background: var(--rd-chat-nota-bg);
   }
 }
 
