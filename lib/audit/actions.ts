@@ -923,6 +923,10 @@ export const AUDIT_ACTIONS = [
   "catalog_products.synced_from_feed",
   /** O gerente desligou e apagou a fonte do catálogo por feed (os produtos ficam). */
   "catalog_feed_source.deleted",
+  /** A rodada do catálogo do WhatsApp (migration 1320) — cria, atualiza e desativa em lote. */
+  "catalog_products.synced_from_whatsapp",
+  /** O gerente desligou a sincronização com o catálogo do WhatsApp (os produtos ficam). */
+  "catalog_whatsapp_source.disabled",
   // As fotos do produto (migration 0390): subir uma, e reordenar/remover.
   "catalog_product.photo_added",
   "catalog_product.photos_updated",

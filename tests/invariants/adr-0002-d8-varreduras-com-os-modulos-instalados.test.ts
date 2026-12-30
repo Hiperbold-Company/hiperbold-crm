@@ -244,6 +244,13 @@ const PROVA_DE_MODULO: Record<string, { readonly arquivo: string; readonly razao
       "fonte em cada organização, confere a contagem positiva pelo banco e prova que nem o gerente " +
       "da própria organização lê pela sessão (sem privilégio de anon nem de authenticated).",
   },
+  catalog_whatsapp_sources: {
+    arquivo: "tests/invariants/catalogo-do-whatsapp-modulo.test.ts",
+    razao:
+      "Tabela só do servidor: o teste provisiona, semeia uma fonte em cada organização, confere a " +
+      "contagem positiva pelo banco, prova que nem o gerente da própria organização lê pela sessão e " +
+      "que a conexão de uma organização não entra na fonte da outra.",
+  },
   email_cadence_recipients: {
     arquivo: "tests/invariants/cadencias-descadastro-com-modulo-desligado.test.ts",
     razao:

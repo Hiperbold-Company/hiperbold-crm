@@ -4,6 +4,7 @@ import type { CamposDoProduto, PlanoDaRodada } from "@/lib/catalogo/feed";
 import { caminhoJaGuardado, nomeDaFotoDoFeed } from "@/lib/catalogo/foto-do-feed";
 import { apagarDoBucket } from "@/lib/catalogo/fotos-no-bucket";
 import { guardarFotosPorUrl } from "@/lib/catalogo/fotos-por-url";
+import { ORIGEM_DO_FEED, ORIGEM_DO_WHATSAPP, type OrigemSincronizada } from "@/lib/catalogo/origem";
 import type { RedeDoFeed } from "@/lib/catalogo/rede-do-feed";
 
 /**
@@ -58,7 +59,9 @@ export interface LinhaDoProduto {
   codigo: string;
   nome: string;
   descricao: string | null;
-  preco_cents: number;
+  preco_cents: number | null;
+  /** Só o catálogo do WhatsApp grava: sem preço lá = `variavel` aqui. */
+  tipo_de_preco?: "fixo" | "variavel";
   moeda: string;
   origem: string;
   id_externo: string;
@@ -74,8 +77,9 @@ export interface LinhaDoProduto {
 /** O que o UPDATE aceita. `ativo: true` = o produto voltou ao feed. */
 export interface CamposDoUpdate {
   nome?: string;
-  descricao?: string;
-  preco_cents?: number;
+  descricao?: string | null;
+  preco_cents?: number | null;
+  tipo_de_preco?: "fixo" | "variavel";
   /** CAMINHOS no bucket — já baixados, nunca URLs. */
   fotos?: string[];
   /** As URLs de onde vieram as `fotos` — sempre junto delas. */
@@ -121,6 +125,14 @@ export interface ContextoDaAplicacao {
   prazoFinal?: number;
   /** Teto de fotos BAIXADAS nesta rodada. Item cujas fotos não cabem fica adiado. */
   maximoDeFotos?: number;
+  /** O que `catalog_products.origem` recebe nos produtos criados. Padrão: `feed`. */
+  origem?: OrigemSincronizada;
+  /**
+   * Quando as `fotos` do plano são identidades estáveis e não endereços (o catálogo do WhatsApp,
+   * cuja URL assinada muda a cada leitura): devolve o endereço desta rodada. O nome do arquivo e
+   * `fotos_origem` seguem a identidade.
+   */
+  urlDaFoto?: (identidade: string) => string;
   /** Teste: troca a resolução e a rede das fotos. */
   rede?: RedeDoFeed;
 }
@@ -141,6 +153,10 @@ export async function aplicarPlano(
   const sinal =
     ctx.prazoFinal !== undefined ? AbortSignal.timeout(Math.max(0, ctx.prazoFinal - Date.now())) : undefined;
   let fotosBaixadas = 0;
+  const origem = ctx.origem ?? ORIGEM_DO_FEED;
+  /** O tipo de preço acompanha o preço só no WhatsApp; no feed ele segue como sempre foi. */
+  const tipoDePreco = (preco: number | null): { tipo_de_preco?: "fixo" | "variavel" } =>
+    origem === ORIGEM_DO_WHATSAPP ? { tipo_de_preco: preco === null ? "variavel" : "fixo" } : {};
 
   /** O item cabe no orçamento? Reserva as fotos dele quando cabe. */
   const cabe = (fotos: readonly string[] | null | undefined): boolean => {
@@ -162,17 +178,22 @@ export async function aplicarPlano(
     atuais: readonly string[] | null = null,
   ): Promise<{ ok: true; caminhos: string[] } | { ok: false; motivo: string }> => {
     const novas = urls.filter((url) => caminhoJaGuardado(atuais, url) === null);
+    const identidadePorUrl = new Map(novas.map((foto) => [ctx.urlDaFoto ? ctx.urlDaFoto(foto) : foto, foto]));
     const guardadas = await guardarFotosPorUrl({
       orgId: ctx.orgId,
       produtoId,
-      urls: novas,
+      urls: novas.map((foto) => (ctx.urlDaFoto ? ctx.urlDaFoto(foto) : foto)),
       t: ctx.t,
       conexao: "feed",
-      nomear: nomeDaFotoDoFeed,
+      nomear: (url) => nomeDaFotoDoFeed(identidadePorUrl.get(url) ?? url),
       ...(sinal ? { sinal } : {}),
       ...(ctx.rede ? { rede: ctx.rede } : {}),
     });
-    if (!guardadas.ok) return { ok: false, motivo: guardadas.motivo };
+    if (!guardadas.ok) {
+      // A URL assinada é longa, temporária e não diz nada a quem lê: fora do motivo.
+      const motivo = ctx.urlDaFoto ? guardadas.motivo.replace(/:?\s*https?:\/\/\S+/g, "") : guardadas.motivo;
+      return { ok: false, motivo };
+    }
     const baixadas = guardadas.caminhos;
     return {
       ok: true,
@@ -203,8 +224,9 @@ export async function aplicarPlano(
       nome: item.nome,
       descricao: item.descricao,
       preco_cents: item.preco_cents,
+      ...tipoDePreco(item.preco_cents),
       moeda: ctx.moeda,
-      origem: "feed",
+      origem,
       id_externo: item.id_externo,
       ativo: true,
       ...(caminhos && caminhos.length > 0 && item.fotos ? { fotos: caminhos, fotos_origem: [...item.fotos] } : {}),
@@ -232,7 +254,10 @@ export async function aplicarPlano(
     const campos: CamposDoUpdate = {};
     if (item.campos.nome !== undefined) campos.nome = item.campos.nome;
     if (item.campos.descricao !== undefined) campos.descricao = item.campos.descricao;
-    if (item.campos.preco_cents !== undefined) campos.preco_cents = item.campos.preco_cents;
+    if (item.campos.preco_cents !== undefined) {
+      campos.preco_cents = item.campos.preco_cents;
+      Object.assign(campos, tipoDePreco(item.campos.preco_cents));
+    }
     if (item.campos.quantidade !== undefined) campos.quantidade = item.campos.quantidade;
     if (item.campos.controla_estoque) campos.controla_estoque = true;
 

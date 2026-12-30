@@ -1,6 +1,7 @@
 import { mesmasFotosDoFeed } from "@/lib/catalogo/foto-do-feed";
 import { lerFeedXml } from "@/lib/catalogo/feed-xml";
 import { MAXIMO_DE_FOTOS } from "@/lib/catalogo/fotos";
+import { ORIGEM_DO_WHATSAPP, type OrigemSincronizada } from "@/lib/catalogo/origem";
 import { parseCsvComEstado } from "@/lib/csv/texto";
 import { precoParaCentavos, TAMANHO_MAXIMO_DA_DESCRICAO, TAMANHO_MAXIMO_DO_NOME } from "@/lib/schemas/produtos";
 
@@ -153,16 +154,19 @@ export interface ProdutoParaCriar {
   codigo: string;
   nome: string;
   descricao: string | null;
-  preco_cents: number;
-  /** URLs a baixar — `null` = o feed não falou de foto. */
+  /** Nulo só no catálogo do WhatsApp: produto sem preço vira preço variável. */
+  preco_cents: number | null;
+  /** URLs a baixar (no WhatsApp, ids de imagem) — `null` = o feed não falou de foto. */
   fotos: string[] | null;
   quantidade: number | null;
 }
 
 export interface CamposDoProduto {
   nome?: string;
-  descricao?: string;
-  preco_cents?: number;
+  /** Nulo só no catálogo do WhatsApp: a descrição foi apagada lá. */
+  descricao?: string | null;
+  /** Nulo só no catálogo do WhatsApp: o preço foi tirado lá. */
+  preco_cents?: number | null;
   /** URLs a baixar e substituir, na ordem — só quando o feed trouxe foto. */
   fotos?: string[];
   quantidade?: number;
@@ -270,6 +274,15 @@ function textoNormalizado(valor: unknown): string {
   if (valor === null || valor === undefined) return "";
   if (typeof valor === "object") return "";
   return String(valor).replace(/\s+/g, " ").trim();
+}
+
+/** A descrição com as quebras de linha de quem escreveu; só as sobras das linhas e das pontas saem. */
+function textoComQuebras(valor: unknown): string {
+  if (typeof valor !== "string") return textoNormalizado(valor);
+  return valor
+    .replace(/\r\n?/g, "\n")
+    .replace(/[^\S\n]+$/gm, "")
+    .trim();
 }
 
 /** A chave de casamento: o id externo não diferencia maiúsculas, como o `codigo` da planilha. */
@@ -518,6 +531,22 @@ interface OpcoesDoPlano {
   formato?: FormatoDoFeed;
   /** A moeda da organização: preço com sigla (`149.90 BRL`) só vale nela. */
   moeda?: string;
+  /**
+   * De qual sincronização são os registros. `whatsapp` (`lib/catalogo/whatsapp-catalogo.ts`) é um
+   * espelho completo do produto: a descrição guarda as quebras de linha e some quando some lá, item
+   * sem preço vira preço variável, e `fotos` traz IDS de imagem, não URLs. Padrão: `feed`.
+   */
+  origem?: OrigemSincronizada;
+  /**
+   * Itens que quem leu a fonte já recusou, com o motivo. Contam como VISTOS: continuam na fonte, e
+   * desativá-los por um preço ilegível seria mentir sobre o estoque.
+   */
+  recusados?: readonly { id_externo: string; motivo: string }[];
+  /**
+   * A fonte mudou (outro número): os produtos da anterior saem de propósito, então o teto de mais
+   * da metade não vale. A trava da lista vazia continua valendo.
+   */
+  trocaDeFonte?: boolean;
   /** O relógio da janela da promoção — o teste fixa; o resto usa o de agora. */
   agora?: Date;
 }
@@ -531,6 +560,7 @@ interface OpcoesDoPlano {
 export function planejarRodada(registros: readonly unknown[], opcoes: OpcoesDoPlano): PlanoDaRodada {
   const t = opcoes.t ?? semTraducao;
   const mapeamento = opcoes.mapeamento ?? {};
+  const doWhatsApp = opcoes.origem === ORIGEM_DO_WHATSAPP;
 
   const porChave = new Map<string, ProdutoDoCatalogo>();
   for (const produto of opcoes.existentes) {
@@ -544,6 +574,10 @@ export function planejarRodada(registros: readonly unknown[], opcoes: OpcoesDoPl
    * produto continua no feed, então desativá-lo seria mentir sobre o estoque.
    */
   const vistosNoFeed = new Set<string>();
+  for (const recusado of opcoes.recusados ?? []) {
+    vistosNoFeed.add(chaveDoIdExterno(recusado.id_externo));
+    plano.errosPorItem.push({ referencia: recusado.id_externo, motivo: recusado.motivo });
+  }
 
   registros.forEach((registro, indice) => {
     const posicao = `#${indice + 1}`;
@@ -622,7 +656,7 @@ export function planejarRodada(registros: readonly unknown[], opcoes: OpcoesDoPl
         ? precoDoFeed(precoPromocional, opcoes.moeda)
         : null;
     const preco_cents = precoPromoCents ?? (precoEmCentavos ? lerPrecoEmCentavos(precoBruto) : precoDoFeed(precoBruto, opcoes.moeda));
-    if (preco_cents === null) {
+    if (preco_cents === null && !(doWhatsApp && precoBruto === "")) {
       const motivo = precoEmCentavos
         ? t('preço em centavos inválido ("{valor}") — use um número inteiro não negativo')
         : t('preço não reconhecido ("{valor}") — escreva assim: 5.499,00');
@@ -643,7 +677,10 @@ export function planejarRodada(registros: readonly unknown[], opcoes: OpcoesDoPl
       }
       return combinadas;
     })();
-    const fotos = fotosDoItem(fotosEntrada, t);
+    const idsDasFotos = doWhatsApp ? urlsBrutas(fotosEntrada) : [];
+    const fotos = doWhatsApp
+      ? ({ ok: true, fotos: idsDasFotos.length > 0 ? idsDasFotos : null } as const)
+      : fotosDoItem(fotosEntrada, t);
     if (!fotos.ok) {
       plano.errosPorItem.push({ referencia: idExterno, motivo: fotos.motivo });
       return;
@@ -661,7 +698,7 @@ export function planejarRodada(registros: readonly unknown[], opcoes: OpcoesDoPl
       return;
     }
 
-    const descricao = textoNormalizado(campos.get("descricao"));
+    const descricao = (doWhatsApp ? textoComQuebras : textoNormalizado)(campos.get("descricao"));
     if (descricao.length > TAMANHO_MAXIMO_DA_DESCRICAO) {
       plano.errosPorItem.push({
         referencia: idExterno,
@@ -698,8 +735,8 @@ export function planejarRodada(registros: readonly unknown[], opcoes: OpcoesDoPl
       camposNovos.nome = nome;
       mudou.push("nome");
     }
-    if (descricao !== "" && (atual.descricao ?? "") !== descricao) {
-      camposNovos.descricao = descricao;
+    if ((descricao !== "" || doWhatsApp) && (atual.descricao ?? "") !== descricao) {
+      camposNovos.descricao = descricao === "" ? null : descricao;
       mudou.push("descricao");
     }
     if (atual.preco_cents !== preco_cents) {
@@ -771,7 +808,9 @@ export function planejarRodada(registros: readonly unknown[], opcoes: OpcoesDoPl
   const ativos = [...porChave.values()].filter((produto) => produto.ativo);
   if (vistosNoFeed.size === 0) {
     if (ativos.length > 0) {
-      plano.recusa = t("o feed não trouxe nenhum item reconhecível — nenhum produto foi desativado");
+      plano.recusa = doWhatsApp
+        ? t("o catálogo deste número veio sem nenhum produto disponível — nenhum produto foi desativado")
+        : t("o feed não trouxe nenhum item reconhecível — nenhum produto foi desativado");
     }
     return plano;
   }
@@ -779,9 +818,15 @@ export function planejarRodada(registros: readonly unknown[], opcoes: OpcoesDoPl
     if (vistosNoFeed.has(chaveDoIdExterno(produto.id_externo!))) continue;
     plano.desativar.push({ id: produto.id, id_externo: produto.id_externo!, nome: produto.nome });
   }
-  if (ativos.length >= MINIMO_PARA_O_TETO && plano.desativar.length * 2 > ativos.length) {
-    plano.recusa = t(
-      "o feed desativaria {quantidade} de {total} produtos ativos, mais da metade — nada foi aplicado. Confira o feed; para tirar esses produtos de linha, desative-os na tela de Produtos",
+  if (!opcoes.trocaDeFonte && ativos.length >= MINIMO_PARA_O_TETO && plano.desativar.length * 2 > ativos.length) {
+    plano.recusa = (
+      doWhatsApp
+        ? t(
+            "a leitura desativaria {quantidade} de {total} produtos ativos, mais da metade — nada foi aplicado. Confira o catálogo no WhatsApp; para tirar esses produtos de linha, desative-os na tela de Produtos",
+          )
+        : t(
+            "o feed desativaria {quantidade} de {total} produtos ativos, mais da metade — nada foi aplicado. Confira o feed; para tirar esses produtos de linha, desative-os na tela de Produtos",
+          )
     )
       .replace("{quantidade}", String(plano.desativar.length))
       .replace("{total}", String(ativos.length));

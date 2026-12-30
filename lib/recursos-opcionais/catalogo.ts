@@ -159,6 +159,11 @@ const TEXTO_DO_MODULO: Record<ModuloOpcional, { nome: string; oQueFaz: string }>
     oQueFaz:
       "O catálogo acompanha sozinho o feed que o sistema de estoque da revenda publica: a cada 2 horas cria, atualiza e desativa produtos, sem apagar nenhum.",
   },
+  catalogo_do_whatsapp: {
+    nome: "Catálogo do WhatsApp",
+    oQueFaz:
+      "A loja continua cadastrando os produtos no WhatsApp Business, e o catálogo de Produtos acompanha: a cada hora cria, atualiza e desativa produtos, sem apagar nenhum.",
+  },
   financeiro: {
     nome: "Comandas",
     oQueFaz: "A comanda do atendimento: itens, forma de pagamento, comissões e fidelidade.",

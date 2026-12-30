@@ -15,7 +15,11 @@ import {
 } from "@/lib/catalogo/busca-da-tela";
 import { BUCKET_DAS_FOTOS, fotoPertenceAoProduto } from "@/lib/catalogo/fotos";
 import { fonteDoFeedNaTela } from "@/lib/catalogo/fonte-do-feed";
+import { conexaoNaTela, fonteDoWhatsAppNaTela } from "@/lib/catalogo/fonte-do-whatsapp";
 import { catalogoPorFeedLigado } from "@/lib/catalogo/modulo-do-feed";
+import { catalogoDoWhatsAppLigado } from "@/lib/catalogo/modulo-do-whatsapp";
+import { ARCHIVED_AT } from "@/lib/channels/archived";
+import { CHANNEL_PROVIDER_UAZAPI } from "@/lib/channels/capabilities";
 import { tagDeIdioma } from "@/lib/i18n/datas";
 import { tempoRelativo } from "@/lib/tempo/tempo-relativo";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -23,6 +27,7 @@ import { COLUNAS_DO_PRODUTO, COLUNAS_DO_PRODUTO_SEM_CUSTO, type Produto } from "
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
+import { CatalogoDoWhatsApp } from "./_catalogo-do-whatsapp";
 import { ProdutosClient } from "./_client";
 import { FonteDoFeed } from "./_fonte-do-feed";
 
@@ -153,6 +158,44 @@ export default async function ProdutosPage({
     fonteDoFeed = <FonteDoFeed fonte={fonte} podeEditar={podeEditar} />;
   }
 
+  // O módulo `catalogo_do_whatsapp` (migration 1320): a seção só existe com ele ativo e com um número
+  // conectado por este canal (ou uma fonte ligada, para a falha não ficar muda). Service role com o
+  // `organization_id` da sessão; servidor e token da conexão não são lidos.
+  let catalogoDoWhatsApp: ReactNode = null;
+  if (await catalogoDoWhatsAppLigado(admin, activeOrg.orgId)) {
+    const [conexoes, fonteDoWhatsApp] = await Promise.all([
+      admin
+        .from("channel_sessions")
+        .select("id,display_name,phone_number,status")
+        .eq("organization_id", activeOrg.orgId)
+        .eq("provider", CHANNEL_PROVIDER_UAZAPI)
+        .is(ARCHIVED_AT, null)
+        .order("created_at"),
+      admin
+        .from("catalog_whatsapp_sources")
+        .select("channel_session_id,ativo,ultima_leitura_em,ultimo_resumo,falhas_seguidas,ultimo_erro")
+        .eq("organization_id", activeOrg.orgId)
+        .maybeSingle(),
+    ]);
+    const erroDaLeitura = conexoes.error ?? fonteDoWhatsApp.error;
+    if (erroDaLeitura) {
+      throw new Error(t("Não consegui ler a fonte do catálogo: {erro}").replace("{erro}", () => erroDaLeitura.message));
+    }
+    const lista = conexoes.data ?? [];
+    if (lista.length > 0 || fonteDoWhatsApp.data?.ativo) {
+      const idioma = tagDeIdioma(user.idioma);
+      const fonte = fonteDoWhatsApp.data
+        ? fonteDoWhatsAppNaTela(fonteDoWhatsApp.data, {
+            data: (iso) => new Date(iso).toLocaleString(idioma),
+            relativo: (iso) => tempoRelativo(iso, idioma),
+          })
+        : null;
+      catalogoDoWhatsApp = (
+        <CatalogoDoWhatsApp fonte={fonte} conexoes={lista.map(conexaoNaTela)} podeEditar={podeEditar} />
+      );
+    }
+  }
+
   return (
     <ProdutosClient
       inicial={produtos}
@@ -162,7 +205,12 @@ export default async function ProdutosPage({
       buscaInicial={busca}
       urlsDasFotos={urlsDasFotos}
       podeEditar={podeEditar}
-      fonteDoFeed={fonteDoFeed}
+      fonteDoFeed={
+        <>
+          {catalogoDoWhatsApp}
+          {fonteDoFeed}
+        </>
+      }
       textos={{
         titulo: t("Produtos"),
         subtitulo: t(

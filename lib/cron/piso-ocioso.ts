@@ -98,6 +98,7 @@ export const RECURSOS_DO_CRON = [
   "roteamento",
   "cadencias",
   "catalogo_do_feed",
+  "catalogo_do_whatsapp",
 ] as const;
 export type RecursoDoCron = (typeof RECURSOS_DO_CRON)[number];
 
@@ -391,7 +392,12 @@ select
   exists (
     select 1 from modulos_instalados
      where modulo = 'catalogo_por_feed' and estado = 'ativo'
-  ) as catalogo_do_feed
+  ) as catalogo_do_feed,
+  -- Catálogo do WhatsApp (migration 1320): também módulo de TABELA, pela mesma razão.
+  exists (
+    select 1 from modulos_instalados
+     where modulo = 'catalogo_do_whatsapp' and estado = 'ativo'
+  ) as catalogo_do_whatsapp
 `;
 
 /**

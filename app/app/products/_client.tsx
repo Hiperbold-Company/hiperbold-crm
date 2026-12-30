@@ -248,7 +248,7 @@ export function ProdutosClient({
   urlsDasFotos: Record<string, string>;
   podeEditar: boolean;
   textos: Textos;
-  /** A seção do módulo `catalogo_por_feed`; `null` sem o módulo instalado e ativo. */
+  /** As seções dos módulos de sincronização (feed e WhatsApp); vazio sem eles instalados e ativos. */
   fonteDoFeed?: React.ReactNode;
 }) {
   const t = useT();

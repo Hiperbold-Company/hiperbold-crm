@@ -6597,6 +6597,61 @@ export type Database = {
           },
         ];
       };
+      catalog_whatsapp_sources: {
+        Row: {
+          ativo: boolean;
+          channel_session_id: string;
+          created_at: string;
+          falhas_seguidas: number;
+          id: string;
+          organization_id: string;
+          ultima_leitura_em: string | null;
+          ultimo_erro: string | null;
+          ultimo_resumo: Json | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          ativo?: boolean;
+          channel_session_id: string;
+          created_at?: string;
+          falhas_seguidas?: number;
+          id?: string;
+          organization_id: string;
+          ultima_leitura_em?: string | null;
+          ultimo_erro?: string | null;
+          ultimo_resumo?: Json | null;
+          updated_at?: string;
+        };
+        Update: {
+          ativo?: boolean;
+          channel_session_id?: string;
+          created_at?: string;
+          falhas_seguidas?: number;
+          id?: string;
+          organization_id?: string;
+          ultima_leitura_em?: string | null;
+          ultimo_erro?: string | null;
+          ultimo_resumo?: Json | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "catalog_whatsapp_sources_conexao_fkey";
+            columns: ["organization_id", "channel_session_id"];
+            isOneToOne: false;
+            referencedRelation: "channel_sessions";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "catalog_whatsapp_sources_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       channel_connection_requests: {
         Row: {
           channel_session_id: string | null;
