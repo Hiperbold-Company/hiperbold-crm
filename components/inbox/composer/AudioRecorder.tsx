@@ -73,15 +73,16 @@ export function AudioRecorder({ conversationId, disabled, discreto, onGravando }
   async function start() {
     if (startingRef.current || recording) return;
     startingRef.current = true;
-    onGravando?.(true);
     const generation = captureGeneration.current;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (generation !== captureGeneration.current) {
         stream.getTracks().forEach((track) => track.stop());
-        onGravando?.(false);
         return;
       }
+      // Só depois do microfone liberado: quem fecha o pedido de permissão sem
+      // responder deixa esta promessa parada, e o campo ficaria travado junto.
+      onGravando?.(true);
       streamRef.current = stream;
       const mime = pickMime();
       const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);

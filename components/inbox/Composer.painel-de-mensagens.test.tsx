@@ -12,7 +12,7 @@
  *     o `canShare` de quem é gerente.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { CHANNEL_PROVIDER_META } from "@/lib/channels/capabilities";
@@ -20,6 +20,10 @@ import { CHANNEL_PROVIDER_META } from "@/lib/channels/capabilities";
 const RESPOSTAS = vi.hoisted(() => [
   { id: "r-1", title: "Saudação", body: "Oi {{primeiro_nome}}, tudo bem?", shortcut: "oi", owner_user_id: null },
   { id: "r-2", title: "Prazo de entrega", body: "Entregamos em 3 dias.", shortcut: "prazo", owner_user_id: null },
+  {
+    id: "r-3", title: "Fachada", body: "Esta é a loja.", shortcut: "fachada", owner_user_id: null,
+    midias: [{ storage_path: "org/templates/fachada.png", media_mime: "image/png", media_size_bytes: 10 }],
+  },
 ]);
 
 const formDialog = vi.hoisted(() => vi.fn());
@@ -201,6 +205,22 @@ describe("painel de mensagens no compositor", () => {
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Oi Rafael, tudo bem?");
     expect(painel()).toBeNull();
     expect(sendMutate).not.toHaveBeenCalled();
+  });
+
+  it("o arquivo que chega depois de ir para a nota não apaga nem invade a nota", async () => {
+    let responder!: (r: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((r) => { responder = r; })));
+    renderComposer();
+    await userEvent.click(botao());
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar mensagem rápida" }), { target: { value: "fachada" } });
+    await userEvent.click(within(painel()!).getAllByRole("button").find((b) => b.hasAttribute("data-resposta-rapida"))!);
+    await userEvent.click(screen.getByRole("button", { name: "Nota interna" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "cliente pediu desconto" } });
+    await act(async () => responder(new Response(null, { status: 404 })));
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("cliente pediu desconto");
+    await userEvent.click(screen.getByRole("button", { name: "Responder" }));
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Esta é a loja.");
+    vi.unstubAllGlobals();
   });
 
   it("Nova mensagem rápida abre o formulário com o canShare de quem gerencia", async () => {
