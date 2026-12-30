@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.37.1] — 2026-12-30
+
+### Corrigido
+
+- **A assinatura com prazo extra não aparece mais como "Suspensa"** Em **Meu plano**, a empresa com pagamento em aberto e prazo extra agora vê "Pagamento pendente" e até que dia o acesso está liberado, no lugar de "Suspensa". A data do fim do prazo também podia aparecer um dia depois do certo; agora é sempre a do horário de Brasília.
+
 ## [2.37.0] — 2026-12-29
 
 ### Adicionado
@@ -16527,7 +16533,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.37.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.37.1...HEAD
+[2.37.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.37.0...v2.37.1
 [2.37.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.36.2...v2.37.0
 [2.36.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.36.1...v2.36.2
 [2.36.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.36.0...v2.36.1
