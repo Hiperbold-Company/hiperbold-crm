@@ -1,5 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConexaoCaidaBanner } from "@/components/app/ConexaoCaidaBanner";
 import { AuthProvider } from "@/hooks/auth/AuthProvider";
 import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
@@ -30,6 +30,8 @@ const copy = {
   "pt-BR": { qr: "Escanear o QR", connections: "Ver conexões", help: "Peça a um administrador ou gerente para revisar a conexão do WhatsApp.", outage: "nenhuma mensagem entra nem sai." },
   es: { qr: "Escanear el QR", connections: "Ver conexiones", help: "Pide a un administrador o gerente que revise la conexión de WhatsApp.", outage: "ningún mensaje entra ni sale." },
 };
+
+beforeEach(() => window.sessionStorage.clear());
 
 describe.each(["pt-BR", "es"] as const)("alerta de conexão em %s", locale => {
   it.each([
@@ -67,5 +69,35 @@ describe.each(["pt-BR", "es"] as const)("alerta de conexão em %s", locale => {
     expect(screen.getByRole("alert")).toBeVisible();
     mounted.rerender(view("agent", locale, baseUser, []));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("o X da faixa", () => {
+  const vendas = { id: "channel", apelido: "Vendas", status: "FAILED" };
+  const suporte = { id: "outro", apelido: "Suporte", status: "FAILED" };
+  const fechar = () => fireEvent.click(screen.getByRole("button", { name: "Fechar aviso" }));
+
+  it("fecha a queda de agora e continua fechada na mesma aba", () => {
+    const mounted = render(view("admin", "pt-BR", baseUser, [vendas]));
+    fechar();
+    expect(screen.queryByRole("alert")).toBeNull();
+    mounted.unmount();
+    render(view("admin", "pt-BR", baseUser, [vendas]));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("volta quando cai outra conexão", () => {
+    const mounted = render(view("admin", "pt-BR", baseUser, [vendas]));
+    fechar();
+    mounted.rerender(view("admin", "pt-BR", baseUser, [vendas, suporte]));
+    expect(screen.getByRole("alert")).toBeVisible();
+  });
+
+  it("volta quando a mesma conexão religa e cai de novo", () => {
+    const mounted = render(view("admin", "pt-BR", baseUser, [vendas]));
+    fechar();
+    mounted.rerender(view("admin", "pt-BR", baseUser, []));
+    mounted.rerender(view("admin", "pt-BR", baseUser, [vendas]));
+    expect(screen.getByRole("alert")).toBeVisible();
   });
 });

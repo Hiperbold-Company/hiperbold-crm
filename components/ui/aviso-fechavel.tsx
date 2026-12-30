@@ -47,6 +47,17 @@ export function useAvisoFechavel(chave: string, versao: string): { fechado: bool
   return { fechado: fechada === versao, fechar };
 }
 
+/** O problema acabou: esquece o que foi fechado, para a faixa voltar se ele se repetir na mesma sessão. */
+export function esquecerAvisoFechado(chave: string): void {
+  try {
+    if (window.sessionStorage.getItem(PREFIXO + chave) === null) return;
+    window.sessionStorage.removeItem(PREFIXO + chave);
+  } catch {
+    return;
+  }
+  for (const ouvinte of ouvintes) ouvinte();
+}
+
 export function BotaoFecharAviso({ aoFechar, className }: { aoFechar: () => void; className?: string }) {
   const t = useT();
   return (

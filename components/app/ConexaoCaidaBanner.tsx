@@ -20,6 +20,11 @@
  * opcional é um aviso que não existe justamente em quem instalou sozinho e não
  * configurou nada. A faixa funciona em toda instalação, sem configurar nada.
  * O e-mail é um acréscimo possível depois; a faixa é o que não pode faltar.
+ *
+ * ─── O X fecha ESTA queda, não o aviso ─────────────────────────────────────
+ *
+ * Fechada, a faixa some só nesta aba e só para as conexões que estavam caídas. Volta se cair outra, se a
+ * mesma voltar e cair de novo, ou ao abrir o CRM de novo.
  */
 "use client";
 // Client de propósito, e a razão não é interatividade: a faixa é renderizada
@@ -28,7 +33,9 @@
 // idioma por prop — mudando a assinatura e todo chamador — ou passa a ser
 // client e o lê de onde já está. Ele não faz nada de servidor: é Link e prosa.
 import Link from "next/link";
+import { useEffect } from "react";
 
+import { BotaoFecharAviso, esquecerAvisoFechado, useAvisoFechavel } from "@/components/ui/aviso-fechavel";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { ROLE_RANK } from "@/lib/auth/types";
@@ -43,7 +50,13 @@ import type { ConexaoCaida } from "@/lib/channels/health";
 export function ConexaoCaidaBanner({ caidas }: { caidas: ConexaoCaida[] }) {
   const t = useT();
   const { user, activeOrg } = useAuth();
-  if (caidas.length === 0) return null;
+  const chave = `conexao-caida:${activeOrg?.orgId ?? ""}`;
+  const { fechado, fechar } = useAvisoFechavel(chave, caidas.map((c) => c.id).sort().join(","));
+  const nenhumaCaida = caidas.length === 0;
+  useEffect(() => {
+    if (nenhumaCaida) esquecerAvisoFechado(chave);
+  }, [nenhumaCaida, chave]);
+  if (nenhumaCaida || fechado) return null;
 
   // Mesmo piso da tela de Conexões: administrador ou gerente (decisão do dono do produto, 03/11/2026).
   const podeAbrirConexoes = (user.is_platform_admin && !user.support)
@@ -66,11 +79,11 @@ export function ConexaoCaidaBanner({ caidas }: { caidas: ConexaoCaida[] }) {
     <div
       role="alert"
       aria-live="assertive"
-      className="sticky top-0 z-50 flex flex-wrap items-center justify-between gap-3 border-b border-error/40 bg-surface bg-linear-to-b from-error-bg to-error-bg px-4 py-2 text-sm text-error-fg"
+      className="sticky top-0 z-50 flex items-center justify-between gap-3 border-b border-error/40 bg-surface bg-linear-to-b from-error-bg to-error-bg px-4 py-2 text-sm text-error-fg max-md:gap-2 max-md:py-1 max-md:pr-1"
     >
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         <span aria-hidden>🔌</span>
-        <span>
+        <span className="min-w-0 max-md:line-clamp-2">
           {uma ? (
             <>
               WhatsApp <strong className="font-semibold">{uma.apelido}</strong>{" "}
@@ -84,20 +97,22 @@ export function ConexaoCaidaBanner({ caidas }: { caidas: ConexaoCaida[] }) {
               {t("de WhatsApp estão desconectadas")}
             </>
           )}
-          {` — ${t("nenhuma mensagem entra nem sai.")}`}
+          {/* No celular a faixa fica em uma ou duas linhas: a consequência só o leitor de tela recebe. */}
+          <span className="max-md:sr-only">{` — ${t("nenhuma mensagem entra nem sai.")}`}</span>
         </span>
       </div>
       {podeAbrirConexoes ? <Link
         href={destino}
-        className="rounded-md border border-error/30 bg-surface hover:bg-surface-elevated px-3 py-1 font-medium max-md:inline-flex max-md:min-h-11 max-md:items-center text-error-fg"
+        className="shrink-0 rounded-md border border-error/30 bg-surface hover:bg-surface-elevated px-3 py-1 font-medium max-md:inline-flex max-md:min-h-11 max-md:items-center text-error-fg"
       >
         {precisaEscanear ? t("Escanear o QR") : t("Ver conexões")}
       </Link> : minhaConexao ? <Link
         href={destinoDaMinha}
-        className="rounded-md border border-error/30 bg-surface hover:bg-surface-elevated px-3 py-1 font-medium max-md:inline-flex max-md:min-h-11 max-md:items-center text-error-fg"
+        className="shrink-0 rounded-md border border-error/30 bg-surface hover:bg-surface-elevated px-3 py-1 font-medium max-md:inline-flex max-md:min-h-11 max-md:items-center text-error-fg"
       >
         {t("Ver minha conexão")}
-      </Link> : <span>{t("Peça a um administrador ou gerente para revisar a conexão do WhatsApp.")}</span>}
+      </Link> : <span className="max-md:text-xs">{t("Peça a um administrador ou gerente para revisar a conexão do WhatsApp.")}</span>}
+      <BotaoFecharAviso aoFechar={fechar} className="max-md:size-11" />
     </div>
   );
 }
