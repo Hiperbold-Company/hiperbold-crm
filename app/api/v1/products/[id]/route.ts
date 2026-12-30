@@ -110,7 +110,7 @@ export async function PATCH(
   // `organization_id` da sessão é o que segura o escopo — sem RLS neste client.
   const { data, error } = await createAdminClient()
     .from("catalog_products")
-    .update({ ...campos, ...(caminhos ? { fotos: caminhos } : {}) })
+    .update({ ...campos, ...(caminhos ? { fotos: caminhos, fotos_origem: null } : {}) })
     .eq("organization_id", orgId)
     .eq("id", id)
     .select(COLUNAS_DO_PRODUTO)

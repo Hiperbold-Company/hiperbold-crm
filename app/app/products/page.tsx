@@ -173,7 +173,7 @@ export default async function ProdutosPage({
         .order("created_at"),
       admin
         .from("catalog_whatsapp_sources")
-        .select("channel_session_id,ativo,ultima_leitura_em,ultimo_resumo,falhas_seguidas,ultimo_erro")
+        .select("channel_session_id,numero_lido,ativo,ultima_leitura_em,ultimo_resumo,falhas_seguidas,ultimo_erro")
         .eq("organization_id", activeOrg.orgId)
         .maybeSingle(),
     ]);
@@ -184,8 +184,10 @@ export default async function ProdutosPage({
     const lista = conexoes.data ?? [];
     if (lista.length > 0 || fonteDoWhatsApp.data?.ativo) {
       const idioma = tagDeIdioma(user.idioma);
+      const numeroAtual =
+        lista.find((c) => c.id === fonteDoWhatsApp.data?.channel_session_id)?.phone_number || null;
       const fonte = fonteDoWhatsApp.data
-        ? fonteDoWhatsAppNaTela(fonteDoWhatsApp.data, {
+        ? fonteDoWhatsAppNaTela(fonteDoWhatsApp.data, numeroAtual, {
             data: (iso) => new Date(iso).toLocaleString(idioma),
             relativo: (iso) => tempoRelativo(iso, idioma),
           })

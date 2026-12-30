@@ -28,6 +28,7 @@ interface ErroDoProduto {
   motivo: string;
 }
 interface Conferencia {
+  numero: string;
   resumo: { criar: number; atualizar: number; desativar: number; inalterados: number; erros: number };
   recusa: string | null;
   troca_de_numero: boolean;
@@ -95,13 +96,14 @@ export function CatalogoDoWhatsApp({
   }
 
   async function sincronizar() {
+    const numeroConferido = conferido?.numero;
     setAcao("sincronizar");
     limpar();
     try {
       for (let volta = 1; ; volta += 1) {
         const { data } = await apiClient.post<{ data: Volta }>(
           ROTA,
-          { channel_session_id: conexaoId, dry_run: false },
+          { channel_session_id: conexaoId, dry_run: false, numero_conferido: numeroConferido },
           { timeoutMs: PRAZO_MS, maxAttempts: 1 },
         );
         const { criados, atualizados, adiados } = data.resumo;
@@ -174,7 +176,7 @@ export function CatalogoDoWhatsApp({
       </div>
       <p className="mt-1 text-muted-foreground" data-rd-catalogo={rd("feed-texto")}>
         {t(
-          "Os produtos cadastrados no WhatsApp Business aparecem aqui sozinhos, de hora em hora. Mude nome, preço, descrição e fotos no WhatsApp: a sincronização repõe os dados de lá. Produto que sai do catálogo é desativado, nunca apagado.",
+          "Os produtos cadastrados no WhatsApp Business aparecem aqui sozinhos, de hora em hora. Mude nome, preço, descrição e fotos no WhatsApp: a sincronização repõe os dados de lá. Produto que sai do catálogo é desativado, nunca apagado. Para tirar um produto de linha, oculte-o no WhatsApp: desativado só aqui, a próxima leitura o reativa.",
         )}
       </p>
 
@@ -245,6 +247,12 @@ export function CatalogoDoWhatsApp({
         </div>
       )}
 
+      {ligado && fonte.numeroMudou ? (
+        <p className="mt-3 rounded-md bg-muted p-2" role="status" data-testid="numero-mudou-do-catalogo-do-whatsapp">
+          {t("Esta conexão agora está em outro número. Confira o catálogo novo antes de sincronizar.")}
+        </p>
+      ) : null}
+
       {podeEditar && conexoes.length > 0 ? (
         <div
           className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center"
@@ -284,7 +292,7 @@ export function CatalogoDoWhatsApp({
             disabled={
               ocupado ||
               conexaoId === "" ||
-              (conferido ? conferido.recusa !== null : !(ligado && conexaoId === fonte.conexaoId))
+              (conferido ? conferido.recusa !== null : !(ligado && conexaoId === fonte.conexaoId && !fonte.numeroMudou))
             }
             onClick={() => void sincronizar()}
             data-testid="sincronizar-catalogo-do-whatsapp"

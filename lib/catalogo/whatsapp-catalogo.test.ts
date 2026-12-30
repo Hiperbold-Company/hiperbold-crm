@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { planejarRodada, type ProdutoDoCatalogo } from "@/lib/catalogo/feed";
-import { adaptarCatalogo, milesimosParaCentavos, type ProdutoDoWhatsApp } from "@/lib/catalogo/whatsapp-catalogo";
+import { adaptarCatalogo, mesmoNumero, milesimosParaCentavos, type ProdutoDoWhatsApp } from "@/lib/catalogo/whatsapp-catalogo";
 
 const t = (texto: string) => texto;
 const AGORA = new Date("2026-12-30T12:00:00Z");
@@ -108,6 +108,27 @@ describe("fotos", () => {
     expect(planejar([produto("1", {}, 2, "outra")], [gravado("1")])).toMatchObject({ inalterados: 1, atualizar: [] });
     expect(planejar([produto("1", {}, 3)], [gravado("1")]).atualizar[0]).toMatchObject({ mudou: ["fotos"] });
   });
+});
+
+describe("situação e fotos que não dá para afirmar", () => {
+  it.each([undefined, {}, { status: "OUTRA" }])("status_info %j: recusado com motivo, nunca desativado", (status_info) => {
+    const plano = planejar([produto("1", { status_info })], [gravado("1")]);
+    expect(plano.desativar).toEqual([]);
+    expect(plano.recusa).toBeNull();
+    expect(plano.errosPorItem).toMatchObject([{ referencia: "1" }]);
+  });
+
+  it("imagem sem endereço não altera as fotos do produto", () => {
+    const comBuraco = produto("1", {}, 2);
+    (comBuraco.media as { images: { original_image_url?: string }[] }).images[1]!.original_image_url = undefined;
+    expect(planejar([comBuraco], [gravado("1")])).toMatchObject({ inalterados: 1, atualizar: [] });
+  });
+
+  it.each([
+    ["+55 35 99999-0000", "553599990000", true],
+    ["5535999990000", "5535999990001", false],
+    ["", "", false],
+  ])("mesmoNumero(%s, %s) = %s", (a, b, esperado) => expect(mesmoNumero(a, b)).toBe(esperado));
 });
 
 describe("descrição", () => {

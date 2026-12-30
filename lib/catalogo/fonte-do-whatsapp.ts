@@ -1,3 +1,4 @@
+import { mesmoNumero } from "@/lib/catalogo/whatsapp-catalogo";
 import { resumoDaFonte, type ResumoDaFonte } from "@/lib/catalogo/fonte-do-feed";
 
 /**
@@ -14,6 +15,8 @@ export interface ConexaoNaTela {
 export interface FonteDoWhatsAppNaTela {
   conexaoId: string;
   ativo: boolean;
+  /** A conexão está em outro número que não o sincronizado: sincronizar pede conferir antes. */
+  numeroMudou: boolean;
   /** Já formatada no idioma de quem lê; `null` = nunca leu. */
   ultimaLeitura: string | null;
   ultimaLeituraRelativa: string | null;
@@ -35,12 +38,15 @@ export function conexaoNaTela(linha: {
 export function fonteDoWhatsAppNaTela(
   linha: {
     channel_session_id: string;
+    numero_lido: string;
     ativo: boolean;
     ultima_leitura_em: string | null;
     ultimo_resumo: unknown;
     falhas_seguidas: number;
     ultimo_erro: string | null;
   },
+  /** O número que esta conexão tem HOJE; `null` quando ela saiu das Conexões ou não tem número. */
+  numeroAtual: string | null,
   formatar: { data: (iso: string) => string; relativo: (iso: string) => string },
 ): FonteDoWhatsAppNaTela {
   const resumo = resumoDaFonte(linha.ultimo_resumo);
@@ -48,6 +54,7 @@ export function fonteDoWhatsAppNaTela(
   return {
     conexaoId: linha.channel_session_id,
     ativo: linha.ativo,
+    numeroMudou: numeroAtual !== null && !mesmoNumero(linha.numero_lido, numeroAtual),
     ultimaLeitura: linha.ultima_leitura_em ? formatar.data(linha.ultima_leitura_em) : null,
     ultimaLeituraRelativa: linha.ultima_leitura_em ? formatar.relativo(linha.ultima_leitura_em) : null,
     resumo: resumo ? { ...resumo, adiados: typeof adiados === "number" && adiados > 0 ? adiados : 0 } : null,

@@ -216,4 +216,69 @@ describe("aplicarPlano — fotos do feed e o bucket", () => {
     expect(desativar).toHaveBeenCalledWith(["p-c"]);
     expect(r.desativados).toEqual(["C"]);
   });
+
+  describe("foto que cai no meio do download", () => {
+    const planoDeDois = (): PlanoDaRodada => {
+      const plano = planoVazio();
+      for (const id of ["A", "B"]) {
+        plano.criar.push({
+          id_externo: id, codigo: id, nome: "Cabo", descricao: null, preco_cents: 100, quantidade: null,
+          fotos: [`https://cdn.revenda.example/${id}-1.png`, `https://cdn.revenda.example/${id}-2.png`],
+        });
+      }
+      return plano;
+    };
+    /** A 2ª foto de A manda um pedaço e cai. */
+    const redeQueCai = (aoCair: () => void = () => undefined): RedeDoFeed => ({
+      resolverHost: async () => ["203.0.113.10"],
+      buscar: async (url) => {
+        if (!url.endsWith("A-2.png")) return new Response(PNG);
+        let mandou = false;
+        return new Response(
+          new ReadableStream({
+            pull(c) {
+              if (!mandou) {
+                mandou = true;
+                return c.enqueue(PNG);
+              }
+              aoCair();
+              c.error(new Error("conexão caiu"));
+            },
+          }),
+        );
+      },
+    });
+
+    it("é falha daquele item, limpa o que subiu e a rodada segue", async () => {
+      const { b } = banco();
+      bucket.arquivos.clear();
+      const r = await aplicarPlano(b, planoDeDois(), ctx({ rede: redeQueCai() }));
+      expect(r.falhas.map((f) => f.referencia)).toEqual(["A"]);
+      expect(r.criados).toEqual(["B"]);
+      expect(r.porUltimo).toEqual(["A"]);
+      expect(bucket.arquivos.size).toBe(2);
+    });
+
+    it("com o prazo da rodada vencido, o item é adiado, não falha", async () => {
+      const { b } = banco();
+      const agora = vi.spyOn(Date, "now");
+      const base = Date.now();
+      const r = await aplicarPlano(
+        b,
+        planoDeDois(),
+        ctx({ prazoFinal: base + 60_000, rede: redeQueCai(() => agora.mockReturnValue(base + 60_001)) }),
+      );
+      agora.mockRestore();
+      expect(r.falhas).toEqual([]);
+      expect(r.adiados).toEqual(["A", "B"]);
+    });
+
+    it("exceção do banco é falha do item, não da rodada", async () => {
+      const { b } = banco();
+      vi.spyOn(b, "criar").mockRejectedValueOnce(new Error("rede"));
+      const r = await aplicarPlano(b, planoDeDois(), ctx({ rede: redeDeFotos() }));
+      expect(r.falhas.map((f) => f.referencia)).toEqual(["A"]);
+      expect(r.criados).toEqual(["B"]);
+    });
+  });
 });

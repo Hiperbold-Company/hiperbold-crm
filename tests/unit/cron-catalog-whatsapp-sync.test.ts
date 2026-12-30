@@ -119,6 +119,16 @@ describe("rodada", () => {
     expect(fonte()).toMatchObject({ falhas_seguidas: 1, ultimo_erro: FALHOU.motivo });
   });
 
+  it("a conexão passou para outro número: falha com o motivo, sem ler nem mexer em produto", async () => {
+    estado.banco = lojaEmMemoria({ produtos: [produtoGravado("5")], fontes: [fonteGravada({ numero_lido: "5511911112222" })] });
+    const antes = structuredClone(banco().tabelas.catalog_products);
+    await rodar();
+    expect(estado.leitura).not.toHaveBeenCalled();
+    expect(banco().tabelas.catalog_products).toEqual(antes);
+    expect(fonte()).toMatchObject({ falhas_seguidas: 1, numero_lido: "5511911112222" });
+    expect(fonte().ultimo_erro).toContain("o número desta conexão mudou");
+  });
+
   it("na 3ª falha seguida abre um aviso só, e o acerto o resolve", async () => {
     estado.leitura.mockResolvedValue(FALHOU);
     for (let i = 0; i < 5; i += 1) await rodar();

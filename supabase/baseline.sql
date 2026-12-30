@@ -131545,6 +131545,8 @@ create table if not exists public.catalog_whatsapp_sources (
   organization_id uuid not null references public.organizations(id) on delete cascade,
   -- A conexão cujo catálogo é lido. A chave composta garante no banco que ela é da MESMA organização.
   channel_session_id uuid not null,
+  -- O número (só dígitos) cujo catálogo foi lido: a mesma conexão pode ser reconectada em OUTRO número.
+  numero_lido text not null,
   -- Desligar mantém a linha: é ela que diz de qual número vieram os produtos `origem = 'whatsapp'`.
   ativo boolean not null default true,
   ultima_leitura_em timestamptz,
