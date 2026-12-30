@@ -31996,6 +31996,94 @@ export const DICIONARIO: Traducoes = {
   "Mensagem enviada, mas não foi possível atualizar o valor do negócio.": {
     es: "Mensaje enviado, pero no fue posible actualizar el valor del negocio.",
   },
+  "Escolha um ou mais produtos. O cliente recebe a foto com o nome, o preço e a descrição.": {
+    es: "Elige uno o más productos. El cliente recibe la foto con el nombre, el precio y la descripción.",
+    en: "Choose one or more products. The customer receives the photo with the name, price and description.",
+  },
+  "1 produto escolhido": {
+    es: "1 producto elegido",
+    en: "1 product selected",
+  },
+  "{n} produtos escolhidos": {
+    es: "{n} productos elegidos",
+    en: "{n} products selected",
+  },
+  "O máximo por envio é {n}.": {
+    es: "El máximo por envío es {n}.",
+    en: "The maximum per send is {n}.",
+  },
+  "Este canal não aceita foto: vai só o texto.": {
+    es: "Este canal no acepta fotos: va solo el texto.",
+    en: "This channel does not accept photos: only the text is sent.",
+  },
+  "Cada produto vai em uma mensagem, com a foto da capa. O que não tem foto vai só com o texto.": {
+    es: "Cada producto va en un mensaje, con la foto de portada. El que no tiene foto va solo con el texto.",
+    en: "Each product goes in its own message, with the cover photo. Products without a photo go as text only.",
+  },
+  "Cada produto vai em uma mensagem.": {
+    es: "Cada producto va en un mensaje.",
+    en: "Each product goes in its own message.",
+  },
+  "Este produto não tem foto: vai só o texto.": {
+    es: "Este producto no tiene foto: va solo el texto.",
+    en: "This product has no photo: only the text is sent.",
+  },
+  "Vai com a foto do produto.": {
+    es: "Va con la foto del producto.",
+    en: "Sent with the product photo.",
+  },
+  "Só a capa": {
+    es: "Solo la portada",
+    en: "Cover only",
+  },
+  "Todas as fotos": {
+    es: "Todas las fotos",
+    en: "All photos",
+  },
+  "Enviado, mas faltou foto": {
+    es: "Enviado, pero faltó una foto",
+    en: "Sent, but a photo is missing",
+  },
+  "Nem tudo foi enviado": {
+    es: "No se envió todo",
+    en: "Not everything was sent",
+  },
+  "Veja o que chegou ao cliente e o que não chegou.": {
+    es: "Mira qué le llegó al cliente y qué no.",
+    en: "See what reached the customer and what did not.",
+  },
+  "Enviar os que faltam": {
+    es: "Enviar los que faltan",
+    en: "Send the remaining ones",
+  },
+  "Enviado em parte": {
+    es: "Enviado en parte",
+    en: "Partly sent",
+  },
+  "Uma parte já chegou ao cliente. Confira a conversa antes de mandar de novo.": {
+    es: "Una parte ya le llegó al cliente. Revisa la conversación antes de enviar de nuevo.",
+    en: "Part of it already reached the customer. Check the conversation before sending again.",
+  },
+  "O texto foi, mas faltou foto: saíram {n} de {total}.": {
+    es: "El texto se envió, pero faltaron fotos: salieron {n} de {total}.",
+    en: "The text was sent, but photos are missing: {n} of {total} went out.",
+  },
+  "O envio demorou demais e parou antes deste.": {
+    es: "El envío tardó demasiado y se detuvo antes de este.",
+    en: "Sending took too long and stopped before this one.",
+  },
+  "Não foi tentado, porque o anterior falhou.": {
+    es: "No se intentó, porque el anterior falló.",
+    en: "Not attempted, because the previous one failed.",
+  },
+  "O canal recusou o envio. O motivo aparece na mensagem, na conversa.": {
+    es: "El canal rechazó el envío. El motivo aparece en el mensaje, en la conversación.",
+    en: "The channel refused the message. The reason is shown on the message, in the conversation.",
+  },
+  "Um dos produtos não está mais disponível no catálogo. Nada foi enviado.": {
+    es: "Uno de los productos ya no está disponible en el catálogo. No se envió nada.",
+    en: "One of the products is no longer available in the catalog. Nothing was sent.",
+  },
 
   // ── Traço do turno (oficial #5857) ──
   "Traço do turno": { es: "Trazo del turno" },
