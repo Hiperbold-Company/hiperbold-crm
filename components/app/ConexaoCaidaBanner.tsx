@@ -84,10 +84,12 @@ export function ConexaoCaidaBanner({ caidas }: { caidas: ConexaoCaida[] }) {
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <PlugsConnected size={16} className="shrink-0" aria-hidden />
-        <span className="min-w-0 max-md:line-clamp-2">
+        <span className="min-w-0">
           {uma ? (
             <>
-              WhatsApp <strong className="font-semibold">{uma.apelido}</strong>{" "}
+              <span className="max-md:sr-only">WhatsApp </span>
+              {/* No celular o nome longo corta com "…"; "está desconectado" sai inteiro na linha de baixo. */}
+              <strong className="font-semibold max-md:block max-md:truncate">{uma.apelido}</strong>{" "}
               {t("está desconectado")}
             </>
           ) : (
