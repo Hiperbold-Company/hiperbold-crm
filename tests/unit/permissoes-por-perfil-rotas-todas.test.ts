@@ -297,6 +297,17 @@ const CASOS: Caso[] = [
       ),
   },
   {
+    nome: "POST /conversations/[id]/produtos",
+    chave: "chat.responder",
+    papel: "agent",
+    piso: "agent",
+    chamar: async () =>
+      (await import("@/app/api/v1/conversations/[id]/produtos/route")).POST(
+        req("POST", `/api/v1/conversations/${ID}/produtos`, {}),
+        ctx({ id: ID }),
+      ),
+  },
+  {
     nome: "GET /metrics/lost",
     chave: "relatorios.perdas",
     papel: "manager",
