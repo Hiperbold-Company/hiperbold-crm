@@ -118,7 +118,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("23514 com arquivo: recusa permanente", () => {
-  it("o ledger termina `failed`, nada é gravado, e o texto seguinte sai em outra posição", async () => {
+  it("o ledger termina `failed`, nada é gravado, e o texto seguinte reusa a posição com chave nova", async () => {
     const l = ledger();
     const duble = postgrest({ code: "23514", message: TEXTO_CRU }, comArquivo);
     const adapter = new WahaChannelAdapter(l.db, { supabase: duble.supabase } as never);
@@ -126,14 +126,16 @@ describe("23514 com arquivo: recusa permanente", () => {
     expect(await adapter.send(arquivo)).toEqual({ kind: "unavailable", reason: MOTIVO_ARQUIVO_RECUSADO });
     expect(l.linhas).toMatchObject([{ seq: 1, status: "failed", last_error: MOTIVO_ARQUIVO_RECUSADO }]);
     expect(duble.mensagens).toHaveLength(0);
+    const chaveRecusada = l.linhas[0]!.id;
 
-    const texto = await adapter.send({ ...base, seq: 2, body: "O plano anual custa 100." });
+    const texto = await adapter.send({ ...base, seq: 1, body: "O plano anual custa 100." });
     // Sem transporte configurado no teste a mensagem fica na fila: o que importa é que ela existe.
     expect(["sent", "queued"]).toContain(texto.kind);
     expect(duble.mensagens).toHaveLength(1);
-    expect(l.linhas.map((x) => x.seq)).toEqual([1, 2]);
-    expect(l.linhas[0]!.status).toBe("failed");
-    expect(l.linhas[1]!.id).not.toBe(l.linhas[0]!.id);
+    expect(l.linhas).toHaveLength(1);
+    expect(l.linhas[0]).toMatchObject({ seq: 1, last_error: null });
+    expect(l.linhas[0]!.id).not.toBe(chaveRecusada);
+    expect(l.linhas[0]!.status).not.toBe("failed");
   });
 
   it("o aviso do log não leva caminho, texto do banco nem a mensagem", async () => {

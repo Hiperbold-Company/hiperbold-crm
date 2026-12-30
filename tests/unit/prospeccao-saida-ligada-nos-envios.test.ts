@@ -31,7 +31,7 @@ describe("saída configurável ligada nos envios automáticos", () => {
     expect(trecho).toContain("preview ? null");
     // A intenção (job, seq da 1ª mensagem física) é o que faz a contagem valer
     // uma vez por mensagem: sem ela o reprocesso conta de novo.
-    expect(trecho).toContain("mensagem: { jobId: preview ? \"\" : liveJob().id, seq: seq + arquivosRecusados + 1 }");
+    expect(trecho).toContain("mensagem: { jobId: preview ? \"\" : liveJob().id, seq: seq + 1 }");
   });
 
   it("followup-turn usa enviarComSaidaConfiguravel com modelo === undefined", () => {

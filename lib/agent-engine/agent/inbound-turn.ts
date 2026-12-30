@@ -4132,14 +4132,14 @@ async function executarTurnoDoAgente(
 
   // Estado do RUN — vive só neste closure (isolamento por construção, acc 3).
   let seq = 0;
-  // Mensagens com arquivo que o BANCO recusou. Não saíram, então não contam em `seq` (teto
-  // do turno, 1ª bolha, silêncio); mas cada uma ocupou uma posição do `send_ledger`, que
-  // fica `failed`: a posição no ledger é sempre `seq + arquivosRecusados`.
-  let arquivosRecusados = 0;
+  // O BANCO recusou um arquivo neste turno. A mensagem não saiu, então devolve a posição: o
+  // próximo envio reusa a linha `failed` do `send_ledger`, que gira a chave. Deslocar a posição
+  // faria a re-tentativa do job, que recomeça do zero, mandar de novo um texto já aceito.
+  let arquivoRecusadoNoTurno = false;
   const descontarRecusa = (r: ChannelSendResult): ChannelSendResult => {
     if (r.kind === 'unavailable' && r.reason === MOTIVO_ARQUIVO_RECUSADO) {
       seq -= 1;
-      arquivosRecusados += 1;
+      arquivoRecusadoNoTurno = true;
     }
     return r;
   };
@@ -4831,7 +4831,7 @@ async function executarTurnoDoAgente(
               jobId: liveJob().id,
               jobClaim: claimOfJob(liveJob()),
               agentOperation,
-              seq: seq + arquivosRecusados,
+              seq,
               conversationId: input.conversationId,
               body: finalBody,
               template: { name: template_name, language, values },
@@ -5302,14 +5302,14 @@ async function executarTurnoDoAgente(
           // aí esta função devolve `null` e o texto segue em bolhas.
           const enviarVoz = (texto: string): Promise<ChannelSendResult> | null => {
             // O banco recusou um arquivo neste turno: o que falta dizer sai em texto, nunca em outro arquivo.
-            const voz = arquivosRecusados > 0 ? null : vozParaEsteTurno;
+            const voz = arquivoRecusadoNoTurno ? null : vozParaEsteTurno;
             // Link ou resposta longa: `null` e o texto segue em bolhas (ver `textoParaFalar`).
             const falado = voz ? textoParaFalar(texto) : null;
             if (!voz || falado === null) return null;
             return (async (): Promise<ChannelSendResult> => {
               if (await pessoaAssumiuDuranteOTurno()) return ENVIO_ABORTADO_PELA_PESSOA;
               seq += 1;
-              const seqDesteEnvio = seq + arquivosRecusados;
+              const seqDesteEnvio = seq;
               return descontarRecusa(await liveChannel().send({
                 tenantId,
                 leadId,
@@ -5508,7 +5508,7 @@ async function executarTurnoDoAgente(
                   jobId: liveJob().id,
                   jobClaim: claimOfJob(liveJob()),
                   agentOperation,
-                  seq: seq + arquivosRecusados,
+                  seq,
                   conversationId: input.conversationId,
                   body: corpo,
                   ...(media ? { media } : {}),
@@ -5526,7 +5526,7 @@ async function executarTurnoDoAgente(
                 return resultado;
               };
               // Saída configurável da prospecção (fora de prévia); ver saida-configuravel.ts.
-              const saida = { db: pool, organizationId: tenantId, conversationId: preview ? null : input.conversationId, via: "inbound_turn" as const, mensagem: { jobId: preview ? "" : liveJob().id, seq: seq + arquivosRecusados + 1 }, avisar: (m: string, c: Record<string, unknown>) => runLog.warn(m, c) };
+              const saida = { db: pool, organizationId: tenantId, conversationId: preview ? null : input.conversationId, via: "inbound_turn" as const, mensagem: { jobId: preview ? "" : liveJob().id, seq: seq + 1 }, avisar: (m: string, c: Record<string, unknown>) => runLog.warn(m, c) };
               return enviarComSaidaConfiguravel(saida, finalBody, (finalBody) => {
                   corposEnviados.push(finalBody);
                   // Cada foto é uma mensagem física: só vão as que cabem no teto do turno,
@@ -5537,7 +5537,7 @@ async function executarTurnoDoAgente(
                     jitter,
                     restantes: () => maxSendsPerTurn - seq,
                     enviarFoto: (foto, legenda) => enviar(legenda, foto),
-                    enviarTexto: (texto) => enviarVoz(texto) ?? sendInBubbles(texto, {
+                    enviarTexto: (texto) => enviarVoz(texto)?.then((r) => (OK_KINDS.has(r.kind) ? (ultimoAceito = r) : r)) ?? sendInBubbles(texto, {
                         enabled: agentConfig?.splitMessages ?? false,
                         maxChars: agentConfig?.splitMaxChars ?? 600,
                         // O teto do turno vale para as bolhas: o que passa dele vai
@@ -5579,7 +5579,7 @@ async function executarTurnoDoAgente(
               if (await clienteEscreveuAntesDaPrimeiraBolha()) return ENVIO_ABORTADO_POR_OBSOLETA;
               pararDigitando();
               const texto = finalBody.slice(0, finalBody.length - sufixo.length);
-              const saida = { db: pool, organizationId: tenantId, conversationId: preview ? null : input.conversationId, via: 'inbound_turn' as const, mensagem: { jobId: preview ? '' : liveJob().id, seq: seq + arquivosRecusados + 1 }, avisar: (m: string, c: Record<string, unknown>) => runLog.warn(m, c) };
+              const saida = { db: pool, organizationId: tenantId, conversationId: preview ? null : input.conversationId, via: 'inbound_turn' as const, mensagem: { jobId: preview ? '' : liveJob().id, seq: seq + 1 }, avisar: (m: string, c: Record<string, unknown>) => runLog.warn(m, c) };
               return enviarComSaidaConfiguravel(saida, texto, async (corpo) => {
                 // Rodapé de saída ou aviso de IA podem passar do teto do corpo com
                 // opções nativas: aí as opções vão numeradas no próprio texto.
@@ -5593,7 +5593,7 @@ async function executarTurnoDoAgente(
                   jobId: liveJob().id,
                   jobClaim: claimOfJob(liveJob()),
                   agentOperation,
-                  seq: seq + arquivosRecusados,
+                  seq,
                   conversationId: input.conversationId,
                   body: comOpcoes ? corpo : textoComOpcoesNumeradas(corpo, opcoesDaMensagem),
                   ...(comOpcoes ? { interactive: opcoesDaMensagem } : {}),
@@ -7492,7 +7492,7 @@ async function executarTurnoDoAgente(
                   jobId: liveJob().id,
                   jobClaim: claimOfJob(liveJob()),
                   agentOperation,
-                  seq: seq + arquivosRecusados,
+                  seq,
                   conversationId: input.conversationId,
                   body: finalBody,
                 });
@@ -7637,6 +7637,17 @@ async function executarTurnoDoAgente(
     // faria a seguir.
     const checkpointAnterior = await latestCheckpoint(pool, tenantId, leadId);
     await insertCheckpoint(pool, { tenantId, leadId, jobId: liveJob().id, content });
+
+    // O retorno da equipe parou no arquivo recusado e nada saiu no lugar. Só com o turno fechado:
+    // antes disso o job ainda pode re-tentar e responder. Teto de envio já reagenda o job.
+    if (arquivoRecusadoNoTurno && outcomes.length === 0 && seq === 0 && !capDeEnvioAtingido()) {
+      await registrarRetornoDoCasoBarrado(
+        pool,
+        liveJob(),
+        'o arquivo não pôde ser enviado e a IA não respondeu em texto. Responda ao cliente pela conversa.',
+        runLog,
+      );
+    }
 
     // ── O TURNO DO OPERADOR (spec 16 §3.2) ─────────────────────────────────────
     //
