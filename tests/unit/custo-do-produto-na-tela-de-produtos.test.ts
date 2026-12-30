@@ -26,6 +26,10 @@ vi.mock("@/lib/catalogo/modulo-do-feed", () => ({
   catalogoPorFeedInstalado: vi.fn(async () => false),
   catalogoPorFeedLigado: vi.fn(async () => false),
 }));
+// O catálogo do WhatsApp (migration 1320) faz a mesma pergunta.
+vi.mock("@/lib/catalogo/modulo-do-whatsapp", () => ({
+  catalogoDoWhatsAppLigado: vi.fn(async () => false),
+}));
 vi.mock("@/lib/auth/server", () => ({
   exigirProvaDeMfa: (...a: unknown[]) => exigirProvaDeMfa(...(a as [])),
   requireAuth: vi.fn(async () => auth.user),

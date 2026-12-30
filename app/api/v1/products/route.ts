@@ -2,6 +2,8 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 /**
  * GET  /api/v1/products — o catálogo da organização ativa. `?busca=` filtra no
  *      servidor; `?pagina=N` (opcional) devolve 50 por página com `meta.total`.
+ *      `?ativos=1` tira os desativados; `?capa=1` (só sessão) acrescenta `capa_url`, a URL
+ *      assinada de 1 h da primeira foto do próprio produto (`null` quando não há).
  *      Sessão OU chave `dsk_…` com `mcp:read` (só leitura; org da linha do token,
  *      e toda consulta filtra `organization_id` porque o client do token é service role).
  *      Abaixo de gerente (sessão ou chave), a resposta vem SEM `custo_cents`.
@@ -33,6 +35,7 @@ import {
   paginaPedida,
   PRODUTOS_POR_PAGINA,
 } from "@/lib/catalogo/busca-da-tela";
+import { BUCKET_DAS_FOTOS, fotoPertenceAoProduto } from "@/lib/catalogo/fotos";
 import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
 import { guardarFotosPorUrl } from "@/lib/catalogo/fotos-por-url";
 import { apagarDoBucket } from "@/lib/catalogo/fotos-no-bucket";
@@ -41,6 +44,27 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
+
+type LinhaComFotos = { id: string; fotos: string[] | null };
+
+/**
+ * A capa de cada produto como URL assinada. A assinatura é por service role e a coluna é gravável pelo
+ * PostgREST: só caminho DESTE produto e DESTA organização é assinado (`fotoPertenceAoProduto`).
+ * Falha do Storage não derruba a lista: o produto aparece sem miniatura.
+ */
+async function comCapaAssinada<T extends LinhaComFotos>(
+  orgId: string,
+  linhas: T[],
+): Promise<Array<T & { capa_url: string | null }>> {
+  const capas = linhas.map((p) => (p.fotos ?? []).find((c) => fotoPertenceAoProduto(c, orgId, p.id)) ?? null);
+  const caminhos = capas.filter((c): c is string => c !== null);
+  const urls = new Map<string, string>();
+  if (caminhos.length > 0) {
+    const { data } = await createAdminClient().storage.from(BUCKET_DAS_FOTOS).createSignedUrls(caminhos, 3600);
+    for (const a of data ?? []) if (a.path && a.signedUrl) urls.set(a.path, a.signedUrl);
+  }
+  return linhas.map((p, i) => ({ ...p, capa_url: urls.get(capas[i] ?? "") ?? null }));
+}
 
 export async function GET(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
@@ -67,6 +91,8 @@ export async function GET(req: NextRequest): Promise<Response> {
   const pedida = paginaPedida(params.get("pagina"));
   const paginado = pedida !== null;
   const pagina = pedida ?? 1;
+  const soAtivos = params.get("ativos") === "1";
+  const comCapa = params.get("capa") === "1" && authz.via === "session";
 
   // Termo digitado abaixo do piso (`"c"`, `", ,"`, `"()"`) NÃO vai ao banco e
   // devolve lista vazia — o desfecho da busca de contatos
@@ -92,6 +118,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   // A régua do termo (vírgula, parêntese, `%`, termo só de pontuação) mora em
   // `filtroDaBuscaDoCatalogo` — a mesma que a tela usa.
   if (filtro) q = q.or(filtro);
+  if (soAtivos) q = q.eq("ativo", true);
 
   q = q.order("ativo", { ascending: false }).order("nome").order("id");
   const { data, error, count } = paginado ? await q.range(...intervaloDaPagina(pagina)) : await q.limit(500);
@@ -104,6 +131,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       .select("id", { count: "exact", head: true })
       .eq("organization_id", orgId);
     if (filtro) contagem = contagem.or(filtro);
+    if (soAtivos) contagem = contagem.eq("ativo", true);
     const { count: agora } = await contagem;
     return ok([], {
       requestId,
@@ -111,9 +139,10 @@ export async function GET(req: NextRequest): Promise<Response> {
     });
   }
   if (error) return fail("internal_error", "Erro ao listar os produtos.", 500, { requestId });
-  if (!paginado) return ok(data ?? [], { requestId });
+  const linhas = comCapa ? await comCapaAssinada(orgId, (data ?? []) as unknown as LinhaComFotos[]) : (data ?? []);
+  if (!paginado) return ok(linhas, { requestId });
   const total = count ?? null;
-  return ok(data ?? [], {
+  return ok(linhas, {
     requestId,
     meta: {
       total,

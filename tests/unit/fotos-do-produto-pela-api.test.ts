@@ -251,6 +251,8 @@ describe("#3587 — fotos por URL na API de produto", () => {
     expect(resposta.status).toBe(200);
     // Só `fotos` no corpo já é uma alteração válida.
     expect(atualizacoes).toHaveLength(1);
+    // As fotos já não são as da sincronização: sem isto, ela não as reporia.
+    expect(atualizacoes[0]!.fotos_origem).toBeNull();
     const caminhos = atualizacoes[0]!.fotos as string[];
     expect(caminhos).toHaveLength(2);
     // SUBSTITUI, não acrescenta: a foto antiga não sobrevive ao novo conjunto.

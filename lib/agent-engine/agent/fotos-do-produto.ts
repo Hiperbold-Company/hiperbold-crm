@@ -102,6 +102,35 @@ export type FotosPreparadas =
   | { ok: false; code: 'produto_nao_encontrado'; message: string };
 
 /**
+ * Deixa as fotos de um produto JÁ LIDO prontas na pasta da conversa. É o miolo comum do agente
+ * (que acha o produto pelo código) e do envio pela tela (que acha pelo id).
+ *
+ * `maximo` limita quantas, na ordem da tela: `1` é só a capa. `tinha` conta as que deveriam ir.
+ */
+export async function copiarFotosDoProduto(
+  copiar: CopiarFoto,
+  input: {
+    tenantId: string;
+    conversationId: string;
+    produtoId: string;
+    fotos: readonly string[] | null;
+    maximo?: number;
+  },
+): Promise<{ fotos: FotoParaEnvio[]; tinha: number }> {
+  // Só caminho que é DESTE produto: a linha é gravável pelo PostgREST e a cópia
+  // é por service role — sem o filtro, sairia foto de outra organização.
+  const deste = (input.fotos ?? [])
+    .filter((c) => fotoPertenceAoProduto(c, input.tenantId, input.produtoId))
+    .slice(0, input.maximo);
+  const fotos: FotoParaEnvio[] = [];
+  for (const origem of deste) {
+    const destino = `${input.tenantId}/${input.conversationId}/catalogo-${origem.split('/').pop()}`;
+    if (await copiar(origem, destino)) fotos.push({ storagePath: destino, mime: mimeDaFoto(origem) });
+  }
+  return { fotos, tinha: deste.length };
+}
+
+/**
  * Acha o produto pelo código e deixa as fotos dele prontas na pasta da conversa.
  *
  * Produto que não existe (ou está desativado) é erro de ENSINO, antes de enviar
@@ -128,17 +157,13 @@ export async function prepararFotosDoProduto(
         '`codigo` que crm_search_products devolveu, ou envie sem produto_codigo.',
     };
   }
-  // Só caminho que é DESTE produto: a linha é gravável pelo PostgREST e a cópia
-  // é por service role — sem o filtro, sairia foto de outra organização.
-  const deste = (produto.fotos ?? []).filter((c) =>
-    fotoPertenceAoProduto(c, input.tenantId, produto.id),
-  );
-  const fotos: FotoParaEnvio[] = [];
-  for (const origem of deste) {
-    const destino = `${input.tenantId}/${input.conversationId}/catalogo-${origem.split('/').pop()}`;
-    if (await copiar(origem, destino)) fotos.push({ storagePath: destino, mime: mimeDaFoto(origem) });
-  }
-  return { ok: true, fotos, tinha: deste.length };
+  const { fotos, tinha } = await copiarFotosDoProduto(copiar, {
+    tenantId: input.tenantId,
+    conversationId: input.conversationId,
+    produtoId: produto.id,
+    fotos: produto.fotos,
+  });
+  return { ok: true, fotos, tinha };
 }
 
 /**
@@ -163,12 +188,14 @@ export async function enviarComFotos<T extends BubbleOutcome>(
     sleep: (ms: number) => Promise<void>;
     jitter: () => number;
     restantes?: () => number;
+    /** Teto da legenda quando o canal ainda soma algo ao texto (a assinatura do atendente). */
+    limiteDaLegenda?: number;
   },
 ): Promise<T> {
   const cabeMaisUma = () => (opts.restantes?.() ?? Number.POSITIVE_INFINITY) > 0;
   const [capa, ...demais] = fotos;
   if (!capa || !cabeMaisUma()) return opts.enviarTexto(body);
-  const legendaCabe = body.length <= LIMITE_DA_LEGENDA;
+  const legendaCabe = body.length <= (opts.limiteDaLegenda ?? LIMITE_DA_LEGENDA);
   let ultimo = legendaCabe ? await opts.enviarFoto(capa, body) : await opts.enviarTexto(body);
   for (const foto of legendaCabe ? demais : fotos) {
     if (!OK_KINDS.has(ultimo.kind)) return ultimo;

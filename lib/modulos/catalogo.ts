@@ -51,6 +51,15 @@ export const CATALOGO_DE_MODULOS: readonly ModuloCatalogo[] = [
       "O catálogo de Produtos acompanha o feed (JSON ou CSV) que o sistema de estoque da revenda " +
       "publica: a cada 2 horas cria, atualiza e desativa produtos, sem apagar nenhum.",
   },
+  {
+    // `fn_catalogo_do_whatsapp_provisionar`, migration 1320. Instalado, a seção aparece em Produtos
+    // das empresas que têm um número conectado por este canal.
+    slug: "catalogo_do_whatsapp",
+    nome: "Catálogo do WhatsApp",
+    descricao:
+      "A loja continua cadastrando os produtos no WhatsApp Business, e o catálogo de Produtos " +
+      "acompanha: a cada hora cria, atualiza e desativa produtos, sem apagar nenhum.",
+  },
 ];
 
 export function moduloDoCatalogo(slug: string): ModuloCatalogo | undefined {

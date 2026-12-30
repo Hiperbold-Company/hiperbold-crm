@@ -22,7 +22,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { nomeDoCanal } from "@/lib/channels/estado";
 
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "./archived";
-import { PROVIDERS_DE_MENSAGEM, capabilitiesOf, transportaMensagem } from "./capabilities";
+import { CHANNEL_PROVIDER_UAZAPI, PROVIDERS_DE_MENSAGEM, capabilitiesOf, transportaMensagem } from "./capabilities";
 import type { ProviderDeMensagem } from "./types";
 
 /** Um canal oferecível como destino, já com o rótulo resolvido para a tela. */
@@ -46,6 +46,8 @@ export interface SelectableChannel {
    * quem já consumia `SelectableChannel` não muda uma linha.
    */
   aceitaMensagemLivre: boolean;
+  /** O CRM consegue ler o catálogo do WhatsApp Business deste número? Mesma razão: capacidade, não provedor. */
+  leCatalogo: boolean;
 }
 
 // `provider` entra no `select` por causa de `aceitaMensagemLivre`. Ele é lido
@@ -123,5 +125,6 @@ export async function listSelectableChannels(
     status: c.status,
     phone_number: c.phone_number ?? null,
     aceitaMensagemLivre: aceitaMensagemLivre(c.provider),
+    leCatalogo: c.provider === CHANNEL_PROVIDER_UAZAPI,
   }));
 }

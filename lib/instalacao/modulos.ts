@@ -45,7 +45,7 @@ import { ttlDoMemoDaInstalacaoMs } from "./memo";
 
 /**
  * `banco_externo`, `fluxos_atendimento`, `propostas`, `crm_b2b`, `cobranca`, `login_codex`, `setores`, `avisos`, `conferir_whatsapp`, `mcp_por_agente` e `cold_call` ligam/desligam por uma linha em `platform_config`
- * (ver o resto deste arquivo). `honorarios`, `financeiro`, `cadencias` e `catalogo_por_feed` são MÓDULOS DE TABELA (ADR-0002): a fonte da
+ * (ver o resto deste arquivo). `honorarios`, `financeiro`, `cadencias`, `catalogo_por_feed` e `catalogo_do_whatsapp` são MÓDULOS DE TABELA (ADR-0002): a fonte da
  * verdade é `modulos_instalados`, escrita só por `fn_modulo_instalar` (`lib/modulos/service.ts`),
  * nunca por esta tela. Os dois mecanismos convivem na mesma lista porque é isso que
  * `deModuloDesligado` (catálogo de tools MCP) precisa: "este módulo, seja qual for o mecanismo
@@ -71,6 +71,8 @@ export const MODULOS_OPCIONAIS = [
   // Fase 17: catálogo por feed, módulo de TABELA (`fn_catalogo_por_feed_provisionar`, migration 1140).
   // Instalado, toda empresa operante usa a fonte em Produtos; desinstalado, a tabela nem existe.
   "catalogo_por_feed",
+  // Catálogo do WhatsApp, módulo de TABELA (`fn_catalogo_do_whatsapp_provisionar`, migration 1320).
+  "catalogo_do_whatsapp",
   "cobranca",
   "login_codex",
   "setores",
@@ -83,7 +85,7 @@ export type ModuloOpcional = (typeof MODULOS_OPCIONAIS)[number];
 
 /** Os módulos de tabela do ADR-0002 dentro de `MODULOS_OPCIONAIS` — resolvidos por
  * `modulos_instalados.estado = 'ativo'`, nunca por `platform_config`. */
-const MODULOS_DE_TABELA = ["honorarios", "financeiro", "cadencias", "catalogo_por_feed"] as const satisfies readonly ModuloOpcional[];
+const MODULOS_DE_TABELA = ["honorarios", "financeiro", "cadencias", "catalogo_por_feed", "catalogo_do_whatsapp"] as const satisfies readonly ModuloOpcional[];
 
 /**
  * Só os módulos por FLAG — os que a tela `/admin/sistema` liga e desliga via

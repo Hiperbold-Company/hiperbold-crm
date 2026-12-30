@@ -16577,6 +16577,52 @@ export const DICIONARIO: Traducoes = {
   // em espanhol vê a mesma tela; um preço explicado em português numa tela
   // espanhola é a primeira coisa que faz alguém desconfiar do sistema.
   Produtos: { es: "Productos" },
+  // Catálogo do WhatsApp (módulo opcional, migration 1320).
+  "o catálogo deste número é grande demais para ser lido — nada foi alterado": { es: "el catálogo de este número es demasiado grande para leerlo — nada fue modificado", en: "this number's catalog is too large to read — nothing was changed" },
+  "o número desta conexão mudou — confira e sincronize de novo em Produtos": { es: "el número de esta conexión cambió — revise y sincronice de nuevo en Productos", en: "this connection's number changed — check and sync again in Products" },
+  "este número é diferente do que está sincronizado — confira antes de sincronizar": { es: "este número es distinto del que está sincronizado — revise antes de sincronizar", en: "this number is different from the synced one — check before syncing" },
+  "Esta conexão agora está em outro número. Confira o catálogo novo antes de sincronizar.": { es: "Esta conexión ahora está en otro número. Revise el catálogo nuevo antes de sincronizar.", en: "This connection is now on another number. Check the new catalog before syncing." },
+  "o WhatsApp não informou se este produto está aprovado": { es: "WhatsApp no informó si este producto está aprobado", en: "WhatsApp did not say whether this product is approved" },
+  "este produto mudou durante a sincronização — a próxima leitura tenta de novo": { es: "este producto cambió durante la sincronización — la próxima lectura lo intenta de nuevo", en: "this product changed during the sync — the next read tries again" },
+  "não foi possível guardar as fotos deste produto": { es: "no fue posible guardar las fotos de este producto", en: "could not store this product's photos" },
+  "Há muitas leituras de catálogo ao mesmo tempo. Tente de novo em instantes.": { es: "Hay muchas lecturas de catálogo al mismo tiempo. Intente de nuevo en unos instantes.", en: "Too many catalog reads at the same time. Try again shortly." },
+  "Catálogo do WhatsApp": { es: "Catálogo de WhatsApp", en: "WhatsApp catalog" },
+  "A loja continua cadastrando os produtos no WhatsApp Business, e o catálogo de Produtos acompanha: a cada hora cria, atualiza e desativa produtos, sem apagar nenhum.": { es: "La tienda sigue registrando los productos en WhatsApp Business, y el catálogo de Productos los sigue: cada hora crea, actualiza y desactiva productos, sin borrar ninguno.", en: "The store keeps adding products in WhatsApp Business, and the Products catalog follows: every hour it creates, updates and deactivates products, without deleting any." },
+  "Os produtos cadastrados no WhatsApp Business aparecem aqui sozinhos, de hora em hora. Mude nome, preço, descrição e fotos no WhatsApp: a sincronização repõe os dados de lá. Produto que sai do catálogo é desativado, nunca apagado. Para tirar um produto de linha, oculte-o no WhatsApp: desativado só aqui, a próxima leitura o reativa.": { es: "Los productos registrados en WhatsApp Business aparecen aquí solos, cada hora. Cambie nombre, precio, descripción y fotos en WhatsApp: la sincronización repone los datos de allí. El producto que sale del catálogo se desactiva, nunca se borra. Para retirar un producto, ocúltelo en WhatsApp: si solo se desactiva aquí, la próxima lectura lo reactiva.", en: "Products added in WhatsApp Business show up here on their own, every hour. Change name, price, description and photos in WhatsApp: the sync restores the data from there. A product that leaves the catalog is deactivated, never deleted. To retire a product, hide it in WhatsApp: if deactivated only here, the next read reactivates it." },
+  "Este número não está mais nas Conexões": { es: "Este número ya no está en Conexiones", en: "This number is no longer in Connections" },
+  "para a próxima leitura": { es: "para la próxima lectura", en: "for the next read" },
+  "A leitura do catálogo falhou {n} vez(es) seguida(s). Nada foi desativado por causa disso.": { es: "La lectura del catálogo falló {n} vez/veces seguidas. Nada fue desactivado por eso.", en: "Reading the catalog failed {n} time(s) in a row. Nothing was deactivated because of it." },
+  "Escolha o número, confira o que vai entrar e sincronize.": { es: "Elija el número, revise lo que va a entrar y sincronice.", en: "Choose the number, check what will come in and sync." },
+  "Peça a um gerente para ligar o catálogo do WhatsApp.": { es: "Pida a un gerente que active el catálogo de WhatsApp.", en: "Ask a manager to turn on the WhatsApp catalog." },
+  "Número do WhatsApp": { es: "Número de WhatsApp", en: "WhatsApp number" },
+  "Lendo o catálogo e baixando as fotos. Pode levar alguns minutos; deixe esta página aberta.": { es: "Leyendo el catálogo y descargando las fotos. Puede tardar unos minutos; deje esta página abierta.", en: "Reading the catalog and downloading the photos. It may take a few minutes; keep this page open." },
+  "Faltam {n} produtos. Deixe esta página aberta.": { es: "Faltan {n} productos. Deje esta página abierta.", en: "{n} products left. Keep this page open." },
+  "Faltam {n} produtos. Eles entram sozinhos nas próximas leituras, de hora em hora.": { es: "Faltan {n} productos. Entran solos en las próximas lecturas, cada hora.", en: "{n} products left. They come in on their own in the next reads, every hour." },
+  "Os produtos que vieram do outro número e não estão neste catálogo serão desativados.": { es: "Los productos que vinieron del otro número y no están en este catálogo serán desactivados.", en: "Products that came from the other number and are not in this catalog will be deactivated." },
+  "Produto sem nome": { es: "Producto sin nombre", en: "Unnamed product" },
+  "Catálogo do WhatsApp sincronizado.": { es: "Catálogo de WhatsApp sincronizado.", en: "WhatsApp catalog synced." },
+  "Catálogo do WhatsApp desligado.": { es: "Catálogo de WhatsApp desactivado.", en: "WhatsApp catalog turned off." },
+  "Desligar o catálogo do WhatsApp?": { es: "¿Desactivar el catálogo de WhatsApp?", en: "Turn off the WhatsApp catalog?" },
+  "O CRM para de ler o catálogo deste número. Os produtos que já vieram dele continuam como estão.": { es: "El CRM deja de leer el catálogo de este número. Los productos que ya vinieron de él siguen como están.", en: "The CRM stops reading this number's catalog. Products that already came from it stay as they are." },
+  "Não foi possível conferir o catálogo do WhatsApp.": { es: "No fue posible revisar el catálogo de WhatsApp.", en: "Could not check the WhatsApp catalog." },
+  "Não foi possível sincronizar o catálogo.": { es: "No fue posible sincronizar el catálogo.", en: "Could not sync the catalog." },
+  "Não foi possível desligar o catálogo do WhatsApp.": { es: "No fue posible desactivar el catálogo de WhatsApp.", en: "Could not turn off the WhatsApp catalog." },
+  "O catálogo do WhatsApp já está desligado.": { es: "El catálogo de WhatsApp ya está desactivado.", en: "The WhatsApp catalog is already off." },
+  "O catálogo já está sincronizando. Espere um minuto e tente de novo.": { es: "El catálogo ya se está sincronizando. Espere un minuto e intente de nuevo.", en: "The catalog is already syncing. Wait a minute and try again." },
+  "Limite de leituras do catálogo nesta hora atingido. Tente de novo mais tarde.": { es: "Se alcanzó el límite de lecturas del catálogo en esta hora. Intente de nuevo más tarde.", en: "Catalog read limit reached for this hour. Try again later." },
+  "o catálogo deste número veio sem nenhum produto disponível — nenhum produto foi desativado": { es: "el catálogo de este número vino sin ningún producto disponible — ningún producto fue desactivado", en: "this number's catalog came with no available products — no product was deactivated" },
+  "a leitura desativaria {quantidade} de {total} produtos ativos, mais da metade — nada foi aplicado. Confira o catálogo no WhatsApp; para tirar esses produtos de linha, desative-os na tela de Produtos": { es: "la lectura desactivaría {quantidade} de {total} productos activos, más de la mitad — nada fue aplicado. Revise el catálogo en WhatsApp; para retirar esos productos, desactívelos en la pantalla de Productos", en: "this read would deactivate {quantidade} of {total} active products, more than half — nothing was applied. Check the catalog in WhatsApp; to retire these products, deactivate them on the Products screen" },
+  "o preço deste produto no WhatsApp não foi reconhecido": { es: "no se reconoció el precio de este producto en WhatsApp", en: "this product's price in WhatsApp was not recognized" },
+  "o preço está em {moeda}, e a moeda desta empresa é {esperada}": { es: "el precio está en {moeda}, y la moneda de esta empresa es {esperada}", en: "the price is in {moeda}, and this company's currency is {esperada}" },
+  "já existe outro produto com este código no catálogo do CRM": { es: "ya existe otro producto con este código en el catálogo del CRM", en: "another product with this code already exists in the CRM catalog" },
+  "não foi possível gravar este produto": { es: "no fue posible guardar este producto", en: "could not save this product" },
+  "não consegui ler o catálogo no WhatsApp agora — tente de novo em alguns minutos": { es: "no pude leer el catálogo en WhatsApp ahora — intente de nuevo en unos minutos", en: "could not read the WhatsApp catalog right now — try again in a few minutes" },
+  "este número está desconectado — reconecte em Conexões e tente de novo": { es: "este número está desconectado — reconéctelo en Conexiones e intente de nuevo", en: "this number is disconnected — reconnect it in Connections and try again" },
+  "o WhatsApp respondeu o catálogo num formato inesperado — nada foi alterado": { es: "WhatsApp respondió el catálogo en un formato inesperado — nada fue modificado", en: "WhatsApp returned the catalog in an unexpected format — nothing was changed" },
+  "a leitura do catálogo não terminou — nada foi alterado": { es: "la lectura del catálogo no terminó — nada fue modificado", en: "reading the catalog did not finish — nothing was changed" },
+  "esta conexão ainda não tem número de telefone — confira em Conexões": { es: "esta conexión todavía no tiene número de teléfono — revise en Conexiones", en: "this connection has no phone number yet — check it in Connections" },
+  "a conexão escolhida não existe mais — escolha outro número": { es: "la conexión elegida ya no existe — elija otro número", en: "the chosen connection no longer exists — choose another number" },
+  "a sincronização falhou por um erro interno — a próxima leitura tenta de novo": { es: "la sincronización falló por un error interno — la próxima lectura lo intenta de nuevo", en: "the sync failed because of an internal error — the next read tries again" },
   // Catálogo por feed (Fase 17, porte do oficial #3587/#4179; migration 1140).
   "A leitura do feed falhou {n} vez(es) seguida(s). Nada foi desativado por causa disso.": { es: "La lectura del feed falló {n} vez/veces seguidas. Nada fue desactivado por eso." },
   "Catálogo por feed": { es: "Catálogo por feed" },
@@ -31959,6 +32005,118 @@ export const DICIONARIO: Traducoes = {
   "Unitário": { es: "Unitario" },
   "Mensagem enviada, mas não foi possível atualizar o valor do negócio.": {
     es: "Mensaje enviado, pero no fue posible actualizar el valor del negocio.",
+  },
+  "Escolha um ou mais produtos. O cliente recebe a foto com o nome, o preço e a descrição.": {
+    es: "Elige uno o más productos. El cliente recibe la foto con el nombre, el precio y la descripción.",
+    en: "Choose one or more products. The customer receives the photo with the name, price and description.",
+  },
+  "1 produto escolhido": {
+    es: "1 producto elegido",
+    en: "1 product selected",
+  },
+  "{n} produtos escolhidos": {
+    es: "{n} productos elegidos",
+    en: "{n} products selected",
+  },
+  "O máximo por envio é {n}.": {
+    es: "El máximo por envío es {n}.",
+    en: "The maximum per send is {n}.",
+  },
+  "Este canal não aceita foto: vai só o texto.": {
+    es: "Este canal no acepta fotos: va solo el texto.",
+    en: "This channel does not accept photos: only the text is sent.",
+  },
+  "Cada produto vai em uma mensagem, com a foto da capa. O que não tem foto vai só com o texto.": {
+    es: "Cada producto va en un mensaje, con la foto de portada. El que no tiene foto va solo con el texto.",
+    en: "Each product goes in its own message, with the cover photo. Products without a photo go as text only.",
+  },
+  "Cada produto vai em uma mensagem.": {
+    es: "Cada producto va en un mensaje.",
+    en: "Each product goes in its own message.",
+  },
+  "Este produto não tem foto: vai só o texto.": {
+    es: "Este producto no tiene foto: va solo el texto.",
+    en: "This product has no photo: only the text is sent.",
+  },
+  "Vai com a foto do produto.": {
+    es: "Va con la foto del producto.",
+    en: "Sent with the product photo.",
+  },
+  "Só a capa": {
+    es: "Solo la portada",
+    en: "Cover only",
+  },
+  "Todas as fotos": {
+    es: "Todas las fotos",
+    en: "All photos",
+  },
+  "Enviado, mas faltou foto": {
+    es: "Enviado, pero faltó una foto",
+    en: "Sent, but a photo is missing",
+  },
+  "Nem tudo foi enviado": {
+    es: "No se envió todo",
+    en: "Not everything was sent",
+  },
+  "Veja o que chegou ao cliente e o que não chegou.": {
+    es: "Mira qué le llegó al cliente y qué no.",
+    en: "See what reached the customer and what did not.",
+  },
+  "Enviar os que faltam": {
+    es: "Enviar los que faltan",
+    en: "Send the remaining ones",
+  },
+  "Enviado em parte": {
+    es: "Enviado en parte",
+    en: "Partly sent",
+  },
+  "Confira a conversa": {
+    es: "Revisa la conversación",
+    en: "Check the conversation",
+  },
+  "O número está desconectado": {
+    es: "El número está desconectado",
+    en: "The number is disconnected",
+  },
+  "Sem confirmação": {
+    es: "Sin confirmación",
+    en: "Not confirmed",
+  },
+  "O número está desconectado. A mensagem sai quando ele reconectar.": {
+    es: "El número está desconectado. El mensaje saldrá cuando se reconecte.",
+    en: "The number is disconnected. The message goes out when it reconnects.",
+  },
+  "Pode ter chegado ao cliente. Confira a conversa antes de mandar de novo.": {
+    es: "Puede haberle llegado al cliente. Revisa la conversación antes de enviar de nuevo.",
+    en: "It may have reached the customer. Check the conversation before sending again.",
+  },
+  "O valor do negócio não foi alterado.": {
+    es: "El valor del negocio no se modificó.",
+    en: "The deal value was not changed.",
+  },
+  "Uma parte já chegou ao cliente. Confira a conversa antes de mandar de novo.": {
+    es: "Una parte ya le llegó al cliente. Revisa la conversación antes de enviar de nuevo.",
+    en: "Part of it already reached the customer. Check the conversation before sending again.",
+  },
+  "O texto foi, mas faltou foto: saíram {n} de {total}.": {
+    es: "El texto se envió, pero faltaron fotos: salieron {n} de {total}.",
+    en: "The text was sent, but photos are missing: {n} of {total} went out.",
+  },
+  "O envio demorou demais e parou antes deste.": {
+    es: "El envío tardó demasiado y se detuvo antes de este.",
+    en: "Sending took too long and stopped before this one.",
+  },
+  "Não foi tentado, porque o anterior falhou.": {
+    es: "No se intentó, porque el anterior falló.",
+    en: "Not attempted, because the previous one failed.",
+  },
+  "O canal recusou o envio. O motivo aparece na mensagem, na conversa.": {
+    es: "El canal rechazó el envío. El motivo aparece en el mensaje, en la conversación.",
+    en: "The channel refused the message. The reason is shown on the message, in the conversation.",
+  },
+  "Um dos produtos não está mais disponível no catálogo. Nada foi enviado.": {
+    es: "Uno de los productos ya no está disponible en el catálogo. No se envió nada.",
+    en: "One of the products is no longer available in the catalog. Nothing was sent.",
   },
 
   // ── Traço do turno (oficial #5857) ──

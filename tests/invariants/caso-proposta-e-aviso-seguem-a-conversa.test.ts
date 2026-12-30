@@ -49,8 +49,11 @@ const DA_EMPRESA = [
   "number_health", "janela_de_envio_fechada", "agenda_reminder_sender", "catalog_feed_source",
   "billing_limite", "billing_carteira", "billing_assinatura",
 ];
-/** De gerente ou acima: o pedido de acesso é endereçado a quem decide, e o rascunho de agente a quem revisa. */
-const DA_GESTAO = ["access_request", "ai_agent_rascunho"];
+/**
+ * De gerente ou acima: o pedido de acesso é endereçado a quem decide, o rascunho de agente a quem revisa, e o
+ * catálogo do WhatsApp parado a quem pode religá-lo (a tela só dá as ações ao gerente).
+ */
+const DA_GESTAO = ["access_request", "ai_agent_rascunho", "catalog_whatsapp_source"];
 const AVISO = {
   daConversa: id(91), doCaso: id(92), daProposta: id(93), daOrg: id(94),
   daAna: id(95), doBruno: id(96), conversaApagada: id(97), pessoalDaConversa: id(98),

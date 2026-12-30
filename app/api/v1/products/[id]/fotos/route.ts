@@ -52,7 +52,8 @@ async function gravarFotos(orgId: string, id: string, fotos: string[]): Promise<
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("catalog_products")
-    .update({ fotos })
+    // Sem origem: a sincronização (feed ou WhatsApp) vê que as fotos mudaram aqui e as repõe.
+    .update({ fotos, fotos_origem: null })
     .eq("organization_id", orgId)
     .eq("id", id)
     .select("id")

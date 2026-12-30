@@ -25,6 +25,8 @@ const CHAMADORES: Record<string, string> = {
   "lib/agent-engine/edge/crm/send-message.ts":
     "propaga o 403 como ApiError; sendWithLedger relança a suspensão e o agent-worker encerra o job terminal",
   "app/api/v1/messages/route.ts": "rota de API: o ApiError 403 org_suspended vira a resposta JSON de quem chamou",
+  "app/api/v1/conversations/[id]/produtos/route.ts":
+    "rota de API: requireRole já recusa a org parada; suspensa no meio, o 403 da primeira mensagem vira a resposta JSON e o das seguintes entra no resultado por produto, sem retentativa",
   "app/api/v1/messages/[id]/retry/route.ts":
     "rota de API: requireRole já recusa a org parada; se a suspensão chegar no meio, o ApiError devolve a linha ao estado lido e vira a resposta JSON",
   "app/api/v1/proposals/[id]/send/route.ts":

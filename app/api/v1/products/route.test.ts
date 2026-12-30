@@ -377,3 +377,49 @@ describe("GET /api/v1/products — o custo é de gerente, e o banco não o entre
     expect(createAdminClient).not.toHaveBeenCalled();
   });
 });
+
+// ─── GET: a miniatura do seletor da conversa ───────────────────────────────
+
+describe("GET /api/v1/products?capa=1 — a capa assinada", () => {
+  const OUTRA = "33333333-3333-4333-8333-333333333333";
+  const arquivo = "11111111-2222-4333-8444-555555555555.jpg";
+  const linhas = [
+    { id: "p1", fotos: [`${OUTRA}/p1/${arquivo}`, `${ORG_ID}/p1/${arquivo}`] },
+    { id: "p2", fotos: [`${OUTRA}/p2/${arquivo}`] },
+    { id: "p3", fotos: null },
+  ];
+  const assinar = vi.fn(async (caminhos: string[], _segundos: number) => ({
+    data: caminhos.map((path) => ({ path, signedUrl: `https://assinada/${path}` })),
+  }));
+
+  function montar() {
+    vi.mocked(createClient).mockResolvedValue(supabaseDeLeitura(linhas, 3) as never);
+    vi.mocked(createAdminClient).mockReturnValue({ storage: { from: () => ({ createSignedUrls: assinar }) } } as never);
+    vi.mocked(requireRole).mockResolvedValue({
+      ok: true,
+      user: { id: USER_ID },
+      org: { orgId: ORG_ID, role: "agent" },
+    } as never);
+  }
+
+  it("assina só foto do próprio produto e desta organização", async () => {
+    montar();
+    const { GET } = await import("./route");
+    const { data } = await (await GET(listar("?pagina=1&ativos=1&capa=1"))).json();
+
+    expect(assinar).toHaveBeenCalledWith([`${ORG_ID}/p1/${arquivo}`], 3600);
+    expect(data.map((p: { capa_url: string | null }) => p.capa_url)).toEqual([
+      `https://assinada/${ORG_ID}/p1/${arquivo}`,
+      null,
+      null,
+    ]);
+  });
+
+  it("sem `capa=1` a resposta é a de sempre e nada é assinado", async () => {
+    montar();
+    const { GET } = await import("./route");
+    const { data } = await (await GET(listar("?pagina=1"))).json();
+    expect(assinar).not.toHaveBeenCalled();
+    expect(data[0]).not.toHaveProperty("capa_url");
+  });
+});

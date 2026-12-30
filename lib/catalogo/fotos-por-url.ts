@@ -190,7 +190,13 @@ async function baixar(
       await resposta.body?.cancel().catch(() => undefined);
       return { motivo: frase(t("a foto passa de 5 MB: {url}"), { url: alvo }) };
     }
-    const bytes = await lerAteOTeto(resposta);
+    let bytes: Uint8Array | null;
+    try {
+      bytes = await lerAteOTeto(resposta);
+    } catch {
+      // Prazo ou queda no meio do corpo: recusa desta foto, nunca exceção em quem chama.
+      return { motivo: frase(t("não consegui baixar a foto: {url}"), { url: alvo }) };
+    }
     if (!bytes) {
       return { motivo: frase(t("a foto passa de 5 MB: {url}"), { url: alvo }) };
     }

@@ -91,6 +91,10 @@ CRONS="
 # publica o estoque num feed JSON/CSV e o catálogo acompanha sem ninguém clicar. Sem o módulo
 # instalado, o piso ocioso (catalogo_do_feed) faz a batida sair antes de qualquer leitura.
 25 */2 * * *|120|api/v1/cron/catalog-feed-sync
+# Módulo opcional (catálogo do WhatsApp, migration 1320): de hora em hora, no minuto 40. A loja
+# cadastra no WhatsApp Business e o catálogo acompanha. Sem o módulo instalado, o piso ocioso
+# (catalogo_do_whatsapp) faz a batida sair antes de qualquer leitura.
+40 * * * *|120|api/v1/cron/catalog-whatsapp-sync
 * * * * *|50|api/v1/cron/mensagens-agendadas
 */5 * * * *|25|api/v1/cron/recover-stuck-calls
 * * * * *|25|api/v1/cron/proposta-travada

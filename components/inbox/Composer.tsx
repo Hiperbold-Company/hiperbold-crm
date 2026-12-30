@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { AttachMenu } from "@/components/inbox/composer/AttachMenu";
 import { AttachmentPreviewDialog } from "@/components/inbox/composer/AttachmentPreviewDialog";
 import { ContactPickerDialog } from "@/components/inbox/composer/ContactPickerDialog";
-import { ProductPickerDialog } from "@/components/inbox/composer/ProductPickerDialog";
+import { EnvioDeProdutos } from "@/components/inbox/composer/EnvioDeProdutos";
 import { AudioRecorder } from "@/components/inbox/composer/AudioRecorder";
 import { ReplyReviewPanel } from "@/components/inbox/composer/ReplyReviewPanel";
 import { DraftReplyButton } from "@/components/inbox/composer/DraftReplyButton";
@@ -1905,41 +1905,21 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           );
         }}
       />
-      <ProductPickerDialog
-        open={productPickerOpen}
-        onOpenChange={setProductPickerOpen}
-        contactId={currentContactId}
-        sending={send.isPending}
-        onInsertText={(textoProduto) => {
-          setText((atual) => (atual.trim() ? `${atual}\n\n${textoProduto}` : textoProduto));
-          requestAnimationFrame(() => {
-            taRef.current?.focus();
-            autoresize();
-          });
-        }}
-        onSendProduct={({ mensagem, atualizarNegocio }) => {
-          send.mutate(
-            {
-              conversation_id: conversationId,
-              type: "text",
-              body: mensagem,
-            },
-            {
-              onSuccess: async () => {
-                setProductPickerOpen(false);
-                if (!atualizarNegocio) return;
-                try {
-                  await apiClient.patch(`/api/v1/leads/${atualizarNegocio.leadId}`, {
-                    value_cents: atualizarNegocio.valueCents,
-                  });
-                } catch {
-                  toast.error(t("Mensagem enviada, mas não foi possível atualizar o valor do negócio."));
-                }
-              },
-            },
-          );
-        }}
-      />
+      {productPickerOpen && (
+        <EnvioDeProdutos
+          conversationId={conversationId}
+          contactId={currentContactId}
+          aceitaImagem={anexos.imagem}
+          onFechar={() => setProductPickerOpen(false)}
+          onInsertText={(textoProduto) => {
+            setText((atual) => (atual.trim() ? `${atual}\n\n${textoProduto}` : textoProduto));
+            requestAnimationFrame(() => {
+              taRef.current?.focus();
+              autoresize();
+            });
+          }}
+        />
+      )}
     </>
   );
 });
