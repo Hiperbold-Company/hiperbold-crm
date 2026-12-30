@@ -370,6 +370,20 @@ describe("ProductPickerDialog — fotos e vários produtos", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("sem confirmação do canal: manda conferir, não culpa o canal e fica fora da nova tentativa", async () => {
+    const resultado = tudoSaiu(["a", "b"]);
+    Object.assign(resultado.produtos[0]!, { situacao: "incerto", motivo: "falha" });
+    Object.assign(resultado.produtos[1]!, { situacao: "nao_enviado", motivo: "interrompido" });
+    const onSendProduct = vi.fn<Enviar>().mockResolvedValueOnce(resultado as never).mockResolvedValueOnce(tudoSaiu(["b"]) as never);
+    await abrir({ onSendProduct });
+    for (const nome of ["Produto A", "Produto B"]) fireEvent.click(item(nome));
+    await clicarEEsperar("Enviar no chat");
+    expect(screen.getByText(/Pode ter chegado ao cliente/)).toBeTruthy();
+    expect(screen.queryByText(/canal recusou/)).toBeNull();
+    await clicarEEsperar("Enviar os que faltam");
+    expect(onSendProduct.mock.calls[1]![0].envio.product_ids).toEqual(["b"]);
+  });
+
   it("tudo saiu mas faltou foto: avisa e não oferece mandar de novo", async () => {
     const resultado = tudoSaiu(["a"]);
     Object.assign(resultado.produtos[0]!, { fotos_previstas: 3, fotos_enviadas: 1 });

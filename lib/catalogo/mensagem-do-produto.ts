@@ -24,6 +24,13 @@ export const ORIGEM_WHATSAPP = "whatsapp";
 /** O corte da descrição nas demais origens. A do WhatsApp vai inteira. */
 const TETO_DA_DESCRICAO = 280;
 
+/** O teto de um texto no envio (`sendMessageSchema`). */
+export const TETO_DO_TEXTO = 4096;
+
+/** Corta com "...", sem deixar metade de um emoji no fim. */
+const cortarTexto = (texto: string, teto: number) =>
+  texto.length > teto ? `${texto.slice(0, teto - 3).replace(/[\uD800-\uDBFF]$/, "")}...` : texto;
+
 /**
  * A descrição já diz o preço, com o símbolo ou o código da moeda ("R$ 78.900,00", "R$78.900")?
  * O símbolo é exigido: "78.900" sozinho pode ser a quilometragem.
@@ -64,6 +71,7 @@ type ProdutoDaMensagem = Pick<
  *
  * Produto do catálogo do WhatsApp: o código é o número interno do WhatsApp, que não diz nada ao
  * cliente, então não aparece; e a descrição é a que a loja escreveu, inteira e com as quebras de linha.
+ * O texto todo respeita `TETO_DO_TEXTO`.
  */
 export function montarMensagemDoProduto(
   produto: ProdutoDaMensagem,
@@ -92,11 +100,10 @@ export function montarMensagemDoProduto(
   }
 
   if (descricao) {
-    const cortar = !doWhatsApp && descricao.length > TETO_DA_DESCRICAO;
-    linhas.push("", cortar ? `${descricao.slice(0, TETO_DA_DESCRICAO - 3)}...` : descricao);
+    linhas.push("", doWhatsApp ? descricao : cortarTexto(descricao, TETO_DA_DESCRICAO));
   }
 
-  return linhas.join("\n");
+  return cortarTexto(linhas.join("\n"), TETO_DO_TEXTO);
 }
 
 export function calcularNovoValorNegocio(

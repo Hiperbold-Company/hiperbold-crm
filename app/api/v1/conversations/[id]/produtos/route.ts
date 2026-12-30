@@ -28,11 +28,14 @@ import { pausaEntreBaloes } from "@/lib/campanhas/baloes";
 import { enviarProdutos, idDaMensagemDoProduto } from "@/lib/catalogo/enviar-produtos";
 import { montarMensagemDoProduto } from "@/lib/catalogo/mensagem-do-produto";
 import { anexosOferecidos } from "@/lib/channels/capabilities";
+import { estadoDaJanela } from "@/lib/channels/janela";
 import { tagDeIdioma } from "@/lib/i18n/datas";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { assumirConversaAposEnvio } from "@/lib/inbox/assumir-conversa-apos-envio";
+import { motivoDoContato } from "@/lib/inbox/motivo-do-envio-bloqueado";
 import { logger } from "@/lib/logger";
 import { configAssinatura, linhaDeAssinatura } from "@/lib/messaging/assinatura";
+import { reenvioDaMensagem } from "@/lib/messaging/reenvio";
 import { exigirPermissao } from "@/lib/permissoes/servidor";
 import {
   envioDeProdutosSchema,
@@ -92,7 +95,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const supabase = await createClient();
   const { data: linha, error: erroDaConversa } = await supabase
     .from("conversations")
-    .select("id, channel_session_id, channel_sessions:channel_session_id(provider)")
+    .select("id, channel_session_id, last_inbound_at, contacts:contact_id(is_blocked), channel_sessions:channel_session_id(provider)")
     .eq("organization_id", orgId)
     .eq("id", conversationId)
     .maybeSingle();
@@ -102,12 +105,28 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!linha) return naoEncontrada();
   const conversa = linha as unknown as {
     channel_session_id: string;
+    last_inbound_at: string | null;
+    contacts: { is_blocked: boolean } | null;
     channel_sessions: { provider: string | null } | null;
   };
 
   const actor: Actor = { type: "user", id: user.id, role: org.role };
 
   const executar = async (): Promise<{ resposta: ResultadoDoEnvioDeProdutos; status: number }> => {
+    // As travas que a tela de envio já mostra, conferidas antes de copiar foto. Ficam aqui dentro para a
+    // repetição de um pedido que já saiu receber o resultado dele, e não a recusa de agora.
+    const bloqueio = motivoDoContato({ is_blocked: conversa.contacts?.is_blocked }, t);
+    if (bloqueio) throw new ApiError(403, "forbidden", undefined, requestId, bloqueio);
+    if (estadoDaJanela(conversa.channel_sessions?.provider, conversa.last_inbound_at, new Date()).tipo === "fechada") {
+      throw new ApiError(
+        422,
+        "janela_fechada",
+        undefined,
+        requestId,
+        t("A janela de 24 horas fechou. Envie um modelo aprovado ou aguarde o cliente escrever."),
+      );
+    }
+
     const { data, error } = await supabase
       .from("catalog_products")
       .select("id, nome, codigo, descricao, preco_cents, moeda, origem, fotos")
@@ -159,7 +178,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             fotos: lidos.get(id)!.fotos,
             maximo,
           }),
-        enviar: async ({ id }, { texto, foto, parte }) => {
+        enviar: async ({ id }, { texto, foto }) => {
           const mensagem = await sendMessageHandler(
             supabase,
             {
@@ -167,7 +186,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
               actor,
               requestId,
               idioma: user.idioma,
-              internalMessageId: idDaMensagemDoProduto([orgId, user.id, conversationId, chave, id, parte]),
+              internalMessageId: idDaMensagemDoProduto([
+                orgId,
+                user.id,
+                conversationId,
+                chave,
+                id,
+                texto || (foto?.storagePath ?? ""),
+              ]),
             },
             {
               conversation_id: conversationId,
@@ -190,7 +216,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
               status: mensagem.status,
             });
           }
-          return mensagem;
+          // Falha (ou espera sem motivo) que a régua do reenvio não dá por segura: pode ter chegado.
+          const semDesfecho = mensagem.status === "failed" || mensagem.status === "queued";
+          const seguro =
+            reenvioDaMensagem(mensagem, { userId: user.id, podeReenviarDeOutros: false }) === "seguro";
+          return { status: mensagem.status, incerta: semDesfecho && !seguro };
         },
       },
     );

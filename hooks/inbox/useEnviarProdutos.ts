@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { CHAVE_DO_RITMO } from "@/hooks/inbox/useRitmoDeConversasNovas";
 import { apiClient } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/types";
 import { randomId } from "@/lib/random-id";
 import type { EnvioDeProdutos, ResultadoDoEnvioDeProdutos } from "@/lib/schemas/envio-de-produtos";
 
@@ -22,6 +23,13 @@ const REAPROVEITA_CHAVE_MS = 2 * 60 * 1000;
  * MESMA chave devolve o resultado do primeiro envio em vez de mandar duas vezes.
  */
 const chaves = new Map<string, { chave: string; falhouEm: number }>();
+
+/**
+ * O pedido falhou sem dizer se algo saiu: rede, prazo, erro inesperado do servidor ou o mesmo pedido
+ * ainda em curso. As demais recusas acontecem antes do canal.
+ */
+export const envioIncerto = (err: unknown) =>
+  !(err instanceof ApiError) || err.code === "internal_error" || err.code === "idempotency_in_progress";
 
 export function useEnviarProdutos() {
   const qc = useQueryClient();
@@ -44,7 +52,10 @@ export function useEnviarProdutos() {
         throw err;
       }
     },
-    onError: (err) => showApiError(err),
+    // O incerto a tela do seletor explica, por produto.
+    onError: (err) => {
+      if (!envioIncerto(err)) showApiError(err);
+    },
     onSettled: (_data, _err, { conversationId }) => {
       void qc.invalidateQueries({ queryKey: ["messages", conversationId] });
       void qc.invalidateQueries({ queryKey: ["conversations"] });

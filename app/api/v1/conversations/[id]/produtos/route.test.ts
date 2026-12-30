@@ -20,6 +20,7 @@ import { ApiError } from "@/lib/api/types";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { resolverPermissoes } from "@/lib/permissoes/resolver";
+import { sendMessageSchema } from "@/lib/schemas";
 import type { ResultadoDoEnvioDeProdutos } from "@/lib/schemas/envio-de-produtos";
 
 import { POST } from "./route";
@@ -115,6 +116,26 @@ const produto = (id: string, extra: Linha = {}): Linha => ({
 });
 
 const enviar = vi.mocked(sendMessageHandler);
+/** A linha que o handler devolve. */
+const linha = (input: Linha, extra: Linha): never =>
+  ({
+    organization_id: ORG,
+    conversation_id: CONVERSA,
+    direction: "outbound",
+    sent_via: "user",
+    sent_by_user_id: USUARIO,
+    type: input.type,
+    body: input.body ?? null,
+    media_storage_path: input.media_storage_path ?? null,
+    error_code: null,
+    metadata: {},
+    ...extra,
+  }) as never;
+const devolve = (extra: Linha) => async (_s: unknown, _c: unknown, input: unknown) => linha(input as Linha, extra);
+/** Falha que certamente não chegou ao cliente: a URL da foto nem foi assinada. */
+const falhaSegura = devolve({ status: "failed", error_code: "storage_sign_failed" });
+/** O canal não respondeu: pode ter chegado. */
+const semResposta = devolve({ status: "failed", error_code: "uazapi_send_failed" });
 const mensagensEnviadas = () => enviar.mock.calls.map((c) => c[2]);
 const idsInternos = () => enviar.mock.calls.map((c) => c[1].internalMessageId);
 
@@ -129,8 +150,8 @@ async function pedir(corpo: unknown, opts: { conversa?: string; chave?: string |
     }),
     { params: Promise.resolve({ id: conversa }) },
   );
-  const json = (await res.json()) as { data: ResultadoDoEnvioDeProdutos; error?: { code: string } };
-  return { status: res.status, data: json.data, codigo: json.error?.code };
+  const json = (await res.json()) as { data: ResultadoDoEnvioDeProdutos; error?: { code: string; message: string } };
+  return { status: res.status, data: json.data, codigo: json.error?.code, mensagem: json.error?.message };
 }
 
 beforeEach(() => {
@@ -162,7 +183,7 @@ beforeEach(() => {
     user: { id: USUARIO, idioma: "pt-BR" },
     org: { orgId: ORG, role: "agent", permissoes: resolverPermissoes(undefined) },
   } as never);
-  enviar.mockImplementation(async (_s, _c, input) => ({ status: "sent", conversation_id: input.conversation_id }) as never);
+  enviar.mockImplementation(devolve({ status: "sent" }));
 });
 
 describe("o que sai", () => {
@@ -306,6 +327,17 @@ describe("não manda duas vezes", () => {
     expect(enviar).toHaveBeenCalledTimes(1);
   });
 
+  it("o id vem do conteúdo: a capa que não copia na repetição não muda o id das outras mensagens", async () => {
+    tabelas.catalog_products![0]!.fotos = [foto(ORG, P1, 1), foto(ORG, P1, 5), foto(ORG, P1, 6)];
+    await pedir({ product_ids: [P1], fotos: "todas" });
+    const [legenda, , terceira] = idsInternos();
+    enviar.mockClear();
+    tabelas.idempotency_keys = [];
+    copiaFalha = (origem) => origem === foto(ORG, P1, 1);
+    await pedir({ product_ids: [P1], fotos: "todas" });
+    expect(idsInternos()).toEqual([legenda, terceira]);
+  });
+
   it("a mesma chave com outros produtos: 409", async () => {
     await pedir({ product_ids: [P1], fotos: "capa" });
     const r = await pedir({ product_ids: [P2], fotos: "capa" });
@@ -327,11 +359,67 @@ describe("não manda duas vezes", () => {
   });
 });
 
+describe("travas da tela de envio, no servidor", () => {
+  it("contato bloqueado: 403 com a mensagem do compositor, sem copiar nem enviar", async () => {
+    tabelas.conversations![0]!.contacts = { is_blocked: true };
+    const r = await pedir({ product_ids: [P1], fotos: "capa" });
+    expect([r.status, r.mensagem]).toEqual([403, "Contato bloqueado — envio de mensagens desabilitado."]);
+    expect(copias).toEqual([]);
+    expect(enviar).not.toHaveBeenCalled();
+  });
+
+  it("janela de 24 h fechada na API oficial: 422, sem copiar nem enviar; aberta, sai", async () => {
+    const horasAtras = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+    Object.assign(tabelas.conversations![0]!, {
+      channel_sessions: { provider: "meta_cloud" },
+      last_inbound_at: horasAtras(25),
+    });
+    const r = await pedir({ product_ids: [P1], fotos: "capa" });
+    expect([r.status, r.codigo]).toEqual([422, "janela_fechada"]);
+    expect(copias).toEqual([]);
+    expect(enviar).not.toHaveBeenCalled();
+
+    tabelas.conversations![0]!.last_inbound_at = horasAtras(1);
+    expect((await pedir({ product_ids: [P1], fotos: "capa" })).status).toBe(201);
+  });
+
+  it("repetir um pedido que já saiu devolve o resultado dele, mesmo com a janela já fechada", async () => {
+    const a = await pedir({ product_ids: [P1], fotos: "capa" });
+    Object.assign(tabelas.conversations![0]!, { channel_sessions: { provider: "meta_cloud" }, last_inbound_at: null });
+    expect(await pedir({ product_ids: [P1], fotos: "capa" })).toEqual(a);
+  });
+
+  it("texto acima do teto do envio é cortado: o que chega ao handler passa no sendMessageSchema", async () => {
+    Object.assign(tabelas.catalog_products![0]!, { origem: "whatsapp", descricao: "x".repeat(6000) });
+    await pedir({ product_ids: [P1], fotos: "capa" });
+    expect(mensagensEnviadas().map((m) => m.type)).toEqual(["text", "image"]);
+    for (const m of mensagensEnviadas()) expect(sendMessageSchema.safeParse(m).success).toBe(true);
+  });
+});
+
 describe("falha", () => {
+  it("o canal não respondeu: pode ter chegado, e o resto não é tentado", async () => {
+    enviar.mockImplementationOnce(semResposta);
+    const r = await pedir({ product_ids: [P1, P2], fotos: "capa" });
+    expect(r.data.produtos.map((p) => [p.situacao, p.motivo])).toEqual([
+      ["incerto", "falha"],
+      ["nao_enviado", "interrompido"],
+    ]);
+  });
+
+  it("na fila com o motivo gravado é fila; sem motivo, ninguém sabe se saiu", async () => {
+    enviar.mockImplementationOnce(devolve({ status: "queued", metadata: { queued_reason: "channel_session_not_working" } }));
+    const fila = await pedir({ product_ids: [P1], fotos: "capa" });
+    expect(fila.data.produtos[0]).toMatchObject({ situacao: "enviado", na_fila: true });
+    enviar.mockImplementationOnce(devolve({ status: "queued", updated_at: new Date().toISOString() }));
+    const solta = await pedir({ product_ids: [P1], fotos: "capa" }, { chave: "eeeeeeee-0000-4000-8000-000000000002" });
+    expect(solta.data.produtos[0]).toMatchObject({ situacao: "incerto", na_fila: false });
+  });
+
   it("no meio: para, conta por produto, e repetir a chave não reenvia o que saiu", async () => {
     enviar
-      .mockResolvedValueOnce({ status: "sent" } as never)
-      .mockResolvedValueOnce({ status: "failed" } as never);
+      .mockImplementationOnce(devolve({ status: "sent" }))
+      .mockImplementationOnce(falhaSegura);
     const r = await pedir({ product_ids: [P1, P2, P3], fotos: "capa" });
     expect(r.status).toBe(201);
     expect(r.data.produtos.map((p) => [p.product_id, p.situacao, p.motivo])).toEqual([
@@ -345,7 +433,7 @@ describe("falha", () => {
 
   it("exceção depois de já ter saído algo vira resultado, e não erro que solta a chave", async () => {
     enviar
-      .mockResolvedValueOnce({ status: "sent" } as never)
+      .mockImplementationOnce(devolve({ status: "sent" }))
       .mockRejectedValueOnce(new ApiError(403, "forbidden", undefined, "r", "Contato bloqueou o atendimento."));
     const r = await pedir({ product_ids: [P1, P2], fotos: "capa" });
     expect(r.status).toBe(201);
@@ -357,8 +445,8 @@ describe("falha", () => {
   it("texto que saiu e foto que falhou: enviado em parte", async () => {
     tabelas.catalog_products![0]!.fotos = [foto(ORG, P1, 1), foto(ORG, P1, 5)];
     enviar
-      .mockResolvedValueOnce({ status: "sent" } as never)
-      .mockResolvedValueOnce({ status: "failed" } as never);
+      .mockImplementationOnce(devolve({ status: "sent" }))
+      .mockImplementationOnce(falhaSegura);
     const r = await pedir({ product_ids: [P1], fotos: "todas" });
     expect(r.data.produtos[0]).toMatchObject({ situacao: "parcial", fotos_previstas: 2, fotos_enviadas: 1 });
   });

@@ -35,14 +35,15 @@ export type EnvioDeProdutos = z.infer<typeof envioDeProdutosSchema>;
 /**
  * - `enviado`: tudo que ia sair saiu (ou entrou na fila do canal).
  * - `parcial`: parte saiu e uma mensagem seguinte falhou.
+ * - `incerto`: o canal não confirmou. Pode ter chegado, então a tela nunca oferece mandar de novo.
  * - `nao_enviado`: nada deste produto chegou ao cliente.
  */
-export type SituacaoDoProduto = "enviado" | "parcial" | "nao_enviado";
+export type SituacaoDoProduto = "enviado" | "parcial" | "incerto" | "nao_enviado";
 
 /**
- * - `falha`: o envio deste produto foi recusado.
+ * - `falha`: o envio deste produto falhou.
  * - `interrompido`: nem foi tentado, porque um anterior falhou.
- * - `tempo`: nem foi tentado, porque o envio já durava demais.
+ * - `tempo`: o envio já durava demais. Em `parcial`, faltaram fotos; em `nao_enviado`, nem foi tentado.
  */
 export type MotivoDoProduto = "falha" | "interrompido" | "tempo";
 

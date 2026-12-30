@@ -32060,6 +32060,30 @@ export const DICIONARIO: Traducoes = {
     es: "Enviado en parte",
     en: "Partly sent",
   },
+  "Confira a conversa": {
+    es: "Revisa la conversación",
+    en: "Check the conversation",
+  },
+  "O número está desconectado": {
+    es: "El número está desconectado",
+    en: "The number is disconnected",
+  },
+  "Sem confirmação": {
+    es: "Sin confirmación",
+    en: "Not confirmed",
+  },
+  "O número está desconectado. A mensagem sai quando ele reconectar.": {
+    es: "El número está desconectado. El mensaje saldrá cuando se reconecte.",
+    en: "The number is disconnected. The message goes out when it reconnects.",
+  },
+  "Pode ter chegado ao cliente. Confira a conversa antes de mandar de novo.": {
+    es: "Puede haberle llegado al cliente. Revisa la conversación antes de enviar de nuevo.",
+    en: "It may have reached the customer. Check the conversation before sending again.",
+  },
+  "O valor do negócio não foi alterado.": {
+    es: "El valor del negocio no se modificó.",
+    en: "The deal value was not changed.",
+  },
   "Uma parte já chegou ao cliente. Confira a conversa antes de mandar de novo.": {
     es: "Una parte ya le llegó al cliente. Revisa la conversación antes de enviar de nuevo.",
     en: "Part of it already reached the customer. Check the conversation before sending again.",

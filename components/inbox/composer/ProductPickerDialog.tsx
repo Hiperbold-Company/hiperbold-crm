@@ -61,8 +61,11 @@ interface Props {
   /** O canal da conversa aceita imagem? Sem isso, vai só o texto e a tela avisa. */
   aceitaImagem?: boolean;
   onInsertText: (texto: string) => void;
-  /** `null` = o pedido falhou inteiro, e quem envia já avisou. */
-  onSendProduct: (payload: ProductSendPayload) => Promise<ResultadoDoEnvioDeProdutos | null>;
+  /**
+   * `null` = o pedido foi recusado inteiro, e quem envia já avisou. `"incerto"` = não dá para saber se
+   * saiu (rede, prazo).
+   */
+  onSendProduct: (payload: ProductSendPayload) => Promise<ResultadoDoEnvioDeProdutos | "incerto" | null>;
 }
 
 function buscarPagina(termo: string, numero: number) {
@@ -76,7 +79,14 @@ function buscarPagina(termo: string, numero: number) {
 const OPCOES_DE_FOTO = ["capa", "todas"] as const;
 
 const saiuInteiro = (d: DesfechoDoProduto) =>
-  d.situacao === "enviado" && d.fotos_enviadas >= d.fotos_previstas;
+  d.situacao === "enviado" && !d.na_fila && d.fotos_enviadas >= d.fotos_previstas;
+
+function tituloDoResultado(resultado: DesfechoDoProduto[]): string {
+  if (resultado.some((d) => d.situacao === "nao_enviado" || d.situacao === "parcial")) return "Nem tudo foi enviado";
+  if (resultado.some((d) => d.situacao === "incerto")) return "Confira a conversa";
+  if (resultado.some((d) => d.na_fila)) return "O número está desconectado";
+  return "Enviado, mas faltou foto";
+}
 
 export function ProductPickerDialog({
   open,
@@ -256,6 +266,22 @@ export function ProductPickerDialog({
       enviando.current = false;
     });
     if (!res) return;
+    if (res === "incerto") {
+      setResultado(
+        selecionados.map((p) => ({
+          product_id: p.id,
+          nome: p.nome,
+          situacao: "incerto",
+          na_fila: false,
+          fotos_previstas: 0,
+          fotos_enviadas: 0,
+          motivo: null,
+          mensagem: null,
+        })),
+      );
+      setSelecionados([]);
+      return;
+    }
     if (res.produtos.every(saiuInteiro)) {
       onOpenChange(false);
       return;
@@ -279,11 +305,7 @@ export function ProductPickerDialog({
       <Dialog open={open} onOpenChange={mudarAberto}>
         <DialogContent className="max-w-lg">
           <DialogHeader className="min-w-0">
-            <DialogTitle>
-              {resultado.every((d) => d.situacao === "enviado")
-                ? t("Enviado, mas faltou foto")
-                : t("Nem tudo foi enviado")}
-            </DialogTitle>
+            <DialogTitle>{t(tituloDoResultado(resultado))}</DialogTitle>
             <DialogDescription>{t("Veja o que chegou ao cliente e o que não chegou.")}</DialogDescription>
           </DialogHeader>
           <ul className="max-h-72 min-w-0 divide-y overflow-x-hidden overflow-y-auto rounded-md border" role="status">
@@ -630,24 +652,35 @@ function LinhaDoResultado({ desfecho: d }: { desfecho: DesfechoDoProduto }) {
   const certo = saiuInteiro(d);
   const titulo =
     d.situacao === "enviado"
-      ? t("Enviado")
+      ? d.na_fila
+        ? t("Na fila")
+        : t("Enviado")
       : d.situacao === "parcial"
         ? t("Enviado em parte")
-        : t("Não enviado");
-  const detalhe =
-    d.situacao === "parcial"
-      ? t("Uma parte já chegou ao cliente. Confira a conversa antes de mandar de novo.")
-      : d.situacao === "enviado"
-        ? certo
-          ? null
-          : t("O texto foi, mas faltou foto: saíram {n} de {total}.")
-              .replace("{n}", String(d.fotos_enviadas))
-              .replace("{total}", String(d.fotos_previstas))
-        : d.motivo === "tempo"
-          ? t("O envio demorou demais e parou antes deste.")
-          : d.motivo === "interrompido"
-            ? t("Não foi tentado, porque o anterior falhou.")
-            : (d.mensagem ?? t("O canal recusou o envio. O motivo aparece na mensagem, na conversa."));
+        : d.situacao === "incerto"
+          ? t("Sem confirmação")
+          : t("Não enviado");
+  const faltouFoto = () =>
+    t("O texto foi, mas faltou foto: saíram {n} de {total}.")
+      .replace("{n}", String(d.fotos_enviadas))
+      .replace("{total}", String(d.fotos_previstas));
+  const detalhe = d.na_fila
+    ? t("O número está desconectado. A mensagem sai quando ele reconectar.")
+    : d.situacao === "incerto"
+      ? t("Pode ter chegado ao cliente. Confira a conversa antes de mandar de novo.")
+      : d.situacao === "parcial"
+        ? d.motivo === "tempo"
+          ? faltouFoto()
+          : t("Uma parte já chegou ao cliente. Confira a conversa antes de mandar de novo.")
+        : d.situacao === "enviado"
+          ? certo
+            ? null
+            : faltouFoto()
+          : d.motivo === "tempo"
+            ? t("O envio demorou demais e parou antes deste.")
+            : d.motivo === "interrompido"
+              ? t("Não foi tentado, porque o anterior falhou.")
+              : (d.mensagem ?? t("O canal recusou o envio. O motivo aparece na mensagem, na conversa."));
   const Icone = certo ? CheckCircle : Warning;
   return (
     <li className="flex min-w-0 items-start gap-2 px-3 py-2.5 text-sm">
