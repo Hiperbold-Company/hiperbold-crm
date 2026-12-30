@@ -94,7 +94,11 @@ describe("1266: billing_links_de_pagamento é deny-all", () => {
     for (const escrita of ["INSERT", "UPDATE", "DELETE", "TRUNCATE"]) expect(privs).not.toContain(escrita);
   });
 
-  it.each(["fn_billing_link_de_pagamento_gerar(uuid, text, uuid)", "fn_billing_link_de_pagamento_revogar(uuid, uuid)"])(
+  it.each([
+    "fn_billing_link_de_pagamento_gerar(uuid, text, uuid, text)",
+    "fn_billing_link_de_pagamento_revogar(uuid, uuid)",
+    "fn_billing_link_de_pagamento_trocar_email(uuid, text)",
+  ])(
     "%s fora de anon e authenticated; service_role executa",
     (assinatura) => {
       for (const papel of ["anon", "authenticated"]) {
@@ -134,6 +138,59 @@ describe("1266: gerar, gerar outro e revogar", () => {
     expect(
       erroDe(`select * from public.fn_billing_link_de_pagamento_gerar('eeeeeeee-1266-4000-8000-0000000000ff', '${"f".repeat(64)}', '${DONO}');`),
     ).toMatch(/billing_organizacao_nao_encontrada/);
+  });
+});
+
+describe("1319: e-mail de cobrança do link", () => {
+  const H = (c: string) => c.repeat(64);
+  const emailDoVivo = (org: string) =>
+    sql(`select coalesce(email_cobranca, 'NULO') from public.billing_links_de_pagamento where organization_id = '${org}' and revogado_em is null;`);
+  const emailDe = (hash: string) => sql(`select coalesce(email_cobranca, 'NULO') from public.billing_links_de_pagamento where token_hash = '${hash}';`);
+
+  it("a assinatura de 3 argumentos não existe mais, e a chamada antiga (3 nomeados) segue valendo, sem e-mail", () => {
+    expect(sql(`select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname = 'fn_billing_link_de_pagamento_gerar';`)).toBe("1");
+    sql(`select * from public.fn_billing_link_de_pagamento_gerar(p_org => '${ORG_A}', p_hash => '${H("1")}', p_actor => '${DONO}');`);
+    expect(emailDoVivo(ORG_A)).toBe("NULO");
+  });
+
+  it("gerar com e-mail grava normalizado; gerar outro apaga o e-mail do anterior", () => {
+    sql(`select * from public.fn_billing_link_de_pagamento_gerar('${ORG_A}', '${H("2")}', '${DONO}', '  Financeiro@Cliente.com ');`);
+    expect(emailDoVivo(ORG_A)).toBe("financeiro@cliente.com");
+    sql(`select * from public.fn_billing_link_de_pagamento_gerar('${ORG_A}', '${H("3")}', '${DONO}', 'outro@cliente.com');`);
+    expect(emailDe(H("2"))).toBe("NULO");
+    expect(emailDoVivo(ORG_A)).toBe("outro@cliente.com");
+  });
+
+  it("trocar mantém o mesmo link, diz se mudou e não toca na outra empresa", () => {
+    const antesB = emailDoVivo(ORG_B);
+    const trocar = `select mudou from public.fn_billing_link_de_pagamento_trocar_email('${ORG_A}', 'Novo@Cliente.com');`;
+    expect(sql(trocar)).toBe("t");
+    expect(sql(trocar)).toBe("f");
+    expect(vivos(ORG_A)).toBe(H("3"));
+    expect(emailDoVivo(ORG_A)).toBe("novo@cliente.com");
+    expect(emailDoVivo(ORG_B)).toBe(antesB);
+  });
+
+  it("revogar apaga o e-mail; sem link vivo, trocar não devolve linha nem ressuscita o e-mail", () => {
+    sql(`select public.fn_billing_link_de_pagamento_revogar('${ORG_A}', '${DONO}');`);
+    expect(emailDe(H("3"))).toBe("NULO");
+    expect(sql(`select count(*) from public.fn_billing_link_de_pagamento_trocar_email('${ORG_A}', 'novo@cliente.com');`)).toBe("0");
+    expect(sql(`select count(*) from public.fn_billing_link_de_pagamento_trocar_email('eeeeeeee-1266-4000-8000-0000000000ff', 'novo@cliente.com');`)).toBe("0");
+    expect(emailDe(H("3"))).toBe("NULO");
+  });
+
+  it("e-mail fora do formato é recusado pelas funções e pelo check da tabela", () => {
+    const longo = `${"a".repeat(250)}@b.co`;
+    for (const ruim of ["", "sem-arroba", "a@b", "a b@c.com", longo]) {
+      expect(erroDe(`select * from public.fn_billing_link_de_pagamento_gerar('${ORG_A}', '${H("4")}', '${DONO}', '${ruim}');`)).toMatch(/billing_email_invalido/);
+      expect(erroDe(`select * from public.fn_billing_link_de_pagamento_trocar_email('${ORG_B}', '${ruim}');`)).toMatch(/billing_email_invalido/);
+    }
+    expect(erroDe(`select * from public.fn_billing_link_de_pagamento_trocar_email('${ORG_B}', null);`)).toMatch(/billing_email_invalido/);
+    for (const ruim of ["Maiuscula@cliente.com", " a@cliente.com", "sem-arroba", longo]) {
+      expect(erroDe(`update public.billing_links_de_pagamento set email_cobranca = '${ruim}' where token_hash = '${HASH_B}';`)).toMatch(
+        /billing_links_de_pagamento_email_formato/,
+      );
+    }
   });
 });
 

@@ -19,7 +19,7 @@ import { livroCaixaDoCiclo } from "@/lib/billing/tokens/livro-caixa-do-ciclo";
 import { painelDeMargem } from "@/lib/billing/tokens/margem";
 import { saldoDaOrganizacao } from "@/lib/billing/tokens/saldo-da-organizacao";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { emailDoAdminDaEmpresa } from "@/lib/cobranca/emails";
+import { emailDoAdminDaEmpresa, sugestoesDeEmailDeCobranca } from "@/lib/cobranca/emails";
 import { provedorDaOrganizacao } from "@/lib/billing/stripe/db-supabase";
 import { cobrancaDoSeletor } from "@/lib/billing/planos/preco-no-seletor";
 import { PERFIS_DO_PAIS } from "@/lib/legal/perfil-do-pais";
@@ -156,7 +156,7 @@ export default async function TenantPlanoPage({ params }: TenantPlanoPageProps) 
     }),
   ]);
 
-  // O link fixo de pagamento (migration 1266): só a data do vivo, nunca o hash. Falha só desliga o cartão dele.
+  // O link fixo de pagamento (migration 1266): a data e o e-mail de cobrança do vivo, nunca o hash. Falha só desliga o cartão dele.
   let linkVivo: LinkVivo | null = null;
   let leituraDoLinkFalhou = false;
   try {
@@ -170,8 +170,7 @@ export default async function TenantPlanoPage({ params }: TenantPlanoPageProps) 
     });
   }
 
-  // O "Pagar" do link exige um admin da empresa com e-mail. Só o booleano vai para a tela, nunca o e-mail;
-  // falha de leitura só esconde o aviso.
+  // Sem e-mail de cobrança no link, o "Pagar" usa o do admin da empresa. Falha de leitura só esconde o aviso.
   let semAdmin = false;
   try {
     semAdmin = (await emailDoAdminDaEmpresa(admin, id)) === null;
@@ -181,6 +180,20 @@ export default async function TenantPlanoPage({ params }: TenantPlanoPageProps) 
       etapa: "admin_da_empresa_para_o_link",
       error: (err instanceof Error ? err.message : String(err)).slice(0, 300),
     });
+  }
+
+  // Sugestões do e-mail de cobrança, só para quem pode escrever. Falha só deixa o campo sem sugestões.
+  let sugestoesDeEmail: string[] = [];
+  if (platformAdmin.scope === "full") {
+    try {
+      sugestoesDeEmail = await sugestoesDeEmailDeCobranca(admin, id);
+    } catch (err) {
+      log.error("alarme_planos_leitura", {
+        organization_id: id,
+        etapa: "sugestoes_de_email_de_cobranca",
+        error: (err instanceof Error ? err.message : String(err)).slice(0, 300),
+      });
+    }
   }
 
   const cicloDoSaldo =
@@ -345,6 +358,8 @@ export default async function TenantPlanoPage({ params }: TenantPlanoPageProps) 
           provedor={provedorRes?.provedor ?? null}
           podeEscrever={platformAdmin.scope === "full"}
           semAdmin={semAdmin}
+          emailDeCobranca={linkVivo?.emailDeCobranca ?? null}
+          sugestoesDeEmail={sugestoesDeEmail}
         />
       }
     />

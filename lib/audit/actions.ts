@@ -1956,6 +1956,8 @@ export const AUDIT_ACTIONS = [
   // 1266: link fixo de pagamento da empresa (/pagar/<código>). Nunca o código nem o hash no metadata.
   "billing.payment_link_created",
   "billing.payment_link_revoked",
+  // 1319: trocou o e-mail de cobrança do link vivo. O e-mail nunca entra no metadata.
+  "billing.payment_link_email_changed",
   "billing.payment_link_checkout_started",
   "billing.stripe_portal_opened",
   "billing.stripe_event_applied",

@@ -27,13 +27,13 @@ vi.mock("@/lib/billing/link-de-pagamento/dependencias", () => ({
   dependenciasDoLink: (): DependenciasDoLink => {
     const fetch = (async (url: string) =>
       new Response(
-        JSON.stringify(url.endsWith("/customers") ? { id: "cus_novo" } : { id: "cs_1", url: "https://checkout.stripe.com/c/pay/cs_1" }),
+        JSON.stringify(url.includes("/customers") ? { id: "cus_novo" } : { id: "cs_1", url: "https://checkout.stripe.com/c/pay/cs_1" }),
         { status: 200, headers: { "content-type": "application/json" } },
       )) as unknown as typeof globalThis.fetch;
     const cliente = criarClienteStripePlanos({ chave: "sk_test_0123456789abcdef", fetch });
     return {
       db: {
-        resolver: async (hash) => (hash === hashDoCodigo(CODIGO) ? { id: "55555555-5555-4555-8555-555555555555", organizationId: ORG, criadoPor: "22222222-2222-4222-8222-222222222222" } : null),
+        resolver: async (hash) => (hash === hashDoCodigo(CODIGO) ? { id: "55555555-5555-4555-8555-555555555555", organizationId: ORG, criadoPor: "22222222-2222-4222-8222-222222222222", emailDeCobranca: null } : null),
         empresa: async () => ({ nome: "Gilson Realtor", pais: "US" }),
         contrato: async () => ({ planId: PLANO_ID, planCode: "pro", cycle: "monthly" }),
       },

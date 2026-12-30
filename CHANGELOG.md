@@ -8,6 +8,13 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.37.0] — 2026-12-29
+
+### Adicionado
+
+- **Escolha o e-mail de cobrança no link de pagamento** No painel do administrador da plataforma, na aba Plano da empresa, o link de pagamento da Stripe agora tem o campo "E-mail de cobrança". O cliente consegue pagar pelo link mesmo sem ter aceitado o convite de administrador. A tela sugere os e-mails dos administradores e dos convidados, e dá para trocar o e-mail depois sem gerar outro link. Se a empresa já tem cadastro na Stripe, a troca atualiza o e-mail lá também.
+- **Aviso de bandeiras aceitas antes de pagar pela Stripe** O link de pagamento, a tela Assinar e a página da Stripe agora dizem que só são aceitos cartões Visa e Mastercard, de crédito ou débito.
+
 ## [2.36.2] — 2026-12-29
 
 ### Corrigido
@@ -16520,7 +16527,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.36.2...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.37.0...HEAD
+[2.37.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.36.2...v2.37.0
 [2.36.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.36.1...v2.36.2
 [2.36.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.36.0...v2.36.1
 [2.36.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.35.9...v2.36.0

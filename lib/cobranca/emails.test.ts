@@ -11,7 +11,7 @@ vi.mock("@/lib/branding/saida", async (importOriginal) => ({
 vi.mock("@/lib/env", () => ({ env: { NEXT_PUBLIC_APP_URL: "https://crm.exemplo.com/" } }));
 vi.mock("@/lib/logger", () => ({ logger: { warn: h.aviso, error: vi.fn(), info: vi.fn() } }));
 
-import { avisarTrocaDeChave, emailDoAdminDaEmpresa, enviarAvisoAosAdmins } from "./emails";
+import { avisarTrocaDeChave, emailDoAdminDaEmpresa, enviarAvisoAosAdmins, sugestoesDeEmailDeCobranca } from "./emails";
 
 const ORG = "aaaaaaaa-0000-4000-8000-000000000001";
 const TEXTO = { titulo: "Não identificamos o pagamento de 05/10", corpo: "Pague pelo link.", severidade: "warn" as const };
@@ -154,5 +154,31 @@ describe("emailDoAdminDaEmpresa (o e-mail do cliente quando o dono gera o link)"
   it("lança se a leitura dos donos falhar: sem ela, o e-mail do dono poderia ir para o provedor", async () => {
     const { admin } = montar((c) => (c.tabela === "platform_admins" ? { error: { code: "57014", message: "timeout" } } : { data: [{ user_id: "ana" }] }));
     await expect(emailDoAdminDaEmpresa(admin, ORG)).rejects.toThrow("donos ilegíveis (57014)");
+  });
+});
+
+describe("sugestoesDeEmailDeCobranca (o campo do link de pagamento)", () => {
+  const linhas = (donos: string[], admins: string[], convites: string[]) =>
+    montar((c) => ({
+      data: c.tabela === "team_invites" ? convites.map((email) => ({ email })) : (c.tabela === "platform_admins" ? donos : admins).map((user_id) => ({ user_id })),
+    }));
+
+  it("administradores e convidados, sem repetir (maiúsculas à parte) e sem os donos, nem o dono convidado por e-mail", async () => {
+    const { admin, banco } = linhas(["dono"], ["dono", "ana"], ["Ana@Exemplo.com", "DONO@exemplo.com", "novo@cliente.com"]);
+    expect(await sugestoesDeEmailDeCobranca(admin, ORG)).toEqual(["ana@exemplo.com", "novo@cliente.com"]);
+    // Só convite de administrador DESTA empresa, não aceito e não revogado; o vencido não é filtrado.
+    expect(filtros(banco.cadeias.find((c) => c.tabela === "team_invites")!)).toEqual([
+      ["eq", "organization_id", ORG],
+      ["eq", "role", "admin"],
+      ["is", "accepted_at", null],
+      ["is", "revoked_at", null],
+    ]);
+  });
+
+  it("lança se os convites ou o e-mail de um dono não puderem ser lidos (nunca sugere o dono por engano)", async () => {
+    const semConvites = montar((c) => (c.tabela === "team_invites" ? { error: { code: "57014", message: "timeout" } } : { data: [] }));
+    await expect(sugestoesDeEmailDeCobranca(semConvites.admin, ORG)).rejects.toThrow("convites ilegíveis (57014)");
+    const semDono = montar((c) => ({ data: c.tabela === "platform_admins" ? [{ user_id: "dono" }] : [] }), { authFalhaPara: ["dono"] });
+    await expect(sugestoesDeEmailDeCobranca(semDono.admin, ORG)).rejects.toThrow("e-mail de admin ilegível");
   });
 });

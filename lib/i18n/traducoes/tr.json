@@ -8688,6 +8688,7 @@
   "Salvar cria uma versão nova (a antiga fica no histórico). O corpo só entra na conversa quando uma das palavras-chave aparece na mensagem do cliente.": "Kaydetmek yeni bir sürüm oluşturur (eskisi geçmişte kalır). İçerik, konuşmaya yalnızca müşterinin mesajında anahtar kelimelerden biri geçtiğinde girer.",
   "Salvar e enviar para revisão": "Kaydet ve incelemeye gönder",
   "Salvar e validar": "Kaydet ve doğrula",
+  "Usar:": "Kullan:",
   "Salvar e-mail": "E-postayı kaydet",
   "Salvar endereço de captura": "Yakalama adresini kaydet",
   "Salvar estas escolhas": "Bu seçimleri kaydet",
@@ -13326,5 +13327,13 @@
   "Atualizamos a Política de Privacidade para explicar quais dados do Google Agenda o CRM guarda. A nova versão já está valendo.": "Gizlilik Politikası'nı, CRM'in hangi Google Takvim verilerini sakladığını açıklamak için güncelledik. Yeni sürüm artık yürürlükte.",
   "Ler a Política de Privacidade": "Gizlilik Politikası'nı okuyun",
   "O pagamento ainda não está liberado para esta empresa. Avise quem enviou este link.": "Bu şirket için ödeme henüz açık değil. Bu bağlantıyı size gönderen kişiye haber verin.",
-  "Esta empresa ainda não tem um administrador com acesso. O pagamento pelo link só funciona depois que alguém da empresa aceitar o convite de administrador.": "Bu şirketin henüz erişimi olan bir yöneticisi yok. Bağlantı üzerinden ödeme yalnızca şirketten biri yönetici davetini kabul ettikten sonra çalışır."
+  "Esta empresa ainda não tem um administrador com acesso. Informe o e-mail de cobrança para o cliente conseguir pagar pelo link sem aceitar o convite.": "Bu şirketin henüz erişimi olan bir yöneticisi yok. Müşterinin daveti kabul etmeden bağlantı üzerinden ödeyebilmesi için fatura e-postasını girin.",
+  "E-mail de cobrança": "Fatura e-postası",
+  "O e-mail foi salvo no link, mas a Stripe não foi atualizada. Clique em \"Salvar e-mail\" de novo.": "E-posta bağlantıya kaydedildi ancak Stripe güncellenmedi. \"E-postayı kaydet\"e yeniden tıklayın.",
+  "E-mail de cobrança salvo. O link continua o mesmo.": "Fatura e-postası kaydedildi. Bağlantı aynı kalıyor.",
+  "Sugestões de e-mail": "E-posta önerileri",
+  "É o e-mail do cadastro do cliente na Stripe. O cliente não precisa ter aceitado o convite.": "Müşterinin Stripe kaydındaki e-postadır. Müşterinin daveti kabul etmiş olması gerekmez.",
+  "Não foi possível salvar o e-mail de cobrança. Tente de novo.": "Fatura e-postası kaydedilemedi. Tekrar deneyin.",
+  "Esta empresa não tem mais um link ativo. Gere um novo.": "Bu şirketin artık etkin bir bağlantısı yok. Yeni bir tane oluşturun.",
+  "Informe um e-mail válido.": "Geçerli bir e-posta girin."
 }

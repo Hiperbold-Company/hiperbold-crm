@@ -11,9 +11,10 @@
  *
  * - Código malformado, desconhecido e revogado dão a MESMA resposta (`invalido`): o link não enumera.
  * - O limite por IP vem ANTES de qualquer leitura.
- * - O e-mail do customer é o do admin mais antigo da EMPRESA (`emailDoAdmin`), nunca o de quem abriu o link
- *   nem o da plataforma. Sem conseguir lê-lo, a compra não segue (falha fechada); empresa sem admin com
- *   e-mail é `sem_admin`, porque tentar de novo não resolve.
+ * - O e-mail do customer é o de cobrança, escolhido no painel e gravado no link (1319); sem ele, o do admin mais
+ *   antigo da EMPRESA (`emailDoAdmin`). Nunca o de quem abriu o link. O de um dono da plataforma não é escolhido
+ *   sozinho nem sugerido, mas vale se alguém o digitar no painel. Sem conseguir lê-lo, a compra não segue (falha
+ *   fechada); sem nenhum dos dois é `sem_admin`, porque tentar de novo não resolve.
  * - O código e o hash nunca vão para log, auditoria nem para a Stripe.
  *
  * Só a Stripe por enquanto: a compra do Asaas exige CPF/CNPJ, endereço e forma de pagamento do pagador
@@ -30,6 +31,8 @@ export interface LinkResolvido {
   id: string;
   organizationId: string;
   criadoPor: string;
+  /** O e-mail de cobrança escolhido no painel (1319); `null` = vale o do admin da empresa. */
+  emailDeCobranca: string | null;
 }
 
 export interface EmpresaDoLink {
@@ -185,8 +188,8 @@ export type ResultadoDoPagamento =
 
 /**
  * O "Pagar": confere tudo de novo (o estado pode ter mudado desde que a página abriu) e cria o Checkout.
- * `voltar` = a página explica (link inválido, em dia, indisponível); `sem_admin` = a empresa não tem admin
- * com e-mail; `recusado` = a Stripe ou o banco recusaram agora.
+ * `voltar` = a página explica (link inválido, em dia, indisponível); `sem_admin` = o link não tem
+ * e-mail de cobrança e a empresa não tem admin com e-mail; `recusado` = a Stripe ou o banco recusaram agora.
  */
 export async function pagarPeloLink(
   deps: DependenciasDoLink & {
@@ -205,13 +208,15 @@ export async function pagarPeloLink(
   if (entrada.termosAceitos !== termosVigentes) return { tipo: "termos" };
   if (!(await deps.limitar(`pagar-link-checkout-org:${link.organizationId}`, LIMITE_DO_PAGAMENTO_POR_ORG))) return { tipo: "limitado" };
 
-  let email: string | null;
-  try {
-    email = await deps.emailDoAdmin(link.organizationId);
-  } catch {
-    return { tipo: "recusado", codigo: "erro_interno" };
+  let email = link.emailDeCobranca;
+  if (!email) {
+    try {
+      email = await deps.emailDoAdmin(link.organizationId);
+    } catch {
+      return { tipo: "recusado", codigo: "erro_interno" };
+    }
   }
-  // Sem admin com e-mail, a Stripe pediria o e-mail a quem abriu o link: não segue.
+  // Sem e-mail de cobrança nem admin com e-mail, a Stripe pediria o e-mail a quem abriu o link: não segue.
   if (!email) return { tipo: "sem_admin", organizationId: link.organizationId };
 
   const r = await iniciarCheckoutStripe(
@@ -226,6 +231,8 @@ export async function pagarPeloLink(
       // sessão da Stripe (mesma chave, mesmo corpo), em vez de abrir duas.
       chave: `link-${link.id}-${estado.plano.code}-${estado.ciclo}-${estado.precoCents}`,
       email,
+      // O escolhido no painel troca o que a Stripe tiver; o do admin só preenche quando ela não tem nenhum.
+      substituirEmail: link.emailDeCobranca !== null,
     },
   );
   if (!r.ok) return { tipo: "recusado", codigo: r.codigo };
