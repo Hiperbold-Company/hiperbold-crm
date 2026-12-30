@@ -2,12 +2,13 @@
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { ContactSummary } from "@/hooks/inbox/useConversationsRealtime";
+import { cn } from "@/lib/utils";
 import { iniciaisDoNome } from "@/lib/ui/iniciais";
-import { corDoAvatar } from "@/components/inbox/redesign/marca";
+import { corDoAvatar, useMarcaDoChat } from "@/components/inbox/redesign/marca";
 
 /**
- * O avatar do contato no cabeçalho da conversa aberta (redesign, item B4). Só
- * existe com a chave ligada — o cabeçalho de sempre não tem avatar.
+ * O avatar do contato no cabeçalho da conversa aberta (redesign, item B4). No
+ * computador só existe com a chave ligada; no celular, nos dois visuais.
  *
  * A foto segue a regra da lista (`ConversationListItem`): a `<img>` só monta
  * quando há arquivo, e nunca para contato anonimizado; sem foto, as iniciais
@@ -17,15 +18,18 @@ export function AvatarDoContato({
   contato,
   nome,
   reserva,
+  className,
 }: {
   contato: ContactSummary | null;
   nome: string;
   reserva: string;
+  className?: string;
 }) {
+  const rd = useMarcaDoChat();
   return (
     <Avatar
-      className="h-10 w-10"
-      data-rd-chat="avatar"
+      className={cn("h-10 w-10", className)}
+      data-rd-chat={rd("avatar")}
       data-rd-cor={corDoAvatar(contato?.id ?? reserva)}
       aria-hidden
     >

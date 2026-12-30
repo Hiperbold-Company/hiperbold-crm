@@ -2,6 +2,7 @@
 import { useT } from "@/hooks/i18n/useT";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { Sparkle } from "@/lib/ui/icons";
 import { useDraftReply } from "@/hooks/inbox/useDraftReply";
 
@@ -11,10 +12,11 @@ interface Props {
   disabled?: boolean;
   /** Redesign: botão de contorno com ícone e rótulo, como o protótipo. */
   comRotulo?: boolean;
+  className?: string;
 }
 
 /** Onda 5.1: botão "Sugerir resposta" — gera rascunho via agente publicado, sem enviar. */
-export function DraftReplyButton({ conversationId, onDraft, disabled, comRotulo }: Props) {
+export function DraftReplyButton({ conversationId, onDraft, disabled, comRotulo, className }: Props) {
   const t = useT();
   const mutation = useDraftReply();
 
@@ -36,7 +38,7 @@ export function DraftReplyButton({ conversationId, onDraft, disabled, comRotulo 
             size={comRotulo ? "sm" : "icon"}
             variant={comRotulo ? "outline" : "ghost"}
             data-rd-chat={comRotulo ? "sugerir" : undefined}
-            className={comRotulo ? "shrink-0 gap-1.5" : "h-9 w-9 shrink-0"}
+            className={cn(comRotulo ? "shrink-0 gap-1.5" : "h-9 w-9 shrink-0", className)}
             aria-label={t("Sugerir resposta")}
             aria-busy={mutation.isPending}
             disabled={disabled || mutation.isPending}

@@ -88,7 +88,7 @@ export function PainelDeMensagens({
         e.stopPropagation();
         onFechar();
       }}
-      className="absolute bottom-full right-3 left-3 z-30 mb-2 flex max-h-[min(32rem,70vh)] flex-col overflow-hidden rounded-md border border-border bg-popover shadow-lg sm:left-auto sm:w-[30rem]"
+      className="absolute bottom-full right-3 left-3 z-30 mb-2 flex max-h-[min(32rem,70vh)] max-md:max-h-[min(32rem,calc(var(--vv-altura,100dvh)-11rem))] flex-col overflow-hidden rounded-md border border-border bg-popover shadow-lg sm:left-auto sm:w-[30rem]"
     >
       <div className="flex items-center gap-1 border-b border-border px-2 py-1.5">
         <div role="tablist" aria-label={t("Painel de mensagens")} className="flex flex-1 gap-1">
@@ -117,7 +117,7 @@ export function PainelDeMensagens({
           type="button"
           onClick={onFechar}
           aria-label={t("Fechar painel")}
-          className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex size-11 md:size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <X size={16} aria-hidden />
         </button>
@@ -133,15 +133,15 @@ export function PainelDeMensagens({
               onChange={(e) => setBusca(e.target.value)}
               placeholder={t("Buscar mensagem rápida…")}
               aria-label={t("Buscar mensagem rápida")}
-              className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm focus:outline-hidden focus:ring-1 focus:ring-ring"
+              className="h-11 md:h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-base md:text-sm focus:outline-hidden focus:ring-1 focus:ring-ring"
             />
             <button
               type="button"
               onClick={() => setFormAberto(true)}
-              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md border border-border px-2 text-xs font-medium hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex h-11 md:h-9 shrink-0 items-center gap-1 max-sm:w-11 max-sm:justify-center rounded-md border border-border px-2 text-xs font-medium hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Plus size={14} aria-hidden />
-              {t("Nova mensagem rápida")}
+              <span className="max-sm:sr-only">{t("Nova mensagem rápida")}</span>
             </button>
           </div>
           <ul className="min-h-0 flex-1 overflow-y-auto px-1 pb-2" aria-label={t("Mensagens rápidas")}>

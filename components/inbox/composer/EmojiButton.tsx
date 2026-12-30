@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { AZULEJO } from "@/components/inbox/composer/azulejo";
+import { cn } from "@/lib/utils";
 import { Smiley } from "@/lib/ui/icons";
 
 // Lazy: o picker (+dados) só carrega quando o usuário abre — zero peso no bundle do inbox.
@@ -14,9 +16,11 @@ const Picker = lazy(() => import("@emoji-mart/react"));
 interface Props {
   disabled?: boolean;
   onPick: (emoji: string) => void;
+  /** Celular: ícone com o nome embaixo, na área do "+". */
+  emGrade?: boolean;
 }
 
-export function EmojiButton({ disabled, onPick }: Props) {
+export function EmojiButton({ disabled, onPick, emGrade }: Props) {
   const t = useT();
   const [open, setOpen] = useState(false);
   return (
@@ -36,11 +40,12 @@ export function EmojiButton({ disabled, onPick }: Props) {
                 variant="ghost"
                 // Some no toque: o teclado do sistema já tem emoji, e o seletor de
                 // 352px disputa largura num celular de 390.
-                className="shrink-0 pointer-coarse:hidden"
+                className={cn("shrink-0", emGrade && AZULEJO, "pointer-coarse:hidden")}
                 aria-label={t("Emoji")}
                 disabled={disabled}
               >
                 <Smiley size={18} weight="regular" aria-hidden />
+                {emGrade && t("Emoji")}
               </Button>
             </PopoverTrigger>
           </TooltipTrigger>

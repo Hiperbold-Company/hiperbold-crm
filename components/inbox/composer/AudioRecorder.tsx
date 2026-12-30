@@ -30,10 +30,12 @@ interface Props {
   disabled?: boolean;
   /** Redesign: o microfone vira ícone discreto na fileira de ferramentas. */
   discreto?: boolean;
+  /** Do toque no microfone (já no pedido de permissão) até a gravação terminar. */
+  onGravando?: (gravando: boolean) => void;
 }
 
 /** Gravação de voz estilo WhatsApp: mic → timer + cancelar/enviar → PTT. */
-export function AudioRecorder({ conversationId, disabled, discreto }: Props) {
+export function AudioRecorder({ conversationId, disabled, discreto, onGravando }: Props) {
   const t = useT();
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -71,11 +73,13 @@ export function AudioRecorder({ conversationId, disabled, discreto }: Props) {
   async function start() {
     if (startingRef.current || recording) return;
     startingRef.current = true;
+    onGravando?.(true);
     const generation = captureGeneration.current;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (generation !== captureGeneration.current) {
         stream.getTracks().forEach((track) => track.stop());
+        onGravando?.(false);
         return;
       }
       streamRef.current = stream;
@@ -89,6 +93,7 @@ export function AudioRecorder({ conversationId, disabled, discreto }: Props) {
       rec.onstop = () => {
         cleanupStream();
         setRecording(false);
+        onGravando?.(false);
         setElapsed(0);
         if (discardRef.current || chunksRef.current.length === 0) return;
         const type = rec.mimeType || "audio/webm";
@@ -122,6 +127,7 @@ export function AudioRecorder({ conversationId, disabled, discreto }: Props) {
       rec.start();
       setRecording(true);
     } catch {
+      onGravando?.(false);
       if (generation !== captureGeneration.current) return;
       cleanupStream();
       // permissão negada / sem mic — não gravar é o estado final; toast simples
@@ -157,7 +163,7 @@ export function AudioRecorder({ conversationId, disabled, discreto }: Props) {
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div data-gravando className="flex items-center gap-2">
       <Button
         type="button"
         size="icon"

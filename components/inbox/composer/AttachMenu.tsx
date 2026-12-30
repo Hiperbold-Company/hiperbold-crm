@@ -6,11 +6,15 @@ import { PopoverClose } from "@radix-ui/react-popover";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { AZULEJO } from "@/components/inbox/composer/azulejo";
+import { cn } from "@/lib/utils";
 import { FileText, ImageSquare, PencilSimple, Plus, Storefront, UserCircle } from "@/lib/ui/icons";
 
 interface Props {
   disabled?: boolean;
   onPick: (file: File) => void;
+  /** O seletor de arquivo do aparelho vai abrir. */
+  onAbrirSeletor?: () => void;
   onPickContact?: () => void;
   onPickProduct?: () => void;
   /** Só no celular: no computador a opção mora ao lado do Enviar. */
@@ -22,10 +26,12 @@ interface Props {
   aceita?: { imagem: boolean; video: boolean; documento: boolean };
   /** Modo agendar: só imagem e documento (`TIPOS_DO_ANEXO_AGENDADO`); o resto fica desligado, com a dica. */
   agendando?: boolean;
+  /** Celular: os itens soltos, para a área do "+", em vez do botão com menu. */
+  emGrade?: boolean;
 }
 
 /** Menu "+" do composer (padrão WhatsApp): Fotos e vídeos / Documento / Contato. */
-export function AttachMenu({ disabled, onPick, onPickContact, onPickProduct, onSemAssinatura, aceita, agendando = false }: Props) {
+export function AttachMenu({ disabled, onPick, onAbrirSeletor, onPickContact, onPickProduct, onSemAssinatura, aceita, agendando = false, emGrade = false }: Props) {
   const t = useT();
   const imagem = aceita?.imagem ?? true;
   const video = !agendando && (aceita?.video ?? true);
@@ -41,8 +47,80 @@ export function AttachMenu({ disabled, onPick, onPickContact, onPickProduct, onS
     e.target.value = ""; // permite re-selecionar o mesmo arquivo
   };
 
+  const classeDoItem = emGrade
+    ? AZULEJO
+    : "flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted lg:min-h-0";
+  const itens = (
+    <>
+      {tiposDeMidia && (
+        <button
+          type="button"
+          className={classeDoItem}
+          disabled={emGrade && disabled}
+          onClick={() => {
+            onAbrirSeletor?.();
+            mediaRef.current?.click();
+          }}
+        >
+          <ImageSquare size={18} weight="duotone" className="text-primary" aria-hidden />
+          {rotuloDeMidia}
+        </button>
+      )}
+      {documento && (
+        <button
+          type="button"
+          className={classeDoItem}
+          disabled={emGrade && disabled}
+          onClick={() => {
+            onAbrirSeletor?.();
+            docRef.current?.click();
+          }}
+        >
+          <FileText size={18} weight="duotone" className="text-primary" aria-hidden />
+          {t("Documento")}
+        </button>
+      )}
+      {onPickContact && (
+        <button
+          type="button"
+          className={cn(classeDoItem, "disabled:opacity-50")}
+          disabled={agendando || (emGrade && disabled)}
+          title={agendando ? t("Não dá para agendar este tipo") : undefined}
+          onClick={onPickContact}
+        >
+          <UserCircle size={18} weight="duotone" className="text-primary" aria-hidden />
+          {t("Contato")}
+        </button>
+      )}
+      {onPickProduct && (
+        <button
+          type="button"
+          className={cn(classeDoItem, "disabled:opacity-50")}
+          disabled={agendando || (emGrade && disabled)}
+          title={agendando ? t("Não dá para agendar este tipo") : undefined}
+          onClick={onPickProduct}
+        >
+          <Storefront size={18} weight="duotone" className="text-primary" aria-hidden />
+          {t("Produto do catálogo")}
+        </button>
+      )}
+    </>
+  );
+
   return (
     <>
+      {emGrade ? (
+        <>
+          {itens}
+          {onSemAssinatura && (
+            <button type="button" className={AZULEJO} disabled={disabled} onClick={onSemAssinatura}>
+              <PencilSimple size={18} weight="duotone" className="text-primary" aria-hidden />
+              {t("Enviar sem assinatura")}
+            </button>
+          )}
+        </>
+      ) : (
+      <>
       {/* Provider LOCAL, como em MessageBubble.tsx: o painel do inbox não tem
           TooltipProvider ancestral e o Radix lança sem ele — o throw derruba a
           árvore inteira, não só a dica. Os wrappers (Provider/Tooltip/Trigger)
@@ -68,50 +146,7 @@ export function AttachMenu({ disabled, onPick, onPickContact, onPickProduct, onS
             <TooltipContent>{t("Anexar")}</TooltipContent>
           </Tooltip>
           <PopoverContent align="start" side="top" className="w-52 p-1">
-            {tiposDeMidia && (
-              <button
-                type="button"
-                className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted lg:min-h-0"
-                onClick={() => mediaRef.current?.click()}
-              >
-                <ImageSquare size={18} weight="duotone" className="text-primary" aria-hidden />
-                {rotuloDeMidia}
-              </button>
-            )}
-            {documento && (
-              <button
-                type="button"
-                className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted lg:min-h-0"
-                onClick={() => docRef.current?.click()}
-              >
-                <FileText size={18} weight="duotone" className="text-primary" aria-hidden />
-                {t("Documento")}
-              </button>
-            )}
-            {onPickContact && (
-              <button
-                type="button"
-                className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted disabled:opacity-50 lg:min-h-0"
-                disabled={agendando}
-                title={agendando ? t("Não dá para agendar este tipo") : undefined}
-                onClick={onPickContact}
-              >
-                <UserCircle size={18} weight="duotone" className="text-primary" aria-hidden />
-                {t("Contato")}
-              </button>
-            )}
-            {onPickProduct && (
-              <button
-                type="button"
-                className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted disabled:opacity-50 lg:min-h-0"
-                disabled={agendando}
-                title={agendando ? t("Não dá para agendar este tipo") : undefined}
-                onClick={onPickProduct}
-              >
-                <Storefront size={18} weight="duotone" className="text-primary" aria-hidden />
-                {t("Produto do catálogo")}
-              </button>
-            )}
+            {itens}
             {onSemAssinatura && (
               <PopoverClose asChild>
                 <button
@@ -127,6 +162,8 @@ export function AttachMenu({ disabled, onPick, onPickContact, onPickProduct, onS
           </PopoverContent>
         </Popover>
       </TooltipProvider>
+      </>
+      )}
       {/* Os inputs vivem FORA do PopoverContent: o Radix desmonta o conteúdo do
           popover ao fechar, e um input desmontado no meio do clique perde o
           file picker ("nada acontece"). Aqui os refs seguem válidos após o

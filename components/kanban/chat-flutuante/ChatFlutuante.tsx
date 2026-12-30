@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { ComposerHandle, RascunhoDoComposer } from "@/components/inbox/Composer";
+import { temRascunho } from "@/components/inbox/rascunho-do-composer";
 import { ContextoDoChatFlutuante, type ChatFlutuanteApi } from "./contexto";
 import { JanelaDaConversa } from "./JanelaDaConversa";
 
@@ -15,10 +16,6 @@ import { JanelaDaConversa } from "./JanelaDaConversa";
  * Uma por vez. Abrir outra troca o conteúdo, e o rascunho da anterior fica
  * guardado (o texto é DA conversa, como no Chat) enquanto o funil está aberto.
  */
-export function temRascunho(r: RascunhoDoComposer | undefined): boolean {
-  return Boolean(r && (r.texto || r.arquivos.length || r.modo === "note" || r.sugestaoUsada));
-}
-
 export function ChatFlutuanteProvider({
   children,
   pipelineId,

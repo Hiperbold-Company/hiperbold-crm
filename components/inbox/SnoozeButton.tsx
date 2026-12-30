@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 import { useT } from "@/hooks/i18n/useT";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,6 +15,8 @@ interface Props {
   conversationId: string;
   snoozeUntil: string | null;
   disabled?: boolean;
+  /** Na folha do celular a ação usa o ícone das outras linhas. */
+  icone?: ReactNode;
 }
 
 const DURATIONS: Array<{ hours: 1 | 3 | 24; label: string }> = [
@@ -26,7 +29,7 @@ function isSnoozeActive(snoozeUntil: string | null): boolean {
   return snoozeUntil != null && new Date(snoozeUntil).getTime() > Date.now();
 }
 
-export function SnoozeButton({ conversationId, snoozeUntil, disabled }: Props) {
+export function SnoozeButton({ conversationId, snoozeUntil, disabled, icone }: Props) {
   const t = useT();
   const { snooze, cancel } = useSnoozeConversation();
   const isActive = isSnoozeActive(snoozeUntil);
@@ -39,9 +42,9 @@ export function SnoozeButton({ conversationId, snoozeUntil, disabled }: Props) {
           size="sm"
           variant="outline"
           disabled={disabled || isPending}
-          className="flex items-center gap-1"
+          className={icone ? undefined : "flex items-center gap-1"}
         >
-          <Clock size={12} weight="regular" aria-hidden />
+          {icone ?? <Clock size={12} weight="regular" aria-hidden />}
           {isActive ? t("Lembrete ativo") : t("Lembrar")}
         </Button>
       </DropdownMenuTrigger>
