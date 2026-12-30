@@ -35,6 +35,8 @@ export interface BuildNativeMediaPartsArgs {
   provider: string;
   model: string;
   multimodalInput: boolean;
+  /** O agente lê documento do cliente? `false`: o arquivo nem é baixado. */
+  lerDocumentos: boolean;
   admin: SupabaseClient;
   /** Teto de mídias anexadas. Ausente = `TETO_DE_MIDIAS_NO_TURNO` (2: frente e verso). */
   maxItems?: number;
@@ -103,7 +105,7 @@ export async function buildNativeMediaParts(args: BuildNativeMediaPartsArgs): Pr
         marcaDaOrganizacao,
       })
     ).enxerga,
-    pdf: modelCapabilities(args.provider, args.model).pdf,
+    pdf: args.lerDocumentos && modelCapabilities(args.provider, args.model).pdf,
   };
   if (!caps.image && !caps.pdf) return [];
 
@@ -111,7 +113,7 @@ export async function buildNativeMediaParts(args: BuildNativeMediaPartsArgs): Pr
   // teto —, e não só a última mensagem: frente e verso chegam juntos. Um texto ou a
   // resposta do agente encerram o lote, senão a foto antiga seria re-anexada (e
   // re-cobrada da visão) em todo turno de texto seguinte (`midias-do-turno.ts`).
-  const candidates = midiasDoTurnoNativo(args.messages, args.maxItems);
+  const candidates = midiasDoTurnoNativo(args.messages, args.maxItems, args.lerDocumentos);
   // A retenção (migration 0557, #1534) anula `media_storage_path` E `media_url`
   // ao expirar, então quem expirou nem entra em `candidates` — o download abaixo
   // é inalcançável para mídia podada. O comentário fica porque a guarda é

@@ -64,6 +64,7 @@ import {
   type LeadContextMessage,
   type LeadContextResult,
 } from '../edge/crm/get-lead-context';
+import { documentosSemAgente } from '../edge/crm/leitura-de-documentos';
 // #4880 (ponto 2) — o desfecho da citação pedida pelo modelo.
 import { decidirCitacaoDoEnvio, resolverCitacaoDoEnvio, semRefDeCitacao } from './citacao-do-envio';
 import { esperarMidiaDerivavel } from './espera-da-midia';
@@ -820,7 +821,7 @@ const inboundTurnPayloadSchema = z
  */
 export async function loadInboundBodyForJob(
   db: Queryable,
-  input: { tenantId: string; conversationId: string; inboundMessageId: string },
+  input: { tenantId: string; conversationId: string; inboundMessageId: string; lerDocumentos: boolean },
 ): Promise<string | null> {
   const linha = await loadInboundForJob(db, input);
   return linha === null ? null : linha.body;
@@ -838,7 +839,7 @@ export async function loadInboundBodyForJob(
  */
 export async function loadInboundForJob(
   db: Queryable,
-  input: { tenantId: string; conversationId: string; inboundMessageId: string },
+  input: { tenantId: string; conversationId: string; inboundMessageId: string; lerDocumentos: boolean },
 ): Promise<{ body: string; sender: RemetenteDeGrupo | null } | null> {
   const result = await db.query<CorpoDaMensagemRow & { metadata: unknown }>(
     `select type, body, media_url, media_storage_path, media_derived_text, metadata
@@ -852,7 +853,7 @@ export async function loadInboundForJob(
   );
   const row = result.rows[0];
   if (row === undefined) return null;
-  return { body: corpoDaMensagem(row), sender: lerRemetenteDeGrupo(row.metadata) };
+  return { body: corpoDaMensagem(row, input.lerDocumentos), sender: lerRemetenteDeGrupo(row.metadata) };
 }
 
 /**
@@ -882,6 +883,7 @@ export async function loadOutrasMensagensDoTurno(
     conversationId: string;
     inboundMessageId: string;
     jobId: string;
+    lerDocumentos: boolean;
   },
 ): Promise<OutraMensagemDoTurno[]> {
   const result = await db.query<CorpoDaMensagemRow & { metadata: unknown; antes: boolean }>(
@@ -936,7 +938,7 @@ export async function loadOutrasMensagensDoTurno(
     ],
   );
   return result.rows.map((row) => ({
-    body: corpoDaMensagem(row),
+    body: corpoDaMensagem(row, input.lerDocumentos),
     sender: lerRemetenteDeGrupo(row.metadata),
     antes: row.antes,
   }));
@@ -2270,6 +2272,7 @@ export async function deteccoesDeterministicasDoAssistido(
         leadId,
         conversationId,
         fuso: await fusoDaOrganizacao(pool, tenantId, log),
+        lerDocumentos: agent.lerDocumentos,
       },
       { historyLimit: agent.historyMessageWindow, maxTokens: agent.historyTokenWindow },
     );
@@ -2297,6 +2300,7 @@ export async function deteccoesDeterministicasDoAssistido(
         tenantId,
         conversationId,
         inboundMessageId: args.inboundMessageId,
+        lerDocumentos: agent.lerDocumentos,
       });
       if (fixada !== null && fixada.trim() !== '') inboundsPendentes = [fixada];
     } catch (err) {
@@ -3022,6 +3026,12 @@ async function executarTurnoDoAgente(
         inbound: liveJob().kind === 'inbound_turn',
       }, { log: runLog, jev: deps.jev });
   const agentConfig = routed.config;
+  // A opção é a do agente que responde. Sem agente resolvido vale a da conversa, e
+  // conversa sem agente nenhum segue lendo, como sempre.
+  const lerDocumentos =
+    agentConfig === null
+      ? await documentosSemAgente(pool, tenantId)(input.conversationId)
+      : agentConfig.lerDocumentos;
   // O traço grava o agente que o turno RESOLVEU: follow-up e resposta de caso
   // não passam `resolvedAgent`, e sem isto a linha ficaria sem agente nem fontes.
   if (input.tracoDoTurno !== undefined) input.tracoDoTurno.desfecho.config = agentConfig;
@@ -3375,7 +3385,7 @@ async function executarTurnoDoAgente(
     const lido = await getLeadContext(
       pool,
       deps.crmCfg,
-      { tenantId, leadId, conversationId: input.conversationId, fuso: fusoDaOrg },
+      { tenantId, leadId, conversationId: input.conversationId, fuso: fusoDaOrg, lerDocumentos },
       turnContextKnobs,
     );
     if (!lido.ok) return lido;
@@ -3421,6 +3431,7 @@ async function executarTurnoDoAgente(
                 tenantId,
                 conversationId: input.conversationId,
                 inboundMessageId: input.inboundMessageId,
+                lerDocumentos,
               }),
         ] as const)(),
       // Fase 1 (harness): memória geral da org — prefixo estável, resolvida a cada
@@ -4009,6 +4020,7 @@ async function executarTurnoDoAgente(
             conversationId: input.conversationId,
             texto: currentInboundText,
             messageId: input.inboundMessageId ?? null,
+            lerDocumentos,
             flowPointerDoRoteador: 'flowPointerId' in routed ? (routed.flowPointerId ?? null) : null,
             mensagens: openingContext.context.messages.slice(-6).map((m) => ({
               de: m.direction === 'inbound' ? ('cliente' as const) : ('loja' as const),
@@ -6827,6 +6839,7 @@ async function executarTurnoDoAgente(
             conversationId: input.conversationId,
             inboundMessageId: input.inboundMessageId,
             jobId: liveJob().id,
+            lerDocumentos,
           }).catch((err: unknown) => {
             // É só destaque na abertura: as mensagens seguem no histórico. Derrubar o
             // turno por ela deixaria o cliente sem resposta nenhuma.
@@ -6979,6 +6992,7 @@ async function executarTurnoDoAgente(
             provider: escolhaDoFollowup?.provider ?? agentConfig?.provider ?? 'anthropic',
             model: escolhaDoFollowup?.model_id ?? agentConfig?.model ?? '',
             multimodalInput: agentConfig?.multimodalInput ?? false,
+            lerDocumentos,
             admin: deps.crmCfg.supabase,
           });
     const openingTextOnly: ModelMessage[] = [{ role: 'user', content: openingText }];

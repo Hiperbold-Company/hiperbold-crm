@@ -86,6 +86,7 @@ const outras = async (inboundMessageId: string, jobId: string) =>
       contactId: CONTACT,
       conversationId: CONV,
       inboundMessageId,
+      lerDocumentos: true,
       jobId,
     })
   ).map((o) => `${o.antes ? "antes" : "depois"}:${o.body}`);

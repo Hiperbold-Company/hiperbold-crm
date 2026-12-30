@@ -110,7 +110,7 @@ async function asDuas(c: { contato: string; conversa: string }): Promise<{ doTur
   const contexto = await getLeadContext(
     pool,
     {} as never,
-    { tenantId: ORG, leadId: c.contato, conversationId: c.conversa, fuso: "America/Sao_Paulo" },
+    { tenantId: ORG, leadId: c.contato, conversationId: c.conversa, fuso: "America/Sao_Paulo", lerDocumentos: true },
     { historyLimit: 20, maxTokens: 100_000 },
   );
   if (!contexto.ok) throw new Error(`o contexto do turno não foi lido: ${contexto.error.code}`);

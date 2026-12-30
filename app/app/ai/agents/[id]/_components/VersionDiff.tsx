@@ -46,6 +46,7 @@ function buildFieldChanges(a: AgentVersionRow, b: AgentVersionRow): FieldChange[
     ["history_token_window", "history_token_window"],
     ["handoff_tool_enabled", "handoff_tool_enabled"],
     ["handoff_legal_enabled", "handoff_legal_enabled"],
+    ["document_reading_enabled", "Ler PDF e documentos que o cliente envia"],
     ["cases_enabled", "cases_enabled"],
     ["split_messages", "split_messages"],
     ["split_max_chars", "split_max_chars"],

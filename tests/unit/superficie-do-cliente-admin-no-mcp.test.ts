@@ -66,6 +66,8 @@ const INVENTARIO: readonly Declarada[] = [
   // Fork Hiperbold: funções que só existem (ou só recebem o cliente) aqui,
   // classificadas pela medição de `medirSuperficie` no porte do oficial #5888.
   { funcao: "abrirAvisoDeTrocaDeEmail", origem: "lib/contacts/aviso-de-troca-de-email.ts", classe: "dual" },
+  { funcao: "agenteLeDocumentos", origem: "lib/agent-engine/edge/crm/leitura-de-documentos.ts", classe: "dual" },
+  { funcao: "politicaDeDocumentosPeloServico", origem: "lib/agent-engine/edge/crm/leitura-de-documentos.ts", classe: "dual" },
   { funcao: "agenteDaEscrita", origem: "lib/mcp/tools/evolucao.ts", classe: "admin" },
   { funcao: "aplicarConfiguracaoDoFunil", origem: "lib/pipelines/configuracao-do-funil.ts", classe: "dual" },
   { funcao: "atualizarDadosDaEmpresa", origem: "lib/organizacao/configuracao.ts", classe: "admin" },

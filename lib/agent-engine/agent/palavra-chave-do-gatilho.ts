@@ -88,6 +88,8 @@
  * de aprovação tiraria de lá mensagens que o operador talvez quisesse
  * responder.
  */
+import { ehSoAvisoDeDocumentoNaoLido } from '../edge/crm/moldura-de-midia';
+
 
 /**
  * Extrai o filtro de `trigger_config` (jsonb livre da versão publicada).
@@ -136,7 +138,8 @@ export function corpoTemTexto(corpo: string | null): boolean {
   if (corpo === null) return false;
   const texto = corpo.trim();
   if (texto === '') return false;
-  return !MARCADOR_DE_MIDIA.test(texto);
+  // O aviso de documento não lido é texto do SISTEMA: vale como o marcador.
+  return !MARCADOR_DE_MIDIA.test(texto) && !ehSoAvisoDeDocumentoNaoLido(texto);
 }
 
 /**

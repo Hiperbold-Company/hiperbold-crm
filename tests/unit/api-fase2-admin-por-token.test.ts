@@ -797,7 +797,7 @@ describe("agentes de IA por token", () => {
   it("POST versions: valida pelo schema da tela (422) e grava rascunho com created_by = dono da chave", async () => {
     const db = bancoFalso({
       ai_agents: () => ({ id: AGENTE, kind: "mcp_agent", archived_at: null }),
-      ai_agent_versions: (c) => (c.op === "insert" ? { id: VERSAO, version_number: 2 } : { version_number: 1 }),
+      ai_agent_versions: (c) => (c.op === "insert" ? { id: VERSAO, version_number: 2 } : [{ version_number: 1 }]),
       // A credencial escolhida é desta organização, ativa e do provedor da versão.
       ai_provider_credentials: () => ({ provider: "anthropic", is_active: true }),
     });
@@ -826,7 +826,7 @@ describe("agentes de IA por token", () => {
     vi.stubEnv("OPENROUTER_API_KEY", "sk-or-da-instalacao");
     const db = bancoFalso({
       ai_agents: () => ({ id: AGENTE, kind: "mcp_agent", archived_at: null }),
-      ai_agent_versions: (c) => (c.op === "insert" ? { id: VERSAO, version_number: 2 } : { version_number: 1 }),
+      ai_agent_versions: (c) => (c.op === "insert" ? { id: VERSAO, version_number: 2 } : [{ version_number: 1 }]),
     });
     vi.mocked(createAdminClient).mockReturnValue(db as never);
     comoToken("admin", ["mcp:write"]);

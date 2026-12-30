@@ -104,6 +104,57 @@ export function frameMidiaEnviada(type: string, caption: string | null, derived:
   return parts.join('\n');
 }
 
+/** Uma palavra só, terminada em extensão de documento: é nome de arquivo, não fala. */
+const NOME_DE_ARQUIVO = /^[^\n]{1,200}\.(pdf|docx?|xlsx?|pptx?|odt|ods|rtf|csv|txt|zip)$/i;
+
+/**
+ * O agente NÃO lê documento do cliente (`document_reading_enabled = false`): o
+ * modelo recebe só o aviso de que chegou um. Nem o texto extraído, nem o nome do
+ * arquivo — os dois são escritos por quem enviou. A legenda digitada fica, porque
+ * o cliente poderia mandá-la como mensagem comum; quando ela é o nome do arquivo
+ * (alguns canais gravam assim), cai.
+ *
+ * Começa pela mesma moldura de mídia para que todo leitor que a reconhece
+ * (`falaDoClienteSemMoldura`, `textoDoClienteNaUltimaMensagem`) continue valendo.
+ */
+export function avisoDeDocumentoNaoLido(caption: string | null, nomeDoArquivo?: string | null): string {
+  const legenda = legendaDigitada(caption, nomeDoArquivo);
+  const aviso =
+    `${INICIO_DA_MOLDURA_DE_MIDIA} ele enviou ${MEDIA_NOUN.document} e você não lê esse tipo de arquivo. ` +
+    `Você não sabe o que há nele: não comente nem suponha o conteúdo. Diga com naturalidade que não abre ` +
+    `arquivos por aqui e peça que a pessoa escreva a dúvida ou mande uma foto.]`;
+  if (legenda === null) return aviso;
+  return [
+    aviso,
+    ABRE_CONTEUDO_DE_MIDIA,
+    `${PREFIXO_DA_LEGENDA}${neutralizarDelimitadores(legenda)}`,
+    FECHA_CONTEUDO_DE_MIDIA,
+  ].join('\n');
+}
+
+/** A legenda que o cliente digitou no documento, ou `null` quando não há ou é só o nome do arquivo. */
+export function legendaDigitada(caption: string | null | undefined, nomeDoArquivo?: string | null): string | null {
+  const legenda = (caption ?? '').trim();
+  if (legenda === '' || legenda === (nomeDoArquivo ?? '').trim() || NOME_DE_ARQUIVO.test(legenda)) return null;
+  return legenda;
+}
+
+/** Um corpo JÁ composto (gravado antes): se é documento lido, ou só nome de arquivo, vira o aviso. */
+export function semConteudoDeDocumento(corpo: string): string {
+  const moldura = corpo.startsWith(`${INICIO_DA_MOLDURA_DE_MIDIA} ele enviou ${MEDIA_NOUN.document} `);
+  return moldura || NOME_DE_ARQUIVO.test(corpo.trim()) ? avisoDeDocumentoNaoLido(null) : corpo;
+}
+
+/** A prévia da última mensagem quando ela é só o nome de um arquivo. */
+export function semNomeDeArquivo(previa: string | null): string | null {
+  return previa !== null && NOME_DE_ARQUIVO.test(previa.trim()) ? ROTULO_PARA_QUEM_LE.document! : previa;
+}
+
+/** O corpo é só o aviso de documento não lido, sem nada que o cliente tenha escrito? */
+export function ehSoAvisoDeDocumentoNaoLido(corpo: string): boolean {
+  return corpo.trim() === avisoDeDocumentoNaoLido(null);
+}
+
 /** O tipo de mídia que a primeira linha da moldura declara, ou `null`. */
 function tipoDaMoldura(primeiraLinha: string): string | null {
   for (const [tipo, noun] of Object.entries(MEDIA_NOUN)) {
@@ -148,7 +199,11 @@ export function falaDoClienteSemMoldura(texto: string): string {
   const conteudo = posFecho === -1 ? conteudoComFecho : conteudoComFecho.slice(0, posFecho);
 
   const posLegenda = antesDoConteudo.indexOf(`\n${PREFIXO_DA_LEGENDA}`);
-  const legenda = posLegenda === -1 ? '' : antesDoConteudo.slice(posLegenda + 1 + PREFIXO_DA_LEGENDA.length);
+  const legendaComFecho =
+    posLegenda === -1 ? '' : antesDoConteudo.slice(posLegenda + 1 + PREFIXO_DA_LEGENDA.length);
+  // Sem bloco de conteúdo (documento não lido), o delimitador de fim vem logo depois da legenda.
+  const fechoDaLegenda = legendaComFecho.lastIndexOf(`\n${FECHA_CONTEUDO_DE_MIDIA}`);
+  const legenda = fechoDaLegenda === -1 ? legendaComFecho : legendaComFecho.slice(0, fechoDaLegenda);
 
   const fala = (tipo === 'audio' ? conteudo : legenda).trim();
   return fala === '' ? rotulo : `${rotulo} ${fala}`;

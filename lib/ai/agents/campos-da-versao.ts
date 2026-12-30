@@ -57,6 +57,7 @@ export const ROTULO_DO_CAMPO: Record<CampoDaVersao, string> = {
   voz_enabled: "Enviar nota de voz, não só texto",
   voz_quando: "Quando falar",
   multimodal_input: "Ver as imagens e os arquivos que o cliente envia",
+  document_reading_enabled: "Ler PDF e documentos que o cliente envia",
   video_frames_enabled: "Analisar as cenas dos vídeos que o cliente envia",
   operator_enabled: "Deixar o agente organizar o sistema depois de cada conversa",
   operator_model: "A inteligência que ele usa para organizar",

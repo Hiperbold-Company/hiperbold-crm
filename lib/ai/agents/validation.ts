@@ -268,6 +268,9 @@ const versionShapeSchema = z
     // `true` porque quem não mexer tem de ficar com o resultado de hoje; o
     // efeito da chave (trocar a descrição da ferramenta) mora no turno.
     handoff_legal_enabled: z.boolean().default(true),
+    // Ler os documentos que o CLIENTE envia. Ligado de fábrica: quem não mexer segue
+    // igual. Versão nova sem o campo HERDA (`herdarLeituraDeDocumentos`), nunca religa.
+    document_reading_enabled: z.boolean().default(true),
     proposal_ai_draft_enabled: z.boolean().default(true),
     cases_enabled: z.boolean().default(false),
     // Onda 4 — quebra a resposta em bolhas curtas (splitIntoBubbles) espaçadas
@@ -365,6 +368,7 @@ export const versionPatchSchema = versionShapeSchema
     handoff_keywords: versionShapeSchema.shape.handoff_keywords.removeDefault(),
     handoff_tool_enabled: versionShapeSchema.shape.handoff_tool_enabled.removeDefault(),
     handoff_legal_enabled: versionShapeSchema.shape.handoff_legal_enabled.removeDefault(),
+    document_reading_enabled: versionShapeSchema.shape.document_reading_enabled.removeDefault(),
     proposal_ai_draft_enabled: versionShapeSchema.shape.proposal_ai_draft_enabled.removeDefault(),
     cases_enabled: versionShapeSchema.shape.cases_enabled.removeDefault(),
     split_messages: versionShapeSchema.shape.split_messages.removeDefault(),

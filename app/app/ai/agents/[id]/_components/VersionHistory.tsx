@@ -98,6 +98,13 @@ export function VersionHistory({ agentId, versions, readOnly }: Props) {
     return <p className="text-sm text-muted-foreground">{t("Nenhuma versão criada ainda.")}</p>;
   }
 
+  // Reverter publica na hora. Se a versão no ar (ou a última, num
+  // agente pausado) NÃO lê documentos e a escolhida lê, a
+  // pessoa tem de saber antes de confirmar: a leitura não volta em silêncio.
+  const religaLeituraDeDocumentos =
+    revertTarget?.document_reading_enabled === true &&
+    (sorted.find((v) => v.status === "published") ?? sorted[0])?.document_reading_enabled === false;
+
   function openDiff(target: AgentVersionRow) {
     const counterpart = pickCounterpart(sorted, target);
     if (!counterpart) {
@@ -204,6 +211,13 @@ export function VersionHistory({ agentId, versions, readOnly }: Props) {
               {t("Uma nova versão idêntica a v")}{revertTarget?.version_number}
               {t(" será criada e publicada imediatamente. A versão atualmente publicada vira superseded.")}
             </AlertDialogDescription>
+            {religaLeituraDeDocumentos ? (
+              <p className="text-sm font-medium text-destructive" data-testid="aviso-religa-documentos">
+                {t(
+                  "Atenção: hoje este agente não lê PDF nem documentos do cliente. Ao reverter, ele volta a ler.",
+                )}
+              </p>
+            ) : null}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={reverting}>{t("Cancelar")}</AlertDialogCancel>

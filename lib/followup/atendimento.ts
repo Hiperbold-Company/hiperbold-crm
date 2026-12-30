@@ -31,6 +31,9 @@ import {
   type FlowGraph,
   type FlowNode,
 } from "./graph-schema";
+import { legendaDigitada } from "@/lib/agent-engine/edge/crm/moldura-de-midia";
+import { nomeOriginalDaMensagem } from "@/lib/messaging/media/nome-de-arquivo";
+
 import { classificarInbound, type CampoPendenteParaCaptura } from "./captura-do-fluxo";
 import {
   fixarNegocioDoRoteiro,
@@ -857,10 +860,16 @@ export interface MensagemDoLote {
  */
 export async function lerLoteParaORoteiro(
   db: BancoDoRoteiro,
-  args: { organizationId: string; conversationId: string; messageId: string },
+  args: { organizationId: string; conversationId: string; messageId: string; lerDocumentos: boolean },
 ): Promise<MensagemDoLote[]> {
-  const { rows } = await db.query<{ id: string; body: string | null; media_derived_text: string | null }>(
-    `select m.id, m.body, m.media_derived_text
+  const { rows } = await db.query<{
+    id: string;
+    type: string;
+    body: string | null;
+    media_derived_text: string | null;
+    metadata: unknown;
+  }>(
+    `select m.id, m.type, m.body, m.media_derived_text, m.metadata
        from messages m
        join messages p on p.id = $3 and p.organization_id = $1 and p.conversation_id = $2
       where m.organization_id = $1
@@ -872,7 +881,13 @@ export async function lerLoteParaORoteiro(
     [args.organizationId, args.conversationId, args.messageId],
   );
   return rows.map((row) => {
-    const partes = [row.body, row.media_derived_text]
+    // Documento que o agente não lê: só a legenda que o cliente digitou, se houver.
+    const fechado = !args.lerDocumentos && row.type === "document";
+    const partes = (
+      fechado
+        ? [legendaDigitada(row.body, nomeOriginalDaMensagem(row.metadata))]
+        : [row.body, row.media_derived_text]
+    )
       .map((p) => (p ?? "").trim())
       .filter((p) => p !== "");
     return { id: row.id, texto: partes.length === 0 ? null : partes.join("\n") };

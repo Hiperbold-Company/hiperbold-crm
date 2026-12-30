@@ -69,6 +69,8 @@ let bindingDeVisao: Record<string, unknown> | null = null;
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
+    // fn_leitura_de_documentos_da_conversa: nenhum agente desligou a leitura.
+    rpc: async () => ({ data: "le", error: null }),
     from: (tabela: string) => {
       const linha =
         tabela === "ai_purpose_bindings"

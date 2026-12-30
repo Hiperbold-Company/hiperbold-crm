@@ -86,7 +86,8 @@ const versaoLivre = z
   .describe(
     "Conteúdo da versão: system_prompt, provider, model, credential_id (null = chave da instalação), tool_ids, " +
       "pipeline_ids, knowledge_source_ids, channel_session_id, max_steps, token_budget, cost_budget_cents, " +
-      "history_message_window, history_token_window, handoff_keywords, handoff_tool_enabled, cases_enabled, " +
+      "history_message_window, history_token_window, handoff_keywords, handoff_tool_enabled, document_reading_enabled (false = o agente não lê PDF nem documento do cliente; " +
+      "sem o campo, a versão nova mantém a leitura desligada se já estava), cases_enabled, " +
       "split_messages, split_max_chars, followup, operator_*. Validado pelo MESMO schema da tela.",
   );
 

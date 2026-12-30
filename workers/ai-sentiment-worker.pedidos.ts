@@ -125,7 +125,9 @@ export async function mensagensDoClienteSemResposta(
   );
   return rows
     .reverse()
-    .map(corpoDaMensagem)
+    // `true`: aqui só a REGRA local lê o texto, nada vai a modelo. Ler o documento mesmo
+    // quando o agente não lê só faz a regra pegar mais, o lado de não perguntar.
+    .map((r) => corpoDaMensagem(r, true))
     .filter((corpo) => corpo.trim() !== "");
 }
 

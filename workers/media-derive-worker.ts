@@ -62,6 +62,7 @@ import { motivoDaRecusaDeDestino } from "@/lib/automation/destinos-internos-auto
 import { DETALHE_TECNICO } from "@/lib/event-log/aviso-de-evento-morto";
 import { DETALHE_CREDENCIAL_AUSENTE, erroDeConfiguracao } from "@/lib/event-log/erro-de-configuracao";
 import { MENSAGEM_REDIGIDA } from "@/lib/lgpd/cascata";
+import { politicaDeDocumentosPeloServico } from "@/lib/agent-engine/edge/crm/leitura-de-documentos";
 import { lerPessoalDaConversa } from "@/lib/contacts/contato-pessoal";
 import { avaliarPedidosFalados } from "@/workers/media-derive-worker.pedidos";
 
@@ -242,6 +243,25 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
   if (donoDaMidia.pessoal) return markSkipped("contato pessoal");
 
   if (!TIPOS_DERIVAVEIS.has(msg.type)) return { consumer_key, status: "skipped", detail: `type ${msg.type}` };
+  // Documento que NENHUM agente desta conversa lê não é extraído: `skipped` é terminal,
+  // e o turno não espera por ele. Quem atende só se sabe na hora do turno (roteador,
+  // campanha, troca de agente), então com agentes divididos o texto é extraído e quem
+  // o barra é a entrada do turno do agente que não lê (`corpoDaMensagem`).
+  // Falha de leitura tenta de novo e, na última tentativa, desiste sem extrair.
+  if (msg.type === "document" && msg.direction !== "outbound") {
+    try {
+      const politica = await politicaDeDocumentosPeloServico(admin, msg.organization_id, msg.conversation_id);
+      if (politica === "nao_le") return markSkipped("leitura_de_documentos_desligada");
+    } catch (err) {
+      logger.warn("[media-derive] opção de leitura de documentos não lida; o arquivo não é extraído", {
+        organization_id: msg.organization_id,
+        conversation_id: msg.conversation_id,
+        detail: (err instanceof Error ? err.message : String(err)).slice(0, 160),
+      });
+      if (row.attempts >= DRAIN_MAX_ATTEMPTS - 1) return markSkipped("document_reading_check_failed");
+      return { consumer_key, status: "error", detail: "document_reading_check_failed" };
+    }
+  }
   // Vídeo é opt-in (custo: ffmpeg + N chamadas de visão): só deriva se algum agente
   // publicado da org tem video_frames_enabled=true (flag da migration 0058).
   if (msg.type === "video") {

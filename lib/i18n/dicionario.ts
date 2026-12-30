@@ -4236,6 +4236,10 @@ export const DICIONARIO: Traducoes = {
     },
   "Quando ele entra em ação": { es: "Cuándo entra en acción" },
   "Passar para uma pessoa": { es: "Pasar a una persona" },
+  "Ler PDF e documentos que o cliente envia": { es: "Leer PDF y documentos que envía el cliente" },
+  "Arquivos que o cliente envia": { es: "Archivos que envía el cliente" },
+  "Desligado, o agente não vê o conteúdo nem o nome do arquivo e pede que a pessoa escreva a dúvida ou mande uma foto. Sua equipe continua abrindo o arquivo na conversa.": { es: "Desactivado, el agente no ve el contenido ni el nombre del archivo y pide que la persona escriba su duda o envíe una foto. Tu equipo sigue abriendo el archivo en la conversación." },
+  "Atenção: hoje este agente não lê PDF nem documentos do cliente. Ao reverter, ele volta a ler.": { es: "Atención: hoy este agente no lee PDF ni documentos del cliente. Al revertir, vuelve a leerlos." },
   "Deixar o agente chamar uma pessoa quando perceber que não é caso dele": {
     es: "Dejar que el agente llame a una persona cuando note que no le corresponde atender el caso",
   },

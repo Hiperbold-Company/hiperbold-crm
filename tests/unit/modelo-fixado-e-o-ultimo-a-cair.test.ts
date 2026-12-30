@@ -56,7 +56,7 @@ describe("fitToBudget — o modelo fixado é o último a cair", () => {
   ];
 
   it("com o orçamento apertado, caem as antigas e a oferta fica", () => {
-    const ctx = __test_fitToBudget(base, historico, 260, "America/Sao_Paulo");
+    const ctx = __test_fitToBudget(base, historico, 260, "America/Sao_Paulo", true);
     const corpos = ctx.messages.map((m) => m.body);
     expect(corpos[0]).toBe("OFERTA_COM_DESCONTO");
     expect(corpos.at(-1)).toBe("sim, quero");
@@ -65,7 +65,7 @@ describe("fitToBudget — o modelo fixado é o último a cair", () => {
 
   it("controle: sem a marca, a mesma linha seria a primeira a cair", () => {
     const semMarca = historico.map(({ fixado: _f, ...l }) => l);
-    const ctx = __test_fitToBudget(base, semMarca, 260, "America/Sao_Paulo");
+    const ctx = __test_fitToBudget(base, semMarca, 260, "America/Sao_Paulo", true);
     expect(ctx.messages.map((m) => m.body)).not.toContain("OFERTA_COM_DESCONTO");
   });
 });

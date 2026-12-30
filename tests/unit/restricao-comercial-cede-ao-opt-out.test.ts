@@ -152,7 +152,7 @@ describe('restrição comercial cede ao opt-out e ao pedido de humano', () => {
     mocks.agente.mockResolvedValue({ ...assistido, operationMode: 'automatic', toolIds: [], knowledgeSourceIds: [],
       systemPrompt: '', provider: 'anthropic', model: 'claude-teste', credentialId: null, maxSteps: 4,
       historyMessageWindow: 10, historyTokenWindow: 1000, handoffToolEnabled: false, splitMessages: false,
-      casesEnabled: false, multimodalInput: false });
+      casesEnabled: false, multimodalInput: false, lerDocumentos: true });
     await rodar('Quanto custa? Para de me mandar mensagem');
     expect(mocks.avisoLendo).not.toHaveBeenCalled();
     expect(passagemComercial()).toEqual([]);

@@ -77,7 +77,7 @@ export const COLUNAS_DO_AGENTE_NA_LISTA =
   "id, organization_id, name, description, model, system_prompt, is_active, is_default, kind, priority, published_version_id, paused_at, operation_mode, operation_revision, archived_at, config, guardrails, active_kb_version_id, created_at, updated_at, versao_publicada:ai_agent_versions!ai_agents_published_version_id_fkey(provider, model), versoes_rascunho:ai_agent_versions!ai_agent_versions_agent_id_fkey(provider, model, version_number, status)";
 
 const VERSION_COLUMNS =
-  "id, organization_id, agent_id, version_number, system_prompt, provider, model, credential_id, tool_ids, trigger_config, channel_session_id, max_steps, token_budget, cost_budget_cents, history_message_window, history_token_window, handoff_keywords, handoff_tool_enabled, handoff_legal_enabled, proposal_ai_draft_enabled, cases_enabled, split_messages, split_max_chars, followup, voz_enabled, voz_quando, operator_enabled, operator_model, operator_tool_ids, status, published_at, superseded_at, created_at, created_by,pipeline_ids,knowledge_source_ids,provisioning_origin,inbound_debounce_ms,reply_min_interval_ms";
+  "id, organization_id, agent_id, version_number, system_prompt, provider, model, credential_id, tool_ids, trigger_config, channel_session_id, max_steps, token_budget, cost_budget_cents, history_message_window, history_token_window, handoff_keywords, handoff_tool_enabled, handoff_legal_enabled, document_reading_enabled, proposal_ai_draft_enabled, cases_enabled, split_messages, split_max_chars, followup, voz_enabled, voz_quando, operator_enabled, operator_model, operator_tool_ids, status, published_at, superseded_at, created_at, created_by,pipeline_ids,knowledge_source_ids,provisioning_origin,inbound_debounce_ms,reply_min_interval_ms";
 
 function recusa(deps: DepsDeAgentes, status: number, code: string, message: string, details?: Record<string, unknown>) {
   return new ApiError(status, code, details, deps.requestId, message);
@@ -290,6 +290,35 @@ async function agenteDaOrg(deps: DepsDeAgentes, agentId: string): Promise<{ kind
   return { kind: (data as { kind: string }).kind };
 }
 
+/**
+ * `document_reading_enabled` da versão nova. O corpo traz a versão inteira, mas uma
+ * integração escrita antes do campo não o manda, e o padrão do schema (ligado)
+ * religaria a leitura que o dono do agente desligou. Sem o campo, a versão nova
+ * herda o DESLIGADO da publicada ou da mais recente; sem conseguir ler, recusa.
+ */
+async function leituraDeDocumentosDaVersaoNova(
+  deps: DepsDeAgentes,
+  agentId: string,
+  entrada: unknown,
+  validado: boolean,
+): Promise<boolean> {
+  if ((entrada as { document_reading_enabled?: unknown } | null)?.document_reading_enabled !== undefined) {
+    return validado;
+  }
+  const { data, error } = await deps.admin
+    .from("ai_agent_versions")
+    .select("status, document_reading_enabled")
+    .eq("agent_id", agentId)
+    .eq("organization_id", deps.organizationId)
+    .order("version_number", { ascending: false });
+  if (error) {
+    throw recusa(deps, 500, "internal_error", "Não foi possível ler as versões do agente. Tente de novo.");
+  }
+  return !(data ?? []).some(
+    (versao, i) => (i === 0 || versao.status === "published") && versao.document_reading_enabled === false,
+  );
+}
+
 /** Salva uma versão nova em RASCUNHO (próximo número, com retentativa na corrida do índice único). */
 export async function criarVersaoDoAgente(
   deps: DepsDeAgentes,
@@ -344,6 +373,8 @@ export async function criarVersaoDoAgente(
   });
   if (!escopo.ok) throw recusa(deps, 422, codigoDoEscopo(escopo), mensagemDoEscopo(escopo));
 
+  const lerDocumentos = await leituraDeDocumentosDaVersaoNova(deps, agentId, entrada, v.document_reading_enabled);
+
   // Insert com retentativa em 23505 (corrida com unique(agent_id, version_number)).
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     const { data: maxRow } = await deps.admin
@@ -377,6 +408,7 @@ export async function criarVersaoDoAgente(
         handoff_keywords: v.handoff_keywords,
         handoff_tool_enabled: v.handoff_tool_enabled,
         handoff_legal_enabled: v.handoff_legal_enabled,
+        document_reading_enabled: lerDocumentos,
         proposal_ai_draft_enabled: v.proposal_ai_draft_enabled,
         cases_enabled: v.cases_enabled,
         split_messages: v.split_messages,

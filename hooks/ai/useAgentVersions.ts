@@ -25,6 +25,8 @@ export interface AgentVersionRow {
   handoff_tool_enabled: boolean;
   /** Passagem por ASSUNTO JURÍDICO ligada nesta versão (#2156). Padrão: `true`. */
   handoff_legal_enabled: boolean;
+  /** Lê os documentos que o cliente envia. Padrão: `true`. */
+  document_reading_enabled: boolean;
   proposal_ai_draft_enabled: boolean;
   cases_enabled: boolean;
   operator_enabled: boolean;

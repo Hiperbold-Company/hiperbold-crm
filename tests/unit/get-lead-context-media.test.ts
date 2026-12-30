@@ -10,7 +10,7 @@ describe("fitToBudget — mídia no contexto", () => {
   it("mídia com derivado: conteúdo presente + enquadrado (agente não nega a mídia)", () => {
     const ctx = __test_fitToBudget(base, [
       { direction: "inbound", type: "audio", body: null, media_url: "u", media_storage_path: "p", media_mime: "audio/ogg", media_derived_text: "quero o tênis 42", sent_at: new Date("2026-07-22T10:00:00Z"), metadata: null },
-    ], 100000, "UTC");
+    ], 100000, "UTC", true);
     const body = ctx.messages[0]!.body;
     expect(body).toContain("quero o tênis 42"); // conteúdo derivado presente
     expect(body).toContain("um áudio"); // enquadrado pelo tipo
@@ -31,7 +31,7 @@ describe("fitToBudget — mídia no contexto", () => {
       linha("user", "o seu pedido sai amanhã"),
       linha("external_device", "pode passar aqui às 15h"),
       linha("user", MARCADOR_NAO_LIDA),
-    ], 100000, "UTC");
+    ], 100000, "UTC", true);
     const [inbox, celular, ilegivel] = ctx.messages.map((m) => m.body);
     for (const body of [inbox, celular, ilegivel]) {
       expect(body).not.toContain("Mídia do cliente");
@@ -45,21 +45,21 @@ describe("fitToBudget — mídia no contexto", () => {
   it("mídia SEM derivado ainda cai no marcador [tipo]", () => {
     const ctx = __test_fitToBudget(base, [
       { direction: "inbound", type: "image", body: null, media_url: "u", media_storage_path: "p", media_mime: "image/jpeg", media_derived_text: null, sent_at: new Date("2026-07-22T10:00:00Z"), metadata: null },
-    ], 100000, "UTC");
+    ], 100000, "UTC", true);
     expect(ctx.messages[0]!.body).toBe("[image]");
   });
 
   it("texto puro inalterado", () => {
     const ctx = __test_fitToBudget(base, [
       { direction: "inbound", type: "text", body: "oi", media_url: null, media_storage_path: null, media_mime: null, media_derived_text: null, sent_at: new Date("2026-07-22T10:00:00Z"), metadata: null },
-    ], 100000, "UTC");
+    ], 100000, "UTC", true);
     expect(ctx.messages[0]!.body).toBe("oi");
   });
 
   it("mídia com LEGENDA e derivado — os dois coexistem, legenda não mascara a descrição", () => {
     const ctx = __test_fitToBudget(base, [
       { direction: "inbound", type: "image", body: "quero esse", media_url: "u", media_storage_path: "p", media_mime: "image/jpeg", media_derived_text: "tênis vermelho tamanho 42", sent_at: new Date("2026-07-22T10:00:00Z"), metadata: null },
-    ], 100000, "UTC");
+    ], 100000, "UTC", true);
     expect(ctx.messages[0]!.body).toContain("quero esse");
     expect(ctx.messages[0]!.body).toContain("tênis vermelho");
   });

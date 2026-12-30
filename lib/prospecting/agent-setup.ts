@@ -269,15 +269,16 @@ const NULO_E_AUSENTE = new Set(["trigger_config", "inbound_debounce_ms", "reply_
 
 function versionHash(row: Record<string, unknown>) {
   const keys = Object.keys(versionCreateSchema.shape);
-  return hash(
-    versionCreateSchema.parse(
-      Object.fromEntries(
-        keys
-          .filter((key) => row[key] !== undefined && !(NULO_E_AUSENTE.has(key) && row[key] === null))
-          .map((key) => [key, row[key]]),
-      ),
+  const { document_reading_enabled, ...versao } = versionCreateSchema.parse(
+    Object.fromEntries(
+      keys
+        .filter((key) => row[key] !== undefined && !(NULO_E_AUSENTE.has(key) && row[key] === null))
+        .map((key) => [key, row[key]]),
     ),
   );
+  // Só o DESLIGADO entra no hash: o gravado antes da 1323 não tem o campo, e um agente
+  // preparado antes da atualização seria recusado com "O rascunho foi alterado".
+  return hash(document_reading_enabled ? versao : { ...versao, document_reading_enabled });
 }
 
 export async function setupProspectingAgent(

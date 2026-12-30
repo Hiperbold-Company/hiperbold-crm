@@ -19,10 +19,11 @@ import { logger } from '@/lib/logger';
 import { ehMarcadaComoRespostaAutomatica } from '@/lib/escalacao/resposta-automatica-do-app';
 import { nomeDoContato } from '@/lib/contacts/rotulo-do-contato';
 import { lerRemetenteDeGrupo } from '@/lib/messaging/remetente-de-grupo';
-import { frameMediaBody, frameMidiaEnviada, INICIO_DA_MOLDURA_DE_MIDIA } from './moldura-de-midia';
+import { avisoDeDocumentoNaoLido, frameMediaBody, frameMidiaEnviada, INICIO_DA_MOLDURA_DE_MIDIA } from './moldura-de-midia';
 import type { OutboundInteractive } from '@/lib/channels/types';
 import { opcaoEscolhida, opcoesGravadasNaMensagem } from '../../agent/opcoes-da-mensagem';
 import { MARCADOR_NAO_LIDA } from '@/lib/messaging/media/derivable';
+import { nomeOriginalDaMensagem } from '@/lib/messaging/media/nome-de-arquivo';
 
 /**
  * Heurística conservadora de contagem: ~3,5 chars/token para pt-br (BPE real fica
@@ -304,7 +305,20 @@ export function historicoComOModeloFixado(linhasDaMaisNova: HistoryRow[]): Histo
 export async function getLeadContext(
   db: Queryable,
   _cfg: CrmEdgeConfig,
-  input: { tenantId: string; leadId: string; conversationId?: string | null; fuso: string },
+  input: {
+    tenantId: string;
+    leadId: string;
+    conversationId?: string | null;
+    fuso: string;
+    /**
+     * O agente que vai ler este contexto lê documento do cliente (PDF, Word)?
+     * OBRIGATÓRIO: um leitor novo que esquecesse a pergunta entregaria ao modelo o
+     * que o dono do agente mandou não ler, e nada avisaria. Quem lê SEM agente
+     * passa `documentosSemAgente`: a conversa só é conhecida aqui dentro, e a
+     * pergunta só é feita quando há documento no histórico.
+     */
+    lerDocumentos: boolean | ((conversationId: string) => Promise<boolean>);
+  },
   knobs: LeadContextKnobs,
 ): Promise<LeadContextResult> {
   const { rows: contactRows } = await db.query<ContactRow>(
@@ -436,6 +450,13 @@ export async function getLeadContext(
   const [{ conversationId, history, previousOutcomes }, lastHumanDecision, last_proposal] =
     await Promise.all([conversaHistoricoEDesfechos(), ultimaDecisao(), ultimaProposta()]);
 
+  const lerDocumentos =
+    typeof input.lerDocumentos === 'boolean'
+      ? input.lerDocumentos
+      : conversationId === null || !history.some(ehDocumentoDoCliente)
+        ? true
+        : await input.lerDocumentos(conversationId);
+
   // LGPD: base legal derivada DIRETO do contato (fonte da verdade, mesmo banco).
   // isProspecting=false: o MVP é inbound + follow-up — ambos respondem a lead que
   // já engajou, nunca 1º toque frio (o veto de is_anonymized vale SEMPRE).
@@ -477,6 +498,7 @@ export async function getLeadContext(
     history,
     knobs.maxTokens,
     input.fuso,
+    lerDocumentos,
   );
   return { ok: true, context, tokenCount: countPayloadTokens(JSON.stringify(context)), lgpd };
 }
@@ -490,6 +512,13 @@ export interface CorpoDaMensagemRow {
   media_derived_text: string | null;
   /** Só a leitura do histórico traz; sem ela a linha vale como recebida. */
   direction?: string | null;
+  /** Só para reconhecer o nome do arquivo (`media_filename`) quando ele veio no `body`. */
+  metadata?: unknown;
+}
+
+/** Documento (PDF, Word, planilha) que o CLIENTE mandou. Sem `direction`, a linha vale como recebida. */
+export function ehDocumentoDoCliente(m: { type?: string | null; direction?: string | null }): boolean {
+  return m.type === 'document' && m.direction !== 'outbound';
 }
 
 /**
@@ -511,9 +540,15 @@ export interface CorpoDaMensagemRow {
  * `@internal` só na intenção de não espalhar a receita: quem lê uma linha de
  * `messages` para o prompt passa por aqui, senão a composição volta a divergir.
  */
-export function corpoDaMensagem(m: CorpoDaMensagemRow): string {
+export function corpoDaMensagem(m: CorpoDaMensagemRow, lerDocumentos: boolean): string {
   const hasMedia = Boolean(m.media_storage_path || m.media_url);
   const enviada = m.direction === 'outbound';
+  // Agente que não lê documento do cliente: nem o texto já extraído (inclusive o
+  // de antes de a opção ser desligada), nem o nome do arquivo. O que NÓS enviamos
+  // é material da empresa e segue igual.
+  if (!lerDocumentos && ehDocumentoDoCliente(m)) {
+    return avisoDeDocumentoNaoLido(m.body, nomeOriginalDaMensagem(m.metadata));
+  }
   // O marcador de leitura falha diz "o cliente enviou": na mídia que NÓS
   // enviamos ele vira o `[tipo]` de sempre (#5585).
   const derived = enviada && m.media_derived_text === MARCADOR_NAO_LIDA ? null : m.media_derived_text;
@@ -538,6 +573,7 @@ function fitToBudget(
   history: HistoryRow[],
   maxTokens: number,
   fuso: string,
+  lerDocumentos: boolean,
 ): LeadContext {
   // As opções da última mensagem nossa que as ofereceu valem para as respostas
   // do cliente ATÉ a próxima mensagem nossa (o histórico está em ordem crescente).
@@ -557,7 +593,7 @@ function fitToBudget(
     // A composição do corpo é UMA só, exportada logo acima: a linha canônica do
     // job passa pela mesma função. Duas receitas para a mesma linha foi o defeito
     // da #617 — o histórico mostrava o texto do áudio e a abertura dizia vazio.
-    const body = corpoDaMensagem(m);
+    const body = corpoDaMensagem(m, lerDocumentos);
     // #2729 — quem falou, quando há mais de uma pessoa na conversa. Só o
     // recebido de grupo traz `group_sender` (o ingest grava só nesse sentido);
     // nas demais linhas o campo fica AUSENTE, e o prompt não ganha ruído.

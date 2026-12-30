@@ -34,15 +34,16 @@ const COLUNAS: Array<[string, unknown]> = [
   ["proposal_ai_draft_enabled", false],
   ["inbound_debounce_ms", 5000],
   ["reply_min_interval_ms", 30000],
+  ["document_reading_enabled", false],
 ];
 
 async function linha(id: string) {
   return (
     await pool.query(
-      "select status, proposal_ai_draft_enabled, inbound_debounce_ms from ai_agent_versions where id=$1",
+      "select status, proposal_ai_draft_enabled, inbound_debounce_ms, document_reading_enabled from ai_agent_versions where id=$1",
       [id],
     )
-  ).rows[0] as { status: string; proposal_ai_draft_enabled: boolean; inbound_debounce_ms: number | null };
+  ).rows[0] as { status: string; proposal_ai_draft_enabled: boolean; inbound_debounce_ms: number | null; document_reading_enabled: boolean };
 }
 
 it.each(COLUNAS)("%s não muda numa versão PUBLICADA", async (coluna, valor) => {
@@ -94,6 +95,7 @@ it("o caminho de versão nova continua: rascunho com os valores novos publica, e
     status: "published",
     proposal_ai_draft_enabled: false,
     inbound_debounce_ms: 5000,
+    document_reading_enabled: false,
   });
   expect((await linha(f.version)).status).toBe("superseded");
 });
