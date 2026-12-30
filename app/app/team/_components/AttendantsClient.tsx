@@ -71,6 +71,8 @@ import {
   ROTULOS_DOS_DIAS,
 } from "@/lib/agenda/editor-de-jornada";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
+import { CampoDeCapacidade } from "./CampoDeCapacidade";
+import { AJUDA_RECEBE_ATENDIMENTO, InterruptorRecebeAtendimento } from "./InterruptorRecebeAtendimento";
 
 /**
  * Os rótulos da semana vêm de `lib/agenda/editor-de-jornada` — a MESMA fonte do
@@ -221,6 +223,13 @@ function summarizeSchedule(windows: ScheduleWindow[], t: (texto: string) => stri
 function StatusBadge({ attendant, now }: { attendant: Attendant; now: Date }) {
   const t = useT();
   const a = attendant.availability;
+  if (a?.recebe_atendimento === false) {
+    return (
+      <Badge variant="outline" className="text-muted-foreground">
+        {t("Não recebe atendimento")}
+      </Badge>
+    );
+  }
   const ligado = !!a?.is_available;
   if (estaDePlantao({ isAvailable: ligado, schedule: a?.schedule }, now)) {
     return <Badge variant="default">{t("De plantão")}</Badge>;
@@ -710,6 +719,11 @@ export function AttendantsClient({ canManage, organizationTimezone, setoresLigad
               "Status, carga e capacidade de cada atendente — e a jornada semanal que decide os horários oferecidos na Agenda. Sem ela ninguém consegue marcar.",
             )}
           </p>
+          {canManage ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              <strong className="font-medium">{t("Recebe atendimento")}</strong>: {t(AJUDA_RECEBE_ATENDIMENTO)}
+            </p>
+          ) : null}
           {sectors.length > 0 ? (
             <div className="mt-3 flex items-center gap-2">
               <Label htmlFor="filtro-setor" className="text-xs">
@@ -756,6 +770,7 @@ export function AttendantsClient({ canManage, organizationTimezone, setoresLigad
             <TableHeader className="max-md:hidden">
               <TableRow>
                 <TableHead>{t("Atendente")}</TableHead>
+                {canManage ? <TableHead>{t("Recebe atendimento")}</TableHead> : null}
                 {setoresLigado ? <TableHead>{t("Setor")}</TableHead> : null}
                 <TableHead>{t("Status")}</TableHead>
                 <TableHead>{t("Carga")}</TableHead>
@@ -767,7 +782,7 @@ export function AttendantsClient({ canManage, organizationTimezone, setoresLigad
             <TableBody className="max-md:block">
               {visiveis.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={(canManage ? 6 : 5) + (setoresLigado ? 1 : 0)} className="text-sm text-muted-foreground">
+                  <TableCell colSpan={(canManage ? 7 : 5) + (setoresLigado ? 1 : 0)} className="text-sm text-muted-foreground">
                     {t("Nenhum atendente neste setor.")}
                   </TableCell>
                 </TableRow>
@@ -776,6 +791,7 @@ export function AttendantsClient({ canManage, organizationTimezone, setoresLigad
                 const capacity = a.availability?.capacity ?? 5;
                 const load = a.availability?.current_load ?? 0;
                 const windows = a.availability?.schedule?.windows ?? [];
+                const recebe = a.availability?.recebe_atendimento !== false;
                 return (
                   <TableRow
                     key={a.userId}
@@ -786,7 +802,20 @@ export function AttendantsClient({ canManage, organizationTimezone, setoresLigad
                       {a.email ? (
                         <div className="text-xs text-muted-foreground">{a.email}</div>
                       ) : null}
+                      {recebe ? null : (
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {t("Capacidade, horário e Disponível não valem enquanto “Recebe atendimento” estiver desligado.")}
+                        </div>
+                      )}
                     </TableCell>
+                    {canManage ? (
+                      <TableCell
+                        data-rotulo={t("Recebe atendimento")}
+                        className={`max-md:flex max-md:basis-full max-md:items-center max-md:p-0 ${ROTULO_NO_CELULAR}`}
+                      >
+                        <InterruptorRecebeAtendimento userId={a.userId} nome={a.name} recebe={recebe} />
+                      </TableCell>
+                    ) : null}
                     {setoresLigado ? (
                       <TableCell
                         data-rotulo={t("Setor")}
@@ -811,19 +840,12 @@ export function AttendantsClient({ canManage, organizationTimezone, setoresLigad
                       className={`max-md:flex max-md:items-center max-md:p-0 ${ROTULO_NO_CELULAR}`}
                     >
                       {canManage ? (
-                        <Input
-                          type="number"
-                          min={1}
-                          max={1000}
-                          defaultValue={capacity}
+                        <CampoDeCapacidade
+                          valor={capacity}
+                          rotulo={t("Capacidade de {nome}").replace("{nome}", () => a.name)}
+                          desligado={!recebe}
                           className="h-8 w-20"
-                          aria-label={t("Capacidade de {nome}").replace("{nome}", () => a.name)}
-                          onBlur={(e) => {
-                            const next = Number(e.target.value);
-                            if (Number.isInteger(next) && next >= 1 && next !== capacity) {
-                              patch.mutate({ userId: a.userId, patch: { capacity: next } });
-                            }
-                          }}
+                          onSalvar={(capacity) => patch.mutate({ userId: a.userId, patch: { capacity } })}
                         />
                       ) : (
                         capacity
@@ -843,6 +865,7 @@ export function AttendantsClient({ canManage, organizationTimezone, setoresLigad
                             variant="ghost"
                             size="icon"
                             className="md:h-7 md:w-7 lg:w-auto lg:px-2"
+                            disabled={!recebe}
                             aria-label={t("Editar horário de {nome}").replace("{nome}", () => a.name)}
                             onClick={() => setScheduleFor(a)}
                           >
@@ -871,7 +894,8 @@ export function AttendantsClient({ canManage, organizationTimezone, setoresLigad
                         className={`max-md:ml-auto max-md:flex max-md:items-center max-md:p-0 ${ROTULO_NO_CELULAR}`}
                       >
                         <Switch
-                          checked={!!a.availability?.is_available}
+                          checked={recebe && !!a.availability?.is_available}
+                          disabled={!recebe}
                           aria-label={t("Disponibilidade de {nome}").replace("{nome}", () => a.name)}
                           onCheckedChange={(v) =>
                             patch.mutate({ userId: a.userId, patch: { is_available: v } })

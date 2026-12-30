@@ -75,7 +75,10 @@ export const crmListAvailableAttendants: McpToolDefinition<typeof atendentesInpu
   requiresScope: "mcp:read",
   handler: async (input, ctx) => {
     const agora = new Date();
-    const roster = await carregarRosterDeAtendimento(ctx.supabase, ctx.organizationId, agora);
+    // Quem não recebe atendimento (migration 1322) não é opção para a IA passar a conversa.
+    const roster = (await carregarRosterDeAtendimento(ctx.supabase, ctx.organizationId, agora)).filter(
+      (a) => a.recebeAtendimento,
+    );
     // Nome de quem atende (issue #1539): para a IA escrever uma regra de
     // roteamento no prompt ela precisa de GENTE, não de UUID. O helper expõe
     // SÓ `full_name` (mínimo LGPD do `team/assignable`) — nunca e-mail,

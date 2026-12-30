@@ -24,6 +24,8 @@ interface AssignableMember {
   user_id: string;
   role: string;
   full_name: string | null;
+  /** `false`: aparece em filtro e em nome de dono antigo, mas não é opção de responsável (migration 1322). */
+  recebe_atendimento: boolean;
 }
 
 export async function GET(req: NextRequest): Promise<Response> {
@@ -47,7 +49,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     authz.via === "token" ? authz.supabase : isServiceRoleConfigured() ? createAdminClient() : await createClient();
   const { data: rows, error } = await client
     .from("user_organizations")
-    .select("user_id, role")
+    .select("user_id, role, recebe_atendimento")
     .eq("organization_id", orgId)
     .is("revoked_at", null)
     .neq("role", "viewer")
@@ -55,7 +57,7 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   if (error) return falhaInterna("internal_error", error, { requestId });
 
-  const memberships = (rows ?? []) as Array<{ user_id: string; role: string }>;
+  const memberships = (rows ?? []) as Array<{ user_id: string; role: string; recebe_atendimento: boolean }>;
 
   if (!isServiceRoleConfigured() || memberships.length === 0) {
     const degraded: AssignableMember[] = memberships.map((m) => ({ ...m, full_name: null }));

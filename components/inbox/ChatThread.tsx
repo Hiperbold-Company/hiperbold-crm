@@ -359,12 +359,15 @@ export function ChatThread({
                     // O MESMO gesto do cabeçalho — uma rota, um efeito. Uma
                     // segunda maneira de assumir seria uma segunda chance de os
                     // dois caminhos divergirem sobre o que "assumir" faz.
-                    onAssumir={() =>
-                      conversationId &&
-                      claim.mutate({
-                        conversation_id: conversationId,
-                        expected_assignee: dono?.userId ?? null,
-                      })
+                    onAssumir={
+                      activeOrg?.recebe_atendimento === false
+                        ? undefined
+                        : () =>
+                            conversationId &&
+                            claim.mutate({
+                              conversation_id: conversationId,
+                              expected_assignee: dono?.userId ?? null,
+                            })
                     }
                   />
                 ) : item.kind === "note" ? (

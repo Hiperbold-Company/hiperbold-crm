@@ -27,6 +27,7 @@ import {
 import { getQueueStatus } from "@/lib/routing/queue";
 import type { McpContext } from "../types";
 import type { McpToolDefinition } from "../types";
+import { PESSOA_NAO_RECEBE, recusouPorNaoReceber } from "@/lib/team/recebe-atendimento";
 
 /** Payload de auditoria a partir do ator do ctx (user humano ou ai_agent). */
 function actorAudit(ctx: McpContext): {
@@ -123,6 +124,7 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
       p_enforce_expected: true,
       p_source_job_id: ctx.sourceJobId ?? null,
     });
+    if (recusouPorNaoReceber(assignErr)) throw new Error(PESSOA_NAO_RECEBE);
     if (assignErr) throw new FalhaInternaError(assignErr.message);
     if (!Array.isArray(rows) || rows.length === 0) {
       // 0 rows = perdeu o optimistic lock. Re-lê: se o dono já é o alvo, foi a

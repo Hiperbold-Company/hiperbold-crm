@@ -44,6 +44,7 @@ import {
   SITUACOES_DA_TAREFA,
   type Tarefa,
 } from "@/lib/tarefas/tipos";
+import { PESSOA_NAO_RECEBE } from "@/lib/team/recebe-atendimento";
 
 export const dynamic = "force-dynamic";
 
@@ -218,6 +219,7 @@ export async function POST(req: NextRequest): Promise<Response> {
         requestId,
       });
     }
+    if (veredito === "nao_recebe") return fail("validation_failed", t(PESSOA_NAO_RECEBE), 422, { requestId });
   }
 
   const supabase = await createClient();

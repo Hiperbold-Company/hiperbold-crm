@@ -52,6 +52,8 @@ export interface ContextoDoClaim {
   userId: string;
   /** O `t` da tela: as frases saem no idioma de quem clicou. */
   t: (texto: string) => string;
+  /** `activeOrg.recebe_atendimento`: `false` abre e fala sem ficar com a conversa (migration 1322). */
+  recebeAtendimento?: boolean;
 }
 
 /** O que a releitura precisa: só o dono, para dizer a verdade no 409. */
@@ -62,12 +64,15 @@ interface ConversaRelida {
 
 /**
  * Assume a conversa recém-aberta SE ela estiver livre. Devolve `true` quando o
- * dono é (ou passou a ser) quem chamou.
+ * dono é (ou passou a ser) quem chamou, ou quando quem chamou não recebe
+ * atendimento: ele fala na conversa sem ficar com ela.
  */
 export async function assumirConversaAoAbrir(
   conversationId: string,
-  { userId, t }: ContextoDoClaim,
+  { userId, t, recebeAtendimento }: ContextoDoClaim,
 ): Promise<boolean> {
+  // Pedir o claim seria um erro garantido, e o `false` seguraria a primeira mensagem.
+  if (recebeAtendimento === false) return true;
   try {
     await apiClient.post(`/api/v1/conversations/${conversationId}/claim`, {
       expected_assignee: null,

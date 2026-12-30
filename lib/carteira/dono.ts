@@ -56,7 +56,7 @@ export async function carteiraDoContato(
   return { dono, qualificado: await donoQualificado(admin, organizationId, dono) };
 }
 
-/** O vínculo de HOJE decide: membro aceito, não revogado, papel que conta. */
+/** O vínculo de HOJE decide: membro aceito, não revogado, papel que conta, e que recebe atendimento (1322). */
 export async function donoQualificado(
   admin: SupabaseClient,
   organizationId: string,
@@ -64,10 +64,20 @@ export async function donoQualificado(
 ): Promise<boolean> {
   const { data: vinculo } = await admin
     .from("user_organizations")
-    .select("role, accepted_at, revoked_at")
+    .select("role, accepted_at, revoked_at, recebe_atendimento")
     .eq("user_id", dono)
     .eq("organization_id", organizationId)
     .maybeSingle();
-  const linha = vinculo as { role?: string | null; accepted_at?: string | null; revoked_at?: string | null } | null;
-  return papelContaDeCarteira(linha?.role) && !!linha?.accepted_at && !linha?.revoked_at;
+  const linha = vinculo as {
+    role?: string | null;
+    accepted_at?: string | null;
+    revoked_at?: string | null;
+    recebe_atendimento?: boolean;
+  } | null;
+  return (
+    papelContaDeCarteira(linha?.role) &&
+    !!linha?.accepted_at &&
+    !linha?.revoked_at &&
+    linha.recebe_atendimento !== false
+  );
 }

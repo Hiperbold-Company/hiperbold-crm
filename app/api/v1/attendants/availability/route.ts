@@ -160,6 +160,7 @@ export async function GET(_req: NextRequest): Promise<Response> {
     schedule: m.agenda,
     updated_at: m.atualizadoEm,
     current_load: m.cargaAtual,
+    recebe_atendimento: m.recebeAtendimento,
     sector_ids: setores.get(m.userId) ?? [],
     sector_id: (setores.get(m.userId) ?? [])[0] ?? null,
     // Presença: "tem sinal recente" — nunca "está de plantão". Os dois campos

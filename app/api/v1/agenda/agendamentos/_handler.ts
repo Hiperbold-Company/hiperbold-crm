@@ -51,6 +51,8 @@ import { audit } from "@/lib/audit";
 import { colunasDeAtorNoAudit } from "@/lib/audit/ator";
 import { roleAtLeast } from "@/lib/auth/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { traduzir } from "@/lib/i18n/dicionario";
+import { PESSOA_NAO_RECEBE, naoRecebeAtendimento } from "@/lib/team/recebe-atendimento";
 
 type SB = SupabaseClient;
 
@@ -426,6 +428,22 @@ async function executarCriacaoDeAgendamento(
       undefined,
       ctx.requestId,
       `"${tipo.name}" não tem responsável definido, e sem responsável não há agenda.`,
+    );
+  }
+  // Compromisso NOVO não fica com quem não recebe atendimento (migration 1322). Com sessão de pessoa, cliente de
+  // servidor filtrado pela organização do contexto: a RLS só mostra a um atendente a própria linha.
+  if (await naoRecebeAtendimento(ctx.actor.type === "user" ? createAdminClient() : supabase, ctx.organization_id, donoId)) {
+    throw new ApiError(
+      422,
+      input.owner_user_id ? "validation_failed" : "agenda_sem_responsavel",
+      undefined,
+      ctx.requestId,
+      traduzir(
+        input.owner_user_id
+          ? PESSOA_NAO_RECEBE
+          : "O responsável deste tipo de agendamento não recebe atendimento. Escolha outro em Configurações > Agenda.",
+        ctx.idioma ?? "pt-BR",
+      ),
     );
   }
 

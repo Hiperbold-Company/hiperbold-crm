@@ -18,6 +18,7 @@ import { PRIORIDADES_DA_TAREFA, type PrioridadeDaTarefa } from "@/lib/tarefas/ti
 
 import type { ConfigOf } from "./shared";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
+import { quemPodeSerEscolhido } from "@/lib/team/recebe-atendimento";
 
 const ROTULO_DA_PRIORIDADE: Record<(typeof PRIORIDADES_DA_TAREFA)[number], string> = {
   low: "Baixa",
@@ -126,7 +127,7 @@ export function InternalTaskForm({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="dono_do_lead">{t("Dono do negócio")}</SelectItem>
-            {(members ?? []).map((m) => (
+            {quemPodeSerEscolhido(members, atribuido).map((m) => (
               <SelectItem key={m.user_id} value={m.user_id}>
                 {rotuloDoMembro(m, t)}
               </SelectItem>

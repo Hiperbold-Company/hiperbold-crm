@@ -27,6 +27,7 @@ import { conferirDemanda } from "@/lib/tarefas/demanda";
 import { normalizarRegra, regraDeRecorrenciaSchema, regraParaGravar } from "@/lib/tarefas/recorrencia";
 import { conferirResponsavel } from "@/lib/tarefas/responsavel";
 import { PRIORIDADES_DA_TAREFA, SITUACOES_DA_TAREFA, type Tarefa } from "@/lib/tarefas/tipos";
+import { PESSOA_NAO_RECEBE } from "@/lib/team/recebe-atendimento";
 
 export const dynamic = "force-dynamic";
 
@@ -78,6 +79,7 @@ export async function PATCH(req: NextRequest, ctx: Contexto): Promise<Response> 
     });
   }
 
+  let trocaParaQuemNaoRecebe = false;
   if (parsed.data.assigned_to) {
     // A chave estrangeira de `assigned_to` é só para `auth.users`: sem esta conferência, um id de
     // outra organização (ou de quem saiu da equipe) gravaria sem erro. A régua
@@ -96,6 +98,7 @@ export async function PATCH(req: NextRequest, ctx: Contexto): Promise<Response> 
         requestId,
       });
     }
+    trocaParaQuemNaoRecebe = veredito === "nao_recebe";
   }
 
   const supabase = await createClient();
@@ -128,10 +131,15 @@ export async function PATCH(req: NextRequest, ctx: Contexto): Promise<Response> 
   // timeline do negócio — e a segunda seria mentira.
   const { data: antes } = await supabase
     .from("crm_tasks")
-    .select("status, recurrence_source_id, due_date")
+    .select("status, recurrence_source_id, due_date, assigned_to")
     .eq("id", id)
     .eq("organization_id", authz.org.orgId)
     .maybeSingle();
+
+  // Reenviar o responsável que a tarefa JÁ tem não é atribuir: a tarefa antiga segue editável.
+  if (trocaParaQuemNaoRecebe && antes && antes.assigned_to !== parsed.data.assigned_to) {
+    return fail("validation_failed", t(PESSOA_NAO_RECEBE), 422, { requestId });
+  }
 
   // ═══ A SÉRIE: desligar é gravar `null` (migration 1055) ═══
   // A regra passa por `normalizarRegra` antes de chegar ao banco: dia fora de

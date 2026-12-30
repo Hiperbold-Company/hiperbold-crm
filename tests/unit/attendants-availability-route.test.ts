@@ -159,6 +159,7 @@ describe("GET /api/v1/attendants/availability", () => {
         "last_heartbeat_at",
         "name",
         "present",
+        "recebe_atendimento",
         "role",
         "schedule",
         "sector_id",

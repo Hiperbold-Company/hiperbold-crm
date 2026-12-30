@@ -9,6 +9,7 @@ import { logger } from "@/lib/logger";
 import { reunioesFuturas, type Buscar } from "./cliente";
 import type { ConfiguracaoDoCalendly } from "./configuracao";
 import { processarAvisoDoCalendly } from "./processar";
+import { PESSOA_NAO_RECEBE } from "@/lib/team/recebe-atendimento";
 
 type SB = SupabaseClient;
 
@@ -22,7 +23,13 @@ export interface EscolhasDaTela {
 export type ConferenciaDasEscolhas = { ok: true } | { ok: false; campo: keyof EscolhasDaTela; mensagem: string };
 
 /** Tudo é conferido contra a organização da sessão: nenhum id do corpo vale sem ser da casa. */
-export async function conferirEscolhas(db: SB, org: string, e: EscolhasDaTela): Promise<ConferenciaDasEscolhas> {
+export async function conferirEscolhas(
+  db: SB,
+  org: string,
+  e: EscolhasDaTela,
+  /** O responsável já gravado: mantê-lo ao ajustar outra coisa não é escolher (migration 1322). */
+  responsavelAtual: string | null = null,
+): Promise<ConferenciaDasEscolhas> {
   const { data: tipo } = await db
     .from("calendar_event_types")
     .select("id, is_active, service_enabled")
@@ -36,12 +43,15 @@ export async function conferirEscolhas(db: SB, org: string, e: EscolhasDaTela): 
   }
   const { data: membro } = await db
     .from("user_organizations")
-    .select("user_id")
+    .select("user_id, recebe_atendimento")
     .eq("organization_id", org)
     .eq("user_id", e.owner_user_id)
     .is("revoked_at", null)
     .maybeSingle();
   if (!membro) return { ok: false, campo: "owner_user_id", mensagem: "Escolha um responsável que faça parte da equipe." };
+  if ((membro as { recebe_atendimento?: boolean }).recebe_atendimento === false && e.owner_user_id !== responsavelAtual) {
+    return { ok: false, campo: "owner_user_id", mensagem: PESSOA_NAO_RECEBE };
+  }
   for (const campo of ["etapa_ao_agendar_id", "etapa_ao_cancelar_id"] as const) {
     const id = e[campo];
     if (!id) continue;

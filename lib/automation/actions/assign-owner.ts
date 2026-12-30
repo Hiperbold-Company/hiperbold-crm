@@ -217,7 +217,7 @@ type Elegibilidade =
 async function conferirElegibilidade(ctx: ActionCtx, userId: string): Promise<Elegibilidade> {
   const { data: member, error: erroDaConsulta } = await ctx.admin
     .from("user_organizations")
-    .select("user_id, role")
+    .select("user_id, role, recebe_atendimento")
     .eq("organization_id", ctx.organizationId)
     .eq("user_id", userId)
     .is("revoked_at", null)
@@ -230,8 +230,8 @@ async function conferirElegibilidade(ctx: ActionCtx, userId: string): Promise<El
     return { ok: false, indeterminado: erroDaConsulta.message };
   }
   if (!member) return { ok: false, motivo: "user_not_in_org" };
-  if (member.role === "viewer") {
-    // Mesma régua do bulk-assign (G3-04 invalid_owner): viewer não atende.
+  if (member.role === "viewer" || member.recebe_atendimento === false) {
+    // Quem não recebe atendimento (1322) cai na mesma recusa de quem só lê. Mesma régua do bulk-assign (G3-04 invalid_owner): viewer não atende.
     return { ok: false, motivo: "invalid_owner" };
   }
   return { ok: true };

@@ -30,7 +30,7 @@ export const PAPEL_MINIMO_DA_LISTA = "agent";
  * pessoas usa display_label: nome válido, ou e-mail quando falta nome.
  * Não expõe e-mail separadamente quando já existe nome; full_name conserva seu contrato.
  */
-export const CAMPOS_DA_LISTA = ["user_id", "role", "full_name", "display_label"] as const;
+export const CAMPOS_DA_LISTA = ["user_id", "role", "full_name", "display_label", "recebe_atendimento"] as const;
 
 /**
  * POR QUE a lista não veio — o que a tela precisa dizer.

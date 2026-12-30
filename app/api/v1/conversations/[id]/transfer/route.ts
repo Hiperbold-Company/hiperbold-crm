@@ -24,6 +24,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Conversation } from "@/lib/types/messaging";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { PESSOA_NAO_RECEBE, recusouPorNaoReceber } from "@/lib/team/recebe-atendimento";
 
 export const dynamic = "force-dynamic";
 
@@ -102,6 +103,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     p_enforce_expected: false,
   });
 
+  if (recusouPorNaoReceber(error)) {
+    return fail("unprocessable_entity", t(PESSOA_NAO_RECEBE), 422, { requestId });
+  }
   if (error) {
     return falhaInterna("internal_error", error, { requestId });
   }

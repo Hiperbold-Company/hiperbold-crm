@@ -479,7 +479,7 @@ async function quemPodeAssumir(
 ): Promise<QuemPodeAssumir | null> {
   try {
     const agora = new Date();
-    const roster = await carregarRosterDeAtendimento(admin, organizationId, agora);
+    const roster = (await carregarRosterDeAtendimento(admin, organizationId, agora)).filter((a) => a.recebeAtendimento);
     return {
       total: roster.length,
       disponiveis: roster.filter((a) => podeAssumirAgora(a, agora)).length,

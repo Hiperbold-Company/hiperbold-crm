@@ -56,6 +56,7 @@ import { executarIniciarAutomacao } from "./iniciar-automacao";
 import { escolherNegocioParaMover } from "./mover-negocio";
 import { executarHttp } from "./http";
 import { ehNoDoInstagram, executarInstagram } from "./instagram";
+import { naoRecebeAtendimento } from "@/lib/team/recebe-atendimento";
 
 /** Evento que avisa a equipe (push) — consumido por `lib/notifications/push.handler.ts`. */
 export const EVENTO_DE_AVISO_DA_AUTOMACAO = "automacao.aviso";
@@ -101,6 +102,19 @@ async function membroAtivo(c: Contexto, userId: string): Promise<boolean> {
   return Boolean(data) && (data as { role: string }).role !== "viewer";
 }
 
+/**
+ * Pode virar RESPONSÁVEL: membro ativo que recebe atendimento (migration 1322). Separada de `membroAtivo`, que
+ * também decide quem recebe AVISO: quem administra a conta continua podendo ser avisado.
+ */
+async function podeSerResponsavel(c: Contexto, userId: string): Promise<boolean> {
+  if (!(await membroAtivo(c, userId))) return false;
+  try {
+    return !(await naoRecebeAtendimento(c.admin, c.org, userId));
+  } catch {
+    throw new Error("membro_indeterminado");
+  }
+}
+
 /** O negócio que as ações de negócio usam: o da execução, ou o aberto mais recente do contato. */
 function negocioAlvo(c: Contexto): string | null {
   return c.fatos?.negocio?.id ?? null;
@@ -111,16 +125,16 @@ async function rodizio(c: Contexto, ids: string[] | undefined): Promise<string |
   if (candidatos.length === 0) {
     const { data, error } = await c.admin
       .from("user_organizations")
-      .select("user_id, role")
+      .select("user_id, role, recebe_atendimento")
       .eq("organization_id", c.org)
       .is("revoked_at", null);
     if (error) throw new Error("membro_indeterminado");
-    candidatos = ((data ?? []) as Array<{ user_id: string; role: string }>)
-      .filter((m) => m.role !== "viewer")
+    candidatos = ((data ?? []) as Array<{ user_id: string; role: string; recebe_atendimento?: boolean }>)
+      .filter((m) => m.role !== "viewer" && m.recebe_atendimento !== false)
       .map((m) => m.user_id);
   } else {
     const validos: string[] = [];
-    for (const id of candidatos) if (await membroAtivo(c, id)) validos.push(id);
+    for (const id of candidatos) if (await podeSerResponsavel(c, id)) validos.push(id);
     candidatos = validos;
   }
   if (candidatos.length === 0) return null;
@@ -381,7 +395,7 @@ async function executarAcao(c: Contexto, acao: CrmAction, indice: number): Promi
       if (!alvo) return { ok: false, erro: "sem_negocio", detalhe: base };
       const userId =
         acao.mode.m === "user"
-          ? (await membroAtivo(c, acao.mode.user_id))
+          ? (await podeSerResponsavel(c, acao.mode.user_id))
             ? acao.mode.user_id
             : null
           : await rodizio(c, acao.mode.user_ids);
@@ -390,7 +404,7 @@ async function executarAcao(c: Contexto, acao: CrmAction, indice: number): Promi
       return { ok: true, detalhe: { ...base, user_id: userId, lead_id: alvo } };
     }
     case "assign_conversation":
-      return executarAtribuirConversa(c, acao, membroAtivo);
+      return executarAtribuirConversa(c, acao, podeSerResponsavel);
     case "set_carteira":
       return executarDefinirCarteira(c, acao);
     case "notify": {

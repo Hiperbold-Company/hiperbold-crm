@@ -462,7 +462,8 @@ export function TiposDeAgendamentoClient({
   modelos?: ModeloParaLembrete[];
   erroModelos?: string | null;
   tituloDaAgenda?: string | null;
-  pessoas: Array<{ id: string; papel: string; nome: string }>;
+  /** `recebeAtendimento: false` mostra o nome e bloqueia dias, mas não é opção de "Quem atende" (1322). */
+  pessoas: Array<{ id: string; papel: string; nome: string; recebeAtendimento?: boolean }>;
   podeEditar: boolean;
   usuarioAtualId: string;
   podeConfigurarGoogle: boolean;
@@ -508,7 +509,7 @@ export function TiposDeAgendamentoClient({
    */
   const novoRascunho = (): Rascunho => ({
     ...VAZIO,
-    default_owner_user_id: usuarioAtualId,
+    default_owner_user_id: pessoas.find((p) => p.id === usuarioAtualId)?.recebeAtendimento === false ? "" : usuarioAtualId,
   });
   const [rascunho, setRascunho] = React.useState(novoRascunho);
   const [salvando, setSalvando] = React.useState(false);
@@ -631,7 +632,7 @@ export function TiposDeAgendamentoClient({
                   className="rounded-md border border-border bg-surface-elevated p-2 text-sm text-text"
                 >
                   <option value="">{t("Definir depois")}</option>
-                  {pessoas.map((p) => (
+                  {pessoas.filter((p) => p.recebeAtendimento !== false).map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.nome}
                     </option>
@@ -834,7 +835,7 @@ export function TiposDeAgendamentoClient({
                       className="rounded-md border border-border bg-surface-elevated p-2 text-sm text-text"
                     >
                       <option value="">{t("Sem responsável")}</option>
-                      {pessoas.map((p) => (
+                      {pessoas.filter((p) => p.recebeAtendimento !== false || p.id === tipo.default_owner_user_id).map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.nome}
                         </option>

@@ -53,6 +53,9 @@ import type { ResultadoDaConsulta } from "@/lib/agenda/consulta";
 import { ENTIDADE_DO_AGENDAMENTO } from "@/lib/agenda/tipos";
 import type { HandlerCtx } from "@/lib/api/handlers/types";
 
+vi.mock("@/lib/supabase/admin", async (original) =>
+  (await import("@/tests/helpers/admin-com-vinculos")).adminComVinculos(original),
+);
 vi.mock("@/lib/audit", () => ({
   audit: vi.fn(async () => undefined),
   isServiceRoleConfigured: vi.fn(() => true),

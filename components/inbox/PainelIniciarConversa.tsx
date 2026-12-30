@@ -298,7 +298,7 @@ export function IniciarConversaDialog({
   const t = useT();
   const router = useRouter();
   const qc = useQueryClient();
-  const { user } = useAuth();
+  const { user, activeOrg } = useAuth();
   /** A primeira mensagem, lida no `aoAbrir` — quando a conversa já existe. */
   const primeiraMensagem = useRef("");
 
@@ -319,7 +319,7 @@ export function IniciarConversaDialog({
        * `false` = sem dono seu, e a primeira mensagem não sai: não se fala na
        * conversa de outro atendente, nem numa que a IA ainda atende.
        */
-      const assumiu = await assumirConversaAoAbrir(conversationId, { userId: user.id, t });
+      const assumiu = await assumirConversaAoAbrir(conversationId, { userId: user.id, t, recebeAtendimento: activeOrg?.recebe_atendimento });
 
       const texto = primeiraMensagem.current.trim();
       if (texto && assumiu) {

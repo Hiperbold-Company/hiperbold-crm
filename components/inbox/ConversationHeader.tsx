@@ -141,7 +141,8 @@ export function ConversationHeader({
   const [devolverAoFechar, setDevolverAoFechar] = useState(true);
   const [confirmArquivarOpen, setConfirmArquivarOpen] = useState(false);
   const podeEnsinar = usePermission("inbox.claim");
-  const podeAssumirPorPapel = usePermission("inbox.claim");
+  const recebeAtendimento = activeOrg?.recebe_atendimento !== false;
+  const podeAssumirPorPapel = usePermission("inbox.claim") && recebeAtendimento;
   const [confirmPessoalOpen, setConfirmPessoalOpen] = useState(false);
 
   const c = conversation.contacts ?? null;
@@ -285,8 +286,9 @@ export function ConversationHeader({
    * distribui sem calar, de propósito, senão uma org em round_robin ficaria sem
    * automático nenhum.
    */
+  // Sem o "Assumir" (quem não recebe atendimento), pausar é o único jeito de calar o automático.
   const podePausar =
-    automaticoAtivo && !encerrada && conversation.assigned_to_user_id !== null;
+    automaticoAtivo && !encerrada && (conversation.assigned_to_user_id !== null || !recebeAtendimento);
 
   if (user.support?.access_mode === "support_readonly") return <header className="flex items-center justify-between border-b p-4">
     <strong>{displayName}</strong><span className="text-sm text-muted-foreground">{STATUS_LABEL[status] ?? status} · {t("Somente leitura")}</span>
@@ -450,7 +452,7 @@ export function ConversationHeader({
               podeConvidar={podeConvidar}
               atendenteId={user.id}
             />
-            {(isOpen || podeAssumirDeColega) && (
+            {recebeAtendimento && (isOpen || podeAssumirDeColega) && (
               <Button
                 size="sm"
                 variant="default"
@@ -789,7 +791,7 @@ export function ConversationHeader({
               podeConvidar={podeConvidar}
               atendenteId={user.id}
             />
-            {(isOpen || podeAssumirDeColega) && (
+            {recebeAtendimento && (isOpen || podeAssumirDeColega) && (
               <Button
                 size="sm"
                 variant="default"

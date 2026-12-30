@@ -856,6 +856,7 @@ export function InboxLayout({
     bloqueioPelaConexao,
     bloquearAteAssumir: activeOrg?.interface_settings?.bloquearAteAssumir === true,
     participaDoAtendimento,
+    recebeAtendimento: activeOrg?.recebe_atendimento,
   });
 
   /* ─── DIVISÓRIAS ARRASTÁVEIS (#2579) ────────────────────────────────────

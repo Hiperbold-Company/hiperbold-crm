@@ -27,6 +27,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { logger } from "@/lib/logger";
 
 import { createLeadHandler } from "./_handler";
+import { naoRecebeAtendimento } from "@/lib/team/recebe-atendimento";
 
 export const dynamic = "force-dynamic";
 
@@ -129,7 +130,10 @@ export async function POST(req: NextRequest): Promise<Response> {
           requestId,
         });
       }
-      input = { ...input, owner_user_id: authz.actor.id };
+      // Quem não recebe atendimento cria o negócio sem responsável (migration 1322).
+      if (!(await naoRecebeAtendimento(admin, authz.organizationId, authz.actor.id))) {
+        input = { ...input, owner_user_id: authz.actor.id };
+      }
     }
   }
 

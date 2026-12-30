@@ -16629,6 +16629,7 @@ export type Database = {
           membro_da_agencia: boolean;
           organization_id: string;
           provisional_until_handover: boolean;
+          recebe_atendimento: boolean;
           revoked_at: string | null;
           role: string;
           updated_at: string;
@@ -16647,6 +16648,7 @@ export type Database = {
           membro_da_agencia?: boolean;
           organization_id: string;
           provisional_until_handover?: boolean;
+          recebe_atendimento?: boolean;
           revoked_at?: string | null;
           role: string;
           updated_at?: string;
@@ -16664,6 +16666,7 @@ export type Database = {
           membro_da_agencia?: boolean;
           organization_id?: string;
           provisional_until_handover?: boolean;
+          recebe_atendimento?: boolean;
           revoked_at?: string | null;
           role?: string;
           updated_at?: string;
@@ -19892,6 +19895,7 @@ export type Database = {
         Returns: number;
       };
       fn_pgrst_recusar_replay_do_gateway: { Args: Record<PropertyKey, never>; Returns: undefined };
+      fn_pode_receber_atendimento: { Args: { p_org: string; p_user: string }; Returns: boolean };
       fn_podar_alarmes_de_gatilho: {
         Args: { p_limite?: number; p_retencao_dias?: number };
         Returns: number;

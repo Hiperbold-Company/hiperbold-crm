@@ -39,6 +39,7 @@ import { audit } from "@/lib/audit";
 import { preencherCarteiraVaziaAoAssumir } from "@/lib/carteira/preenche-ao-assumir";
 import { registrarTrocaDeComando } from "@/lib/inbox/atividade-de-comando";
 import { conversaFicaComQuemAtendeu } from "@/lib/schemas/routing";
+import { recusouPorNaoReceber } from "@/lib/team/recebe-atendimento";
 
 export interface AssumirConversaAposEnvioParams {
   supabase: SupabaseClient;
@@ -80,6 +81,8 @@ export async function assumirConversaAposEnvio(
       p_reason: "claim",
       p_enforce_expected: true,
     });
+    // Quem não recebe atendimento responde e a conversa continua sem dono (migration 1322).
+    if (recusouPorNaoReceber(claimError)) return;
     if (claimError) throw claimError;
     if (!claimed?.[0]) return;
 

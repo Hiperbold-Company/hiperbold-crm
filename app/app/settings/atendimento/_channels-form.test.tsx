@@ -10,7 +10,7 @@ const initial={
   {id:"a",display_name:"Número A",phone_number:null,user_ids:["ana"],mode:"restricted" as const,distribution_mode:"round_robin" as const,default_assignee_user_id:"ana"},
   {id:"b",display_name:"Número B",phone_number:null,user_ids:[],mode:"legacy_unconfigured" as const,distribution_mode:null,default_assignee_user_id:null},
  ],
- members:[{id:"ana",name:"Ana"},{id:"bruno",name:"Bruno"}]};
+ members:[{id:"ana",name:"Ana",recebe_atendimento:true},{id:"bruno",name:"Bruno",recebe_atendimento:true}]};
 const corpo=()=>JSON.parse(fetcher.mock.calls[0]![1].body);
 describe("responsáveis por número na tela",()=>{
  it("salvar lista vazia é explícito e não altera o número vizinho",async()=>{

@@ -50,6 +50,7 @@ import { TETO_DE_LEMBRETES_EXTRAS } from "@/lib/agenda/lembretes";
 import { modeloEhDesteNumero, variaveisQueOLembretePreenche } from "@/lib/agenda/lembrete-por-modelo";
 import { transportaMensagem } from "@/lib/channels/capabilities";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { PESSOA_NAO_RECEBE, naoRecebeAtendimento } from "@/lib/team/recebe-atendimento";
 
 export const dynamic = "force-dynamic";
 
@@ -436,6 +437,12 @@ export async function POST(req: NextRequest): Promise<Response> {
   }
   const recusaDoModelo = await recusaDoModeloDoLembrete(admin, authz.organizationId, lido.data, t, requestId);
   if (recusaDoModelo) return recusaDoModelo;
+  if (
+    lido.data.default_owner_user_id &&
+    (await naoRecebeAtendimento(admin, authz.organizationId, lido.data.default_owner_user_id))
+  ) {
+    return fail("validation_failed", t(PESSOA_NAO_RECEBE), 422, { requestId });
+  }
   const { service_draft, ...fields } = lido.data;
   const { data, error } = await admin
     .from("calendar_event_types")
@@ -547,6 +554,20 @@ export async function PATCH(req: NextRequest): Promise<Response> {
     requestId,
   );
   if (recusaDoModelo) return recusaDoModelo;
+  // Só a TROCA é recusada: editar um tipo cujo responsável já era a pessoa continua valendo.
+  const novoDono = lido.data.default_owner_user_id;
+  if (novoDono && (await naoRecebeAtendimento(admin, authz.organizationId, novoDono))) {
+    const { data: tipoAtual, error: erroTipoAtual } = await admin
+      .from("calendar_event_types")
+      .select("default_owner_user_id")
+      .eq("organization_id", authz.organizationId)
+      .eq("id", id)
+      .maybeSingle();
+    if (erroTipoAtual) return falhaInterna("internal_error", erroTipoAtual, { requestId });
+    if (tipoAtual && tipoAtual.default_owner_user_id !== novoDono) {
+      return fail("validation_failed", t(PESSOA_NAO_RECEBE), 422, { requestId });
+    }
+  }
   const { data, error } = await admin
     .from("calendar_event_types")
     .update(campos)

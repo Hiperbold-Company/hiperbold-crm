@@ -1,6 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
 const deps = vi.hoisted(() => ({ audit: vi.fn() }));
+vi.mock("@/lib/supabase/admin", async (original) =>
+  (await import("@/tests/helpers/admin-com-vinculos")).adminComVinculos(original),
+);
 vi.mock("@/lib/audit", () => ({ audit: deps.audit }));
 
 /** A grade e a ocupação são dado aqui: o objeto do teste é o que o handler faz com o 23P01 do banco. */

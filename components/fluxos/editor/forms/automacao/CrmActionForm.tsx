@@ -23,7 +23,7 @@ import {
   SE_JA_TEM_CARTEIRA,
   SE_JA_TEM_NEGOCIO,
 } from "@/lib/automacoes/vocabulario";
-import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
+import { useAssignableMembers, type AssignableMember } from "@/hooks/inbox/useAssignableMembers";
 import { useT } from "@/hooks/i18n/useT";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 import { Plus, Trash } from "@/lib/ui/icons";
@@ -42,6 +42,7 @@ import {
   type Opcao,
   type RespostaDisponivel,
 } from "./comum";
+import { quemPodeSerEscolhido } from "@/lib/team/recebe-atendimento";
 
 /** Ação recém-escolhida: o mínimo que a tela precisa para mostrar os campos. */
 export function acaoEmBranco(type: CrmActionType): CrmAction {
@@ -218,10 +219,18 @@ function CamposDaAcao({
       acao.type === "notify_whatsapp" ||
       acao.type === "create_task",
   );
-  const opcoesDeMembro = (membros.data ?? []).map((m) => ({
-    valor: m.user_id,
-    rotulo: rotuloDoMembro(m, t),
-  }));
+  const comoOpcao = (m: AssignableMember) => ({ valor: m.user_id, rotulo: rotuloDoMembro(m, t) });
+  // AVISAR alcança a equipe toda; ser RESPONSÁVEL, só quem recebe atendimento (e quem o passo já guarda).
+  const opcoesDeMembro = (membros.data ?? []).map(comoOpcao);
+  const jaEscolhido =
+    acao.type === "set_owner" && acao.mode.m === "user"
+      ? acao.mode.user_id
+      : acao.type === "assign_conversation" || acao.type === "set_carteira"
+        ? acao.user_id
+        : acao.type === "create_task"
+          ? acao.assignee
+          : null;
+  const opcoesDeResponsavel = quemPodeSerEscolhido(membros.data, jaEscolhido).map(comoOpcao);
   const [tags, setTags] = useState("tags" in acao ? acao.tags.join(", ") : "");
 
   switch (acao.type) {
@@ -357,7 +366,7 @@ function CamposDaAcao({
               valor={acao.mode.m === "user" ? acao.mode.user_id : "__rodizio"}
               opcoes={[
                 { valor: "__rodizio", rotulo: t("Rodízio entre os atendentes") },
-                ...opcoesDeMembro,
+                ...opcoesDeResponsavel,
               ]}
               onChange={(v) =>
                 onChange({
@@ -382,7 +391,7 @@ function CamposDaAcao({
             id={`${prefixo}-atendente`}
             valor={acao.user_id}
             vazio={t("Escolha a pessoa")}
-            opcoes={opcoesDeMembro}
+            opcoes={opcoesDeResponsavel}
             onChange={(v) => onChange({ ...acao, user_id: v })}
           />
           <label htmlFor={`${prefixo}-todas`} className="mt-2 flex items-center gap-2 text-sm text-text">
@@ -412,7 +421,7 @@ function CamposDaAcao({
               id={`${prefixo}-vendedor`}
               valor={acao.user_id}
               vazio={t("Escolha o vendedor")}
-              opcoes={opcoesDeMembro}
+              opcoes={opcoesDeResponsavel}
               onChange={(v) => onChange({ ...acao, user_id: v })}
             />
           </Campo>
@@ -490,7 +499,7 @@ function CamposDaAcao({
             <Seletor
               id={`${prefixo}-responsavel`}
               valor={acao.assignee}
-              opcoes={[{ valor: "owner", rotulo: t("Responsável do negócio") }, ...opcoesDeMembro]}
+              opcoes={[{ valor: "owner", rotulo: t("Responsável do negócio") }, ...opcoesDeResponsavel]}
               onChange={(v) => onChange({ ...acao, assignee: v })}
             />
           </Campo>

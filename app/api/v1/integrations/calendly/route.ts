@@ -331,7 +331,7 @@ export async function PATCH(req: NextRequest): Promise<Response> {
   if (error) return fail("internal_error", "Não foi possível ler a integração.", 500, { requestId });
   const atual = linha && linha.status === "healthy" ? lerConfiguracaoDoCalendly(linha.store_metadata) : null;
   if (!linha || !atual) return fail("not_found", "O Calendly não está conectado.", 404, { requestId });
-  const escolhas = await conferirEscolhas(admin, org, parsed.data);
+  const escolhas = await conferirEscolhas(admin, org, parsed.data, atual.owner_user_id);
   if (!escolhas.ok) return fail("validation_failed", escolhas.mensagem, 422, { requestId, details: { [escolhas.campo]: [escolhas.mensagem] } });
   const config: ConfiguracaoDoCalendly = {
     ...atual,

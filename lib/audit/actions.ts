@@ -1504,6 +1504,8 @@ export const AUDIT_ACTIONS = [
   // da agência numa organização. Gravados pelo banco dentro de fn_membro_da_agencia_definir (metadata: target_user_id e acao).
   "agency_member.added",
   "agency_member.removed",
+  // "Recebe atendimento" por pessoa (migration 1322). Metadata: target_user_id e o valor novo.
+  "team.recebe_atendimento_changed",
   "user_preferences.updated",
   // Instagram Direct e Messenger pela conexão oficial da Meta (migration 0984).
   // O começo do OAuth e a falha da volta: sem elas, "cliquei e não conectou"

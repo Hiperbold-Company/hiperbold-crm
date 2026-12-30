@@ -9,7 +9,7 @@ import { camposDoFunil } from "@/lib/leads/campos-do-funil";
 import type { Tarefa } from "@/lib/tarefas/tipos";
 import type { Lead } from "@/lib/types/leads";
 
-vi.mock("@/hooks/auth/AuthProvider", () => ({ useUser: () => ({ id: "eu" }) }));
+vi.mock("@/hooks/auth/AuthProvider", () => ({ useUser: () => ({ id: "eu" }), useRecebeAtendimento: () => true }));
 vi.mock("@/hooks/inbox/useAssignableMembers", () => ({
   useAssignableMembers: () => ({ data: [] }),
 }));

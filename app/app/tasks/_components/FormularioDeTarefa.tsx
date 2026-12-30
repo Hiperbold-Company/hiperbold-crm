@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { useUser } from "@/hooks/auth/AuthProvider";
+import { useRecebeAtendimento, useUser } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { useRedesign } from "@/lib/redesign/contexto";
 import { useMarcaDoInicio } from "@/lib/redesign/inicio";
@@ -37,6 +37,7 @@ import {
   type Tarefa,
 } from "@/lib/tarefas/tipos";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
+import { quemPodeSerEscolhido } from "@/lib/team/recebe-atendimento";
 
 interface Props {
   aberto: boolean;
@@ -219,7 +220,10 @@ export function FormularioDeTarefa({
   const [hora, setHora] = useState(prazoInicial.hora);
   const [prioridade, setPrioridade] = useState<PrioridadeDaTarefa>(tarefa?.priority ?? "medium");
   const [situacao, setSituacao] = useState<SituacaoDaTarefa>(tarefa?.status ?? "pending");
-  const responsavelInicial = (editando ? tarefa?.assigned_to : responsavelPadrao) ?? NINGUEM;
+  // Quem não recebe atendimento anota a tarefa sem ficar com ela (migration 1322).
+  const naoRecebo = !useRecebeAtendimento();
+  const padraoDaNova = naoRecebo && responsavelPadrao === usuario.id ? null : responsavelPadrao;
+  const responsavelInicial = (editando ? tarefa?.assigned_to : padraoDaNova) ?? NINGUEM;
   const [responsavel, setResponsavel] = useState<string>(responsavelInicial);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -567,7 +571,7 @@ export function FormularioDeTarefa({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={NINGUEM}>{t("Ninguém")}</SelectItem>
-            {(membros.data ?? []).map((membro) => (
+            {quemPodeSerEscolhido(membros.data, responsavelInicial).map((membro) => (
               <SelectItem key={membro.user_id} value={membro.user_id}>
                 {membro.user_id === usuario.id
                   ? t("Eu")

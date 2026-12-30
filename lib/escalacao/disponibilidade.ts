@@ -70,7 +70,8 @@ export async function quemPodeAssumirAgora(
         and aa.user_id = uo.user_id
         and aa.is_available
       where uo.organization_id = $1
-        and uo.revoked_at is null`,
+        and uo.revoked_at is null
+        and uo.recebe_atendimento`,
     [tenantId, OPEN_LOAD_STATUSES],
   );
 

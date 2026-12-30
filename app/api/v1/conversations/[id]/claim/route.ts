@@ -24,6 +24,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { claimConversationSchema, validateRequest } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { EU_NAO_RECEBO, recusouPorNaoReceber } from "@/lib/team/recebe-atendimento";
 
 export const dynamic = "force-dynamic";
 
@@ -65,6 +66,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     requestId,
     expectedAssignee: input.expected_assignee,
   });
+  if (recusouPorNaoReceber(error)) return fail("unprocessable_entity", t(EU_NAO_RECEBO), 422, { requestId });
   if (error) return falhaInterna("internal_error", error, { requestId });
   if (!conv) return fail("state_conflict", t("Outro atendente já assumiu."), 409, { requestId });
 

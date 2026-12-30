@@ -95,6 +95,7 @@ import { ehCorrecaoDeMovimentoDaIa } from "@/lib/leads/correcao-humana";
 import { ocultarProvaMetaNaResposta, removerProvaMetaLeadSubmitted } from "@/lib/leads/prova-meta-lead-submitted";
 import { ehRecusaDaVisibilidadeDoFunil } from "@/lib/leads/recusa-da-visibilidade";
 import { posicaoDeEntradaNaEtapa } from "@/lib/kanban/entrada-na-etapa";
+import { PESSOA_NAO_RECEBE } from "@/lib/team/recebe-atendimento";
 
 type SB = SupabaseClient;
 
@@ -166,7 +167,7 @@ async function ownerPatchOrThrow(
   if (responsavel !== null && responsavel !== responsavelAtual) {
     const { data: membro, error: membroErr } = await createAdminClient()
       .from("user_organizations")
-      .select("role")
+      .select("role, recebe_atendimento")
       .eq("organization_id", ctx.organization_id)
       .eq("user_id", responsavel)
       .is("revoked_at", null)
@@ -183,6 +184,9 @@ async function ownerPatchOrThrow(
         ctx.requestId,
         traduzir("Responsável não é um atendente ativo desta organização.", ctx.idioma ?? "pt-BR"),
       );
+    }
+    if (membro.recebe_atendimento === false) {
+      throw new ApiError(422, "validation_failed", undefined, ctx.requestId, traduzir(PESSOA_NAO_RECEBE, ctx.idioma ?? "pt-BR"));
     }
   }
 

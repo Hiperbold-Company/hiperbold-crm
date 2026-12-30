@@ -276,6 +276,9 @@ describe("POST /api/v1/leads — responsável padrão do Atendente no modo 'own'
       { tabela: "organizations", coluna: "id", valor: ORG },
       { tabela: "contacts", coluna: "id", valor: CONTATO },
       { tabela: "contacts", coluna: "organization_id", valor: ORG },
+      // Quem não recebe atendimento não vira o responsável (migration 1322).
+      { tabela: "user_organizations", coluna: "organization_id", valor: ORG },
+      { tabela: "user_organizations", coluna: "user_id", valor: USER },
     ]);
   });
 

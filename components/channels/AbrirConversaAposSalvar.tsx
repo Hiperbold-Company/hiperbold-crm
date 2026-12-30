@@ -38,7 +38,7 @@ import { assumirConversaAoAbrir } from "@/lib/inbox/assumir-conversa-ao-abrir";
 
 export function AbrirConversaAposSalvar({ alvo }: { alvo: AlvoDeConversa }) {
   const t = useT();
-  const { user } = useAuth();
+  const { user, activeOrg } = useAuth();
   const router = useRouter();
   const qc = useQueryClient();
   /**
@@ -51,7 +51,7 @@ export function AbrirConversaAposSalvar({ alvo }: { alvo: AlvoDeConversa }) {
 
   const { iniciarConversa, seletor } = useConversaNovaComEscolhaDeCanal({
     aoAbrir: async (conversationId) => {
-      await assumirConversaAoAbrir(conversationId, { userId: user.id, t });
+      await assumirConversaAoAbrir(conversationId, { userId: user.id, t, recebeAtendimento: activeOrg?.recebe_atendimento });
       // A lista do Inbox é o destino: sem invalidar, a conversa recém-nascida
       // não está nela quando a navegação chega.
       await qc.invalidateQueries({ queryKey: ["conversations"] });
