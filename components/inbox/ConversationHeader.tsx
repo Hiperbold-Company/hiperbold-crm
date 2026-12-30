@@ -20,6 +20,7 @@ import {
   AddressBook,
   Archive,
   ArrowRight,
+  Clock,
   ArrowsClockwise,
   ArrowsLeftRight,
   CalendarPlus,
@@ -36,7 +37,7 @@ import {
   XCircle,
 } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
-import { useAbaixoDeMd } from "@/hooks/useAbaixoDeMd";
+import { useLayoutDaConversa } from "@/hooks/inbox/useLayoutDaConversa";
 import { FolhaDeAcoes, LinhaDaFolha } from "@/components/inbox/FolhaDeAcoes";
 import { useEhMac } from "@/hooks/system/useEhMac";
 import { useAuth, usePermission } from "@/hooks/auth/AuthProvider";
@@ -146,7 +147,7 @@ export function ConversationHeader({
   const ligado = useRedesign();
   // Abaixo de `md` o cabeçalho é UMA linha e as ações moram na folha do "⋮".
   // Decidido aqui, e não por CSS, para cada ação existir uma vez só na página.
-  const celular = useAbaixoDeMd();
+  const celular = useLayoutDaConversa();
   const [folhaAberta, setFolhaAberta] = useState(false);
   const refDoMais = useRef<HTMLButtonElement | null>(null);
   const maisRef = botaoBuscaRef ?? refDoMais;
@@ -543,6 +544,7 @@ export function ConversationHeader({
     <SnoozeButton
       conversationId={conversation.id}
       snoozeUntil={conversation.snooze_until ?? null}
+      icone={icone(Clock)}
     />
   );
   const fecharAtendimento = !encerrada && (
@@ -665,8 +667,8 @@ export function ConversationHeader({
         title={t("Abre a ficha completa deste contato.")}
       >
         {icone(AddressBook)}
-        {t("Ver contato")}
-        <ArrowRight size={12} weight="regular" aria-hidden />
+        {celular ? t("Abrir página do contato") : t("Ver contato")}
+        {!celular && <ArrowRight size={12} weight="regular" aria-hidden />}
       </Link>
     </Button>
   );
@@ -731,7 +733,7 @@ export function ConversationHeader({
     // visual atual; o redesign tem as regras dele.
     // 20rem e não mais: a 1023px e a 1280px a coluna tem ~430px e a barra deve
     // continuar quebrando em linhas, como no computador sempre foi.
-    <div data-rd-chat={rd("cabecalho")} className={`flex flex-col gap-2 border-b border-border bg-background ${celular ? "px-1 py-1" : "px-3 py-2 md:px-4 md:py-3"}${ligado ? "" : " @container/cabecalho"}`}>
+    <div data-rd-chat={rd("cabecalho")} data-desenho={celular ? "celular" : undefined} className={`flex flex-col gap-2 border-b border-border bg-background ${celular ? "px-1 py-1" : "px-3 py-2 md:px-4 md:py-3"}${ligado ? "" : " @container/cabecalho"}`}>
       {/* FAIXA DA CARTEIRA (#2591, regra 2): "este cliente pertence à carteira de
           A". `w-full` a põe numa linha própria acima da identidade, sem disputar
           espaço com a barra de ações — a faixa só existe quando o dono é OUTRA
@@ -908,13 +910,19 @@ export function ConversationHeader({
               </h2>
               <div className="flex min-w-0 items-center gap-1 text-xs leading-4 text-muted-foreground">
                 {rotuloCanal && (
-                  <span className="min-w-0 truncate" data-testid="canal-da-conversa">{rotuloCanal}</span>
+                  // Estreito, a linha é de quem atende: a conexão fica no topo da folha.
+                  <span
+                    className={cn("min-w-0 truncate", !somenteLeitura && "max-[419px]:hidden")}
+                    data-testid="canal-da-conversa"
+                  >
+                    {rotuloCanal}
+                  </span>
                 )}
                 {somenteLeitura ? (
                   <span className="truncate">{t("Somente leitura")}</span>
                 ) : (
                   // Só o nome: o disco do selo custaria a largura que falta ao texto.
-                  <div className={cn("max-w-[65%] shrink-0 truncate", rotuloCanal && "before:content-['·_']")} data-testid="comando-da-conversa">
+                  <div className={cn("min-w-0 truncate", rotuloCanal && "min-[420px]:before:content-['·_']")} data-testid="comando-da-conversa">
                     {comando.quem === "humano"
                       ? (comando.nome ?? t("Atendente"))
                       : comando.quem === "automatico"
@@ -953,9 +961,14 @@ export function ConversationHeader({
         <FolhaDeAcoes
           onFechar={fecharFolha}
           gatilhoRef={maisRef}
-          topo={
+          canal={
             <>
               <ChannelLogo channel={conversation.channel_sessions} size={16} />
+              {rotuloCanal && <span className="min-w-0 truncate text-xs text-muted-foreground">{rotuloCanal}</span>}
+            </>
+          }
+          selos={
+            <>
               <Badge variant="outline" className="h-5 px-1.5 text-xs">{t(STATUS_LABEL[status] ?? status)}</Badge>
               {janela}
               {seloDoMotivo}

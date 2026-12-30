@@ -14,6 +14,8 @@ const m = vi.hoisted(() => ({
   opcoes: {} as Record<string, unknown>,
   permite: true,
   composer: {} as Record<string, unknown>,
+  /** O texto do modo fechado, que o campo real entrega junto do rascunho. */
+  outroModo: undefined as { texto: string; mencoes: never[] } | undefined,
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: m.push }) }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
@@ -43,7 +45,7 @@ vi.mock("@/components/inbox/Composer", () => ({
     const [texto, setTexto] = useState(props.rascunhoGuardado?.texto ?? "");
     useImperativeHandle(ref, () => ({
       focus: () => {},
-      guardarRascunho: () => ({ texto, arquivos: [], modo: "reply" }),
+      guardarRascunho: () => ({ texto, arquivos: [], modo: "reply", outroModo: m.outroModo }),
     }));
     return <textarea aria-label="Mensagem" value={texto} onChange={(e) => setTexto(e.target.value)} />;
   }),
@@ -87,6 +89,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   m.opcoes = livre;
   m.permite = true;
+  m.outroModo = undefined;
   aba.location.href = "";
   m.get.mockImplementation(async (url: string) => ({
     data: {
@@ -158,6 +161,18 @@ describe("a janela", () => {
     expect(releu).toHaveBeenCalledWith({ queryKey: ["board", "funil-1"] });
     fireEvent.click(elo("c-1"));
     expect(await screen.findByLabelText("Mensagem")).toHaveValue("oi Maria");
+  });
+
+  it("a nota interna guardada segura o Esc e volta ao reabrir", async () => {
+    m.outroModo = { texto: "segredo", mencoes: [] };
+    montar();
+    fireEvent.click(elo("c-1"));
+    fireEvent.keyDown(await screen.findByLabelText("Mensagem"), { key: "Escape" });
+    expect(screen.getByTestId("chat-flutuante")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("chat-flutuante-fechar"));
+    fireEvent.click(elo("c-1"));
+    await screen.findByLabelText("Mensagem");
+    expect(m.composer).toMatchObject({ rascunhoGuardado: { outroModo: { texto: "segredo" } } });
   });
 
   it("minimizada: o texto fica, o contador aparece e a conversa não é marcada como lida", async () => {

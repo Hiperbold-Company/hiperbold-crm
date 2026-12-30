@@ -5,7 +5,7 @@
  * ferramentas de sempre. (Medida em pixels fica na spec `atender-pelo-celular`.)
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,6 +15,7 @@ const deps = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   enviar: vi.fn(),
   anotar: vi.fn(),
+  subir: vi.fn(),
 }));
 
 // A borda de rede: é o que a consulta compartilhada do rascunho lê e o que o
@@ -37,7 +38,10 @@ vi.mock("@/components/inbox/composer/MentionMenu", () => ({
   MentionMenu: () => null,
 }));
 vi.mock("@/components/inbox/composer/AttachmentPreviewDialog", () => ({
-  AttachmentPreviewDialog: () => null,
+  AttachmentPreviewDialog: ({ files, notaInterna, onSend }: { files: File[]; notaInterna: boolean; onSend: (legenda: string) => void }) =>
+    files.length ? (
+      <button onClick={() => onSend("")}>{`${notaInterna ? "anexo da nota" : "anexo da resposta"}: ${files[0]!.name}`}</button>
+    ) : null,
 }));
 vi.mock("@/components/inbox/composer/ContactPickerDialog", () => ({
   ContactPickerDialog: () => null,
@@ -50,7 +54,7 @@ vi.mock("@/hooks/inbox/useCreateNote", () => ({
   useCreateNote: () => ({ mutate: deps.anotar, isPending: false }),
 }));
 vi.mock("@/hooks/inbox/useUploadMedia", () => ({
-  useUploadMedia: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUploadMedia: () => ({ mutateAsync: deps.subir, isPending: false }),
 }));
 vi.mock("@/hooks/inbox/useMessageTemplates", () => ({
   useMessageTemplates: () => ({ data: [], isLoading: false }),
@@ -71,22 +75,34 @@ vi.mock("@/lib/notifications/mentions", () => ({
 vi.mock("@/lib/messaging/contact-card", () => ({ resolveSharedContact: vi.fn() }));
 
 import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
-import { Composer } from "./Composer";
+import { createRef } from "react";
+import { temRascunho } from "./rascunho-do-composer";
+import { Composer, type ComposerHandle, type RascunhoDoComposer } from "./Composer";
 
 function renderComposer({
   texto,
   redesign = false,
   janelaFechada,
-}: { texto?: string; redesign?: boolean; janelaFechada?: string } = {}) {
+  guardado,
+}: { texto?: string; redesign?: boolean; janelaFechada?: string; guardado?: RascunhoDoComposer } = {}) {
+  const ref = createRef<ComposerHandle>();
   deps.get.mockResolvedValue({ data: { drafts: [] } });
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const tela = render(
     <QueryClientProvider client={qc}>
       <ProvedorDoRedesign ligado={redesign}>
-        <Composer conversationId="conv-1" contactName="Rafael" initialDraft={texto} janelaFechada={janelaFechada} />
+        <Composer
+          ref={ref}
+          conversationId="conv-1"
+          contactName="Rafael"
+          initialDraft={texto}
+          janelaFechada={janelaFechada}
+          rascunhoGuardado={guardado}
+        />
       </ProvedorDoRedesign>
     </QueryClientProvider>,
   );
+  return { ...tela, ref };
 }
 
 beforeEach(() => {
@@ -94,6 +110,7 @@ beforeEach(() => {
   deps.post.mockReset();
   deps.enviar.mockReset();
   deps.anotar.mockReset();
+  deps.subir.mockReset().mockResolvedValue({ storage_path: "org/x.png", media_mime: "image/png", media_size_bytes: 3, kind: "image" });
 });
 
 /** Celular: só a consulta de largura responde sim; o ponteiro é o que o caso pedir. */
@@ -265,5 +282,216 @@ describe("Composer em tablet com o menu aberto (oficial #6134)", () => {
     const caixa = (await screen.findByLabelText("Mensagem")).parentElement!;
     expect(caixa).toHaveAttribute("data-rd-chat", "caixa");
     expect(screen.getByLabelText("Enviar").parentElement).toBe(caixa);
+  });
+});
+
+/** Uma tela que muda de largura com o campo montado: tablet girado, janela estreitada. */
+function telaQueGira() {
+  const tela = { estreita: true, avisos: new Set<() => void>() };
+  vi.stubGlobal("matchMedia", (q: string) => ({
+    get matches() {
+      return q === "(max-width: 767px)" && tela.estreita;
+    },
+    media: q,
+    addEventListener: (_: string, aviso: () => void) => tela.avisos.add(aviso),
+    removeEventListener: (_: string, aviso: () => void) => tela.avisos.delete(aviso),
+  }));
+  return (estreita: boolean) =>
+    act(() => {
+      tela.estreita = estreita;
+      tela.avisos.forEach((aviso) => aviso());
+    });
+}
+const noDesenhoDeCelular = () => document.querySelector("[data-composer-linha]") !== null;
+const campoAgora = () => screen.getByLabelText<HTMLTextAreaElement>("Mensagem");
+const abrirNota = async () => {
+  await userEvent.click(botao("Mais opções")!);
+  await userEvent.click(botao("Nota interna")!);
+};
+
+describe.each([
+  ["visual atual", false],
+  ["redesign", true],
+])("mudar de largura não mistura nota e resposta (%s)", (_nome, redesign) => {
+  it("ida e volta: cada texto fica no próprio modo, e o outro é sempre anunciado", async () => {
+    const mudarPara = telaQueGira();
+    renderComposer({ redesign });
+    await userEvent.type(await screen.findByLabelText("Mensagem"), "bom dia");
+    await abrirNota();
+    await userEvent.type(campoAgora(), "segredo");
+    expect(screen.getByTestId("aviso-do-outro-modo")).toHaveTextContent("Há uma resposta não enviada.");
+
+    mudarPara(false);
+    expect(noDesenhoDeCelular()).toBe(false);
+    expect(campoAgora()).toHaveValue("segredo");
+    await userEvent.click(botao("Responder")!);
+    expect(campoAgora(), "a nota entrou no campo do cliente").toHaveValue("bom dia");
+    expect(screen.getByTestId("aviso-do-outro-modo")).toHaveTextContent("Há uma nota interna não salva.");
+
+    mudarPara(true);
+    expect(campoAgora()).toHaveValue("bom dia");
+    await userEvent.click(botao("Enviar")!);
+    expect(deps.enviar.mock.calls[0]![0]).toMatchObject({ body: "bom dia" });
+    await userEvent.click(screen.getByTestId("aviso-do-outro-modo"));
+    expect(screen.getByTestId("faixa-da-nota")).toBeInTheDocument();
+    expect(campoAgora()).toHaveValue("segredo");
+    expect(deps.enviar).toHaveBeenCalledTimes(1);
+  });
+
+  it("só no computador: a aba não leva o texto junto", async () => {
+    renderComposer({ redesign });
+    await userEvent.type(await screen.findByLabelText("Mensagem"), "bom dia");
+    await userEvent.click(botao("Nota interna")!);
+    expect(campoAgora()).toHaveValue("");
+    await userEvent.type(campoAgora(), "segredo");
+    await userEvent.click(botao("Responder")!);
+    expect(campoAgora()).toHaveValue("bom dia");
+  });
+
+  it("o campo que remonta mantém foco e cursor", async () => {
+    const mudarPara = telaQueGira();
+    renderComposer({ redesign });
+    await userEvent.type(await screen.findByLabelText("Mensagem"), "bom dia");
+    campoAgora().setSelectionRange(3, 3);
+    await userEvent.keyboard("!");
+    mudarPara(false);
+    expect(campoAgora()).toHaveFocus();
+    expect(campoAgora().selectionStart).toBe(4);
+  });
+
+  it("anexo escolhido na nota, com o seletor aberto na virada, sai como nota", async () => {
+    const mudarPara = telaQueGira();
+    renderComposer({ redesign });
+    await screen.findByLabelText("Mensagem");
+    await abrirNota();
+    await userEvent.click(botao("Mais opções")!);
+    await userEvent.click(botao("Fotos e vídeos")!);
+    const seletor = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    mudarPara(false);
+    expect(seletor.isConnected, "o seletor aberto foi desmontado").toBe(true);
+
+    // Sem `userEvent.upload`: ele toca no `<input>`, que na vida real está
+    // escondido, e toque na página é o sinal de que o seletor já fechou.
+    fireEvent.change(seletor, { target: { files: [new File(["abc"], "print.png", { type: "image/png" })] } });
+    expect(noDesenhoDeCelular()).toBe(false);
+    await userEvent.click(botao("anexo da nota: print.png")!);
+    expect(deps.subir).toHaveBeenCalledWith(expect.objectContaining({ destino: "nota" }));
+    await vi.waitFor(() => expect(deps.anotar).toHaveBeenCalled());
+    expect(deps.enviar).not.toHaveBeenCalled();
+  });
+});
+
+describe("rascunho dos dois modos", () => {
+  beforeEach(noCelular);
+
+  it("a nota guardada vai com o rascunho da conversa e volta com ele", async () => {
+    const { ref, unmount } = renderComposer();
+    await screen.findByLabelText("Mensagem");
+    await abrirNota();
+    await userEvent.type(campoAgora(), "segredo");
+    await userEvent.click(botao("Voltar a responder ao cliente")!);
+    expect(campoAgora()).toHaveValue("");
+    const guardado = ref.current!.guardarRascunho!();
+    expect(temRascunho(guardado), "só com a nota guardada, sair perderia o texto").toBe(true);
+    unmount();
+
+    renderComposer({ guardado });
+    expect(await screen.findByLabelText("Mensagem")).toHaveValue("");
+    await userEvent.click(screen.getByTestId("aviso-do-outro-modo"));
+    expect(screen.getByTestId("faixa-da-nota")).toBeInTheDocument();
+    expect(campoAgora()).toHaveValue("segredo");
+  });
+
+  it("campo limpo não conta como rascunho", async () => {
+    const { ref } = renderComposer();
+    await screen.findByLabelText("Mensagem");
+    expect(temRascunho(ref.current!.guardarRascunho!())).toBe(false);
+  });
+});
+
+describe.each([
+  ["visual atual", false],
+  ["redesign", true],
+])("a gravação não se perde (%s)", (_nome, redesign) => {
+  const parou = vi.fn();
+  beforeEach(() => {
+    parou.mockReset();
+    class Gravador {
+      static isTypeSupported = () => true;
+      ondataavailable: ((e: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      state = "inactive";
+      mimeType = "audio/webm";
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        this.state = "inactive";
+        this.ondataavailable?.({ data: new Blob(["ab"], { type: this.mimeType }) });
+        this.onstop?.();
+      }
+    }
+    vi.stubGlobal("MediaRecorder", Gravador);
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: parou }] })) },
+    });
+  });
+  const gravar = async () => {
+    await userEvent.click(botao("Gravar áudio")!);
+    await screen.findByRole("button", { name: "Cancelar gravação" });
+  };
+
+  it("virar a tela espera a gravação acabar", async () => {
+    const mudarPara = telaQueGira();
+    renderComposer({ redesign });
+    await screen.findByLabelText("Mensagem");
+    await gravar();
+    mudarPara(false);
+    expect(botao("Cancelar gravação")).not.toBeNull();
+    expect(parou).not.toHaveBeenCalled();
+    await userEvent.click(botao("Cancelar gravação")!);
+    expect(noDesenhoDeCelular()).toBe(false);
+  });
+
+  it.each([[true], [false]])("falha de envio no meio: o gravador fica e o texto espera (celular: %s)", async (celular) => {
+    if (celular) noCelular();
+    renderComposer({ redesign });
+    await userEvent.type(await screen.findByLabelText("Mensagem"), "bom dia");
+    await userEvent.click(botao("Enviar")!);
+    await gravar();
+    act(() => deps.enviar.mock.calls[0]![1].onError(new Error("rede")));
+    expect(botao("Cancelar gravação")).not.toBeNull();
+    expect(parou).not.toHaveBeenCalled();
+    await userEvent.click(botao("Cancelar gravação")!);
+    expect(campoAgora()).toHaveValue("bom dia");
+    expect(botao("Enviar")).toBeEnabled();
+  });
+
+  it("nota que falhou no meio espera no modo dela, sem trocar o que se está gravando", async () => {
+    noCelular();
+    renderComposer({ redesign });
+    await screen.findByLabelText("Mensagem");
+    await abrirNota();
+    await userEvent.type(campoAgora(), "segredo");
+    await userEvent.click(botao("Enviar")!);
+    await userEvent.click(botao("Voltar a responder ao cliente")!);
+    await gravar();
+    act(() => deps.anotar.mock.calls[0]![1].onError(new Error("rede")));
+    expect(botao("Cancelar gravação")).not.toBeNull();
+    expect(screen.queryByTestId("faixa-da-nota")).toBeNull();
+    await userEvent.click(botao("Cancelar gravação")!);
+    await userEvent.click(screen.getByTestId("aviso-do-outro-modo"));
+    expect(campoAgora()).toHaveValue("segredo");
+  });
+
+  it("começar a gravar fecha o + e tudo o que ele mostra", async () => {
+    noCelular();
+    renderComposer({ redesign });
+    await userEvent.click(await screen.findByRole("button", { name: "Mais opções" }));
+    await gravar();
+    expect(botao("Nota interna")).toBeNull();
+    expect(botao("Mensagens rápidas e modelos")).toBeNull();
+    expect(botao("Mais opções")).toBeDisabled();
   });
 });

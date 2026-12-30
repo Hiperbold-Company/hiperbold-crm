@@ -95,7 +95,7 @@ import { lerRespostaRapidaGravada } from "@/lib/inbox/resposta-rapida";
 import type { Message } from "@/lib/types/messaging";
 import { useMarcaDoChat } from "@/components/inbox/redesign/marca";
 import { useRedesign } from "@/lib/redesign/contexto";
-import { useAbaixoDeMd } from "@/hooks/useAbaixoDeMd";
+import { useLayoutDaConversa } from "@/hooks/inbox/useLayoutDaConversa";
 import { AZULEJO } from "@/components/inbox/composer/azulejo";
 
 /**
@@ -112,7 +112,7 @@ export interface RascunhoDoComposer {
   mencoes: MencaoEscolhida[];
   cursor: number;
   sugestaoUsada: boolean;
-  /** Celular: o texto do modo que NÃO está aberto (ver `trocarModo`). */
+  /** O texto do modo que NÃO está aberto (ver `trocarModo`). */
   outroModo?: TextoDoModo;
 }
 
@@ -304,7 +304,11 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
    * CELULAR (abaixo de `md`): o campo é UMA linha, com o "+", o campo e o
    * microfone ou o Enviar. O resto mora na área que o "+" abre logo abaixo.
    */
-  const celular = useAbaixoDeMd();
+  /** Do toque no microfone até a gravação sair ou ser descartada. */
+  const [gravando, setGravando] = useState(false);
+  /** O seletor de arquivo do aparelho está por cima da página. */
+  const [seletorAberto, setSeletorAberto] = useState(false);
+  const celular = useLayoutDaConversa(gravando || seletorAberto);
   const [maisAberto, setMaisAberto] = useState(false);
   const botaoMaisRef = useRef<HTMLButtonElement>(null);
   const botaoDoPainelRef = useRef<HTMLButtonElement>(null);
@@ -379,9 +383,9 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   const [menuDismissed, setMenuDismissed] = useState(false);
   const [mode, setMode] = useState<"reply" | "note">(rascunhoGuardado?.modo ?? initialMode);
   /**
-   * NO CELULAR CADA MODO GUARDA O PRÓPRIO TEXTO. Sem as abas à vista, sair da
-   * nota pelo X com o texto ainda no campo deixaria a nota pronta para ser
-   * enviada ao cliente. `modoAtual` é o espelho síncrono de `mode`, pelo mesmo
+   * CADA MODO GUARDA O PRÓPRIO TEXTO, em qualquer largura. Levar o texto junto na
+   * troca deixaria a nota interna pronta para ser enviada ao cliente. O texto do
+   * modo fechado nunca some calado: `avisoDoOutroModo` diz que ele existe. `modoAtual` é o espelho síncrono de `mode`, pelo mesmo
    * motivo de `textoAtual`: duas falhas podem chegar antes de o React redesenhar.
    */
   const modoAtual = useRef(mode);
@@ -389,6 +393,13 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     conversationId,
     guardado: rascunhoGuardado?.outroModo,
   });
+  /** O espelho de `outroModo` que a tela lê. */
+  const [outroNaTela, setOutroNaTela] = useState({ conversationId, texto: rascunhoGuardado?.outroModo?.texto ?? "" });
+  function guardarOutroModo(guardado: TextoDoModo) {
+    outroModo.current = { conversationId, guardado };
+    setOutroNaTela({ conversationId, texto: guardado.texto });
+  }
+  const temTextoNoOutroModo = outroNaTela.conversationId === conversationId && outroNaTela.texto.trim() !== "";
   /** O texto do modo fechado, só se for desta conversa. */
   const lerOutroModo = () =>
     outroModo.current.conversationId === conversationId ? outroModo.current.guardado : undefined;
@@ -497,15 +508,18 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   const receberFalha = useRef<(falha: EnvioFalho) => void>(() => {});
   useLayoutEffect(() => {
     receberFalha.current = (falha) => {
-      const outro = celular && falha.nota !== (modoAtual.current === "note") ? lerOutroModo() : null;
-      if (outro !== null && !falha.nota) {
+      const outro = falha.nota !== (modoAtual.current === "note") ? lerOutroModo() : null;
+      if (outro !== null && (!falha.nota || gravando)) {
         // A resposta falhou enquanto a pessoa escreve uma nota: volta para o
-        // texto da RESPOSTA, que reaparece quando ela sair da nota.
+        // texto da RESPOSTA, que reaparece quando ela sair da nota. Gravando, a
+        // nota que falhou também espera ali: abri-la tiraria o gravador da tela.
         const volta = recompor(conversationId, outro?.texto ?? "", falha);
-        outroModo.current = {
-          conversationId,
-          guardado: { texto: volta.texto, mencoes: outro?.mencoes ?? [] },
-        };
+        guardarOutroModo({
+          texto: volta.texto,
+          mencoes: falha.nota
+            ? podarMencoes(volta.texto, [...volta.mencoes, ...(outro?.mencoes ?? [])])
+            : (outro?.mencoes ?? []),
+        });
         if (falha.semAssinatura) setSemAssinaturaArmada(true);
         const { agenda: horario } = falha;
         if (horario) setAgenda((a) => (a?.conversationId === conversationId ? a : { conversationId, ...horario }));
@@ -515,7 +529,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       if (outro !== null) {
         // A nota falhou com a resposta aberta: a resposta em curso fica guardada
         // e o campo passa para a nota, sem misturar os dois textos.
-        outroModo.current = { conversationId, guardado: { texto: base, mencoes: [] } };
+        guardarOutroModo({ texto: base, mencoes: [] });
         base = outro?.texto ?? "";
         modoAtual.current = "note";
       }
@@ -737,23 +751,72 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     setPendingEm(mode);
   }
 
-  /** Celular: troca entre resposta e nota, cada uma com o próprio texto. */
+  /** Troca entre resposta e nota, cada uma com o próprio texto. */
   function trocarModo(novo: "reply" | "note") {
     setMaisAberto(false);
-    if (novo === modoAtual.current) return;
+    if (novo === modoAtual.current || gravando) return;
     const volta = lerOutroModo() ?? { texto: "", mencoes: [] };
-    outroModo.current = { conversationId, guardado: { texto: textoAtual.current, mencoes } };
+    guardarOutroModo({ texto: textoAtual.current, mencoes });
     modoAtual.current = novo;
     setText(volta.texto);
     setMencoes(volta.mencoes);
     setCaret(volta.texto.length);
     setMode(novo);
-    taRef.current?.focus();
+    // No computador o foco fica na aba, onde o teclado a deixou.
+    if (celular) taRef.current?.focus();
+    // De novo só se o campo estava travado (janela de 24h): repetir o foco sempre
+    // fecharia o "+" de quem já tocou nele de novo.
+    const semFoco = celular && document.activeElement !== taRef.current;
     requestAnimationFrame(() => {
-      taRef.current?.focus();
+      if (semFoco) taRef.current?.focus();
       autoresize();
     });
   }
+
+  /** O microfone foi tocado (ou a gravação acabou): nada mais fica aberto junto. */
+  function aoGravar(valor: boolean) {
+    setGravando(valor);
+    if (!valor) return;
+    setMaisAberto(false);
+    setPainelAberto(false);
+  }
+
+  // O navegador nem sempre avisa que o seletor foi cancelado: o primeiro toque ou
+  // tecla de volta na página diz que ele fechou.
+  useEffect(() => {
+    if (!seletorAberto) return;
+    const fechou = () => setSeletorAberto(false);
+    document.addEventListener("pointerdown", fechou, true);
+    document.addEventListener("keydown", fechou, true);
+    return () => {
+      document.removeEventListener("pointerdown", fechou, true);
+      document.removeEventListener("keydown", fechou, true);
+    };
+  }, [seletorAberto]);
+
+  // A coluna mudou de largura com o texto no campo (aparelho girado): as linhas
+  // quebram em outro lugar, e a altura antiga cortaria o que foi escrito.
+  const larguraAnterior = useRef(larguraUtilDoCampo);
+  useLayoutEffect(() => {
+    if (larguraAnterior.current === larguraUtilDoCampo) return;
+    larguraAnterior.current = larguraUtilDoCampo;
+    if (textoAtual.current) autoresize();
+  });
+
+  /**
+   * O CAMPO REMONTA quando a tela troca de desenho (tablet girado, janela
+   * estreitada): foco, cursor e altura voltam ao que eram.
+   */
+  const campoFocado = useRef(false);
+  const desenhoAnterior = useRef(celular);
+  useLayoutEffect(() => {
+    if (desenhoAnterior.current === celular) return;
+    desenhoAnterior.current = celular;
+    autoresize();
+    if (!campoFocado.current) return;
+    taRef.current?.focus();
+    taRef.current?.setSelectionRange(caret, caret);
+  });
 
   /** A escolha de UM arquivo — o menu "+" e a imagem colada chamam por aqui. */
   function escolherArquivo(file: File) {
@@ -1383,7 +1446,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       size="icon"
       className={cn(
         "shrink-0 rounded-full",
-        mode === "note" && "bg-warning text-warning-fg hover:bg-warning/90",
+        mode === "note" && "bg-warning-fg text-background hover:bg-warning-fg/90",
       )}
       onClick={() => handleSubmit()}
       disabled={envioTravado}
@@ -1428,7 +1491,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           <button
             type="button"
             data-rd-chat={rd("modo-responder")}
-            onClick={() => setMode("reply")}
+            onClick={() => trocarModo("reply")}
+            disabled={gravando}
             className={cn(
               "min-h-11 rounded-full px-3 py-1 text-xs font-medium transition-colors lg:min-h-0 lg:px-2.5",
               mode === "reply"
@@ -1441,7 +1505,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           <button
             type="button"
             data-rd-chat={rd("modo-nota")}
-            onClick={() => setMode("note")}
+            onClick={() => trocarModo("note")}
+            disabled={gravando}
             className={cn(
               "min-h-11 rounded-full px-3 py-1 text-xs font-medium transition-colors lg:min-h-0 lg:px-2.5",
               mode === "note"
@@ -1475,7 +1540,9 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       disabled={respostaBarrada}
       emGrade={celular}
       agendando={agendando}
+      onAbrirSeletor={() => setSeletorAberto(true)}
       onPick={(file) => {
+        setSeletorAberto(false);
         setMaisAberto(false);
         escolherArquivo(file);
       }}
@@ -1558,7 +1625,13 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       // Seta e clique movem o cursor sem digitar: sem isto o `caret`
       // ficaria parado no fim e a lista abriria onde o texto não está.
       // Celular: o teclado e a área do "+" nunca dividem a tela.
-      onFocus={celular ? () => setMaisAberto(false) : undefined}
+      onFocus={() => {
+        campoFocado.current = true;
+        if (celular) setMaisAberto(false);
+      }}
+      onBlur={() => {
+        campoFocado.current = false;
+      }}
       onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
       onKeyDown={onKeyDown}
       onPaste={onPaste}
@@ -1596,7 +1669,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         // até o `lg`, como o resto dos botões de toque.
         "max-h-40 min-h-11 min-w-20 flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-base md:text-sm lg:min-h-9",
         "placeholder:text-muted-foreground focus:ring-1 focus:ring-ring focus:outline-hidden",
-        celular && "block w-full rounded-3xl",
+        celular && "block w-full rounded-3xl md:text-base",
         celular && mode === "reply" && !sugestao && "pr-12",
         celular && mode === "note" && "border-dashed border-warning",
       )}
@@ -1611,7 +1684,10 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
    * Enviar. Canal sem voz mostra sempre o Enviar.
    */
   const mostraGravador =
-    mode === "reply" && !text.trim() && !agendando && !armadaAqui && active && anexos.voz;
+    active &&
+    anexos.voz &&
+    // Gravando, o gravador fica: um texto devolvido por falha de envio espera no campo.
+    (gravando || (mode === "reply" && !text.trim() && !agendando && !armadaAqui));
   const linhaDoCelular = celular && (
     <>
       {/* `flex-wrap`: a linha só quebra se algo não couber; gravando, o "+" e o
@@ -1623,7 +1699,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           aria-label={t("Mais opções")}
           aria-expanded={maisAberto}
           aria-controls="composer-mais"
-          disabled={isDisabled}
+          disabled={isDisabled || gravando}
           onClick={() => {
             // Sem o foco no campo o teclado do celular desce e a área cabe.
             taRef.current?.blur();
@@ -1639,7 +1715,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         </div>
         {mostraGravador ? (
           <div className="ml-auto shrink-0">
-            <AudioRecorder conversationId={conversationId} disabled={respostaBarrada} />
+            <AudioRecorder conversationId={conversationId} disabled={respostaBarrada} onGravando={aoGravar} />
           </div>
         ) : (
           botaoEnviar
@@ -1648,7 +1724,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       {/* Sempre na página, só escondida: os seletores de arquivo moram aqui
           dentro, e um seletor desmontado no meio do toque não abre nada. */}
       <div id="composer-mais" data-testid="composer-mais" hidden={!maisAberto} className="max-h-[45dvh] overflow-y-auto pt-1.5">
-        <div className="grid grid-cols-4 gap-1">
+        <div className="grid grid-cols-4 gap-1 max-[359px]:grid-cols-3">
           {anexar}
           {mode === "reply" && (
             <button
@@ -1686,6 +1762,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         data-testid="composer"
         data-rd-chat={rd("compositor")}
         data-rd-modo={rd("compositor") && mode}
+        data-desenho={celular ? "celular" : undefined}
         onDragEnter={onDragEnter}
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
@@ -1847,6 +1924,22 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         ) : (
           modosEl
         )}
+        {/* O texto do modo fechado existe e a pessoa precisa saber dele. */}
+        {temTextoNoOutroModo && (
+          <button
+            type="button"
+            data-testid="aviso-do-outro-modo"
+            onClick={() => trocarModo(mode === "note" ? "reply" : "note")}
+            disabled={gravando}
+            className="mb-1 flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 max-lg:min-h-11"
+          >
+            <PencilSimple size={14} className="shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1">
+              {mode === "note" ? t("Há uma resposta não enviada.") : t("Há uma nota interna não salva.")}
+            </span>
+            <span className="shrink-0 font-medium text-foreground underline">{t("Abrir")}</span>
+          </button>
+        )}
         {/*
           A FAIXA DA CITAÇÃO — o que o atendente escolheu responder.
 
@@ -1989,7 +2082,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           )}
           {!redesignLigado && agendarNo}
           {redesignLigado && mode === "reply" && active && anexos.voz && (
-            <AudioRecorder conversationId={conversationId} disabled={respostaBarrada} discreto />
+            <AudioRecorder conversationId={conversationId} disabled={respostaBarrada} discreto onGravando={aoGravar} />
           )}
           {sugerir}
           </div>
@@ -1998,7 +2091,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           {redesignLigado && agendarNo && (
             <span data-rd-chat="agendar">{agendarNo}</span>
           )}
-          {redesignLigado || text.trim() || mode === "note" || armadaAqui ? (
+          {redesignLigado || (!gravando && (text.trim() || mode === "note" || armadaAqui)) ? (
             ofereceSemAssinatura ? (
               <span data-rd-chat={rd("enviar-grupo")} className="inline-flex shrink-0 items-center">
                 {botaoEnviar}
@@ -2026,7 +2119,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
               botaoEnviar
             )
           ) : (
-            active && anexos.voz && <AudioRecorder conversationId={conversationId} disabled={respostaBarrada} />
+            active && anexos.voz && <AudioRecorder conversationId={conversationId} disabled={respostaBarrada} onGravando={aoGravar} />
           )}
           </CampoEEnvio>
         </div>

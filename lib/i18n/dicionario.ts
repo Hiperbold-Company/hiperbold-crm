@@ -3430,6 +3430,10 @@ export const DICIONARIO: Traducoes = {
   Fechar: { es: "Cerrar" },
   "Devolver ao automático": { es: "Devolver al automático" },
   "Devolver": { es: "Devolver", en: "Return" },
+  "Escanear": { es: "Escanear", en: "Scan" },
+  "Buscar na conversa": { es: "Buscar en la conversación", en: "Search conversation" },
+  "Há uma resposta não enviada.": { es: "Hay una respuesta sin enviar.", en: "There is an unsent reply." },
+  "Há uma nota interna não salva.": { es: "Hay una nota interna sin guardar.", en: "There is an unsaved internal note." },
   "Voltar a responder ao cliente": { es: "Volver a responder al cliente", en: "Go back to replying to the customer" },
 
   // ─── Inbox: caixa bloqueada até assumir (#3012) ───

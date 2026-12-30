@@ -5,7 +5,7 @@
  * confirmação aberta pela folha sobrevive ao fechamento dela.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -71,8 +71,27 @@ function largura(celular: boolean) {
   }));
 }
 
-function montar(conv: Conv, { celular = true, redesign = false } = {}) {
-  largura(celular);
+/** Uma tela que muda de largura com o cabeçalho montado. */
+interface Tela {
+  estreita: boolean;
+  toque?: boolean;
+  avisos: Set<() => void>;
+}
+
+function montar(
+  conv: Conv,
+  { celular = true, redesign = false, matchMedia }: { celular?: boolean; redesign?: boolean; matchMedia?: Tela } = {},
+) {
+  if (matchMedia) {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      get matches() {
+        return q === "(max-width: 767px)" ? matchMedia.estreita : q === "(pointer: coarse)" && matchMedia.toque === true;
+      },
+      media: q,
+      addEventListener: (_: string, aviso: () => void) => matchMedia.avisos.add(aviso),
+      removeEventListener: (_: string, aviso: () => void) => matchMedia.avisos.delete(aviso),
+    }));
+  } else largura(celular);
   const props = { onBuscar: vi.fn(), onVoltar: vi.fn(), onAbrirFicha: vi.fn(), onMarcarComoNaoLida: vi.fn() };
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const r = render(
@@ -123,7 +142,7 @@ describe("nenhuma ação do computador fica sem porta no celular", () => {
     // O X da folha é o primeiro botão dela, e não é uma ação da conversa.
     expect(naFolha.shift()).toBe("Fechar");
     const semOrigem = (n: string) => n.replace(/^Devolver(?=Devolver ao automático$)/, "");
-    const todas = [...naLinha, ...naFolha].map(semOrigem).filter((n) => !SO_DO_CELULAR.includes(n));
+    const todas = [...naLinha, ...naFolha].map(semOrigem).map((n) => (n === "Abrir página do contato" ? "Ver contato" : n)).filter((n) => !SO_DO_CELULAR.includes(n));
     expect(todas.sort()).toEqual(noComputador);
   });
 });
@@ -160,6 +179,37 @@ describe("a linha do cabeçalho no celular", () => {
   it("no computador não há voltar, folha nem nome clicável", () => {
     const { container } = montar(ESTADOS["aberta sem dono"]!, { celular: false });
     for (const n of SO_DO_CELULAR) expect(nomes(container)).not.toContain(n);
+  });
+});
+
+describe("girar o aparelho", () => {
+  it("o diálogo aberto pela folha fica, e o cabeçalho só troca quando ele fecha", async () => {
+    const tela = { estreita: true, avisos: new Set<() => void>() };
+    const girar = (estreita: boolean) => act(() => { tela.estreita = estreita; tela.avisos.forEach((a) => a()); });
+    montar(ESTADOS.minha!, { matchMedia: tela });
+    await userEvent.click(screen.getByRole("button", { name: "Mais ações" }));
+    await userEvent.click(within(screen.getByTestId("folha-de-acoes")).getByRole("button", { name: "Convidar" }));
+    await screen.findByRole("dialog", { name: "Convidar colega" });
+
+    girar(false);
+    expect(screen.getByRole("dialog", { name: "Convidar colega" })).toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Mais ações" })).toBeNull());
+    expect(screen.getByRole("button", { name: "Transferir" })).toBeInTheDocument();
+  });
+
+  it("telefone deitado continua no desenho de celular; tablet deitado, não", () => {
+    const deitado = (largura: number, altura: number) => {
+      vi.stubGlobal("screen", { width: largura, height: altura });
+      return { estreita: false, toque: true, avisos: new Set<() => void>() };
+    };
+    montar(ESTADOS.minha!, { matchMedia: deitado(844, 390) });
+    expect(screen.getByRole("button", { name: "Mais ações" })).toBeInTheDocument();
+    cleanup();
+    montar(ESTADOS.minha!, { matchMedia: deitado(1133, 744) });
+    expect(screen.queryByRole("button", { name: "Mais ações" })).toBeNull();
   });
 });
 

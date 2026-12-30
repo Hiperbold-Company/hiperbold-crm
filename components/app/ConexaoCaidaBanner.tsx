@@ -39,6 +39,7 @@ import { BotaoFecharAviso, esquecerAvisoFechado, useAvisoFechavel } from "@/comp
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { ROLE_RANK } from "@/lib/auth/types";
+import { PlugsConnected } from "@/lib/ui/icons";
 import type { ConexaoCaida } from "@/lib/channels/health";
 
 /**
@@ -82,7 +83,7 @@ export function ConexaoCaidaBanner({ caidas }: { caidas: ConexaoCaida[] }) {
       className="sticky top-0 z-50 flex items-center justify-between gap-3 border-b border-error/40 bg-surface bg-linear-to-b from-error-bg to-error-bg px-4 py-2 text-sm text-error-fg max-md:gap-2 max-md:py-1 max-md:pr-1"
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
-        <span aria-hidden>🔌</span>
+        <PlugsConnected size={16} className="shrink-0" aria-hidden />
         <span className="min-w-0 max-md:line-clamp-2">
           {uma ? (
             <>
@@ -103,15 +104,21 @@ export function ConexaoCaidaBanner({ caidas }: { caidas: ConexaoCaida[] }) {
       </div>
       {podeAbrirConexoes ? <Link
         href={destino}
+        aria-label={precisaEscanear ? t("Escanear o QR") : undefined}
         className="shrink-0 rounded-md border border-error/30 bg-surface hover:bg-surface-elevated px-3 py-1 font-medium max-md:inline-flex max-md:min-h-11 max-md:items-center text-error-fg"
       >
-        {precisaEscanear ? t("Escanear o QR") : t("Ver conexões")}
+        {precisaEscanear ? (
+          <>
+            <span className="md:hidden">{t("Escanear")}</span>
+            <span className="max-md:hidden">{t("Escanear o QR")}</span>
+          </>
+        ) : t("Ver conexões")}
       </Link> : minhaConexao ? <Link
         href={destinoDaMinha}
         className="shrink-0 rounded-md border border-error/30 bg-surface hover:bg-surface-elevated px-3 py-1 font-medium max-md:inline-flex max-md:min-h-11 max-md:items-center text-error-fg"
       >
         {t("Ver minha conexão")}
-      </Link> : <span className="max-md:text-xs">{t("Peça a um administrador ou gerente para revisar a conexão do WhatsApp.")}</span>}
+      </Link> : <span className="max-md:sr-only">{t("Peça a um administrador ou gerente para revisar a conexão do WhatsApp.")}</span>}
       <BotaoFecharAviso aoFechar={fechar} className="max-md:size-11" />
     </div>
   );

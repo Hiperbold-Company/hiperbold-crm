@@ -2770,27 +2770,46 @@
   [data-redesign="ligado"] [data-rd-chat="previa"] {
     font-size: 14px;
   }
-  /* Uma linha só: "+", campo em pílula e microfone ou Enviar. */
-  [data-redesign="ligado"] [data-rd-chat="campo"] {
-    min-height: 44px;
-    padding-top: 11px;
-    padding-bottom: 11px;
-    padding-left: 14px;
-    border: 1px solid var(--color-border-strong);
-    border-radius: 22px;
-    background: var(--color-surface);
-  }
-  [data-redesign="ligado"] [data-rd-chat="compositor"][data-rd-modo="note"] {
-    border-top-color: var(--rd-chat-nota-borda);
-    background: var(--rd-chat-nota-bg);
-  }
-  [data-redesign="ligado"] [data-rd-chat="nota-faixa"] {
-    color: var(--rd-chat-nota-fg);
-  }
-  [data-redesign="ligado"] [data-rd-modo="note"] [data-rd-chat="campo"] {
-    border-style: dashed;
-    border-color: var(--rd-chat-nota-borda);
-  }
+}
+
+/* Desenho de celular da conversa (`useLayoutDaConversa`): uma linha só, com "+",
+   campo em pílula e microfone ou Enviar. Pelo atributo e não pela largura: o
+   telefone deitado passa dos 768px e continua neste desenho. */
+[data-redesign="ligado"] [data-rd-chat="cabecalho"][data-desenho="celular"] {
+  padding: 4px;
+}
+[data-redesign="ligado"] [data-rd-chat="compositor"][data-desenho="celular"] {
+  padding: 6px 8px;
+}
+[data-redesign="ligado"] [data-desenho="celular"] [data-rd-chat="caixa"],
+[data-redesign="ligado"] [data-desenho="celular"][data-rd-modo="note"] [data-rd-chat="caixa"] {
+  align-items: flex-end;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-desenho="celular"] [data-rd-chat="campo"] {
+  min-height: 44px;
+  padding-top: 11px;
+  padding-bottom: 11px;
+  padding-left: 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 22px;
+  background: var(--color-surface);
+  font-size: 16px;
+}
+[data-redesign="ligado"] [data-desenho="celular"][data-rd-modo="note"] {
+  border-top-color: var(--rd-chat-nota-borda);
+  background: var(--rd-chat-nota-bg);
+}
+[data-redesign="ligado"] [data-desenho="celular"] [data-rd-chat="nota-faixa"] {
+  color: var(--rd-chat-nota-fg);
+}
+[data-redesign="ligado"] [data-desenho="celular"][data-rd-modo="note"] [data-rd-chat="campo"] {
+  border-style: dashed;
+  border-color: var(--rd-chat-nota-borda);
 }
 
 /* ── Ficha do contato ── */

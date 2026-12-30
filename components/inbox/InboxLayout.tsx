@@ -33,6 +33,8 @@ import { EtiquetarConversasEmLote, type ContatoDoLote } from "./EtiquetarConvers
 import { InboxFilters, type InboxFiltersValue, type InboxTab } from "./InboxFilters";
 import { ChatThread } from "./ChatThread";
 import { Composer, type ComposerHandle, type RascunhoDoComposer } from "./Composer";
+import { temRascunho } from "@/components/inbox/rascunho-do-composer";
+import { useLayoutDaConversa } from "@/hooks/inbox/useLayoutDaConversa";
 import { ConversationHeader } from "./ConversationHeader";
 import { BotaoIniciarConversa } from "./PainelIniciarConversa";
 import { RetentionNotice } from "./RetentionNotice";
@@ -437,6 +439,7 @@ export function InboxLayout({
   const [busca, setBusca] = useState<{ conversaId: string; termo: string } | null>(null);
   const buscaAberta = busca !== null && busca.conversaId === selectedId;
   const botaoBuscaRef = useRef<HTMLButtonElement | null>(null);
+  const noCelular = useLayoutDaConversa();
   const nomeDaConversaRef = useRef<HTMLButtonElement | null>(null);
   const campoDaBuscaRef = useRef<HTMLInputElement | null>(null);
   const fecharBusca = useCallback(() => {
@@ -480,12 +483,7 @@ export function InboxLayout({
     const atual = donoDoRascunho.current;
     if (proxima === atual) return;
     const rascunho = composerRef.current?.guardarRascunho?.();
-    if (
-      atual && rascunho &&
-      (rascunho.texto || rascunho.arquivos.length || rascunho.modo === "note" || rascunho.sugestaoUsada || rascunho.outroModo?.texto)
-    ) {
-      rascunhosPorConversa.current.set(atual, rascunho);
-    }
+    if (atual && temRascunho(rascunho)) rascunhosPorConversa.current.set(atual, rascunho);
     donoDoRascunho.current = proxima;
     const guardado = proxima ? rascunhosPorConversa.current.get(proxima) : undefined;
     // O editor passa a ser dono do rascunho restaurado.
@@ -1301,7 +1299,7 @@ export function InboxLayout({
                   autoFocus
                   className="min-w-0 flex-1 bg-transparent py-1 text-base outline-hidden placeholder:text-muted-foreground md:text-sm"
                   aria-label={t("Buscar nas mensagens carregadas")}
-                  placeholder={t("Buscar nas mensagens carregadas")}
+                  placeholder={noCelular ? t("Buscar na conversa") : t("Buscar nas mensagens carregadas")}
                   value={busca.termo}
                   onChange={(e) => setBusca({ conversaId: busca.conversaId, termo: e.target.value })}
                   onKeyDown={(e) => {

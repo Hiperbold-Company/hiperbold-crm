@@ -19,13 +19,16 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 export function FolhaDeAcoes({
   onFechar,
   gatilhoRef,
-  topo,
+  canal,
+  selos,
   children,
 }: {
   onFechar: () => void;
   gatilhoRef: RefObject<HTMLButtonElement | null>;
+  /** Por onde a conversa entrou: o logo e o nome da conexão. */
+  canal?: ReactNode;
   /** O estado da conversa: selos que saíram da linha do nome. */
-  topo?: ReactNode;
+  selos?: ReactNode;
   children: ReactNode;
 }) {
   const t = useT();
@@ -44,8 +47,11 @@ export function FolhaDeAcoes({
           if (!atual || atual === document.body) gatilhoRef.current?.focus();
         }}
       >
-        <SheetTitle className="px-3 pr-12 text-base">{t("Mais ações")}</SheetTitle>
-        <div className="flex flex-wrap items-center gap-1.5 px-3 pt-1 pb-2 empty:hidden">{topo}</div>
+        <div className="flex flex-wrap items-center gap-1.5 px-3 pr-12">
+          <SheetTitle className="text-base">{t("Mais ações")}</SheetTitle>
+          {selos}
+        </div>
+        <div className="flex min-w-0 items-center gap-1.5 px-3 pt-1 pb-2 empty:hidden">{canal}</div>
         {children}
       </SheetContent>
     </Sheet>

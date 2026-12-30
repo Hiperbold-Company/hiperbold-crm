@@ -138,10 +138,10 @@ export function PainelDeMensagens({
             <button
               type="button"
               onClick={() => setFormAberto(true)}
-              className="inline-flex h-11 md:h-9 shrink-0 items-center gap-1 rounded-md border border-border px-2 text-xs font-medium hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex h-11 md:h-9 shrink-0 items-center gap-1 max-sm:w-11 max-sm:justify-center rounded-md border border-border px-2 text-xs font-medium hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Plus size={14} aria-hidden />
-              {t("Nova mensagem rápida")}
+              <span className="max-sm:sr-only">{t("Nova mensagem rápida")}</span>
             </button>
           </div>
           <ul className="min-h-0 flex-1 overflow-y-auto px-1 pb-2" aria-label={t("Mensagens rápidas")}>

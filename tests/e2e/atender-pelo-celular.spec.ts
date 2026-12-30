@@ -26,10 +26,13 @@ import { provarTranscricaoOpenRouter } from "./helpers/openrouter-stt-real";
  *   A-5  o gesto de voltar do sistema devolve a lista (guarda do que já funcionava);
  *   A-6  com o WhatsApp desconectado o documento cabe na tela e a faixa fica visível;
  *        numa tela longa, a barra de cima gruda abaixo da faixa;
- *   A-7  com o teclado aberto (modelo Android: a janela encolhe) o composer e o
- *        último balão continuam visíveis e a área do "+" sai;
+ *   A-7  tocar no campo fecha a área do "+" (é o foco que a fecha, não o
+ *        teclado); e com o teclado aberto (modelo Android: a janela encolhe) o
+ *        composer e o último balão continuam visíveis;
  *   A-8  a ficha do contato, aberta pelo nome, tem os botões e o campo de
- *        etiqueta com 44px (antes `h-7`, 28px, por cima do primitivo).
+ *        etiqueta com 44px (antes `h-7`, 28px, por cima do primitivo);
+ *   A-9  girar o aparelho mantém o desenho, o que foi digitado e o foco, e não
+ *        mistura a nota interna com a resposta ao cliente.
  *
  * E o composer de toque (PR B da F2):
  *
@@ -475,19 +478,20 @@ test.describe("atender pelo celular", () => {
     }
   });
 
-  test("A-7 teclado aberto: composer e último balão visíveis, área do "+" fora", async ({ page }) => {
+  test("A-7 o campo fecha o "+"; com o teclado aberto, composer e último balão visíveis", async ({ page }) => {
     await entrar(page);
     await page.goto(`/app/inbox?filter=all&id=${conversa}`);
     await esperarConversa(page);
     await page.locator("[data-composer-linha]").getByRole("button", { name: "Mais opções", exact: true }).tap();
     await expect(page.getByTestId("composer-mais")).toBeVisible();
 
+    // O foco no campo fecha a área, antes de qualquer teclado.
     await page.getByLabel("Mensagem", { exact: true }).tap();
+    await expect(page.getByTestId("composer-mais")).toBeHidden();
     try {
       // Modelo Android (`interactive-widget=resizes-content`): o teclado encolhe a janela.
       await page.setViewportSize({ width: LARGURA, height: 500 });
       await expect(page.locator("[data-teclado-aberto]")).toHaveCount(1);
-      await expect(page.getByTestId("composer-mais")).toBeHidden();
 
       await expect
         .poll(
@@ -506,6 +510,31 @@ test.describe("atender pelo celular", () => {
     } finally {
       await page.setViewportSize({ width: LARGURA, height: ALTURA });
     }
+  });
+
+  test("A-9 girar o aparelho não perde nem mistura nota e resposta", async ({ page }) => {
+    await entrar(page);
+    await page.goto(`/app/inbox?filter=all&id=${conversa}`);
+    await esperarConversa(page);
+    const campo = page.getByLabel("Mensagem", { exact: true });
+    await campo.fill("texto da resposta");
+    await page.locator("[data-composer-linha]").getByRole("button", { name: "Mais opções", exact: true }).tap();
+    await page.getByRole("button", { name: "Nota interna", exact: true }).tap();
+    await campo.fill("texto da nota");
+    try {
+      await page.setViewportSize({ width: ALTURA, height: LARGURA });
+      await expect(page.getByTestId("faixa-da-nota")).toBeVisible();
+      await expect(campo).toHaveValue("texto da nota");
+      await expect(campo).toBeFocused();
+      await page.getByRole("button", { name: "Voltar a responder ao cliente", exact: true }).tap();
+      await expect(campo).toHaveValue("texto da resposta");
+    } finally {
+      await page.setViewportSize({ width: LARGURA, height: ALTURA });
+    }
+    await expect(campo).toHaveValue("texto da resposta");
+    await page.getByTestId("aviso-do-outro-modo").tap();
+    await expect(page.getByTestId("faixa-da-nota")).toBeVisible();
+    await expect(campo).toHaveValue("texto da nota");
   });
 
   test("B-1 todo campo da conversa usa 16px ou mais", async ({ page }) => {

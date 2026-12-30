@@ -85,19 +85,23 @@ vi.mock("@/components/inbox/Composer", async () => {
     { conversationId, initialDraft = "", rascunhoGuardado = null }: {
       conversationId: string;
       initialDraft?: string;
-      rascunhoGuardado?: { texto: string } | null;
+      rascunhoGuardado?: { texto: string; outroModo?: { texto: string } } | null;
     },
     ref: ReactNS.Ref<unknown>,
   ) {
     const [texto, setTexto] = React.useState(rascunhoGuardado?.texto ?? initialDraft);
+    const [nota, setNota] = React.useState(rascunhoGuardado?.outroModo?.texto ?? "");
     React.useImperativeHandle(ref, () => ({
       focus: () => {},
       guardarRascunho: () => ({
         texto, arquivos: [], legenda: null, modo: "reply", modoDosArquivos: "reply",
         mencoes: [], cursor: texto.length, sugestaoUsada: false,
+        outroModo: { texto: nota, mencoes: [] },
       }),
     }));
     return (
+      <>
+      <input data-testid="nota" value={nota} onChange={(e) => setNota(e.target.value)} />
       <textarea
         aria-label="Resposta"
         data-testid="composer"
@@ -105,6 +109,7 @@ vi.mock("@/components/inbox/Composer", async () => {
         value={texto}
         onChange={(e) => setTexto(e.target.value)}
       />
+      </>
     );
   });
   return { Composer };
@@ -144,6 +149,23 @@ describe("rascunho fica na conversa onde foi digitado (#5588)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Abrir B" }));
     await waitFor(() => expect(screen.getByTestId("composer")).toHaveAttribute("data-conversa", CONV_B));
     expect(screen.getByTestId("composer")).toHaveValue("Rascunho de B");
+  });
+
+  it("só com a nota interna guardada, ela fica na conversa dela e volta", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <InboxLayout initialSelectedId={CONV_A} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("composer")).toHaveAttribute("data-conversa", CONV_A));
+    fireEvent.change(screen.getByTestId("nota"), { target: { value: "segredo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Abrir B" }));
+    await waitFor(() => expect(screen.getByTestId("composer")).toHaveAttribute("data-conversa", CONV_B));
+    expect(screen.getByTestId("nota")).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Abrir A" }));
+    await waitFor(() => expect(screen.getByTestId("composer")).toHaveAttribute("data-conversa", CONV_A));
+    expect(screen.getByTestId("nota")).toHaveValue("segredo");
   });
 
   it("rascunho apagado à mão não volta ao reabrir a conversa", async () => {

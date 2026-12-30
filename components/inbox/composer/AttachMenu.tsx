@@ -13,6 +13,8 @@ import { FileText, ImageSquare, PencilSimple, Plus, Storefront, UserCircle } fro
 interface Props {
   disabled?: boolean;
   onPick: (file: File) => void;
+  /** O seletor de arquivo do aparelho vai abrir. */
+  onAbrirSeletor?: () => void;
   onPickContact?: () => void;
   onPickProduct?: () => void;
   /** Só no celular: no computador a opção mora ao lado do Enviar. */
@@ -29,7 +31,7 @@ interface Props {
 }
 
 /** Menu "+" do composer (padrão WhatsApp): Fotos e vídeos / Documento / Contato. */
-export function AttachMenu({ disabled, onPick, onPickContact, onPickProduct, onSemAssinatura, aceita, agendando = false, emGrade = false }: Props) {
+export function AttachMenu({ disabled, onPick, onAbrirSeletor, onPickContact, onPickProduct, onSemAssinatura, aceita, agendando = false, emGrade = false }: Props) {
   const t = useT();
   const imagem = aceita?.imagem ?? true;
   const video = !agendando && (aceita?.video ?? true);
@@ -55,7 +57,10 @@ export function AttachMenu({ disabled, onPick, onPickContact, onPickProduct, onS
           type="button"
           className={classeDoItem}
           disabled={emGrade && disabled}
-          onClick={() => mediaRef.current?.click()}
+          onClick={() => {
+            onAbrirSeletor?.();
+            mediaRef.current?.click();
+          }}
         >
           <ImageSquare size={18} weight="duotone" className="text-primary" aria-hidden />
           {rotuloDeMidia}
@@ -66,7 +71,10 @@ export function AttachMenu({ disabled, onPick, onPickContact, onPickProduct, onS
           type="button"
           className={classeDoItem}
           disabled={emGrade && disabled}
-          onClick={() => docRef.current?.click()}
+          onClick={() => {
+            onAbrirSeletor?.();
+            docRef.current?.click();
+          }}
         >
           <FileText size={18} weight="duotone" className="text-primary" aria-hidden />
           {t("Documento")}
