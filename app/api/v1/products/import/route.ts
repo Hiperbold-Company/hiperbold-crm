@@ -272,7 +272,6 @@ export async function POST(req: NextRequest): Promise<Response> {
     ...(p.custo_cents !== undefined ? { custo_cents: p.custo_cents } : {}),
     ...(p.marca !== undefined ? { marca: p.marca } : {}),
     ...(p.categoria !== undefined ? { categoria: p.categoria } : {}),
-    origem: "planilha",
   });
 
   /**
@@ -311,14 +310,17 @@ export async function POST(req: NextRequest): Promise<Response> {
     const existente = antigos.has(p.codigo);
     return {
       ...base(p),
-      ...(existente ? {} : { moeda }),
+      // Só a linha NOVA: trocar a `origem` do que já existe tiraria o produto do alcance da
+      // sincronização dele, que tentaria criá-lo de novo.
+      ...(existente ? {} : { moeda, origem: "planilha" }),
       // Sem a coluna de quantidade, o produto que já existe mantém o saldo: gravar o padrão
       // zeraria o estoque e devolveria produto esgotado à vitrine da IA (oficial 18802e54e6).
       ...(p.controla_estoque || !existente
         ? { controla_estoque: p.controla_estoque, quantidade: p.quantidade }
         : {}),
       ...(p.id ? { id: p.id } : {}),
-      ...(p.fotos ? { fotos: p.fotos } : {}),
+      // Sem origem: a sincronização vê que as fotos não são as dela e as repõe.
+      ...(p.fotos ? { fotos: p.fotos, fotos_origem: null } : {}),
     };
   });
 

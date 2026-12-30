@@ -23,6 +23,7 @@ import { getRequestPool } from "@/lib/agent-engine/db/request-pool";
 import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { recusarEscritaEmModoLeitura } from "@/lib/billing/assinatura/recusa-de-escrita";
 import { resumoDoPlano } from "@/lib/catalogo/feed";
 import { catalogoDoWhatsAppInstalado, catalogoDoWhatsAppLigado } from "@/lib/catalogo/modulo-do-whatsapp";
 import { chaveDaTravaDoWhatsApp, comTravaDaRodada } from "@/lib/catalogo/trava-da-rodada";
@@ -34,6 +35,7 @@ import {
   resolverAvisoDoWhatsApp,
 } from "@/lib/catalogo/whatsapp-rodada";
 import { traduzir } from "@/lib/i18n/dicionario";
+import type { Idioma } from "@/lib/i18n/idiomas";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -48,14 +50,30 @@ const MAXIMO_DE_FOTOS_POR_RODADA = 50;
 const PRAZO_DA_RODADA_MS = 75_000;
 const ERROS_NA_RESPOSTA = 20;
 
+/**
+ * Rodadas da tela ao mesmo tempo neste processo, somando todas as empresas: cada uma segura até 16 MB
+ * de catálogo, as fotos em andamento e uma conexão do pool.
+ */
+const MAXIMO_SIMULTANEAS = 3;
+let emCurso = 0;
+
 const corpoSchema = z.object({
   channel_session_id: z.string().uuid(),
   dry_run: z.boolean().default(true),
+  /** O `numero` que o "Conferir" devolveu: sem ele, trocar o número sincronizado é recusado. */
+  numero_conferido: z.string().max(40).optional(),
 });
 
 type Acesso =
   | { ok: false; resposta: Response }
-  | { ok: true; admin: ReturnType<typeof createAdminClient>; orgId: string; userId: string; t: (texto: string) => string };
+  | {
+      ok: true;
+      admin: ReturnType<typeof createAdminClient>;
+      orgId: string;
+      userId: string;
+      idioma: Idioma;
+      t: (texto: string) => string;
+    };
 
 /** As guardas do POST e do DELETE, na ordem: instalação, papel, empresa. */
 async function autorizar(requestId: string): Promise<Acesso> {
@@ -70,6 +88,7 @@ async function autorizar(requestId: string): Promise<Acesso> {
     admin,
     orgId: authz.org.orgId,
     userId: authz.user.id,
+    idioma: authz.user.idioma,
     t: (texto) => traduzir(texto, authz.user.idioma),
   };
 }
@@ -80,6 +99,28 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (supportDenied) return supportDenied;
   const acesso = await autorizar(requestId);
   if (!acesso.ok) return acesso.resposta;
+  // Antes do limite por hora: quem não entrou não gasta a cota.
+  if (emCurso >= MAXIMO_SIMULTANEAS) {
+    return fail(
+      "rate_limited",
+      acesso.t("Há muitas leituras de catálogo ao mesmo tempo. Tente de novo em instantes."),
+      429,
+      { requestId, headers: { "Retry-After": "15" } },
+    );
+  }
+  emCurso += 1;
+  try {
+    return await conferirOuSincronizar(req, requestId, acesso);
+  } finally {
+    emCurso -= 1;
+  }
+}
+
+async function conferirOuSincronizar(
+  req: NextRequest,
+  requestId: string,
+  acesso: Extract<Acesso, { ok: true }>,
+): Promise<Response> {
   const { admin, orgId, t } = acesso;
 
   const balde = await checkRateLimit(`catalog-whatsapp:${orgId}`, MAXIMO_POR_HORA, JANELA_SEGUNDOS);
@@ -102,17 +143,30 @@ export async function POST(req: NextRequest): Promise<Response> {
     });
   }
   const { channel_session_id: conexaoId, dry_run: soConferir } = parsed.data;
-  const contexto = { orgId, conexaoId, t, requestId, prazoFinal: Date.now() + PRAZO_DA_RODADA_MS };
+  if (!soConferir) {
+    const emLeitura = await recusarEscritaEmModoLeitura(orgId, requestId, acesso.idioma);
+    if (emLeitura) return emLeitura;
+  }
+  const contexto = {
+    orgId,
+    conexaoId,
+    soConferir,
+    numeroConferido: parsed.data.numero_conferido,
+    t,
+    requestId,
+    prazoFinal: Date.now() + PRAZO_DA_RODADA_MS,
+  };
   const recusar = (motivo: string) => fail("validation_failed", motivo, 422, { requestId });
 
   try {
     if (soConferir) {
       const preparo = await prepararRodada(admin, await lerFonteDoWhatsApp(admin, orgId), contexto);
       if (!preparo.ok) return recusar(preparo.motivo);
-      const { plano, troca, nomes } = preparo.rodada;
+      const { plano, troca, nomes, numero } = preparo.rodada;
       return ok(
         {
           aplicado: false,
+          numero,
           troca_de_numero: troca && plano.desativar.length > 0,
           resumo: resumoDoPlano(plano),
           recusa: plano.recusa,

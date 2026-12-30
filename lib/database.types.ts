@@ -6604,6 +6604,7 @@ export type Database = {
           created_at: string;
           falhas_seguidas: number;
           id: string;
+          numero_lido: string;
           organization_id: string;
           ultima_leitura_em: string | null;
           ultimo_erro: string | null;
@@ -6617,6 +6618,7 @@ export type Database = {
           created_at?: string;
           falhas_seguidas?: number;
           id?: string;
+          numero_lido: string;
           organization_id: string;
           ultima_leitura_em?: string | null;
           ultimo_erro?: string | null;
@@ -6629,6 +6631,7 @@ export type Database = {
           created_at?: string;
           falhas_seguidas?: number;
           id?: string;
+          numero_lido?: string;
           organization_id?: string;
           ultima_leitura_em?: string | null;
           ultimo_erro?: string | null;

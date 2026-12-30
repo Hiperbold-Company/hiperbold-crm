@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { MAXIMO_DE_ITENS } from "@/lib/catalogo/feed";
 import { lerCatalogoDoWhatsApp, MAXIMO_DE_PAGINAS, MOTIVO_DA_LEITURA } from "@/lib/catalogo/whatsapp-remoto";
 
 const TOKEN = "token-super-secreto";
@@ -65,6 +66,22 @@ describe("lerCatalogoDoWhatsApp", () => {
     const r = await lerCatalogoDoWhatsApp(creds, "5535900000000", { buscar });
     expect(r).toEqual({ ok: false, motivo: MOTIVO_DA_LEITURA.incompleto });
     expect(pedidos).toHaveLength(MAXIMO_DE_PAGINAS);
+  });
+
+  it("páginas que cabem uma a uma, mas passam de 16 MB somadas, derrubam a leitura", async () => {
+    const pesada = (i: number) => ({
+      response: { products: [{ id: `${i}`, description: "x".repeat(6 * 1024 * 1024) }], next: `p${i}` },
+    });
+    const { buscar, pedidos } = rede([1, 2, 3, 4].map(pesada));
+    const r = await lerCatalogoDoWhatsApp(creds, "5535900000000", { buscar });
+    expect(r).toEqual({ ok: false, motivo: MOTIVO_DA_LEITURA.grandeDemais });
+    expect(pedidos).toHaveLength(3);
+  });
+
+  it("produtos demais derrubam a leitura", async () => {
+    const ids = Array.from({ length: MAXIMO_DE_ITENS + 1 }, (_, i) => `${i}`);
+    const r = await lerCatalogoDoWhatsApp(creds, "5535900000000", { buscar: rede([pagina(ids)]).buscar });
+    expect(r).toEqual({ ok: false, motivo: MOTIVO_DA_LEITURA.grandeDemais });
   });
 
   it("sem número de telefone não chama ninguém", async () => {

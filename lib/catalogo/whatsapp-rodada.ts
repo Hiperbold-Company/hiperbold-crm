@@ -13,7 +13,7 @@ import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
 import { ORIGEM_DO_WHATSAPP } from "@/lib/catalogo/origem";
 import { lerProdutosDoFeed } from "@/lib/catalogo/produtos-do-feed";
 import type { RedeDoFeed } from "@/lib/catalogo/rede-do-feed";
-import { adaptarCatalogo } from "@/lib/catalogo/whatsapp-catalogo";
+import { adaptarCatalogo, mesmoNumero } from "@/lib/catalogo/whatsapp-catalogo";
 import { lerCatalogoDoWhatsApp, MOTIVO_DA_LEITURA } from "@/lib/catalogo/whatsapp-remoto";
 import { ARCHIVED_AT } from "@/lib/channels/archived";
 import { CHANNEL_PROVIDER_UAZAPI } from "@/lib/channels/capabilities";
@@ -39,15 +39,22 @@ import { logger } from "@/lib/logger";
 /** O `ref_kind` do aviso "o catálogo do WhatsApp não está sincronizando" na Central. */
 export const REF_DO_AVISO_DO_WHATSAPP = "catalog_whatsapp_source";
 
+/** Ids por consulta: a lista vai na URL do PostgREST. */
+const IDS_POR_VEZ = 100;
+const CODIGO_EM_USO = "já existe outro produto com este código no catálogo do CRM";
+
 export interface FonteDoWhatsApp {
   id: string;
   organization_id: string;
   channel_session_id: string;
+  /** Só dígitos: o número cujo catálogo está no CRM. */
+  numero_lido: string;
   ativo: boolean;
   falhas_seguidas: number;
+  ultimo_resumo: unknown;
 }
 
-const COLUNAS_DA_FONTE = "id,organization_id,channel_session_id,ativo,falhas_seguidas";
+const COLUNAS_DA_FONTE = "id,organization_id,channel_session_id,numero_lido,ativo,falhas_seguidas,ultimo_resumo";
 
 export async function lerFonteDoWhatsApp(admin: SupabaseClient, orgId: string): Promise<FonteDoWhatsApp | null> {
   const { data, error } = await admin
@@ -83,6 +90,13 @@ async function lerConexao(admin: SupabaseClient, orgId: string, id: string): Pro
 export interface PedidoDaRodada {
   orgId: string;
   conexaoId: string;
+  /** "Conferir": só mostra o que mudaria, inclusive numa troca de número. */
+  soConferir?: boolean;
+  /**
+   * O número que a pessoa viu no "Conferir". Trocar o número sincronizado só vale com ele: sem isto,
+   * a conexão reconectada em outro aparelho desativaria o catálogo sem ninguém ver.
+   */
+  numeroConferido?: string;
   t: (texto: string) => string;
   requestId: string;
   /** Epoch em ms: a leitura e as fotos juntas. */
@@ -94,6 +108,10 @@ export interface PedidoDaRodada {
 
 export interface RodadaPreparada {
   conexaoId: string;
+  /** Só dígitos. */
+  numero: string;
+  /** Os que falharam na rodada passada, para o fim da fila. */
+  porUltimo: ReadonlySet<string>;
   plano: PlanoDaRodada;
   /** Outro número (ou produtos do WhatsApp sem fonte registrada): os que não estão no catálogo novo saem. */
   troca: boolean;
@@ -114,13 +132,19 @@ export async function prepararRodada(
   const conexao = await lerConexao(admin, orgId, pedido.conexaoId);
   if (!conexao?.uazapi_instance_id) return { ok: false, motivo: t(MOTIVO_DA_LEITURA.semConexao) };
   if (conexao.status !== "WORKING") return { ok: false, motivo: t(MOTIVO_DA_LEITURA.desconectado) };
+  const numero = (conexao.phone_number ?? "").replace(/\D/g, "");
+  const outraConexao = fonte !== null && fonte.channel_session_id !== conexao.id;
+  const troca = fonte === null || outraConexao || !mesmoNumero(fonte.numero_lido, numero);
+  if (fonte && troca && numero !== "" && !pedido.soConferir && !mesmoNumero(pedido.numeroConferido ?? "", numero)) {
+    return { ok: false, motivo: t(outraConexao ? MOTIVO_DA_LEITURA.confiraATroca : MOTIVO_DA_LEITURA.numeroMudou) };
+  }
   const creds = await resolveUazapiCreds(admin, {
     organizationId: orgId,
     instanceId: conexao.uazapi_instance_id,
   });
   if (!creds) return { ok: false, motivo: t(MOTIVO_DA_LEITURA.desconectado) };
 
-  const leitura = await lerCatalogoDoWhatsApp(creds, conexao.phone_number ?? "", {
+  const leitura = await lerCatalogoDoWhatsApp(creds, numero, {
     sinal: AbortSignal.timeout(Math.max(0, pedido.prazoFinal - Date.now())),
     ...(pedido.buscar ? { buscar: pedido.buscar } : {}),
   });
@@ -130,7 +154,6 @@ export async function prepararRodada(
   if (!catalogo.ok) throw new Error(`catalogo_do_whatsapp_produtos: ${catalogo.erro}`);
   const moeda = await moedaDaOrganizacao(admin, orgId);
   const adaptado = adaptarCatalogo(leitura.produtos, { moeda, t });
-  const troca = fonte?.channel_session_id !== conexao.id;
   const plano = planejarRodada(adaptado.registros, {
     existentes: catalogo.produtos,
     origem: ORIGEM_DO_WHATSAPP,
@@ -139,10 +162,52 @@ export async function prepararRodada(
     moeda,
     t,
   });
+  await recusarCodigosEmUso(admin, orgId, plano, t);
   return {
     ok: true,
-    rodada: { conexaoId: conexao.id, plano, troca, moeda, urls: adaptado.urls, nomes: adaptado.nomes },
+    rodada: { conexaoId: conexao.id, numero, porUltimo: osQueFalharam(fonte), plano, troca, moeda, urls: adaptado.urls, nomes: adaptado.nomes },
   };
+}
+
+/** Os ids que a rodada passada gravou em `ultimo_resumo.por_ultimo`. */
+function osQueFalharam(fonte: FonteDoWhatsApp | null): ReadonlySet<string> {
+  const ids = (fonte?.ultimo_resumo as { por_ultimo?: unknown } | null)?.por_ultimo;
+  return new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : []);
+}
+
+/**
+ * O produto novo cujo código já é de outro produto da empresa (cadastrado à mão, pela planilha ou
+ * pelo feed) sai do plano ANTES do download: o banco o recusaria depois de baixar as fotos, em toda
+ * rodada. Muda o `plano` recebido.
+ */
+async function recusarCodigosEmUso(
+  admin: SupabaseClient,
+  orgId: string,
+  plano: PlanoDaRodada,
+  t: (texto: string) => string,
+): Promise<void> {
+  const emUso = new Set<string>();
+  for (let i = 0; i < plano.criar.length; i += IDS_POR_VEZ) {
+    const lote = plano.criar.slice(i, i + IDS_POR_VEZ);
+    for (const [coluna, valores] of [
+      ["codigo", lote.map((item) => item.codigo)],
+      ["id_externo", lote.map((item) => item.id_externo)],
+    ] as const) {
+      const { data, error } = await admin
+        .from("catalog_products")
+        .select("codigo,id_externo")
+        .eq("organization_id", orgId)
+        .in(coluna, valores);
+      if (error) throw new Error(`catalogo_do_whatsapp_codigos: ${error.message}`);
+      for (const linha of (data ?? []) as Record<string, string | null>[]) emUso.add(`${coluna}:${linha[coluna]}`);
+    }
+  }
+  if (emUso.size === 0) return;
+  plano.criar = plano.criar.filter((item) => {
+    if (!emUso.has(`codigo:${item.codigo}`) && !emUso.has(`id_externo:${item.id_externo}`)) return true;
+    plano.errosPorItem.push({ referencia: item.id_externo, motivo: t(CODIGO_EM_USO) });
+    return false;
+  });
 }
 
 export interface ResumoDaRodada {
@@ -166,12 +231,9 @@ export function errosPeloNome(erros: readonly ErroDoItem[], nomes: ReadonlyMap<s
   return erros.map((erro) => ({ nome: nomes.get(erro.referencia) ?? null, motivo: erro.motivo }));
 }
 
-/** Ids por consulta: a lista vai na URL do PostgREST. */
-const IDS_POR_VEZ = 100;
-
 function bancoDaEmpresa(admin: SupabaseClient, orgId: string, t: (texto: string) => string): BancoDoFeed {
   const motivo = (erro: { code?: string; message: string }): string => {
-    if (erro.code === "23505") return t("já existe outro produto com este código no catálogo do CRM");
+    if (erro.code === "23505") return t(CODIGO_EM_USO);
     logger.warn("[catalogo-do-whatsapp] produto não gravado", { organization_id: orgId, erro: erro.message });
     return t("não foi possível gravar este produto");
   };
@@ -181,13 +243,17 @@ function bancoDaEmpresa(admin: SupabaseClient, orgId: string, t: (texto: string)
       return error ? motivo(error) : null;
     },
     atualizar: async (id: string, campos: CamposDoUpdate) => {
-      const { error } = await admin
+      const { data, error } = await admin
         .from("catalog_products")
         .update(campos)
         .eq("id", id)
         .eq("organization_id", orgId)
-        .eq("origem", ORIGEM_DO_WHATSAPP);
-      return error ? motivo(error) : null;
+        .eq("origem", ORIGEM_DO_WHATSAPP)
+        .select("id");
+      if (error) return motivo(error);
+      // Apagado ou assumido por outra origem no meio da rodada: nada foi gravado, e dizer que deu
+      // certo apagaria do bucket fotos que a linha ainda usa.
+      return data.length > 0 ? null : t("este produto mudou durante a sincronização — a próxima leitura tenta de novo");
     },
     desativar: async (ids: readonly string[]) => {
       for (let i = 0; i < ids.length; i += IDS_POR_VEZ) {
@@ -228,7 +294,7 @@ export async function aplicarRodada(
     const { error } = await admin
       .from("catalog_whatsapp_sources")
       .upsert(
-        { organization_id: orgId, channel_session_id: rodada.conexaoId, ativo: true, falhas_seguidas: 0, ultimo_erro: null },
+        { organization_id: orgId, channel_session_id: rodada.conexaoId, numero_lido: rodada.numero, ativo: true, falhas_seguidas: 0, ultimo_erro: null },
         { onConflict: "organization_id" },
       );
     if (error) throw new Error(`catalogo_do_whatsapp_fonte: ${error.message}`);
@@ -242,6 +308,7 @@ export async function aplicarRodada(
     prazoFinal: opcoes.prazoFinal,
     maximoDeFotos: opcoes.maximoDeFotos,
     origem: ORIGEM_DO_WHATSAPP,
+    porUltimo: rodada.porUltimo,
     urlDaFoto: (identidade) => rodada.urls.get(identidade) ?? "",
     ...(opcoes.rede ? { rede: opcoes.rede } : {}),
   });
@@ -259,7 +326,8 @@ export async function aplicarRodada(
     .update({
       ativo: true,
       ultima_leitura_em: new Date().toISOString(),
-      ultimo_resumo: { ...resumo },
+      numero_lido: rodada.numero,
+      ultimo_resumo: { ...resumo, por_ultimo: aplicado.porUltimo },
       falhas_seguidas: 0,
       ultimo_erro: null,
     })

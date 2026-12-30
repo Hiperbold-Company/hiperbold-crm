@@ -33,6 +33,7 @@ const estado = vi.hoisted(() => ({
   leitura: vi.fn(),
   fotos: vi.fn(),
   audit: vi.fn(async (_entrada: unknown) => undefined),
+  emLeitura: false,
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => estado.banco }));
@@ -53,6 +54,7 @@ vi.mock("@/lib/ai/dispatcher/rate-limit", () => ({
   checkRateLimit: vi.fn(async (_b: string, limit: number) => ({ allowed: estado.limite, count: 1, limit })),
 }));
 vi.mock("@/lib/agent-engine/db/request-pool", () => ({ getRequestPool: () => poolDaTrava(estado.ocupadas) }));
+vi.mock("@/lib/billing/assinatura/modo-leitura", () => ({ contaEmModoLeitura: vi.fn(async () => estado.emLeitura) }));
 vi.mock("@/lib/audit", () => ({ audit: estado.audit }));
 vi.mock("@/lib/catalogo/whatsapp-remoto", async (original) => ({
   ...(await original<typeof Remoto>()),
@@ -60,6 +62,8 @@ vi.mock("@/lib/catalogo/whatsapp-remoto", async (original) => ({
 }));
 vi.mock("@/lib/catalogo/fotos-por-url", () => ({ guardarFotosPorUrl: estado.fotos }));
 vi.mock("@/lib/catalogo/fotos-no-bucket", () => ({ apagarDoBucket: vi.fn(async () => undefined) }));
+
+import { apagarDoBucket } from "@/lib/catalogo/fotos-no-bucket";
 
 import { DELETE, POST } from "./route";
 
@@ -79,11 +83,12 @@ async function pedir(corpo: unknown) {
   expect(texto).not.toContain(TOKEN);
   return { status: res.status, corpo: JSON.parse(texto) as { data?: Record<string, unknown>; error?: { message: string } } };
 }
-const sincronizar = (id = CONEXAO) => pedir({ channel_session_id: id, dry_run: false });
+const sincronizar = (id = CONEXAO, numero_conferido?: string) =>
+  pedir({ channel_session_id: id, dry_run: false, numero_conferido });
 
 beforeEach(() => {
   vi.clearAllMocks();
-  Object.assign(estado, { papel: true, instalado: true, suporteNegado: false, limite: true, banco: lojaEmMemoria() });
+  Object.assign(estado, { papel: true, instalado: true, suporteNegado: false, limite: true, emLeitura: false, banco: lojaEmMemoria() });
   estado.ocupadas.clear();
   estado.fotos.mockImplementation(async (p: { orgId: string; produtoId: string; urls: string[]; nomear: (u: string) => string }) => ({
     ok: true,
@@ -205,7 +210,16 @@ describe("sincronizar", () => {
     const antigos = Array.from({ length: 12 }, (_, i) => produtoGravado(`${50 + i}`));
     estado.banco = lojaEmMemoria({ produtos: antigos, fontes: [fonteGravada({ ativo: false })] });
     catalogo(produtoDoWhatsApp("1"));
-    expect((await sincronizar(SEGUNDA_CONEXAO)).corpo.data).toMatchObject({ resumo: { criados: 1, desativados: 12 } });
+    const antes = structuredClone(banco().tabelas);
+    const semConferir = await sincronizar(SEGUNDA_CONEXAO);
+    expect(semConferir.status).toBe(422);
+    expect(semConferir.corpo.error!.message).toContain("confira antes");
+    expect(banco().tabelas).toEqual(antes);
+
+    const { numero } = (await pedir({ channel_session_id: SEGUNDA_CONEXAO })).corpo.data!;
+    expect((await sincronizar(SEGUNDA_CONEXAO, numero as string)).corpo.data).toMatchObject({
+      resumo: { criados: 1, desativados: 12 },
+    });
     expect(produtos()).toHaveLength(13);
     expect(produtos().filter((p) => p.ativo).map((p) => p.id_externo)).toEqual(["1"]);
     expect(fonte()).toMatchObject({ channel_session_id: SEGUNDA_CONEXAO, ativo: true });
@@ -252,6 +266,111 @@ describe("sincronizar", () => {
     catalogo(produtoDoWhatsApp("1"));
     await sincronizar();
     expect(banco().tabelas.agent_inbox_items!.map((a) => a.status)).toEqual(["resolved", "open"]);
+  });
+});
+
+describe("a mesma conexão em outro número", () => {
+  const com = (numero_lido: string) => {
+    estado.banco = lojaEmMemoria({
+      produtos: Array.from({ length: 12 }, (_, i) => produtoGravado(`${50 + i}`)),
+      fontes: [fonteGravada({ numero_lido })],
+    });
+    banco().tabelas.channel_sessions![0]!.phone_number = "+5535999990000";
+    catalogo(produtoDoWhatsApp("1"));
+  };
+
+  it("exige conferir, e o número conferido tem de ser o de agora", async () => {
+    com("5535988880000");
+    const antes = structuredClone(banco().tabelas);
+    for (const conferido of [undefined, "5535988880000"]) {
+      const r = await sincronizar(CONEXAO, conferido);
+      expect(r.status).toBe(422);
+      expect(r.corpo.error!.message).toContain("o número desta conexão mudou");
+    }
+    expect(banco().tabelas).toEqual(antes);
+    const previa = (await pedir({ channel_session_id: CONEXAO })).corpo.data!;
+    expect(previa).toMatchObject({ numero: "5535999990000", troca_de_numero: true, recusa: null });
+    expect((await sincronizar(CONEXAO, "5535999990000")).status).toBe(200);
+    expect(fonte()).toMatchObject({ numero_lido: "5535999990000" });
+  });
+
+  it("com e sem o nono dígito é o mesmo número: não é troca, e a trava da metade vale", async () => {
+    com("553599990000");
+    const r = await sincronizar();
+    expect(r.status).toBe(422);
+    expect(r.corpo.error!.message).toContain("mais da metade");
+  });
+});
+
+describe("limites", () => {
+  it("a 4ª rodada ao mesmo tempo espera, e a vaga volta quando uma termina", async () => {
+    let soltar!: () => void;
+    const parada = new Promise<void>((r) => (soltar = r));
+    estado.leitura.mockImplementation(async () => {
+      await parada;
+      return { ok: true, produtos: [produtoDoWhatsApp("1")] };
+    });
+    const tres = [1, 2, 3].map(() => pedir({ channel_session_id: CONEXAO }));
+    await vi.waitFor(() => expect(estado.leitura).toHaveBeenCalledTimes(3));
+    const quarta = await pedir({ channel_session_id: CONEXAO });
+    expect(quarta.status).toBe(429);
+    expect(quarta.corpo.error!.message).toContain("em instantes");
+    soltar();
+    expect((await Promise.all(tres)).map((r) => r.status)).toEqual([200, 200, 200]);
+    expect((await pedir({ channel_session_id: CONEXAO })).status).toBe(200);
+  });
+
+  it("conta suspensa por falta de pagamento confere, mas não sincroniza", async () => {
+    estado.emLeitura = true;
+    catalogo(produtoDoWhatsApp("1"));
+    expect((await sincronizar()).status).toBe(402);
+    expect(produtos()).toEqual([]);
+    expect((await pedir({ channel_session_id: CONEXAO })).status).toBe(200);
+  });
+});
+
+describe("item que não dá certo", () => {
+  const comFotos = (id: string) =>
+    produtoDoWhatsApp(id, {
+      media: { images: Array.from({ length: 5 }, (_, f) => ({ id: `${id}-${f}`, original_image_url: `https://media.example/${id}/${f}` })) },
+    });
+
+  it("código já usado por outro produto é recusado sem baixar foto, já no Conferir", async () => {
+    estado.banco = lojaEmMemoria({ produtos: [produtoGravado("1", { id: "manual", origem: "manual", id_externo: null })] });
+    catalogo(comFotos("1"), comFotos("2"));
+    const previa = (await pedir({ channel_session_id: CONEXAO })).corpo.data!;
+    expect(previa).toMatchObject({ resumo: { criar: 1, erros: 1 }, erros: [{ nome: "Produto 1" }] });
+    expect((await sincronizar()).corpo.data).toMatchObject({ resumo: { criados: 1, erros: 1 } });
+    expect(estado.fotos).toHaveBeenCalledOnce();
+  });
+
+  it("quem falhou devolve as fotos ao orçamento e vai para o fim na rodada seguinte", async () => {
+    const quebrados = new Set(Array.from({ length: 10 }, (_, i) => `${10 + i}`));
+    estado.fotos.mockImplementation(async (p: { orgId: string; produtoId: string; urls: string[]; nomear: (u: string) => string }) =>
+      quebrados.has(p.urls[0]!.split("/")[3]!)
+        ? { ok: false, motivo: "não consegui baixar a foto" }
+        : { ok: true, caminhos: p.urls.map((u) => `${p.orgId}/${p.produtoId}/${p.nomear(u)}.jpg`) },
+    );
+    catalogo(...[...quebrados].map(comFotos), comFotos("90"));
+    expect((await sincronizar()).corpo.data).toMatchObject({ resumo: { criados: 1, erros: 10, adiados: 0 } });
+
+    catalogo(...[...quebrados].map(comFotos), comFotos("90"), comFotos("91"));
+    estado.fotos.mockClear();
+    await sincronizar();
+    expect(estado.fotos.mock.calls[0]![0].urls[0]).toContain("/91/");
+  });
+
+  it("produto que mudou de dono no meio da rodada conta como falha e guarda as fotos antigas", async () => {
+    estado.banco = lojaEmMemoria({ produtos: [produtoGravado("1", { fotos: ["antiga.jpg"], fotos_origem: ["whatsapp:x"] })], fontes: [fonteGravada()] });
+    catalogo(comFotos("1"));
+    estado.fotos.mockImplementation(async (p: { urls: string[] }) => {
+      produtos()[0]!.origem = "manual";
+      return { ok: true, caminhos: p.urls.map((_, i) => `nova-${i}.jpg`) };
+    });
+    const r = await sincronizar();
+    expect(r.corpo.data).toMatchObject({ resumo: { atualizados: 0, erros: 1 } });
+    expect(produtos()[0]!.fotos).toEqual(["antiga.jpg"]);
+    expect(vi.mocked(apagarDoBucket).mock.calls.flatMap((c) => c[2])).not.toContain("antiga.jpg");
   });
 });
 

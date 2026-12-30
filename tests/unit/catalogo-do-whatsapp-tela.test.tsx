@@ -16,6 +16,7 @@ const B: ConexaoNaTela = { id: "b", nome: "Filial", conectada: false };
 const LIGADA: FonteDoWhatsAppNaTela = {
   conexaoId: "a",
   ativo: true,
+  numeroMudou: false,
   ultimaLeitura: "30/12/2026 10:00",
   ultimaLeituraRelativa: "há 1 hora",
   resumo: { criados: 3, atualizados: 2, desativados: 1, erros: 0, adiados: 4 },
@@ -37,7 +38,7 @@ const conferir = () => el("conferir-catalogo-do-whatsapp") as HTMLButtonElement;
 const sincronizar = () => el("sincronizar-catalogo-do-whatsapp") as HTMLButtonElement;
 const numero = () => el("numero-do-catalogo-do-whatsapp") as HTMLSelectElement;
 const previa = (extra = {}) => ({
-  data: { resumo: { criar: 2, atualizar: 0, desativar: 0, inalterados: 0, erros: 0 }, recusa: null, troca_de_numero: false, erros: [], ...extra },
+  data: { numero: "5535900000000", resumo: { criar: 2, atualizar: 0, desativar: 0, inalterados: 0, erros: 0 }, recusa: null, troca_de_numero: false, erros: [], ...extra },
 });
 const volta = (criados: number, adiados: number) => ({
   data: { resumo: { criados, atualizados: 0, desativados: 0, erros: 0, adiados }, erros: [] },
@@ -70,6 +71,23 @@ describe("catálogo do WhatsApp na tela de Produtos", () => {
     expect(sincronizar().disabled).toBe(false);
     fireEvent.change(numero(), { target: { value: "b" } });
     expect(sincronizar().disabled).toBe(true);
+  });
+
+  it("a mesma conexão em outro número avisa, pede conferir e manda o número conferido", async () => {
+    estado.post.mockResolvedValueOnce(previa()).mockResolvedValueOnce(volta(2, 0));
+    montar({ fonte: { ...LIGADA, numeroMudou: true } });
+    expect(el("numero-mudou-do-catalogo-do-whatsapp")).toBeTruthy();
+    expect(sincronizar().disabled).toBe(true);
+    fireEvent.click(conferir());
+    await waitFor(() => expect(sincronizar().disabled).toBe(false));
+    fireEvent.click(sincronizar());
+    await waitFor(() => expect(estado.success).toHaveBeenCalled());
+    expect(estado.post.mock.calls[1]![1]).toMatchObject({ dry_run: false, numero_conferido: "5535900000000" });
+  });
+
+  it("diz que tirar de linha é ocultar no WhatsApp", () => {
+    montar();
+    expect(el("catalogo-do-whatsapp").textContent).toContain("oculte-o no WhatsApp");
   });
 
   it("leitura recusada mostra o motivo e não deixa sincronizar", async () => {

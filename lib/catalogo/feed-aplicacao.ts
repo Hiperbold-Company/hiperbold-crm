@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type { CamposDoProduto, PlanoDaRodada } from "@/lib/catalogo/feed";
+import type { CamposDoProduto, PlanoDaRodada, ProdutoParaAtualizar, ProdutoParaCriar } from "@/lib/catalogo/feed";
 import { caminhoJaGuardado, nomeDaFotoDoFeed } from "@/lib/catalogo/foto-do-feed";
 import { apagarDoBucket } from "@/lib/catalogo/fotos-no-bucket";
 import { guardarFotosPorUrl } from "@/lib/catalogo/fotos-por-url";
@@ -112,6 +112,8 @@ export interface ResultadoDaAplicacao {
   falhas: FalhaDaAplicacao[];
   /** Itens que não couberam no orçamento (tempo ou fotos): nada escrito, ficam para a próxima rodada. */
   adiados: string[];
+  /** Os que falharam ou o prazo interrompeu: quem chama os devolve em `ctx.porUltimo` na rodada seguinte. */
+  porUltimo: string[];
 }
 
 export interface ContextoDaAplicacao {
@@ -133,8 +135,19 @@ export interface ContextoDaAplicacao {
    * `fotos_origem` seguem a identidade.
    */
   urlDaFoto?: (identidade: string) => string;
+  /** Ids externos que ficam para o fim da fila (ver `ResultadoDaAplicacao.porUltimo`). */
+  porUltimo?: ReadonlySet<string>;
   /** Teste: troca a resolução e a rede das fotos. */
   rede?: RedeDoFeed;
+}
+
+/** A exceção que `guardarFotosPorUrl` não previu (bucket fora do ar) é recusa das fotos do item. */
+async function guardarSemLancar(pedido: Parameters<typeof guardarFotosPorUrl>[0]) {
+  try {
+    return await guardarFotosPorUrl(pedido);
+  } catch {
+    return { ok: false as const, motivo: pedido.t("não foi possível guardar as fotos deste produto") };
+  }
 }
 
 export async function aplicarPlano(
@@ -148,6 +161,7 @@ export async function aplicarPlano(
     desativados: [],
     falhas: [],
     adiados: [],
+    porUltimo: [],
   };
 
   const sinal =
@@ -179,7 +193,7 @@ export async function aplicarPlano(
   ): Promise<{ ok: true; caminhos: string[] } | { ok: false; motivo: string }> => {
     const novas = urls.filter((url) => caminhoJaGuardado(atuais, url) === null);
     const identidadePorUrl = new Map(novas.map((foto) => [ctx.urlDaFoto ? ctx.urlDaFoto(foto) : foto, foto]));
-    const guardadas = await guardarFotosPorUrl({
+    const guardadas = await guardarSemLancar({
       orgId: ctx.orgId,
       produtoId,
       urls: novas.map((foto) => (ctx.urlDaFoto ? ctx.urlDaFoto(foto) : foto)),
@@ -201,23 +215,44 @@ export async function aplicarPlano(
     };
   };
 
-  for (const item of plano.criar) {
+  /** A exceção do banco é do ITEM (ou da desativação), nunca da rodada. */
+  const semLancar = async (escrever: () => Promise<string | null>): Promise<string | null> => {
+    try {
+      return await escrever();
+    } catch {
+      return ctx.t("não foi possível gravar este produto");
+    }
+  };
+  /** O item falhou: as fotos que ele reservou voltam ao orçamento. */
+  const falhou = (referencia: string, fotos: number, motivo: string): void => {
+    fotosBaixadas -= fotos;
+    resultado.falhas.push({ referencia, motivo });
+    resultado.porUltimo.push(referencia);
+  };
+  /** Fotos que não vieram: com o prazo da rodada vencido, o item é adiado; senão, falhou. */
+  const semAsFotos = (referencia: string, fotos: number, motivo: string): void => {
+    if (ctx.prazoFinal === undefined || Date.now() < ctx.prazoFinal) return falhou(referencia, fotos, motivo);
+    resultado.adiados.push(referencia);
+    resultado.porUltimo.push(referencia);
+  };
+
+  const criarItem = async (item: ProdutoParaCriar): Promise<void> => {
     if (!cabe(item.fotos)) {
       resultado.adiados.push(item.id_externo);
-      continue;
+      return;
     }
     const id = randomUUID();
     let caminhos: string[] | undefined;
     if (item.fotos && item.fotos.length > 0) {
       const fotos = await guardarFotos(id, item.fotos);
       if (!fotos.ok) {
-        resultado.falhas.push({ referencia: item.id_externo, motivo: fotos.motivo });
-        continue;
+        semAsFotos(item.id_externo, item.fotos.length, fotos.motivo);
+        return;
       }
       caminhos = fotos.caminhos;
     }
 
-    const erro = await banco.criar({
+    const erro = await semLancar(() => banco.criar({
       id,
       organization_id: ctx.orgId,
       codigo: item.codigo,
@@ -232,7 +267,7 @@ export async function aplicarPlano(
       ...(caminhos && caminhos.length > 0 && item.fotos ? { fotos: caminhos, fotos_origem: [...item.fotos] } : {}),
       controla_estoque: item.quantidade !== null,
       ...(item.quantidade !== null ? { quantidade: item.quantidade } : {}),
-    });
+    }));
 
     if (erro !== null) {
       // Os arquivos já subiram e a linha não existe: sem esta limpeza, um código
@@ -240,16 +275,16 @@ export async function aplicarPlano(
       if (caminhos && caminhos.length > 0) {
         await apagarDoBucket(ctx.orgId, id, caminhos, ctx.requestId);
       }
-      resultado.falhas.push({ referencia: item.id_externo, motivo: erro });
-      continue;
+      falhou(item.id_externo, item.fotos?.length ?? 0, erro);
+      return;
     }
     resultado.criados.push(item.id_externo);
-  }
+  };
 
-  for (const item of plano.atualizar) {
+  const atualizarItem = async (item: ProdutoParaAtualizar): Promise<void> => {
     if (!cabe(item.campos.fotos)) {
       resultado.adiados.push(item.id_externo);
-      continue;
+      return;
     }
     const campos: CamposDoUpdate = {};
     if (item.campos.nome !== undefined) campos.nome = item.campos.nome;
@@ -265,8 +300,8 @@ export async function aplicarPlano(
     if (item.campos.fotos !== undefined) {
       const fotos = await guardarFotos(item.id, item.campos.fotos, item.fotosAnteriores);
       if (!fotos.ok) {
-        resultado.falhas.push({ referencia: item.id_externo, motivo: fotos.motivo });
-        continue;
+        semAsFotos(item.id_externo, item.campos.fotos.length, fotos.motivo);
+        return;
       }
       if (fotos.caminhos.length > 0) {
         novos = fotos.caminhos;
@@ -279,15 +314,15 @@ export async function aplicarPlano(
     // desfecho (`mudou`), e é aqui que ele vira escrita.
     const query: CamposDoUpdate = item.mudou.includes("ativo") ? { ...campos, ativo: true } : campos;
 
-    const erro = await banco.atualizar(item.id, query);
+    const erro = await semLancar(() => banco.atualizar(item.id, query));
     if (erro !== null) {
       // A linha continua apontando para as fotos antigas: só as que subiram AGORA
       // não são de ninguém. Os caminhos reaproveitados (#5604) seguem na linha e
       // não podem sair do bucket, senão o produto fica sem foto para sempre.
       const subiramAgora = novos.filter((caminho) => !(item.fotosAnteriores ?? []).includes(caminho));
       if (subiramAgora.length > 0) await apagarDoBucket(ctx.orgId, item.id, subiramAgora, ctx.requestId);
-      resultado.falhas.push({ referencia: item.id_externo, motivo: erro });
-      continue;
+      falhou(item.id_externo, item.campos.fotos?.length ?? 0, erro);
+      return;
     }
     // Só depois do update: antes dele, a linha ainda apontava para estes caminhos.
     if (novos.length > 0) {
@@ -295,11 +330,19 @@ export async function aplicarPlano(
       if (sairam.length > 0) await apagarDoBucket(ctx.orgId, item.id, sairam, ctx.requestId);
     }
     resultado.atualizados.push(item.id_externo);
+  };
+
+  // Quem falhou ou foi interrompido na rodada passada vai para o fim: um produto que falha sempre não
+  // gasta, rodada após rodada, o tempo e as fotos dos que vêm depois dele.
+  const vaiPorUltimo = (item: { id_externo: string }): boolean => ctx.porUltimo?.has(item.id_externo) === true;
+  for (const naVezDos of [false, true]) {
+    for (const item of plano.criar) if (vaiPorUltimo(item) === naVezDos) await criarItem(item);
+    for (const item of plano.atualizar) if (vaiPorUltimo(item) === naVezDos) await atualizarItem(item);
   }
 
   if (plano.desativar.length > 0) {
     const ids = plano.desativar.map((item) => item.id);
-    const erro = await banco.desativar(ids);
+    const erro = await semLancar(() => banco.desativar(ids));
     if (erro !== null) {
       for (const item of plano.desativar) {
         resultado.falhas.push({ referencia: item.id_externo, motivo: erro });

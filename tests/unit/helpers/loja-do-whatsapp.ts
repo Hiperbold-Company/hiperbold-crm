@@ -51,6 +51,7 @@ export function fonteGravada(extra: Linha = {}): Linha {
     id: `fonte-${organization_id}`,
     organization_id,
     channel_session_id: CONEXAO,
+    numero_lido: "5535900000000",
     ativo: true,
     ultima_leitura_em: null,
     ultimo_resumo: null,
@@ -106,6 +107,19 @@ export function lojaEmMemoria(tabelas: { produtos?: Linha[]; fontes?: Linha[]; a
           ? consulta.update(nova).eq("organization_id", nova.organization_id)
           : consulta.insert(fonteGravada(nova));
       };
+    }
+    if (nome === "catalog_products") {
+      // `onConflict: organization_id,codigo`, com as colunas que a linha trouxe.
+      consulta.upsert = ((linhas: Linha[]) => {
+        for (const nova of linhas) {
+          const atual = banco.tabelas[nome]!.find(
+            (l) => l.organization_id === nova.organization_id && l.codigo === nova.codigo,
+          );
+          if (atual) Object.assign(atual, nova);
+          else banco.tabelas[nome]!.push({ id: `linha-${String(nova.codigo)}`, ...nova });
+        }
+        return Promise.resolve({ data: null, error: null });
+      }) as never;
     }
     return consulta;
   };

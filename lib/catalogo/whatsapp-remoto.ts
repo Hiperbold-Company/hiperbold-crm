@@ -1,6 +1,7 @@
 import "server-only";
 
 import { fetchParaDestinoDaOrganizacao } from "@/lib/automation/destinos-internos-autorizados";
+import { MAXIMO_DE_ITENS } from "@/lib/catalogo/feed";
 import type { ProdutoDoWhatsApp } from "@/lib/catalogo/whatsapp-catalogo";
 import type { UazapiCredentials } from "@/lib/channels/uazapi/credentials";
 import { logger } from "@/lib/logger";
@@ -20,8 +21,10 @@ import { lerComTeto } from "@/lib/messaging/media/ler-com-teto";
  */
 
 /** ~10 a 50 produtos por página; o WhatsApp Business limita o catálogo a poucas centenas. */
-export const MAXIMO_DE_PAGINAS = 200;
+export const MAXIMO_DE_PAGINAS = 100;
 const TETO_DA_PAGINA_BYTES = 8 * 1024 * 1024;
+/** A leitura inteira: sem isto, muitas páginas no teto encheriam a memória do processo. */
+export const TETO_DA_LEITURA_BYTES = 16 * 1024 * 1024;
 const PRAZO_DA_PAGINA_MS = 30_000;
 
 /** Os motivos de falha da leitura: frases inteiras, traduzidas por quem mostra. */
@@ -29,6 +32,9 @@ export const MOTIVO_DA_LEITURA = {
   semResposta: "não consegui ler o catálogo no WhatsApp agora — tente de novo em alguns minutos",
   desconectado: "este número está desconectado — reconecte em Conexões e tente de novo",
   formato: "o WhatsApp respondeu o catálogo num formato inesperado — nada foi alterado",
+  grandeDemais: "o catálogo deste número é grande demais para ser lido — nada foi alterado",
+  numeroMudou: "o número desta conexão mudou — confira e sincronize de novo em Produtos",
+  confiraATroca: "este número é diferente do que está sincronizado — confira antes de sincronizar",
   incompleto: "a leitura do catálogo não terminou — nada foi alterado",
   semNumero: "esta conexão ainda não tem número de telefone — confira em Conexões",
   semConexao: "a conexão escolhida não existe mais — escolha outro número",
@@ -55,6 +61,7 @@ export async function lerCatalogoDoWhatsApp(
   const produtos: ProdutoDoWhatsApp[] = [];
   const paginasPedidas = new Set<string>();
   let after: string | undefined;
+  let bytesLidos = 0;
 
   for (let pagina = 1; pagina <= MAXIMO_DE_PAGINAS; pagina += 1) {
     const prazo = AbortSignal.timeout(PRAZO_DA_PAGINA_MS);
@@ -72,7 +79,7 @@ export async function lerCatalogoDoWhatsApp(
         const motivo = res.status === 401 ? MOTIVO_DA_LEITURA.desconectado : MOTIVO_DA_LEITURA.semResposta;
         return { ok: false, motivo };
       }
-      corpo = await lerComTeto(res, TETO_DA_PAGINA_BYTES);
+      corpo = await lerComTeto(res, Math.min(TETO_DA_PAGINA_BYTES, TETO_DA_LEITURA_BYTES - bytesLidos));
     } catch (erro) {
       // Só o TIPO do erro: a mensagem da rede pode citar o endereço do servidor.
       logger.warn("[catalogo-do-whatsapp] página não veio", {
@@ -82,9 +89,12 @@ export async function lerCatalogoDoWhatsApp(
       return { ok: false, motivo: MOTIVO_DA_LEITURA.semResposta };
     }
 
+    if (corpo === null) return { ok: false, motivo: MOTIVO_DA_LEITURA.grandeDemais };
+    bytesLidos += corpo.byteLength;
+
     let json: unknown = null;
     try {
-      json = corpo ? JSON.parse(corpo.toString("utf8")) : null;
+      json = JSON.parse(corpo.toString("utf8"));
     } catch {
       json = null;
     }
@@ -93,6 +103,7 @@ export async function lerCatalogoDoWhatsApp(
       return { ok: false, motivo: MOTIVO_DA_LEITURA.formato };
     }
     produtos.push(...resposta.products);
+    if (produtos.length > MAXIMO_DE_ITENS) return { ok: false, motivo: MOTIVO_DA_LEITURA.grandeDemais };
 
     const proxima = resposta.next;
     if (proxima === undefined || proxima === null || proxima === "") return { ok: true, produtos };
