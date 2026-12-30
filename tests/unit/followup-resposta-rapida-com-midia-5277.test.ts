@@ -323,6 +323,33 @@ describe("#5277 — Resposta rápida escolhida no passo (modo Modelo)", () => {
     expect(sleep).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["só a imagem", CAMINHO_IMAGEM, "image/png", "skipped", 1],
+    ["áudio, com o texto já entregue antes", CAMINHO_AUDIO, "audio/ogg", "sent", 2],
+  ])("o BANCO recusou o arquivo (%s): o passo não re-tenta", async (_n, caminho, mime, kind, envios) => {
+    const { d, send, completeFollowupTurn } = deps();
+    send.mockImplementation(async (e: Record<string, unknown>) =>
+      (e.media
+        ? { kind: "unavailable", reason: "arquivo_recusado_pelo_banco" }
+        : { kind: "sent", idempotencyKey: "k", messageId: "m" }) as never,
+    );
+    runBeforeSend.mockImplementationOnce((async (args: Record<string, unknown>) => ({
+      status: "sent",
+      outcome: await (args.send as (b: string) => Promise<unknown>)(args.body as string),
+      trace: [],
+    })) as never);
+    await criarHandler(d)(
+      job({ template_id: TEMPLATE }),
+      fakePool({
+        resposta: { texto: TEXTO, midias: [{ storage_path: caminho, media_mime: mime, media_size_bytes: 1 }] },
+        ultimoInboundHa: 2,
+      }),
+      { workerId: "w1" },
+    );
+    expect(send).toHaveBeenCalledTimes(envios);
+    expect(resultado(completeFollowupTurn).kind).toBe(kind);
+  });
+
   it("o arquivo sumiu do Storage: passo RECUSADO com motivo, sem envio — o texto não sai sozinho", async () => {
     const { d, send, completeFollowupTurn } = deps([]);
     await criarHandler(d)(

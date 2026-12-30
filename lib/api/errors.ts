@@ -169,6 +169,8 @@ export const ApiErrorCodes = {
   segredo_valor_exigido: "segredo_valor_exigido",
   segredo_valor_divergente: "segredo_valor_divergente",
   unprocessable_entity: "unprocessable_entity",
+  // 422 — o banco recusou a mensagem com arquivo (23514): nada foi gravado nem enviado, e repetir dá no mesmo.
+  media_recusada: "media_recusada",
   // 422, e é PRODUTO, não erro: o aviso do art. 12.º vale só para organizações
   // FORA do Brasil (decisão de 2026-10-16). A organização brasileira não recebe
   // "recusa parcial" — recebe a porta fechada, e a recebe ANTES de o e-mail

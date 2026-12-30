@@ -9,7 +9,12 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logger } from "@/lib/logger";
-import { isMediaPathOfOrg } from "@/lib/messaging/media/upload-validation";
+import { destinoDoMaterialParaEnvio } from "@/lib/materiais/materiais";
+import {
+  isMaterialMediaPathOwnedBy,
+  isMediaPathOfOrg,
+  PASTA_DOS_MATERIAIS_NO_ENVIO,
+} from "@/lib/messaging/media/upload-validation";
 
 import { MENSAGEM_REDIGIDA } from "./cascata";
 
@@ -124,6 +129,41 @@ export async function drainStorageRedactionQueue(
             attempts: nextAttempts,
             processed_at: new Date().toISOString(),
             error_message: "imagem_de_campanha_em_uso",
+          })
+          .eq("id", row.id);
+        stats.skipped++;
+        continue;
+      }
+    }
+
+    // A cópia do material da empresa ("Arquivos para enviar") também é uma só para todas as
+    // conversas: anonimizar quem a recebeu não a apaga enquanto ela for o arquivo ATUAL de um
+    // material que existe. Material excluído ou arquivo trocado: segue e apaga.
+    if (row.bucket === "whatsapp-media" && isMaterialMediaPathOwnedBy(row.object_path, row.organization_id)) {
+      const materialId = row.object_path
+        .slice(`${row.organization_id}/${PASTA_DOS_MATERIAIS_NO_ENVIO}/`.length)
+        .slice(0, 36); // o uuid; a forma acabou de ser conferida
+      const { data: materiais, error: erroMaterial } = await admin
+        .from("crm_materiais")
+        .select("storage_path")
+        .eq("organization_id", row.organization_id)
+        .eq("id", materialId)
+        .limit(1);
+      if (erroMaterial) {
+        logger.warn("[lgpd-redact-worker] não conferiu se o material da empresa está em uso; fica para a próxima", {
+          queue_id: row.id,
+        });
+        continue;
+      }
+      const atual = (materiais ?? [])[0] as { storage_path: string } | undefined;
+      if (atual && destinoDoMaterialParaEnvio(row.organization_id, materialId, atual.storage_path) === row.object_path) {
+        await admin
+          .from("storage_redaction_queue")
+          .update({
+            status: "skipped",
+            attempts: nextAttempts,
+            processed_at: new Date().toISOString(),
+            error_message: "material_da_empresa_em_uso",
           })
           .eq("id", row.id);
         stats.skipped++;

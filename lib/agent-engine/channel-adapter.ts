@@ -132,7 +132,11 @@ export type ChannelSendResult =
   | { kind: 'blocked'; idempotencyKey: string }
   /** o canal registrou a mensagem como falha (retry consome tentativa) */
   | { kind: 'failed'; idempotencyKey: string; messageId: string | null }
-  /** transporte/tool indisponível (transiente) — o job re-tenta com a MESMA key */
+  /**
+   * transporte/tool indisponível (transiente) — o job re-tenta com a MESMA key.
+   * Exceção: os `reason` com motivo próprio (`MOTIVO_*`: pessoa assumiu, retomada sem
+   * negócio, resposta obsoleta, arquivo recusado) são desfecho, e não se re-tenta.
+   */
   | { kind: 'unavailable'; reason: string };
 
 /** Saúde da sessão do número no canal (o "session health" do adapter). */

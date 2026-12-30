@@ -3,6 +3,7 @@ import { OrgNaoOperanteError } from "@/lib/organizacao/operante";
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Queryable } from "../../queue/queue";
+import { MOTIVO_ARQUIVO_RECUSADO } from "../../agent/motivo-arquivo-recusado";
 
 export type SendLedgerStatus = "requested" | "accepted" | "queued" | "vetoed" | "failed";
 export type SendOutcome =
@@ -326,9 +327,14 @@ export async function resultadoDoEnvioDoFollowup(
   org: string,
   job: string,
 ): Promise<{ kind: "sent" } | { kind: "skipped"; reason: string }> {
-  const { rows } = await db.query<{ status: string }>(
-    "select status from send_ledger where organization_id=$1 and job_id=$2",
+  const { rows: recibos } = await db.query<{ status: string; last_error?: string | null }>(
+    "select status,last_error from send_ledger where organization_id=$1 and job_id=$2",
     [org, job],
+  );
+  // O arquivo que o banco recusou nunca vai sair: não derruba o texto que saiu no lugar
+  // dele, e sozinho vale como passo sem envio (re-tentar só repetiria a recusa).
+  const rows = recibos.filter(
+    (r) => !(r.status === "failed" && r.last_error === MOTIVO_ARQUIVO_RECUSADO),
   );
   if (!rows.length)
     return {
