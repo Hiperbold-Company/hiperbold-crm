@@ -16,10 +16,16 @@ import type { DesfechoDoProduto } from "@/lib/schemas/envio-de-produtos";
 import type { Message } from "@/lib/types/messaging";
 
 /**
- * Depois disto nenhum produto NOVO começa; os que faltam voltam como `tempo`. Fica abaixo dos 60 s da
- * reserva de idempotência (`JANELA_DA_RESERVA_MS`), para a resposta existir antes de a chave vencer.
+ * O pedido inteiro cabe na reserva de idempotência (`JANELA_DA_RESERVA_MS`, 60 s): vencida a reserva,
+ * a mesma chave poderia rodar outra vez com esta ainda no canal.
+ *
+ * - `TETO_DO_ENVIO_MS`: depois disto nenhuma mensagem NOVA começa. A pausa do número conta antes de ser
+ *   dormida, e ela pode ser de minutos. Somado aos 30 s de um envio pela UAZAPI, dá 55 s.
+ * - `LIMITE_DA_RESPOSTA_MS`: nem todo canal tem prazo próprio, e a foto pela UAZAPI são duas chamadas de
+ *   30 s. Aqui a rota deixa de esperar a que está em voo e responde que ela pode ter chegado.
  */
-export const TETO_DO_ENVIO_MS = 40_000;
+export const TETO_DO_ENVIO_MS = 25_000;
+export const LIMITE_DA_RESPOSTA_MS = 55_000;
 
 export interface ProdutoParaEnvio {
   id: string;
@@ -30,15 +36,32 @@ export interface ProdutoParaEnvio {
 export interface MensagemDoProduto {
   texto: string;
   foto: FotoParaEnvio | null;
-  /** Posição da mensagem dentro do produto; com o id dele, identifica a mensagem. */
-  parte: number;
 }
 
-type Desfecho = { kind: "sent" | "queued" | "failed"; mensagem: string | null };
+/** `incerta`: o canal não confirmou, e a mensagem pode ter chegado ao cliente. */
+export type MensagemEnviada = Pick<Message, "status"> & { incerta?: boolean };
+
+type Desfecho = { kind: "sent" | "queued" | "failed"; incerta?: boolean; mensagem: string | null };
+
+const PRAZO_ESGOTADO = Symbol("prazo esgotado");
+
+/** A promessa, ou `PRAZO_ESGOTADO` se ela não terminar a tempo. Ela segue rodando sozinha. */
+async function comPrazo<T>(promessa: Promise<T>, ms: number): Promise<T | typeof PRAZO_ESGOTADO> {
+  let relogio: ReturnType<typeof setTimeout> | undefined;
+  const fim = new Promise<typeof PRAZO_ESGOTADO>((resolve) => {
+    relogio = setTimeout(() => resolve(PRAZO_ESGOTADO), Math.max(0, ms));
+  });
+  try {
+    return await Promise.race([promessa, fim]);
+  } finally {
+    clearTimeout(relogio);
+  }
+}
 
 /**
  * Id estável de cada mensagem: se o mesmo pedido rodar de novo (a reserva venceu, o processo caiu), o
- * handler acha a linha que já existe em vez de mandar outra.
+ * handler acha a linha que já existe em vez de mandar outra. `partes` leva o CONTEÚDO (o texto ou o
+ * arquivo da foto), e não a posição: se numa das vezes a capa não copiar, as posições mudam.
  */
 export function idDaMensagemDoProduto(partes: readonly (string | number)[]): string {
   const h = createHash("sha256").update(["produto", ...partes].join("\u001f")).digest("hex");
@@ -50,7 +73,7 @@ export async function enviarProdutos(
   produtos: readonly ProdutoParaEnvio[],
   deps: {
     prepararFotos: (produto: ProdutoParaEnvio) => Promise<{ fotos: FotoParaEnvio[]; tinha: number }>;
-    enviar: (produto: ProdutoParaEnvio, mensagem: MensagemDoProduto) => Promise<Pick<Message, "status">>;
+    enviar: (produto: ProdutoParaEnvio, mensagem: MensagemDoProduto) => Promise<MensagemEnviada>;
     limiteDaLegenda: number;
     pausa: () => number;
     sleep: (ms: number) => Promise<void>;
@@ -61,6 +84,9 @@ export async function enviarProdutos(
   const saida: DesfechoDoProduto[] = [];
   let algumaExiste = false;
   let parou: "interrompido" | "tempo" | null = null;
+  const passou = () => deps.agora() - inicio;
+  /** Dá para esperar `pausa` e ainda começar uma mensagem? */
+  const cabe = (pausa: number) => passou() + pausa < TETO_DO_ENVIO_MS;
 
   for (const produto of produtos) {
     const desfecho: DesfechoDoProduto = {
@@ -75,7 +101,8 @@ export async function enviarProdutos(
     };
     saida.push(desfecho);
 
-    if (!parou && deps.agora() - inicio >= TETO_DO_ENVIO_MS) parou = "tempo";
+    const pausa = algumaExiste ? deps.pausa() : 0;
+    if (!parou && !cabe(pausa)) parou = "tempo";
     if (parou) {
       desfecho.motivo = parou;
       continue;
@@ -83,7 +110,11 @@ export async function enviarProdutos(
 
     let fotos: FotoParaEnvio[] = [];
     try {
-      const preparadas = await deps.prepararFotos(produto);
+      const preparadas = await comPrazo(deps.prepararFotos(produto), LIMITE_DA_RESPOSTA_MS - passou());
+      if (preparadas === PRAZO_ESGOTADO) {
+        desfecho.motivo = parou = "tempo";
+        continue;
+      }
       fotos = preparadas.fotos;
       desfecho.fotos_previstas = preparadas.tinha;
     } catch (erro) {
@@ -92,39 +123,61 @@ export async function enviarProdutos(
       parou = "interrompido";
       continue;
     }
-    if (algumaExiste) await deps.sleep(deps.pausa());
+    // A cópia das fotos também gasta tempo: confere de novo antes de dormir.
+    if (!cabe(pausa)) {
+      desfecho.motivo = parou = "tempo";
+      continue;
+    }
+    if (pausa > 0) await deps.sleep(pausa);
 
-    let parte = 0;
+    let tentadas = 0;
     let sairam = 0;
     const enviarUma = async (texto: string, foto: FotoParaEnvio | null): Promise<Desfecho> => {
-      let status: string;
+      tentadas += 1;
+      let enviada: MensagemEnviada | typeof PRAZO_ESGOTADO;
       try {
-        ({ status } = await deps.enviar(produto, { texto, foto, parte: parte++ }));
+        enviada = await comPrazo(deps.enviar(produto, { texto, foto }), LIMITE_DA_RESPOSTA_MS - passou());
       } catch (erro) {
+        // Só o `ApiError` é recusa antes do canal. Qualquer outro erro pode ser de depois do envio.
+        if (!(erro instanceof ApiError)) return { kind: "failed", incerta: true, mensagem: null };
         if (!algumaExiste) throw erro;
-        return { kind: "failed", mensagem: erro instanceof ApiError ? erro.message : null };
+        return { kind: "failed", mensagem: erro.message };
       }
+      if (enviada === PRAZO_ESGOTADO) return { kind: "failed", incerta: true, mensagem: null };
       algumaExiste = true;
-      if (status === "failed") return { kind: "failed", mensagem: null };
+      const { status, incerta } = enviada;
+      if (status === "failed" || incerta) return { kind: "failed", incerta, mensagem: null };
       sairam += 1;
       if (foto) desfecho.fotos_enviadas += 1;
       if (status === "queued") desfecho.na_fila = true;
       return { kind: status === "queued" ? "queued" : "sent", mensagem: null };
     };
 
+    let proximaPausa = 0;
+    let faltouTempo = false;
     const ultimo = await enviarComFotos<Desfecho>(produto.texto, fotos, {
       enviarTexto: (texto) => enviarUma(texto, null),
       enviarFoto: (foto, legenda) => enviarUma(legenda, foto),
       sleep: deps.sleep,
-      jitter: deps.pausa,
+      jitter: () => proximaPausa,
+      // Consultado antes de cada pausa: a que não cabe no teto encerra as fotos sem dormir.
+      restantes: () => {
+        if (tentadas === 0) return 1;
+        proximaPausa = deps.pausa();
+        faltouTempo = !cabe(proximaPausa);
+        return faltouTempo ? 0 : 1;
+      },
       limiteDaLegenda: deps.limiteDaLegenda,
     });
 
     if (ultimo.kind === "failed") {
-      desfecho.situacao = sairam > 0 ? "parcial" : "nao_enviado";
+      desfecho.situacao = sairam > 0 ? "parcial" : ultimo.incerta ? "incerto" : "nao_enviado";
       desfecho.motivo = "falha";
       desfecho.mensagem = ultimo.mensagem;
       parou = "interrompido";
+    } else if (faltouTempo) {
+      desfecho.situacao = "parcial";
+      desfecho.motivo = parou = "tempo";
     } else {
       desfecho.situacao = "enviado";
     }
