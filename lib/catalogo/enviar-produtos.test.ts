@@ -68,7 +68,7 @@ describe("enviarProdutos", () => {
     await vi.advanceTimersByTimeAsync(LIMITE_DA_RESPOSTA_MS);
     expect(pronto).toHaveBeenCalled();
     expect(LIMITE_DA_RESPOSTA_MS).toBeLessThan(JANELA_DA_RESERVA_MS);
-    // 30 s é o prazo de um envio pela UAZAPI.
+    // 30 s é o prazo de um envio pela API não oficial.
     expect(TETO_DO_ENVIO_MS + 30_000).toBeLessThanOrEqual(LIMITE_DA_RESPOSTA_MS);
     expect((await envio).map((p) => p.situacao)).toEqual(["incerto", "nao_enviado", "nao_enviado"]);
   });

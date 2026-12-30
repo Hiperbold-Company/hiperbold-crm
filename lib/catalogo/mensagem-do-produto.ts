@@ -1,3 +1,4 @@
+import { ORIGEM_DO_WHATSAPP } from "@/lib/catalogo/origem";
 import { precoParaCentavos, type Produto } from "@/lib/schemas/produtos";
 
 const MOEDA_VALIDA = /^[A-Z]{3}$/;
@@ -17,9 +18,6 @@ export function formatarPrecoProduto(
     maximumFractionDigits: 2,
   }).format(precoCents / 100);
 }
-
-/** `catalog_products.origem` de quem veio do catálogo do WhatsApp Business da loja. */
-export const ORIGEM_WHATSAPP = "whatsapp";
 
 /** O corte da descrição nas demais origens. A do WhatsApp vai inteira. */
 const TETO_DA_DESCRICAO = 280;
@@ -79,7 +77,7 @@ export function montarMensagemDoProduto(
   locale: string,
   t: (texto: string) => string = (texto) => texto,
 ): string {
-  const doWhatsApp = produto.origem === ORIGEM_WHATSAPP;
+  const doWhatsApp = produto.origem === ORIGEM_DO_WHATSAPP;
   const qtd = Math.max(1, Math.floor(quantidade));
   const unitario = formatarPrecoProduto(produto.preco_cents, produto.moeda, locale);
   const descricao = produto.descricao?.trim() ?? "";

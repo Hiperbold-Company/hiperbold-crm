@@ -14,10 +14,12 @@ import { ORIGEM_DO_WHATSAPP } from "@/lib/catalogo/origem";
 import { lerProdutosDoFeed } from "@/lib/catalogo/produtos-do-feed";
 import type { RedeDoFeed } from "@/lib/catalogo/rede-do-feed";
 import { adaptarCatalogo, mesmoNumero } from "@/lib/catalogo/whatsapp-catalogo";
-import { lerCatalogoDoWhatsApp, MOTIVO_DA_LEITURA } from "@/lib/catalogo/whatsapp-remoto";
-import { ARCHIVED_AT } from "@/lib/channels/archived";
-import { CHANNEL_PROVIDER_UAZAPI } from "@/lib/channels/capabilities";
-import { resolveUazapiCreds } from "@/lib/channels/uazapi/credentials";
+import {
+  conexaoQueLeCatalogo,
+  credenciaisDoCatalogo,
+  lerCatalogoDoWhatsApp,
+  MOTIVO_DA_LEITURA,
+} from "@/lib/channels/catalogo-do-whatsapp";
 import { logger } from "@/lib/logger";
 
 /**
@@ -66,27 +68,6 @@ export async function lerFonteDoWhatsApp(admin: SupabaseClient, orgId: string): 
   return (data as FonteDoWhatsApp | null) ?? null;
 }
 
-interface Conexao {
-  id: string;
-  status: string | null;
-  phone_number: string | null;
-  uazapi_instance_id: string | null;
-}
-
-/** A conexão desta empresa, deste canal e não arquivada — ou `null`. */
-async function lerConexao(admin: SupabaseClient, orgId: string, id: string): Promise<Conexao | null> {
-  const { data, error } = await admin
-    .from("channel_sessions")
-    .select("id,status,phone_number,uazapi_instance_id")
-    .eq("id", id)
-    .eq("organization_id", orgId)
-    .eq("provider", CHANNEL_PROVIDER_UAZAPI)
-    .is(ARCHIVED_AT, null)
-    .maybeSingle();
-  if (error) throw new Error(`catalogo_do_whatsapp_conexao: ${error.message}`);
-  return (data as Conexao | null) ?? null;
-}
-
 export interface PedidoDaRodada {
   orgId: string;
   conexaoId: string;
@@ -112,6 +93,8 @@ export interface RodadaPreparada {
   numero: string;
   /** Os que falharam na rodada passada, para o fim da fila. */
   porUltimo: ReadonlySet<string>;
+  /** O que a rodada passada gravou, para somar as voltas de um mesmo "Sincronizar agora". */
+  resumoAnterior: Pick<ResumoDaRodada, "criados" | "atualizados" | "desativados"> | null;
   plano: PlanoDaRodada;
   /** Outro número (ou produtos do WhatsApp sem fonte registrada): os que não estão no catálogo novo saem. */
   troca: boolean;
@@ -129,8 +112,8 @@ export async function prepararRodada(
   pedido: PedidoDaRodada,
 ): Promise<Preparo> {
   const { orgId, t } = pedido;
-  const conexao = await lerConexao(admin, orgId, pedido.conexaoId);
-  if (!conexao?.uazapi_instance_id) return { ok: false, motivo: t(MOTIVO_DA_LEITURA.semConexao) };
+  const conexao = await conexaoQueLeCatalogo(admin, orgId, pedido.conexaoId);
+  if (!conexao) return { ok: false, motivo: t(MOTIVO_DA_LEITURA.semConexao) };
   if (conexao.status !== "WORKING") return { ok: false, motivo: t(MOTIVO_DA_LEITURA.desconectado) };
   const numero = (conexao.phone_number ?? "").replace(/\D/g, "");
   const outraConexao = fonte !== null && fonte.channel_session_id !== conexao.id;
@@ -138,10 +121,7 @@ export async function prepararRodada(
   if (fonte && troca && numero !== "" && !pedido.soConferir && !mesmoNumero(pedido.numeroConferido ?? "", numero)) {
     return { ok: false, motivo: t(outraConexao ? MOTIVO_DA_LEITURA.confiraATroca : MOTIVO_DA_LEITURA.numeroMudou) };
   }
-  const creds = await resolveUazapiCreds(admin, {
-    organizationId: orgId,
-    instanceId: conexao.uazapi_instance_id,
-  });
+  const creds = await credenciaisDoCatalogo(admin, orgId, conexao);
   if (!creds) return { ok: false, motivo: t(MOTIVO_DA_LEITURA.desconectado) };
 
   const leitura = await lerCatalogoDoWhatsApp(creds, numero, {
@@ -165,7 +145,7 @@ export async function prepararRodada(
   await recusarCodigosEmUso(admin, orgId, plano, t);
   return {
     ok: true,
-    rodada: { conexaoId: conexao.id, numero, porUltimo: osQueFalharam(fonte), plano, troca, moeda, urls: adaptado.urls, nomes: adaptado.nomes },
+    rodada: { conexaoId: conexao.id, numero, porUltimo: osQueFalharam(fonte), resumoAnterior: contagensGravadas(fonte), plano, troca, moeda, urls: adaptado.urls, nomes: adaptado.nomes },
   };
 }
 
@@ -173,6 +153,13 @@ export async function prepararRodada(
 function osQueFalharam(fonte: FonteDoWhatsApp | null): ReadonlySet<string> {
   const ids = (fonte?.ultimo_resumo as { por_ultimo?: unknown } | null)?.por_ultimo;
   return new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : []);
+}
+
+function contagensGravadas(fonte: FonteDoWhatsApp | null): RodadaPreparada["resumoAnterior"] {
+  const gravado = fonte?.ultimo_resumo as Record<string, unknown> | null | undefined;
+  if (!gravado) return null;
+  const numero = (chave: string) => (typeof gravado[chave] === "number" ? (gravado[chave] as number) : 0);
+  return { criados: numero("criados"), atualizados: numero("atualizados"), desativados: numero("desativados") };
 }
 
 /**
@@ -277,7 +264,11 @@ function bancoDaEmpresa(admin: SupabaseClient, orgId: string, t: (texto: string)
 export async function aplicarRodada(
   admin: SupabaseClient,
   rodada: RodadaPreparada,
-  opcoes: Pick<PedidoDaRodada, "orgId" | "t" | "requestId" | "prazoFinal" | "rede"> & { maximoDeFotos: number },
+  opcoes: Pick<PedidoDaRodada, "orgId" | "t" | "requestId" | "prazoFinal" | "rede"> & {
+    maximoDeFotos: number;
+    /** Outra volta do mesmo "Sincronizar agora": sem somar, a tela diria "2 novos" depois de criar 12. */
+    continuacao?: boolean;
+  },
 ): Promise<{ resumo: ResumoDaRodada; erros: ErroDoProduto[] }> {
   const { orgId, t } = opcoes;
   const banco = bancoDaEmpresa(admin, orgId, t);
@@ -321,13 +312,20 @@ export async function aplicarRodada(
     erros: plano.errosPorItem.length + aplicado.falhas.length,
     adiados: aplicado.adiados.length,
   };
+  const anterior = opcoes.continuacao === true && !rodada.troca ? rodada.resumoAnterior : null;
   const { error } = await admin
     .from("catalog_whatsapp_sources")
     .update({
       ativo: true,
       ultima_leitura_em: new Date().toISOString(),
       numero_lido: rodada.numero,
-      ultimo_resumo: { ...resumo, por_ultimo: aplicado.porUltimo },
+      ultimo_resumo: {
+        ...resumo,
+        criados: resumo.criados + (anterior?.criados ?? 0),
+        atualizados: resumo.atualizados + (anterior?.atualizados ?? 0),
+        desativados: resumo.desativados + (anterior?.desativados ?? 0),
+        por_ultimo: aplicado.porUltimo,
+      },
       falhas_seguidas: 0,
       ultimo_erro: null,
     })

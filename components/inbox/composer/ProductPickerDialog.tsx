@@ -8,8 +8,8 @@ import {
   calcularNovoValorNegocio,
   formatarPrecoProduto,
   montarMensagemDoProduto,
-  ORIGEM_WHATSAPP,
 } from "@/lib/catalogo/mensagem-do-produto";
+import { ORIGEM_DO_WHATSAPP } from "@/lib/catalogo/origem";
 import {
   MAXIMO_DE_PRODUTOS_POR_ENVIO,
   type DesfechoDoProduto,
@@ -373,7 +373,7 @@ export function ProductPickerDialog({
                   const marcado = selecionados.some((p) => p.id === produto.id);
                   // O código de quem veio do WhatsApp é um número interno, sem uso para quem atende.
                   const detalhes = [
-                    produto.origem === ORIGEM_WHATSAPP ? null : produto.codigo,
+                    produto.origem === ORIGEM_DO_WHATSAPP ? null : produto.codigo,
                     produto.marca,
                     produto.controla_estoque ? `${produto.quantidade} ${t("em estoque")}` : null,
                   ].filter(Boolean);
@@ -393,8 +393,12 @@ export function ProductPickerDialog({
                       <div className="min-w-0 flex-1">
                         <p className="line-clamp-2 text-sm font-medium break-words">{produto.nome}</p>
                         <p className="text-muted-foreground truncate text-xs">{detalhes.join(" · ")}</p>
+                        {/* No celular o preço desce: ao lado, ele deixava o nome cortado. */}
+                        <p className="text-sm font-semibold tabular-nums sm:hidden">
+                          {formatarPrecoProduto(produto.preco_cents, produto.moeda, locale)}
+                        </p>
                       </div>
-                      <span className="shrink-0 text-sm font-semibold tabular-nums">
+                      <span className="shrink-0 max-sm:hidden text-sm font-semibold tabular-nums">
                         {formatarPrecoProduto(produto.preco_cents, produto.moeda, locale)}
                       </span>
                       <CheckCircle
@@ -460,7 +464,7 @@ export function ProductPickerDialog({
                       disabled={sending}
                       onClick={() => alternar(p)}
                       aria-label={t("Tirar {nome}").replace("{nome}", () => p.nome)}
-                      className="shrink-0 rounded-sm p-0.5 hover:bg-muted"
+                      className="shrink-0 rounded-sm p-0.5 hover:bg-muted max-md:flex max-md:size-9 max-md:items-center max-md:justify-center"
                     >
                       <X size={12} aria-hidden />
                     </button>
@@ -481,7 +485,7 @@ export function ProductPickerDialog({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-7 w-7 p-0"
+                    className="h-7 w-7 p-0 max-md:size-11"
                     onClick={() => setQuantidade((q) => Math.max(1, q - 1))}
                     aria-label={t("Diminuir quantidade")}
                   >
@@ -500,7 +504,7 @@ export function ProductPickerDialog({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-7 w-7 p-0"
+                    className="h-7 w-7 p-0 max-md:size-11"
                     onClick={() => setQuantidade((q) => q + 1)}
                     aria-label={t("Aumentar quantidade")}
                   >
@@ -526,7 +530,7 @@ export function ProductPickerDialog({
                         aria-pressed={fotos === opcao}
                         onClick={() => setFotos(opcao)}
                         className={cn(
-                          "rounded-md border px-2 py-0.5",
+                          "rounded-md border px-2 py-0.5 max-md:min-h-11 max-md:px-3",
                           fotos === opcao
                             ? "border-primary bg-primary/10 font-medium text-primary"
                             : "text-muted-foreground",
@@ -546,7 +550,7 @@ export function ProductPickerDialog({
 
               {negocioVisivel && novoValorCents !== null && (
                 <div className="space-y-1.5 border-t pt-2">
-                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium max-md:min-h-11">
                     <input
                       type="checkbox"
                       checked={atualizarNegocio}

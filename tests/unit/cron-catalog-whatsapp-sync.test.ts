@@ -6,7 +6,7 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type * as Remoto from "@/lib/catalogo/whatsapp-remoto";
+import type * as Remoto from "@/lib/channels/catalogo-do-whatsapp";
 import type { BancoEmMemoria } from "@/tests/helpers/banco-em-memoria";
 import {
   CONEXAO_DA_OUTRA,
@@ -35,7 +35,7 @@ vi.mock("@/lib/cron/piso-ocioso", () => ({ recursoOcioso: vi.fn(async () => esta
 vi.mock("@/lib/instalacao/modulos", () => ({ moduloLigado: vi.fn(async () => estado.instalado) }));
 vi.mock("@/lib/agent-engine/db/request-pool", () => ({ getRequestPool: () => poolDaTrava(estado.ocupadas) }));
 vi.mock("@/lib/audit", () => ({ audit: estado.audit }));
-vi.mock("@/lib/catalogo/whatsapp-remoto", async (original) => ({
+vi.mock("@/lib/channels/catalogo-do-whatsapp", async (original) => ({
   ...(await original<typeof Remoto>()),
   lerCatalogoDoWhatsApp: estado.leitura,
 }));

@@ -1,12 +1,12 @@
 /**
  * POST/DELETE /api/v1/products/whatsapp-catalog — a rota inteira sobre um banco em memória que
  * aplica os filtros. De fora ficam só as fronteiras: a sessão, a leitura do WhatsApp (provada em
- * `lib/catalogo/whatsapp-remoto.test.ts`), o download das fotos, o Redis e a trava do Postgres.
+ * `lib/channels/catalogo-do-whatsapp.test.ts`), o download das fotos, o Redis e a trava do Postgres.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type * as Remoto from "@/lib/catalogo/whatsapp-remoto";
+import type * as Remoto from "@/lib/channels/catalogo-do-whatsapp";
 import type { BancoEmMemoria } from "@/tests/helpers/banco-em-memoria";
 import {
   CONEXAO,
@@ -56,7 +56,7 @@ vi.mock("@/lib/ai/dispatcher/rate-limit", () => ({
 vi.mock("@/lib/agent-engine/db/request-pool", () => ({ getRequestPool: () => poolDaTrava(estado.ocupadas) }));
 vi.mock("@/lib/billing/assinatura/modo-leitura", () => ({ contaEmModoLeitura: vi.fn(async () => estado.emLeitura) }));
 vi.mock("@/lib/audit", () => ({ audit: estado.audit }));
-vi.mock("@/lib/catalogo/whatsapp-remoto", async (original) => ({
+vi.mock("@/lib/channels/catalogo-do-whatsapp", async (original) => ({
   ...(await original<typeof Remoto>()),
   lerCatalogoDoWhatsApp: estado.leitura,
 }));
@@ -250,7 +250,12 @@ describe("sincronizar", () => {
     );
     catalogo(...itens);
     expect((await sincronizar()).corpo.data).toMatchObject({ resumo: { criados: 10, adiados: 2 } });
-    expect((await sincronizar()).corpo.data).toMatchObject({ resumo: { criados: 2, adiados: 0, inalterados: 10 } });
+    const segunda = await pedir({ channel_session_id: CONEXAO, dry_run: false, continuacao: true });
+    expect(segunda.corpo.data).toMatchObject({ resumo: { criados: 2, adiados: 0, inalterados: 10 } });
+    // O que fica na tela é a sincronização inteira, e a leitura seguinte recomeça a conta.
+    expect(fonte()!.ultimo_resumo).toMatchObject({ criados: 12, adiados: 0 });
+    await sincronizar();
+    expect(fonte()!.ultimo_resumo).toMatchObject({ criados: 0, inalterados: 12 });
   });
 
   it("com o cron no meio de uma rodada: 409 e nada muda", async () => {

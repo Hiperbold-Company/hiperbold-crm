@@ -1,9 +1,13 @@
 import "server-only";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 import { fetchParaDestinoDaOrganizacao } from "@/lib/automation/destinos-internos-autorizados";
 import { MAXIMO_DE_ITENS } from "@/lib/catalogo/feed";
 import type { ProdutoDoWhatsApp } from "@/lib/catalogo/whatsapp-catalogo";
-import type { UazapiCredentials } from "@/lib/channels/uazapi/credentials";
+import { ARCHIVED_AT } from "@/lib/channels/archived";
+import { CHANNEL_PROVIDER_UAZAPI } from "@/lib/channels/capabilities";
+import { resolveUazapiCreds, type UazapiCredentials } from "@/lib/channels/uazapi/credentials";
 import { logger } from "@/lib/logger";
 import { lerComTeto } from "@/lib/messaging/media/ler-com-teto";
 
@@ -39,6 +43,35 @@ export const MOTIVO_DA_LEITURA = {
   semNumero: "esta conexão ainda não tem número de telefone — confira em Conexões",
   semConexao: "a conexão escolhida não existe mais — escolha outro número",
 } as const;
+
+export interface ConexaoDoCatalogo {
+  id: string;
+  status: string | null;
+  phone_number: string | null;
+  uazapi_instance_id: string;
+}
+
+/** A conexão desta empresa, não arquivada e por um canal que lê o catálogo — ou `null`. */
+export async function conexaoQueLeCatalogo(
+  admin: SupabaseClient,
+  orgId: string,
+  id: string,
+): Promise<ConexaoDoCatalogo | null> {
+  const { data, error } = await admin
+    .from("channel_sessions")
+    .select("id,status,phone_number,uazapi_instance_id")
+    .eq("id", id)
+    .eq("organization_id", orgId)
+    .eq("provider", CHANNEL_PROVIDER_UAZAPI)
+    .is(ARCHIVED_AT, null)
+    .maybeSingle();
+  if (error) throw new Error(`catalogo_do_whatsapp_conexao: ${error.message}`);
+  const linha = data as (Omit<ConexaoDoCatalogo, "uazapi_instance_id"> & { uazapi_instance_id: string | null }) | null;
+  return linha?.uazapi_instance_id ? { ...linha, uazapi_instance_id: linha.uazapi_instance_id } : null;
+}
+
+export const credenciaisDoCatalogo = (admin: SupabaseClient, orgId: string, conexao: ConexaoDoCatalogo) =>
+  resolveUazapiCreds(admin, { organizationId: orgId, instanceId: conexao.uazapi_instance_id });
 
 export type LeituraDoCatalogo = { ok: true; produtos: ProdutoDoWhatsApp[] } | { ok: false; motivo: string };
 

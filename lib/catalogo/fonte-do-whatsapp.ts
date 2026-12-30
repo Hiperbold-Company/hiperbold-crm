@@ -31,7 +31,8 @@ export function conexaoNaTela(linha: {
   phone_number: string | null;
   status: string | null;
 }): ConexaoNaTela {
-  const nome = [linha.display_name?.trim(), linha.phone_number?.trim()].filter(Boolean).join(" · ");
+  // Número sem apelido já chega com o telefone no nome: o `Set` evita mostrá-lo duas vezes.
+  const nome = [...new Set([linha.display_name?.trim(), linha.phone_number?.trim()])].filter(Boolean).join(" · ");
   return { id: linha.id, nome: nome || "WhatsApp", conectada: linha.status === "WORKING" };
 }
 

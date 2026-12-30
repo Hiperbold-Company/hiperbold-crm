@@ -103,7 +103,7 @@ export function CatalogoDoWhatsApp({
       for (let volta = 1; ; volta += 1) {
         const { data } = await apiClient.post<{ data: Volta }>(
           ROTA,
-          { channel_session_id: conexaoId, dry_run: false, numero_conferido: numeroConferido },
+          { channel_session_id: conexaoId, dry_run: false, numero_conferido: numeroConferido, continuacao: volta > 1 },
           { timeoutMs: PRAZO_MS, maxAttempts: 1 },
         );
         const { criados, atualizados, adiados } = data.resumo;

@@ -104,7 +104,7 @@ describe("catálogo do WhatsApp na tela de Produtos", () => {
     montar({ fonte: LIGADA });
     fireEvent.click(sincronizar());
     await waitFor(() => expect(estado.success).toHaveBeenCalled());
-    expect(estado.post).toHaveBeenCalledTimes(2);
+    expect(estado.post.mock.calls.map((c) => (c[1] as { continuacao: boolean }).continuacao)).toEqual([false, true]);
     expect(estado.refresh).toHaveBeenCalledOnce();
   });
 

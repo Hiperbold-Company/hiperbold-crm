@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MAXIMO_DE_ITENS } from "@/lib/catalogo/feed";
-import { lerCatalogoDoWhatsApp, MAXIMO_DE_PAGINAS, MOTIVO_DA_LEITURA } from "@/lib/catalogo/whatsapp-remoto";
+import { lerCatalogoDoWhatsApp, MAXIMO_DE_PAGINAS, MOTIVO_DA_LEITURA } from "@/lib/channels/catalogo-do-whatsapp";
 
 const TOKEN = "token-super-secreto";
 const creds = { instanceId: "i", baseUrl: "https://servidor.example", token: TOKEN };

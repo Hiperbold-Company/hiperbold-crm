@@ -23,7 +23,7 @@ import { resolverPermissoes } from "@/lib/permissoes/resolver";
 import { sendMessageSchema } from "@/lib/schemas";
 import type { ResultadoDoEnvioDeProdutos } from "@/lib/schemas/envio-de-produtos";
 
-import { POST } from "./route";
+import { POST } from "@/app/api/v1/conversations/[id]/produtos/route";
 
 const ORG = "aaaaaaaa-0000-4000-8000-000000000001";
 const OUTRA_ORG = "aaaaaaaa-0000-4000-8000-000000000002";

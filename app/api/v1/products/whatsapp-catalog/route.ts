@@ -62,6 +62,8 @@ const corpoSchema = z.object({
   dry_run: z.boolean().default(true),
   /** O `numero` que o "Conferir" devolveu: sem ele, trocar o número sincronizado é recusado. */
   numero_conferido: z.string().max(40).optional(),
+  /** Da segunda volta em diante do mesmo "Sincronizar agora": o resumo gravado soma as voltas. */
+  continuacao: z.boolean().default(false),
 });
 
 type Acesso =
@@ -186,6 +188,7 @@ async function conferirOuSincronizar(
         const { resumo, erros } = await aplicarRodada(admin, preparo.rodada, {
           ...contexto,
           maximoDeFotos: MAXIMO_DE_FOTOS_POR_RODADA,
+          continuacao: parsed.data.continuacao,
         });
         await audit({
           organizationId: orgId,

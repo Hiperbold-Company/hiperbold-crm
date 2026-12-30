@@ -20,9 +20,9 @@ import type { Message } from "@/lib/types/messaging";
  * a mesma chave poderia rodar outra vez com esta ainda no canal.
  *
  * - `TETO_DO_ENVIO_MS`: depois disto nenhuma mensagem NOVA começa. A pausa do número conta antes de ser
- *   dormida, e ela pode ser de minutos. Somado aos 30 s de um envio pela UAZAPI, dá 55 s.
- * - `LIMITE_DA_RESPOSTA_MS`: nem todo canal tem prazo próprio, e a foto pela UAZAPI são duas chamadas de
- *   30 s. Aqui a rota deixa de esperar a que está em voo e responde que ela pode ter chegado.
+ *   dormida, e ela pode ser de minutos. Somado aos 30 s de um envio pela API não oficial, dá 55 s.
+ * - `LIMITE_DA_RESPOSTA_MS`: nem todo canal tem prazo próprio, e a foto pela API não oficial são duas
+ *   chamadas de 30 s. Aqui a rota deixa de esperar a que está em voo e responde que ela pode ter chegado.
  */
 export const TETO_DO_ENVIO_MS = 25_000;
 export const LIMITE_DA_RESPOSTA_MS = 55_000;
