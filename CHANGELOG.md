@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.37.2] — 2026-12-30
+
+### Corrigido
+
+- **A IA volta a conseguir mandar os arquivos de "Arquivos para enviar"** Quando a IA tentava mandar um arquivo cadastrado em "Arquivos para enviar", o envio era recusado e o cliente ficava sem resposta nenhuma. Agora o arquivo chega ao cliente. E, se algum arquivo for recusado por outro motivo, a IA responde em texto na mesma hora, sem dizer que mandou o arquivo. Além disso, apagar os dados de um contato não apaga mais o arquivo da empresa que ele recebeu enquanto esse arquivo estiver em uso. Não é preciso mudar nada para atualizar.
+
 ## [2.37.1] — 2026-12-30
 
 ### Corrigido
@@ -16533,7 +16539,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.37.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.37.2...HEAD
+[2.37.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.37.1...v2.37.2
 [2.37.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.37.0...v2.37.1
 [2.37.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.36.2...v2.37.0
 [2.36.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.36.1...v2.36.2
