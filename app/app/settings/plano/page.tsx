@@ -273,6 +273,7 @@ export default async function PlanoEUsoPage() {
       ]
     : [];
   const semPlano = !!(assinatura.contrato && contratoSemPlano(assinatura.contrato));
+  const liberadoAte = acessoLiberadoAte(assinatura, bloqueio);
   const podeComprarNaTela =
     souAdminDaOrganizacao &&
     !!chavesAsaas &&
@@ -341,14 +342,16 @@ export default async function PlanoEUsoPage() {
               assinatura.contrato && !assinatura.leituraFalhou
                 ? semPlano
                   ? null
-                  : rotuloDoEstadoDaAssinatura(assinatura.contrato.status, t)
+                  : liberadoAte
+                    ? t("Pagamento pendente")
+                    : rotuloDoEstadoDaAssinatura(assinatura.contrato.status, t)
                 : null
             }
             tomDoEstado={
-              (assinatura.contrato && ESTADO_DA_ASSINATURA_VARIANT[assinatura.contrato.status]) || "neutral"
+              liberadoAte ? "warning" : (assinatura.contrato && ESTADO_DA_ASSINATURA_VARIANT[assinatura.contrato.status]) || "neutral"
             }
             renovaEm={
-              assinatura.contrato?.currentPeriodEnd && !semPlano
+              assinatura.contrato?.currentPeriodEnd && !semPlano && !liberadoAte
                 ? ultimoDiaDoPeriodo(assinatura.contrato.currentPeriodEnd).toLocaleDateString(tagDoIdioma, {
                     timeZone: FUSO_SP,
                   })
@@ -375,7 +378,13 @@ export default async function PlanoEUsoPage() {
         </>
       )}
 
-      <CartaoDaAssinatura ra={ra} assinatura={assinatura} t={t} tagDoIdioma={tagDoIdioma} />
+      <CartaoDaAssinatura
+        ra={ra}
+        assinatura={assinatura}
+        liberadoAte={liberadoAte}
+        t={t}
+        tagDoIdioma={tagDoIdioma}
+      />
 
       {provedor === "stripe" && (
         <Card data-testid="assinatura-pela-stripe" data-rd-ajustes={ra("cartao-do-plano")}>
@@ -492,6 +501,17 @@ const ESTADO_DA_ASSINATURA_VARIANT: Record<string, "success" | "info" | "warning
 };
 
 /**
+ * Assinatura `suspensa` com prazo extra correndo (`bloqueio_a_partir_de` no futuro): nada está travado
+ * ainda, e "Suspensa" sozinho dizia o contrário. Devolve até quando o acesso segue liberado, ou `null`.
+ * A organização sem plano não entra: ela não deve pagamento nenhum.
+ */
+function acessoLiberadoAte(assinatura: ResultadoEstadoDaAssinatura, bloqueio: EstadoDoBloqueio): string | null {
+  const contrato = assinatura.contrato;
+  if (contrato?.status !== "suspensa" || contratoSemPlano(contrato)) return null;
+  return bloqueio.emCarencia && !assinatura.modoLeituraValendo ? bloqueio.carenciaAte : null;
+}
+
+/**
  * O que PARA e o que CONTINUA no modo leitura (decisão 5 da fase F4): texto
  * fixo, na mesma ordem do comentário da migração 0908, parte 2. Nunca traz
  * valor nem dado de pagamento (mesma régua dos avisos da Central,
@@ -500,11 +520,14 @@ const ESTADO_DA_ASSINATURA_VARIANT: Record<string, "success" | "info" | "warning
 function CartaoDaAssinatura({
   ra,
   assinatura,
+  liberadoAte,
   t,
   tagDoIdioma,
 }: {
   ra: MarcaDosAjustes;
   assinatura: ResultadoEstadoDaAssinatura;
+  /** Ver `acessoLiberadoAte`. */
+  liberadoAte: string | null;
   t: (texto: string) => string;
   tagDoIdioma: string;
 }) {
@@ -530,9 +553,21 @@ function CartaoDaAssinatura({
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-center gap-3">
-          <Badge variant={ESTADO_DA_ASSINATURA_VARIANT[contrato.status] ?? "neutral"}>
-            {semPlano ? t("Sem plano") : rotuloDoEstadoDaAssinatura(contrato.status, t)}
+          <Badge variant={liberadoAte ? "warning" : (ESTADO_DA_ASSINATURA_VARIANT[contrato.status] ?? "neutral")}>
+            {semPlano
+              ? t("Sem plano")
+              : liberadoAte
+                ? t("Pagamento pendente")
+                : rotuloDoEstadoDaAssinatura(contrato.status, t)}
           </Badge>
+          {liberadoAte && (
+            <span className="text-sm text-muted-foreground">
+              {t("Acesso liberado até")}{" "}
+              <span className="font-medium text-text">
+                {new Date(liberadoAte).toLocaleDateString(tagDoIdioma, { timeZone: FUSO_SP })}
+              </span>
+            </span>
+          )}
           {contrato.status === "avaliacao" && contrato.currentPeriodEnd && (
             <span className="text-sm text-muted-foreground">
               {t("até")}{" "}
@@ -553,7 +588,7 @@ function CartaoDaAssinatura({
 
         {contrato.currentPeriodEnd && (
           <p className="text-sm text-muted-foreground">
-            {t("Próximo vencimento")}:{" "}
+            {liberadoAte ? t("Venceu em") : t("Próximo vencimento")}:{" "}
             <span className="font-medium text-text">
               {ultimoDiaDoPeriodo(contrato.currentPeriodEnd).toLocaleDateString(tagDoIdioma, {
                 timeZone: FUSO_SP,
@@ -800,7 +835,7 @@ function BannerDoBloqueio({
       <div className="rounded-md border border-warning/30 bg-warning-bg p-3 text-sm text-warning-fg">
         {t("O bloqueio do plano está em carência até")}{" "}
         <span className="font-medium">
-          {new Date(bloqueio.carenciaAte).toLocaleDateString(tagDoIdioma)}
+          {new Date(bloqueio.carenciaAte).toLocaleDateString(tagDoIdioma, { timeZone: FUSO_SP })}
         </span>
         . {t("Depois dessa data, os itens no teto impedem criar ou reativar mais.")}
       </div>
