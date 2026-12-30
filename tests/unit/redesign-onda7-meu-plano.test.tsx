@@ -16,6 +16,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const redesign = vi.hoisted(() => ({ ligado: false }));
 const asaas = vi.hoisted(() => ({ compra: true }));
+/** O contrato e o prazo extra que os casos da assinatura suspensa trocam. */
+const cobranca = vi.hoisted(() => ({
+  status: "ativa",
+  comPeriodo: true,
+  carenciaAte: null as string | null,
+  emCarencia: false,
+  modoLeitura: false,
+}));
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...r }: { href: string; children: ReactNode }) => (
@@ -78,8 +86,8 @@ vi.mock("@/lib/billing/planos/plano-da-organizacao", () => ({
 vi.mock("@/lib/billing/planos/estado-do-bloqueio", () => ({
   estadoDoBloqueio: async () => ({
     vale: false,
-    emCarencia: false,
-    carenciaAte: null,
+    emCarencia: cobranca.emCarencia,
+    carenciaAte: cobranca.carenciaAte,
     itensNoTeto: [],
     leituraFalhou: false,
   }),
@@ -88,12 +96,12 @@ vi.mock("@/lib/billing/assinatura/estado-da-assinatura", async (original) => ({
   ...(await original<typeof EstadoDaAssinatura>()),
   estadoDaAssinatura: async () => ({
     leituraFalhou: false,
-    modoLeituraValendo: false,
+    modoLeituraValendo: cobranca.modoLeitura,
     contrato: {
-      status: "ativa",
-      cycle: "anual",
+      status: cobranca.status,
+      cycle: cobranca.comPeriodo ? "anual" : null,
       currentPeriodStart: "2026-06-12T03:00:00.000Z",
-      currentPeriodEnd: "2026-12-13T02:59:59.000Z",
+      currentPeriodEnd: cobranca.comPeriodo ? "2026-12-13T02:59:59.000Z" : null,
       cancelAtPeriodEnd: false,
       dataPrevistaDaSuspensao: null,
     },
@@ -128,6 +136,13 @@ async function montar(ligado: boolean) {
 
 beforeEach(() => {
   asaas.compra = true;
+  Object.assign(cobranca, {
+    status: "ativa",
+    comPeriodo: true,
+    carenciaAte: null,
+    emCarencia: false,
+    modoLeitura: false,
+  });
 });
 afterEach(cleanup);
 
@@ -196,5 +211,35 @@ describe("Meu plano — onda 7", () => {
     expect(within(detalhes).getByText("O que o plano inclui")).toBeTruthy();
     expect(within(detalhes).getByText("Tokens de IA")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Assinar um plano" })).toBeTruthy();
+  });
+});
+
+describe("Meu plano — assinatura suspensa com prazo extra", () => {
+  // 05/01/2027 23:59:59 em Brasília: em UTC já é dia 06.
+  const PRAZO = "2027-01-06T02:59:59+00:00";
+
+  it.each([false, true])("prazo correndo (redesign %s): pagamento pendente e a data, nunca 'Suspensa'", async (ligado) => {
+    Object.assign(cobranca, { status: "suspensa", carenciaAte: PRAZO, emCarencia: true });
+    const { container } = await montar(ligado);
+    expect(screen.getAllByText("Pagamento pendente")).toHaveLength(ligado ? 2 : 1);
+    expect(container.textContent).toContain("Acesso liberado até 05/01/2027");
+    expect(container.textContent).toContain("Venceu em");
+    expect(container.textContent).not.toContain("Suspensa");
+    expect(container.textContent).not.toContain("renova em");
+    expect(container.textContent).not.toContain("06/01/2027");
+  });
+
+  it("prazo vencido: volta a dizer 'Suspensa' e não promete acesso", async () => {
+    Object.assign(cobranca, { status: "suspensa", carenciaAte: PRAZO, emCarencia: false, modoLeitura: true });
+    const { container } = await montar(false);
+    expect(screen.getByText("Suspensa")).toBeTruthy();
+    expect(container.textContent).not.toContain("Acesso liberado até");
+  });
+
+  it("quem nunca assinou continua 'Sem plano'", async () => {
+    Object.assign(cobranca, { status: "suspensa", comPeriodo: false, carenciaAte: PRAZO, emCarencia: true });
+    const { container } = await montar(false);
+    expect(screen.getByText("Sem plano")).toBeTruthy();
+    expect(container.textContent).not.toContain("Pagamento pendente");
   });
 });

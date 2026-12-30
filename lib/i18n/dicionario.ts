@@ -23862,6 +23862,8 @@ export const DICIONARIO: Traducoes = {
   "Salvar régua": { es: "Guardar reglas" },
   "Régua salva.": { es: "Reglas guardadas." },
   "Próximo vencimento": { es: "Próximo vencimiento" },
+  "Venceu em": { es: "Venció el" },
+  "Acesso liberado até": { es: "Acceso habilitado hasta" },
   "Última leitura": { es: "Última lectura" },
   "Em atraso desde": { es: "Atrasada desde" },
   "Copiar link de pagamento": { es: "Copiar enlace de pago" },
