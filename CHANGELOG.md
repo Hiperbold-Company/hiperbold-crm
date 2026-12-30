@@ -8,6 +8,24 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.38.0] — 2026-12-30
+
+### Adicionado
+
+- **O catálogo do WhatsApp Business aparece sozinho em Produtos** A loja que já cadastra os produtos no WhatsApp Business não precisa mais cadastrar tudo de novo no CRM. Em **Produtos**, a seção **Catálogo do WhatsApp** lê o catálogo do número conectado por QR code e traz nome, preço, descrição e até 5 fotos de cada produto.
+
+  - **Conferir** mostra quantos produtos entram, mudam ou saem, sem alterar nada. **Sincronizar agora** aplica. Depois disso, o CRM relê o catálogo sozinho, de hora em hora.
+  - Produto que sai do WhatsApp fica desativado no CRM, nunca é apagado. Se a leitura falhar ou vier pela metade, nada muda, e depois de três falhas seguidas aparece um aviso na Central.
+  - Nome, preço, descrição e fotos desses produtos devem ser mudados no WhatsApp: a sincronização repõe os dados de lá. Para tirar um produto de linha, oculte-o no WhatsApp.
+  - Se a conexão passar para outro número, o CRM para de sincronizar e pede para conferir antes.
+  - As fotos trocadas na tela, pela API ou pela planilha em produto que vem do WhatsApp ou do catálogo por feed voltam às da origem na leitura seguinte.
+
+  A função vem desligada. Quem administra o servidor instala o módulo "Catálogo do WhatsApp" em Módulos, e um gerente da empresa escolhe o número em Produtos.
+
+- **Envie produtos do catálogo com foto na conversa** No botão "Produto do catálogo", o cliente agora recebe a foto do produto com o nome, o preço e a descrição, e não só o texto. Dá para escolher até 10 produtos de uma vez: cada um vai em uma mensagem, com a foto da capa. Com um produto só, você escolhe entre a capa e todas as fotos.
+
+  A lista mostra a miniatura de cada produto e tem o botão "Carregar mais", então catálogos com mais de 50 produtos aparecem por inteiro. Se alguma mensagem não sair, a tela mostra o que chegou ao cliente e o que faltou, e só oferece enviar o que faltou. Não é preciso mudar nada para atualizar.
+
 ## [2.37.2] — 2026-12-30
 
 ### Corrigido
@@ -16539,7 +16557,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.37.2...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.38.0...HEAD
+[2.38.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.37.2...v2.38.0
 [2.37.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.37.1...v2.37.2
 [2.37.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.37.0...v2.37.1
 [2.37.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.36.2...v2.37.0
