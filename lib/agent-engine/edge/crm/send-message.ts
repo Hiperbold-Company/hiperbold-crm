@@ -42,6 +42,7 @@ import { cancelJob, rescheduleJob, type JobRow } from '../../queue/queue';
 import { cancelPendingCronsForLead } from '../../cron/scheduler';
 import { CrmTransportError, type CrmEdgeConfig } from './mcp-client';
 import { iaVetadaNoEnvio, isLeadInHandoff } from '../../agent/human-handoff';
+import { MOTIVO_ARQUIVO_RECUSADO } from '../../agent/motivo-arquivo-recusado';
 import { encerrarRetidas, envioPerdeuONegocio } from '@/lib/atendimento/negocio-da-retomada';
 import type { TipoDeMidiaComLegenda } from '@/lib/messaging/media/midia-com-legenda';
 import type { OutboundInteractive } from '@/lib/channels/types';
@@ -100,6 +101,18 @@ async function vetarSeUmaPessoaAssumiu(
           })
         : false;
   if (vetado) throw new PessoaAssumiuNoEnvioError();
+}
+
+/**
+ * O banco recusou a mensagem com arquivo: nada foi gravado nem enviado e repetir dá no
+ * mesmo. A linha do ledger já ficou `failed`; o adapter devolve `unavailable` com
+ * `MOTIVO_ARQUIVO_RECUSADO`.
+ */
+export class ArquivoRecusadoNoEnvioError extends Error {
+  constructor() {
+    super('o banco recusou a mensagem com arquivo — nada foi enviado');
+    this.name = 'ArquivoRecusadoNoEnvioError';
+  }
 }
 
 /** O negócio da retomada fechou (ou mudou de contato) enquanto a IA escrevia. */
@@ -485,6 +498,10 @@ export async function sendTurnMessage(
       if (err instanceof ApiError && err.status === 404) {
         await touchLedgerError(db, input.tenantId, idempotencyKey, 'conversa não encontrada');
         throw new SendToolError('envio recusado: conversa não encontrada');
+      }
+      if (err instanceof ApiError && err.code === 'media_recusada') {
+        await pgSendLedger(db).update(input.tenantId, idempotencyKey, 'failed', null, MOTIVO_ARQUIVO_RECUSADO);
+        throw new ArquivoRecusadoNoEnvioError();
       }
       // Qualquer outra falha (Supabase fora, erro interno do handler): transiente —
       // o ledger fica 'requested' e o replay reconcilia pela key.

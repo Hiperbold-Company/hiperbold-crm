@@ -1402,6 +1402,35 @@ export async function sendMessageHandler(
       created = travada as unknown as typeof created;
     }
   }
+  // O banco recusou a mensagem COM ARQUIVO (23514, `fn_messages_media_path_da_conversa`):
+  // é permanente, e a resposta não leva o texto cru do banco. Num replay a linha pode já
+  // existir (o gatilho roda antes da chave primária): aí não dá para dizer que nada foi
+  // criado, e o desfecho segue o erro interno de sempre.
+  if (insErr?.code === "23514" && (input.media_storage_path || input.media_url)) {
+    const { data: jaExistia, error: erroAoConferir } = ctx.internalMessageId
+      ? await escrita
+          .from("messages")
+          .select("id")
+          .eq("organization_id", c.organization_id)
+          .eq("id", ctx.internalMessageId)
+          .maybeSingle()
+      : { data: null, error: null };
+    const nadaFoiCriado = !jaExistia && !erroAoConferir;
+    logger.warn("messages.send.media_recusada_pelo_banco", {
+      organization_id: c.organization_id,
+      conversation_id: c.id,
+      type: input.type,
+      permanente: nadaFoiCriado,
+      request_id: ctx.requestId,
+    });
+    throw new ApiError(
+      nadaFoiCriado ? 422 : 500,
+      nadaFoiCriado ? "media_recusada" : "internal_error",
+      undefined,
+      ctx.requestId,
+      traduzir("Não foi possível enviar o arquivo.", ctx.idioma ?? "pt-BR"),
+    );
+  }
   if (insErr || !created) {
     throw new ApiError(
       500,

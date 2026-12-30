@@ -78,6 +78,7 @@ import {
   type LeadCheckpointRow,
 } from './inbound-turn';
 import { isLeadInHandoff } from './human-handoff';
+import { MOTIVO_ARQUIVO_RECUSADO } from './motivo-arquivo-recusado';
 import { MOTIVO_PESSOA_ASSUMIU_A_CONVERSA } from './motivo-pessoa-assumiu';
 import { AgendaPuladoError, MOTIVO_DO_PULO, decidirNoEnvio } from '@/lib/agenda/escolha-no-envio';
 import { escolhaDoFluxoPg } from '@/lib/agenda/escolha-no-envio-leitura';
@@ -798,6 +799,10 @@ type EnvioFixoDesfecho =
   | { kind: "sent" }
   | { kind: "deferred"; until: Date; reason: string }
   | { kind: "skipped"; reason?: string };
+
+/** O banco recusou o arquivo do passo de texto fixo: o fluxo segue, sem re-tentar. */
+export const MOTIVO_DO_ARQUIVO_RECUSADO =
+  'O arquivo deste passo não pôde ser enviado, e a mensagem não saiu. Revise o arquivo do passo.';
 
 /**
  * O que a inscrição diz quando a janela de 24 h do canal oficial barrou o passo
@@ -1676,6 +1681,7 @@ async function sendFixedOutbound(
               : null;
           const dormir = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
           let ultimo: Awaited<ReturnType<typeof channel.send>> | undefined;
+          let aceita: typeof ultimo;
           for (let indice = 0; indice < bolhas.length; indice += 1) {
             const bolha = bolhas[indice]!;
             if (indice > 0 && pausaEntreBolhas !== null) {
@@ -1692,9 +1698,14 @@ async function sendFixedOutbound(
                 ? { media: { url: bolha.media.url, mime: bolha.media.mime, type: bolha.media.type } }
                 : {}),
             });
+            // O banco recusou o arquivo desta bolha: se outra já saiu, o passo enviou.
+            if (ultimo.kind === 'unavailable' && ultimo.reason === MOTIVO_ARQUIVO_RECUSADO) {
+              return aceita ?? ultimo;
+            }
             // Bolha que não saiu interrompe a sequência: a próxima tentativa do
             // job reconcilia as já entregues pelo `seq` e continua daqui.
             if (ultimo.kind !== 'sent' && ultimo.kind !== 'already_sent') return ultimo;
+            aceita = ultimo;
           }
           if (ultimo === undefined) throw new Error('envio fixo sem bolha nenhuma — o passo não tem o que enviar');
           return ultimo;
@@ -1745,6 +1756,9 @@ async function sendFixedOutbound(
       if (outcome.reason === MOTIVO_PESSOA_ASSUMIU_A_CONVERSA) {
         runLog.info('envio fixo pulado — uma pessoa assumiu a conversa no instante do envio', { kind: job.kind });
         return { kind: "skipped" };
+      }
+      if (outcome.reason === MOTIVO_ARQUIVO_RECUSADO) {
+        return { kind: "skipped", reason: MOTIVO_DO_ARQUIVO_RECUSADO };
       }
       throw new Error(`envio fixo: canal indisponível (${outcome.reason}) — run re-tentado pela fila`);
   }

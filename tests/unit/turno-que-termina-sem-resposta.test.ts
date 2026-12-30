@@ -7,6 +7,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// A cópia do material no Storage é rede; todo o resto do preparo é o real.
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => ({ storage: { from: () => ({ copy: async () => ({ error: null }) }) } }),
+}));
+
+import { MOTIVO_ARQUIVO_RECUSADO } from "@/lib/agent-engine/agent/motivo-arquivo-recusado";
 import { buildOpeningMessage, runAgentTurn } from "@/lib/agent-engine/agent/inbound-turn";
 import { createFakeRegistry } from "@/lib/agent-engine/edge/llm/providers";
 
@@ -21,6 +27,7 @@ const MSG_2 = "66666666-6666-4666-8666-666666666662";
 
 /** 15h de Brasília numa terça: dentro da janela de envio. */
 const AGORA = Date.UTC(2026, 9, 6, 18, 0, 0);
+const MATERIAL = "88888888-8888-4888-8888-888888888888";
 const PERGUNTA = "Quanto custa o plano anual?";
 const NOVA = "E tem fidelidade?";
 
@@ -65,6 +72,22 @@ function banco(iniciais: Mensagem[], opts: {
     if (sql.includes("insert into agent_inbox_items")) {
       avisos.push({ severidade: String(params[2]), titulo: String(params[3]), corpo: String(params[4]), ref: params[6] });
       return { rows: [{ id: "aviso" }] };
+    }
+    if (sql.includes("from crm_materiais m")) {
+      return {
+        rows: [
+          {
+            id: MATERIAL,
+            nome: "Catálogo",
+            quando_enviar: "quando pedirem",
+            legenda: "",
+            mime: "application/pdf",
+            storage_path: `${ORG}/99999999-9999-4999-8999-999999999999.pdf`,
+            tamanho: 1000,
+            ativo: true,
+          },
+        ],
+      };
     }
     if (sql.includes("insert into agent_cases")) {
       if (falharCaso) throw new Error("banco fora");
@@ -246,6 +269,10 @@ async function rodar(
     casos?: boolean;
     palavras?: string[];
     tipoDoJob?: string;
+    /** O desfecho do canal por envio; sem isto, tudo sai. */
+    canal?: (envio: Record<string, unknown>) => Record<string, unknown> | null;
+    tetoDeEnvios?: number;
+    semBolhas?: boolean;
   },
 ) {
   b.payloads[JOB_1] = {
@@ -263,6 +290,7 @@ async function rodar(
       registry: m.registry,
       knobs: {
         maxSteps: 8,
+        ...(t.tetoDeEnvios ? { maxSendsPerTurn: t.tetoDeEnvios } : {}),
         historyLimit: 10,
         maxContextTokens: 1000,
         notesIndexMaxTokens: 500,
@@ -282,6 +310,8 @@ async function rodar(
       channel: () => ({
         send: async (envio: Record<string, unknown>) => {
           enviados.push(envio);
+          const outro = t.canal?.(envio);
+          if (outro) return outro;
           return { kind: "sent", idempotencyKey: `k${enviados.length}`, messageId: `m${enviados.length}` };
         },
       }),
@@ -318,7 +348,7 @@ async function rodar(
           historyTokenWindow: 1000,
           handoffKeywords: t.palavras ?? [],
           filtroDePalavraChave: null,
-          splitMessages: true,
+          splitMessages: t.semBolhas !== true,
           splitMaxChars: 60,
           vozEnabled: false,
         },
@@ -515,5 +545,68 @@ describe("áudio cuja transcrição atrasou", () => {
     const r = await rodar(b, { passos: [enviar("O plano anual dura doze meses."), diz("fim")] });
     expect(r.enviados.length).toBeGreaterThan(0);
     expect(b.marcas).toEqual([]);
+  });
+});
+
+describe("o banco recusou o arquivo da IA", () => {
+  const RECUSA = { kind: "unavailable", reason: MOTIVO_ARQUIVO_RECUSADO };
+  const recusaArquivo = (e: Record<string, unknown>) => (e.media ? RECUSA : null);
+  const comMaterial = (body: string): Passo => ({
+    ferramenta: "send_message",
+    args: { body, material_id: MATERIAL, cliente_pediu: true },
+  });
+  const TEXTO = "O plano anual dura doze meses.";
+
+  it("o modelo responde em texto no mesmo turno, em outra posição do ledger, e o job não re-tenta", async () => {
+    const b = banco([M1]);
+    const r = await rodar(b, { canal: recusaArquivo, passos: [comMaterial("Segue o catálogo"), enviar(TEXTO)] });
+    expect(r.enviados).toHaveLength(2);
+    expect(r.enviados[0]).toMatchObject({ seq: 1, materialId: MATERIAL });
+    expect(r.enviados[1]).toMatchObject({ seq: 2, body: TEXTO });
+    expect(r.enviados[1]).not.toHaveProperty("media");
+    expect(r.prompts[1]).toContain("arquivo_nao_enviado");
+    expect(b.avisos).toEqual([]);
+  });
+
+  it("a recusa não gasta o teto de mensagens do turno", async () => {
+    const r = await rodar(banco([M1]), {
+      canal: recusaArquivo,
+      tetoDeEnvios: 1,
+      passos: [comMaterial("Segue o catálogo"), enviar(TEXTO)],
+    });
+    expect(r.enviados.at(-1)).toMatchObject({ seq: 2, body: TEXTO });
+  });
+
+  it("só insiste no arquivo: vale o turno mudo — correção e, sem texto, aviso na Central", async () => {
+    const b = banco([M1]);
+    const r = await rodar(b, {
+      canal: recusaArquivo,
+      passos: [comMaterial("Segue o catálogo"), diz("pronto"), comMaterial("Aqui está o arquivo"), diz("pronto")],
+    });
+    expect(r.enviados.map((e) => e.seq)).toEqual([1, 2]);
+    expect(r.ferramentas[2]).toContain("finish_without_reply");
+    expect(b.avisos).toHaveLength(1);
+    expect(b.avisos[0]).toMatchObject({ severidade: "critical", ref: CONVERSA });
+  });
+
+  it("texto longo já saiu antes do arquivo: o modelo ouve que o texto foi, e a repetição é barrada", async () => {
+    const longo = "O plano anual tem suporte, instalação e treinamento. ".repeat(25).trim();
+    const r = await rodar(banco([M1]), {
+      canal: recusaArquivo,
+      semBolhas: true,
+      passos: [comMaterial(longo), enviar(longo), diz("ok")],
+    });
+    expect(r.enviados.map((e) => ("media" in e ? "arquivo" : "texto"))).toEqual(["texto", "arquivo"]);
+    expect(r.prompts[1]).toContain("um arquivo NÃO pôde ser enviado");
+    expect(r.prompts[2]).toContain("duplicate_suppressed");
+  });
+
+  it("controle: canal fora com arquivo segue re-tentando pela fila", async () => {
+    await expect(
+      rodar(banco([M1]), {
+        canal: () => ({ kind: "unavailable", reason: "CrmTransportError" }),
+        passos: [comMaterial("Segue o catálogo"), diz("ok")],
+      }),
+    ).rejects.toThrow("canal indisponível no envio");
   });
 });

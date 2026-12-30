@@ -169,6 +169,7 @@ import {
   isLeadInHandoff,
   performHumanHandoff,
 } from './human-handoff';
+import { MOTIVO_ARQUIVO_RECUSADO } from './motivo-arquivo-recusado';
 import { MOTIVO_PESSOA_ASSUMIU_A_CONVERSA } from './motivo-pessoa-assumiu';
 import {
   anotarAutoriaDaRetomada,
@@ -4131,6 +4132,17 @@ async function executarTurnoDoAgente(
 
   // Estado do RUN — vive só neste closure (isolamento por construção, acc 3).
   let seq = 0;
+  // Mensagens com arquivo que o BANCO recusou. Não saíram, então não contam em `seq` (teto
+  // do turno, 1ª bolha, silêncio); mas cada uma ocupou uma posição do `send_ledger`, que
+  // fica `failed`: a posição no ledger é sempre `seq + arquivosRecusados`.
+  let arquivosRecusados = 0;
+  const descontarRecusa = (r: ChannelSendResult): ChannelSendResult => {
+    if (r.kind === 'unavailable' && r.reason === MOTIVO_ARQUIVO_RECUSADO) {
+      seq -= 1;
+      arquivosRecusados += 1;
+    }
+    return r;
+  };
   // O que o modelo de fato mandou neste turno (depois da cadeia). A trava "a
   // pergunta saiu?" do roteiro de atendimento lê daqui.
   const corposEnviados: string[] = [];
@@ -4819,7 +4831,7 @@ async function executarTurnoDoAgente(
               jobId: liveJob().id,
               jobClaim: claimOfJob(liveJob()),
               agentOperation,
-              seq,
+              seq: seq + arquivosRecusados,
               conversationId: input.conversationId,
               body: finalBody,
               template: { name: template_name, language, values },
@@ -5175,6 +5187,9 @@ async function executarTurnoDoAgente(
         // teto do turno pode fazer o envio cair para só texto, e aí o modelo não
         // pode ouvir que o material foi.
         let materialSaiu = false;
+        // O banco recusou um arquivo DESTE envio (`MOTIVO_ARQUIVO_RECUSADO`), e quantos saíram.
+        let arquivoRecusadoNesteEnvio = false;
+        let anexosQueSairam = 0;
         try {
           dupTrava.reservar(body);
           // RESPOSTA OBSOLETA: o cliente escreveu de novo enquanto este turno pensava.
@@ -5286,15 +5301,16 @@ async function executarTurnoDoAgente(
           // resolvida (credencial + voice_id); `null` = toda razão de não falar, e
           // aí esta função devolve `null` e o texto segue em bolhas.
           const enviarVoz = (texto: string): Promise<ChannelSendResult> | null => {
-            const voz = vozParaEsteTurno;
+            // O banco recusou um arquivo neste turno: o que falta dizer sai em texto, nunca em outro arquivo.
+            const voz = arquivosRecusados > 0 ? null : vozParaEsteTurno;
             // Link ou resposta longa: `null` e o texto segue em bolhas (ver `textoParaFalar`).
             const falado = voz ? textoParaFalar(texto) : null;
             if (!voz || falado === null) return null;
             return (async (): Promise<ChannelSendResult> => {
               if (await pessoaAssumiuDuranteOTurno()) return ENVIO_ABORTADO_PELA_PESSOA;
               seq += 1;
-              const seqDesteEnvio = seq;
-              return liveChannel().send({
+              const seqDesteEnvio = seq + arquivosRecusados;
+              return descontarRecusa(await liveChannel().send({
                 tenantId,
                 leadId,
                 jobId: liveJob().id,
@@ -5319,7 +5335,7 @@ async function executarTurnoDoAgente(
                   upload: (audio, mimeType) =>
                     uploadDeVoz({ tenantId, conversationId: input.conversationId, jobId: liveJob().id, seq: seqDesteEnvio, audio, mimeType }),
                 },
-              });
+              }));
             })();
           };
           // Args reusados EXATAMENTE (mesmo objeto) no re-run do fail-safe abaixo — só
@@ -5467,6 +5483,7 @@ async function executarTurnoDoAgente(
               pararDigitando(); // a mensagem sai agora; renovar depois dela mentiria
               // A primeira mensagem física deste envio (a que leva a citação).
               const seqDoEnvio = seq + 1;
+              let ultimoAceito: ChannelSendResult | null = null;
               const sleep =
                 deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
               const jitter = () =>
@@ -5485,13 +5502,13 @@ async function executarTurnoDoAgente(
                 const levaMaterial = media !== undefined && materialApresentado !== null;
                 if (await pessoaAssumiuDuranteOTurno()) return ENVIO_ABORTADO_PELA_PESSOA;
                 seq += 1;
-                const resultado = await liveChannel().send({
+                const resultado = descontarRecusa(await liveChannel().send({
                   tenantId,
                   leadId,
                   jobId: liveJob().id,
                   jobClaim: claimOfJob(liveJob()),
                   agentOperation,
-                  seq,
+                  seq: seq + arquivosRecusados,
                   conversationId: input.conversationId,
                   body: corpo,
                   ...(media ? { media } : {}),
@@ -5500,12 +5517,16 @@ async function executarTurnoDoAgente(
                   ...(citacaoDoEnvio !== null && seq === seqDoEnvio
                     ? { replyToMessageId: citacaoDoEnvio }
                     : {}),
-                });
+                }));
+                if (OK_KINDS.has(resultado.kind)) {
+                  ultimoAceito = resultado;
+                  if (media !== undefined) anexosQueSairam += 1;
+                }
                 if (levaMaterial && OK_KINDS.has(resultado.kind)) materialSaiu = true;
                 return resultado;
               };
               // Saída configurável da prospecção (fora de prévia); ver saida-configuravel.ts.
-              const saida = { db: pool, organizationId: tenantId, conversationId: preview ? null : input.conversationId, via: "inbound_turn" as const, mensagem: { jobId: preview ? "" : liveJob().id, seq: seq + 1 }, avisar: (m: string, c: Record<string, unknown>) => runLog.warn(m, c) };
+              const saida = { db: pool, organizationId: tenantId, conversationId: preview ? null : input.conversationId, via: "inbound_turn" as const, mensagem: { jobId: preview ? "" : liveJob().id, seq: seq + arquivosRecusados + 1 }, avisar: (m: string, c: Record<string, unknown>) => runLog.warn(m, c) };
               return enviarComSaidaConfiguravel(saida, finalBody, (finalBody) => {
                   corposEnviados.push(finalBody);
                   // Cada foto é uma mensagem física: só vão as que cabem no teto do turno,
@@ -5530,6 +5551,14 @@ async function executarTurnoDoAgente(
                         // entre bolhas.
                         send: (bubble) => enviar(bubble),
                       }),
+                  }).then((resultado) => {
+                    if (resultado.kind !== 'unavailable' || resultado.reason !== MOTIVO_ARQUIVO_RECUSADO) return resultado;
+                    arquivoRecusadoNesteEnvio = true;
+                    // O texto (ou outra foto) já saiu antes do arquivo recusado: o desfecho é o do que
+                    // saiu, para o ritmo do número contar e o modelo não repetir o texto.
+                    if (ultimoAceito !== null) return ultimoAceito;
+                    corposEnviados.splice(corposEnviados.lastIndexOf(finalBody), 1);
+                    return resultado;
                   });
               });
             },
@@ -5550,7 +5579,7 @@ async function executarTurnoDoAgente(
               if (await clienteEscreveuAntesDaPrimeiraBolha()) return ENVIO_ABORTADO_POR_OBSOLETA;
               pararDigitando();
               const texto = finalBody.slice(0, finalBody.length - sufixo.length);
-              const saida = { db: pool, organizationId: tenantId, conversationId: preview ? null : input.conversationId, via: 'inbound_turn' as const, mensagem: { jobId: preview ? '' : liveJob().id, seq: seq + 1 }, avisar: (m: string, c: Record<string, unknown>) => runLog.warn(m, c) };
+              const saida = { db: pool, organizationId: tenantId, conversationId: preview ? null : input.conversationId, via: 'inbound_turn' as const, mensagem: { jobId: preview ? '' : liveJob().id, seq: seq + arquivosRecusados + 1 }, avisar: (m: string, c: Record<string, unknown>) => runLog.warn(m, c) };
               return enviarComSaidaConfiguravel(saida, texto, async (corpo) => {
                 // Rodapé de saída ou aviso de IA podem passar do teto do corpo com
                 // opções nativas: aí as opções vão numeradas no próprio texto.
@@ -5564,7 +5593,7 @@ async function executarTurnoDoAgente(
                   jobId: liveJob().id,
                   jobClaim: claimOfJob(liveJob()),
                   agentOperation,
-                  seq,
+                  seq: seq + arquivosRecusados,
                   conversationId: input.conversationId,
                   body: comOpcoes ? corpo : textoComOpcoesNumeradas(corpo, opcoesDaMensagem),
                   ...(comOpcoes ? { interactive: opcoesDaMensagem } : {}),
@@ -5743,6 +5772,20 @@ async function executarTurnoDoAgente(
             return { ok: false, error: { code: chain.code, message: chain.message } };
           }
           const outcome = chain.outcome;
+          // ARQUIVO RECUSADO PELO BANCO: nada foi criado nem enviado, e re-tentar dá no mesmo.
+          // Não é erro do run nem canal fora, e não entra em `outcomes`: o modelo responde em
+          // texto agora; sem isso, vale o tratamento do turno mudo.
+          if (outcome.kind === 'unavailable' && outcome.reason === MOTIVO_ARQUIVO_RECUSADO) {
+            return {
+              ok: false,
+              error: {
+                code: 'arquivo_nao_enviado',
+                message:
+                  'o arquivo não pôde ser enviado, e nenhuma mensagem saiu. Responda ao cliente em texto AGORA, com ' +
+                  'send_message sem material_id e sem produto_codigo. Não prometa o arquivo nem diga que o mandou.',
+              },
+            };
+          }
           outcomes.push(outcome);
           // MEMÓRIA DE DUPLICATA: só o que saiu de fato vira referência para a régua.
           // sent/already_sent/queued = o corpo (ou quase) chegou/chegará ao cliente;
@@ -5784,6 +5827,13 @@ async function executarTurnoDoAgente(
             contactId: leadId,
             agentId: agentConfig?.agentId ?? null,
           });
+          const avisoDoArquivoRecusado = arquivoRecusadoNesteEnvio
+            ? {
+                aviso:
+                  'a mensagem de texto foi enviada, mas um arquivo NÃO pôde ser enviado. Não repita o texto e não ' +
+                  'diga que mandou o arquivo; se o texto o prometia, corrija em uma frase curta, sem prometer de novo.',
+              }
+            : {};
           switch (outcome.kind) {
             case 'sent':
             case 'already_sent':
@@ -5791,7 +5841,9 @@ async function executarTurnoDoAgente(
                 ok: true,
                 status: 'enviada',
                 message_id: outcome.messageId,
-                ...(produto_codigo !== undefined ? { fotos_enviadas: fotosDoProduto.length } : {}),
+                ...(produto_codigo !== undefined
+                  ? { fotos_enviadas: arquivoRecusadoNesteEnvio ? anexosQueSairam : fotosDoProduto.length }
+                  : {}),
                 ...(materialApresentado !== null && materialSaiu
                   ? {
                       material_enviado: materialApresentado,
@@ -5812,6 +5864,7 @@ async function executarTurnoDoAgente(
                       aviso: `${fotosQueFaltaram} foto(s) do produto não puderam ser enviadas; o texto foi. Não diga ao cliente que mandou essas fotos.`,
                     }
                   : {}),
+                ...avisoDoArquivoRecusado,
               };
             case 'queued':
               return {
@@ -5819,6 +5872,7 @@ async function executarTurnoDoAgente(
                 status: 'aceita_aguardando_canal',
                 message:
                   'o canal aceitou a mensagem e vai enviá-la quando a sessão voltar — não reenvie.',
+                ...avisoDoArquivoRecusado,
               };
             case 'blocked':
               return {
@@ -7438,7 +7492,7 @@ async function executarTurnoDoAgente(
                   jobId: liveJob().id,
                   jobClaim: claimOfJob(liveJob()),
                   agentOperation,
-                  seq,
+                  seq: seq + arquivosRecusados,
                   conversationId: input.conversationId,
                   body: finalBody,
                 });
