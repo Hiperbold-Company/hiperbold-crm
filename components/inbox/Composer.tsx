@@ -1114,6 +1114,13 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       return;
     }
 
+    // O arquivo demora a baixar, e a pessoa pode ter ido para a nota interna: o
+    // texto da resposta espera no lado dela, sem mexer no que está no campo.
+    const porNaResposta = (texto: string, noCampo: () => void) => {
+      if (modoAtual.current === "reply") noCampo();
+      else guardarOutroModo({ texto, mencoes: [] });
+    };
+
     try {
       const arquivos = await Promise.all(
         payload.midias.map((midia, indice) => arquivoDaMidia(template.id, midia, indice)),
@@ -1128,18 +1135,18 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       // do campo e vira a legenda dele, como sempre.
       if (arquivos.some(anexoLevaLegenda)) {
         setLegendaInicial(payload.texto);
-        setText("");
+        porNaResposta("", () => setText(""));
       } else {
         setLegendaInicial(null);
         // Sem foco: o diálogo de prévia está abrindo POR CIMA do campo.
-        escreverNoCampo(payload.texto, false);
+        porNaResposta(payload.texto, () => escreverNoCampo(payload.texto, false));
       }
     } catch (erro) {
       // Sem os bytes não há prévia nem envio. O caminho honesto é o de texto,
       // com o aviso de que a imagem não veio — sumir em silêncio seria entregar
       // metade do template sem ninguém perceber.
       showApiError(erro);
-      escreverNoCampo(payload.texto);
+      porNaResposta(payload.texto, () => escreverNoCampo(payload.texto));
     }
   }
 

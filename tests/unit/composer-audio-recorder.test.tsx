@@ -76,6 +76,16 @@ describe("AudioRecorder", () => {
     expect(sendMock).not.toHaveBeenCalled();
   });
 
+  it("pedido de microfone sem resposta não conta como gravação", async () => {
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockReturnValue(new Promise<MediaStream>(() => {}));
+    const onGravando = vi.fn();
+    render(<AudioRecorder conversationId="conv-1" onGravando={onGravando} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /gravar áudio/i }));
+    });
+    expect(onGravando).not.toHaveBeenCalledWith(true);
+  });
+
   it("mic inicia gravação e mostra timer + cancelar", async () => {
     render(<AudioRecorder conversationId="conv-1" />);
     fireEvent.click(screen.getByRole("button", { name: /gravar áudio/i }));
