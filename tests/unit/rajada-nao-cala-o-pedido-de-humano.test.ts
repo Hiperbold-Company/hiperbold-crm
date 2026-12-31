@@ -107,9 +107,11 @@ describe("fiação — as duas perguntas leem de fontes diferentes", () => {
     // Presença antes de qualquer coisa: uma asserção que some junto com o código
     // que ela vigia não vigia nada.
     expect(FONTE).toMatch(/const inboundsPendentes = inboundsNaoRespondidos\(/);
-    expect(FONTE).toMatch(/inboundsPendentes\.some\([\s\S]{0,200}?detectHumanHandoffRequest\(/);
-    expect(FONTE).toMatch(/inboundsPendentes\.some\(\(texto\) => detectAmbiguousOptOut\(texto\)\)/);
-    expect(FONTE).toMatch(/inboundsPendentes\.some\(\(texto\) => detectUrgencySignal\(texto\)\)/);
+    // As falas são os MESMOS pendentes, um a um, só sem a moldura que o sistema põe na mídia.
+    expect(FONTE).toMatch(/const falasPendentes = inboundsPendentes\.map\(textoDoClienteParaRegras\);/);
+    expect(FONTE).toMatch(/falasPendentes\.some\([\s\S]{0,200}?detectHumanHandoffRequest\(/);
+    expect(FONTE).toMatch(/falasPendentes\.some\(\(texto\) => detectAmbiguousOptOut\(texto\)\)/);
+    expect(FONTE).toMatch(/falasPendentes\.some\(\(texto\) => detectUrgencySignal\(texto\)\)/);
     // E nenhum deles voltou a olhar só a última linha do histórico.
     expect(FONTE).not.toMatch(/detectAmbiguousOptOut\(latestInboundSignal\(/);
   });

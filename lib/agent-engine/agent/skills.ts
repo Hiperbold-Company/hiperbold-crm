@@ -26,6 +26,7 @@
  *
  * tenant_id é fonte confiável (row do job); skill de um tenant NUNCA vaza para outro.
  */
+import { textoDoClienteParaRegras } from '../edge/crm/moldura-de-midia';
 import { z } from 'zod';
 
 import type { Queryable } from '../queue/queue';
@@ -349,9 +350,10 @@ export function recentInboundSignal(
   const inbounds: string[] = [];
   for (let i = messages.length - 1; i >= 0 && inbounds.length < janela; i -= 1) {
     const m = messages[i];
-    if (m !== undefined && m.direction === 'inbound' && m.body.trim() !== '') {
-      inbounds.unshift(m.body);
-    }
+    if (m === undefined || m.direction !== 'inbound') continue;
+    // Só o que veio do cliente: a moldura da mídia é texto do sistema e casaria palavra-chave.
+    const texto = textoDoClienteParaRegras(m.body);
+    if (texto.trim() !== '') inbounds.unshift(texto);
   }
   return inbounds.join(' \n ');
 }

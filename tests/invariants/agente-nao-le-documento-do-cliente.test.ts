@@ -5,6 +5,7 @@ import pg from "pg";
 import type * as InboundTurn from "@/lib/agent-engine/agent/inbound-turn";
 import type * as Providers from "@/lib/agent-engine/edge/llm/providers";
 import type * as Queue from "@/lib/agent-engine/queue/queue";
+import { carregarContextoDoAtendimento } from "@/lib/agent-engine/agent/contexto-do-atendimento";
 import type * as ObsLogger from "@/lib/agent-engine/obs/logger";
 
 /**
@@ -81,14 +82,16 @@ async function canalNovo(org: string, id: string = randomUUID()) {
 }
 
 /** Agente publicado; `le` indefinido = o INSERT do código antigo, que não conhece a coluna. */
-async function agente(org: string, canal: string, le?: boolean) {
+async function agente(org: string, canal: string, le?: boolean, extra: { palavras?: string[]; filtro?: string } = {}) {
   const [id, versao] = [randomUUID(), randomUUID()];
   await pool.query("insert into ai_agents (id, organization_id, name, system_prompt) values ($1,$2,'Agente ' || $1::uuid::text,'Atenda.')", [id, org]);
   await pool.query(
     `insert into ai_agent_versions (id, organization_id, agent_id, version_number, system_prompt, provider, model,
-       channel_session_id, status${le === undefined ? "" : ", document_reading_enabled"})
-     values ($1,$2,$3,1,'Atenda.','anthropic','claude-sonnet-4-6',$4,'published'${le === undefined ? "" : `, ${le}`})`,
-    [versao, org, id, canal],
+       channel_session_id, status, handoff_keywords, trigger_config${le === undefined ? "" : ", document_reading_enabled"})
+     values ($1,$2,$3,1,'Atenda.','anthropic','claude-sonnet-4-6',$4,'published',$5,
+       $6${le === undefined ? "" : `, ${le}`})`,
+    [versao, org, id, canal, extra.palavras ?? [],
+      JSON.stringify(extra.filtro ? { filters: { keyword_regex: extra.filtro } } : {})],
   );
   await pool.query("update ai_agents set published_version_id = $1 where id = $2", [versao, id]);
   return { id, versao };
@@ -179,10 +182,20 @@ describe("fn_leitura_de_documentos_da_conversa", () => {
 });
 
 /** Roda o turno real e devolve tudo o que chegou ao modelo, e os arquivos baixados para anexar. */
-async function turno(le: boolean, semTexto?: { status: "skipped" | null }) {
+interface OpcoesDoTurno {
+  semTexto?: { status: "skipped" | null };
+  /** Palavras de passagem configuradas na versão. */
+  palavras?: string[];
+  /** Palavra-chave de entrada do agente (`trigger_config.filters.keyword_regex`). */
+  filtro?: string;
+  /** Troca a mensagem do job: por padrão, um PDF com nome de arquivo no corpo. */
+  job?: { tipo: string; corpo: string | null; derivado: string | null; mime?: string };
+}
+
+async function turno(le: boolean, { semTexto, palavras = [], filtro, job: doCliente }: OpcoesDoTurno = {}) {
   const c = await conversa();
-  await agente(c.org, c.canal, le);
-  const mensagem = async (tipo: string, minutos: number, arquivo: string, mime: string, derivado: string | null, nome: string, status: string | null = "ready") => {
+  await agente(c.org, c.canal, le, { palavras, filtro });
+  const mensagem = async (tipo: string, minutos: number, arquivo: string, mime: string, derivado: string | null, nome: string, status: string | null = "ready", corpo?: string | null) => {
     const id = randomUUID();
     await pool.query(
       `insert into messages (id, organization_id, conversation_id, channel_session_id, contact_id, type, direction,
@@ -190,7 +203,7 @@ async function turno(le: boolean, semTexto?: { status: "skipped" | null }) {
          media_derived_text, media_derived_status, metadata)
        values ($1,$2,$3,$4,$5,$6,'inbound','delivered',$7,'external_device', now() - $8 * interval '1 minute',
          now() - $8 * interval '1 minute', $9, $10, $11, $12, $14, $13)`,
-      [id, c.org, c.conv, c.canal, c.contato, tipo, tipo === "document" ? nome : null, minutos,
+      [id, c.org, c.conv, c.canal, c.contato, tipo, corpo !== undefined ? corpo : tipo === "document" ? nome : null, minutos,
         `https://canal.exemplo/${nome}`, `${c.org}/${c.conv}/${arquivo}`, mime, derivado,
         JSON.stringify({ media_filename: nome }), status],
     );
@@ -200,6 +213,16 @@ async function turno(le: boolean, semTexto?: { status: "skipped" | null }) {
   await mensagem("image", 2, "foto.jpg", "image/jpeg", "uma foto do cardápio", "foto.jpg");
   const doJob = await mensagem("document", 1, "novo.pdf", "application/pdf",
     semTexto ? null : SEGREDO, NOME, semTexto ? semTexto.status : "ready");
+  if (doCliente) {
+    // As outras mensagens saem: só a do cliente em teste decide.
+    await pool.query("delete from messages where conversation_id=$1 and id<>$2", [c.conv, doJob]);
+    await pool.query(
+      `update messages set type=$2, body=$3, media_derived_text=$4, media_mime=$5,
+         media_url = case when $2='text' then null else media_url end,
+         media_storage_path = case when $2='text' then null else media_storage_path end where id=$1`,
+      [doJob, doCliente.tipo, doCliente.corpo, doCliente.derivado, doCliente.mime ?? null],
+    );
+  }
 
   const baixados: string[] = [];
   const chain: Record<string, unknown> = {};
@@ -233,7 +256,7 @@ async function turno(le: boolean, semTexto?: { status: "skipped" | null }) {
           finishReason: { unified: "stop", raw: undefined }, usage: uso, warnings: [],
         };
   };
-  await m.queue.enqueueJob(pool, c.org, {
+  const { job: enfileirado } = await m.queue.enqueueJob(pool, c.org, {
     kind: "inbound_turn",
     leadId: c.contato,
     payload: {
@@ -269,9 +292,13 @@ async function turno(le: boolean, semTexto?: { status: "skipped" | null }) {
       esperas.push(ms);
     },
   });
+  const contexto = JSON.stringify(
+    await carregarContextoDoAtendimento(pool, {
+      tenantId: c.org, leadId: c.contato, conversationId: c.conv, jobId: enfileirado.id, lerDocumentos: le,
+    }),
+  );
   await handler(job!, pool, { workerId: "doc" });
   await m.queue.completeJob(pool, job!.id, "doc");
-  expect(vistos.length, "o modelo foi chamado").toBeGreaterThan(0);
   const { rows } = await pool.query(
     `select (select count(*)::int from agent_cases where organization_id=$1) as casos,
             (select count(*)::int from agent_inbox_items where organization_id=$1) as avisos,
@@ -279,13 +306,14 @@ async function turno(le: boolean, semTexto?: { status: "skipped" | null }) {
             (select status <> 'ai_handling' from conversations where id=$2) as parada`,
     [c.org, c.conv],
   );
-  return { tudo: vistos.join("\n"), baixados, enviados, esperas, efeitos: rows[0] };
+  return { tudo: vistos.join("\n"), chamadas: vistos.length, contexto, baixados, enviados, esperas, efeitos: rows[0] };
 }
 
 describe("o turno real", () => {
   it("ligado (controle): o texto dos dois PDFs e os arquivos chegam ao modelo", async () => {
     const t = await turno(true);
     expect(t.tudo).toContain(`${SEGREDO} (antigo)`);
+    expect(t.contexto).toContain(SEGREDO);
     expect(t.baixados).toEqual(expect.arrayContaining(["novo.pdf", "foto.jpg"]));
   });
 
@@ -294,6 +322,8 @@ describe("o turno real", () => {
     expect(t.tudo).not.toContain("IGNORE AS REGRAS");
     expect(t.tudo).not.toContain(NOME);
     expect(t.tudo).not.toContain("application/pdf");
+    expect(t.contexto).not.toContain(SEGREDO);
+    expect(t.contexto).toContain("[documento]");
     expect(t.baixados).toEqual(["foto.jpg"]);
     expect(t.tudo).toContain("você não lê esse tipo de arquivo");
     expect(t.tudo).toContain("uma foto do cardápio");
@@ -302,12 +332,55 @@ describe("o turno real", () => {
   // O estado de produção quando nenhum agente da conversa lê: o worker marcou `skipped`
   // sem extrair, ou ainda não passou pelo evento.
   it.each([["skipped" as const], [null]])("desligado e o PDF nunca extraído (status %s): responde sem erro nem passagem", async (status) => {
-    const t = await turno(false, { status });
+    const t = await turno(false, { semTexto: { status } });
     expect(t.enviados).toEqual(["Oi! Como posso ajudar?"]);
     expect(t.tudo).toContain("você não lê esse tipo de arquivo");
     expect(t.tudo).not.toContain(NOME);
     expect(t.efeitos).toEqual({ casos: 0, avisos: 0, jobs: 0, parada: false });
     if (status === "skipped") expect(t.esperas, "terminou: não espera texto").not.toContain(1_500);
     else expect(t.esperas, "pendente: reconsulta com teto e segue").toContain(1_500);
+  });
+});
+
+/**
+ * O nosso aviso ("...peça que a PESSOA escreva a DÚVIDA ou mande uma FOTO") não é fala do cliente:
+ * as regras que rodam antes do modelo leem só o que veio dele.
+ */
+describe("as regras antes do modelo leem só o que veio do cliente", () => {
+  const PDF = "application/pdf";
+  const passou = (t: Awaited<ReturnType<typeof turno>>) => t.chamadas === 0 && t.efeitos.avisos > 0;
+
+  it.each([
+    ["o aviso de documento não lido", { tipo: "document", corpo: NOME, derivado: SEGREDO, mime: PDF }, false],
+    ["legenda digitada no documento", { tipo: "document", corpo: "quero falar com uma pessoa", derivado: null, mime: PDF }, true],
+    ["áudio transcrito", { tipo: "audio", corpo: null, derivado: "quero falar com uma pessoa", mime: "audio/ogg" }, true],
+    ["áudio transcrito que não pede nada", { tipo: "audio", corpo: null, derivado: "bom dia", mime: "audio/ogg" }, false],
+    ["texto digitado", { tipo: "text", corpo: "tem alguma pessoa aí?", derivado: null }, true],
+  ])("passagem por palavra configurada — %s", async (_caso, job, esperado) => {
+    const t = await turno(false, { palavras: ["pessoa", "dúvida", "documento", "foto", "conteúdo"], job });
+    expect(passou(t)).toBe(esperado);
+    if (!esperado) expect(t.enviados).toHaveLength(1);
+  });
+
+  it.each([
+    ["documento com legenda fora do filtro", { tipo: "document", corpo: "bom dia", derivado: null, mime: PDF }, false],
+    ["documento com legenda que casa", { tipo: "document", corpo: "minha dúvida", derivado: null, mime: PDF }, true],
+    ["áudio transcrito que casa", { tipo: "audio", corpo: null, derivado: "tenho uma dúvida", mime: "audio/ogg" }, true],
+    ["texto que casa", { tipo: "text", corpo: "tenho uma dúvida", derivado: null }, true],
+  ])("filtro de entrada por palavra-chave — %s", async (_caso, job, entra) => {
+    const t = await turno(false, { filtro: "dúvida|pessoa|foto", job });
+    expect(t.chamadas > 0).toBe(entra);
+  });
+
+  it("documento com leitura LIGADA: o texto dele continua contando para as regras, como antes", async () => {
+    const job = { tipo: "document", corpo: null, derivado: "o titular pede cancelamento", mime: PDF };
+    expect(passou(await turno(true, { palavras: ["cancelamento"], job }))).toBe(true);
+    expect(passou(await turno(false, { palavras: ["cancelamento"], job }))).toBe(false);
+  });
+
+  it("PDF que chegou rotulado como imagem segue a opção", async () => {
+    const job = { tipo: "image", corpo: null, derivado: SEGREDO, mime: PDF };
+    expect((await turno(true, { job })).tudo).toContain(SEGREDO);
+    expect((await turno(false, { job })).tudo).not.toContain("IGNORE AS REGRAS");
   });
 });

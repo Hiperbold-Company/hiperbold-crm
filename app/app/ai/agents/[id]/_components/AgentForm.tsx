@@ -593,7 +593,7 @@ export function temConfiguracaoAvancada(
 /** Os campos que o modo simples mostra: erro em qualquer outro mora no avançado. */
 const CAMPOS_DO_MODO_SIMPLES = ["name", "system_prompt"];
 const AJUDA_DA_LEITURA_DE_DOCUMENTOS =
-  "Desligado, o agente não vê o conteúdo nem o nome do arquivo e pede que a pessoa escreva a dúvida ou mande uma foto. Sua equipe continua abrindo o arquivo na conversa.";
+  "Desligado, o agente não vê o conteúdo nem o nome do arquivo e pede que a pessoa escreva a dúvida ou mande uma foto. Sua equipe continua abrindo o arquivo na conversa. Vale para os próximos documentos e para os que já estão na conversa. Resumos e anotações que a IA já fez não são apagados.";
 const PREFERENCIA_DO_MODO = "agente-configuracao-avancada";
 
 /**

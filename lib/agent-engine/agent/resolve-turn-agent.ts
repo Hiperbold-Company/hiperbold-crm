@@ -79,7 +79,8 @@ import {
   type RastroDoPublico,
 } from './agent-config';
 import { classifyIntent, type ClassifierContextMessage, type IntentVerdict } from './intent-classifier';
-import { corpoDaMensagem, ehDocumentoDoCliente, type CorpoDaMensagemRow } from '../edge/crm/get-lead-context';
+import { ehDocumentoDoCliente } from '@/lib/messaging/media/corpo-digitado';
+import { corpoDaMensagem, type CorpoDaMensagemRow } from '../edge/crm/get-lead-context';
 import { documentosSemAgente } from '../edge/crm/leitura-de-documentos';
 import { legendaDigitada } from '../edge/crm/moldura-de-midia';
 import { nomeOriginalDaMensagem } from '@/lib/messaging/media/nome-de-arquivo';
@@ -610,7 +611,7 @@ export async function resolveConversationTurn(
   );
   const signalRow = input.inbound
     ? (await db.query<{ id: string } & CorpoDaMensagemRow>(
-        "select id,body,type,media_url,media_storage_path,media_derived_text,metadata from messages where organization_id=$1 and conversation_id=$2 and direction='inbound' order by sent_at desc,created_at desc,id desc limit 1",
+        "select id,body,type,media_url,media_storage_path,media_mime,media_derived_text,metadata from messages where organization_id=$1 and conversation_id=$2 and direction='inbound' order by sent_at desc,created_at desc,id desc limit 1",
         [input.tenantId, input.conversationId],
       )).rows[0] ?? null
     : null;
@@ -647,7 +648,7 @@ export async function resolveConversationTurn(
   let recentMessages: ClassifierContextMessage[] = [];
   if (signalRow !== null && signal !== null) {
     const { rows: contextRows } = await db.query<{ direction: 'inbound' | 'outbound' } & CorpoDaMensagemRow>(
-      `select direction,body,type,media_url,media_storage_path,media_derived_text,metadata from messages
+      `select direction,body,type,media_url,media_storage_path,media_mime,media_derived_text,metadata from messages
        where organization_id=$1 and conversation_id=$2 and (body is not null or media_derived_text is not null) and id<>$3
        order by sent_at desc,created_at desc,id desc limit $4`,
       [input.tenantId, input.conversationId, signalRow.id, MAX_CLASSIFIER_CONTEXT_MESSAGES],

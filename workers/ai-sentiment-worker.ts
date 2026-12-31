@@ -20,6 +20,7 @@
  */
 
 import { generateObject, type LanguageModel } from "ai";
+import { corpoDigitado } from "@/lib/messaging/media/corpo-digitado";
 import { z } from "zod";
 
 import { costCents } from "@/lib/agent-engine/edge/llm/pricing";
@@ -118,7 +119,7 @@ export async function processSentiment(event: EventRow): Promise<SentimentResult
     // ── Load message (programmatic org filter) ────────────────────────────
     const { data: message, error: msgErr } = await admin
       .from("messages")
-      .select("id, body, direction, conversation_id, organization_id, metadata, created_at")
+      .select("id, type, media_mime, body, direction, conversation_id, organization_id, metadata, created_at")
       .eq("id", messageId)
       .eq("organization_id", event.organization_id)
       .maybeSingle();
@@ -136,7 +137,7 @@ export async function processSentiment(event: EventRow): Promise<SentimentResult
     // Os pedidos do cliente também ficam de fora aqui: um pedido por ÁUDIO chega
     // com o corpo vazio, e a transcrição (que o turno lê) só é gravada depois
     // (`workers/media-derive-worker.ts`). O Jev não é perguntado sobre ele.
-    const body = (message.body ?? "").trim();
+    const body = (corpoDigitado(message) ?? "").trim();
     if (!body) {
       return { skipped: true, reason: "empty_body" };
     }

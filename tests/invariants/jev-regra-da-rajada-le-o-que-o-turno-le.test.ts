@@ -3,6 +3,7 @@ import pg from "pg";
 
 import { inboundsNaoRespondidos } from "@/lib/agent-engine/agent/inbound-turn";
 import { getLeadContext } from "@/lib/agent-engine/edge/crm/get-lead-context";
+import { textoDoClienteParaRegras } from "@/lib/agent-engine/edge/crm/moldura-de-midia";
 import { mensagensDoClienteSemResposta } from "@/workers/ai-sentiment-worker.pedidos";
 
 /**
@@ -115,7 +116,8 @@ async function asDuas(c: { contato: string; conversa: string }): Promise<{ doTur
   );
   if (!contexto.ok) throw new Error(`o contexto do turno não foi lido: ${contexto.error.code}`);
   return {
-    doTurno: inboundsNaoRespondidos(contexto.context.messages),
+    // O turno roda as regras sobre os pendentes sem a moldura da mídia (`falasPendentes`).
+    doTurno: inboundsNaoRespondidos(contexto.context.messages).map(textoDoClienteParaRegras),
     doJev: await mensagensDoClienteSemResposta(pool, ORG, c.conversa),
   };
 }
@@ -169,7 +171,7 @@ describe("as mensagens do cliente ainda sem resposta: o worker do Jev lê o que 
     ]);
     const { doTurno, doJev } = await asDuas(c);
     expect(doTurno).toHaveLength(2);
-    expect(doTurno[0], "o corpo do áudio é a transcrição enquadrada (controle)").toContain("quero falar com uma pessoa");
+    expect(doTurno[0], "do áudio, a regra lê só a transcrição (controle)").toBe("quero falar com uma pessoa");
     expect(doJev).toEqual(doTurno);
   });
 

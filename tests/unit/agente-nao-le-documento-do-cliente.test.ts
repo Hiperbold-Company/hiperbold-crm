@@ -13,8 +13,17 @@ import { loadInboundBodyForJob } from "@/lib/agent-engine/agent/inbound-turn";
 import { buildNativeMediaParts } from "@/lib/agent-engine/agent/media-parts";
 import { turnoDisparaNaPalavraChave } from "@/lib/agent-engine/agent/palavra-chave-do-gatilho";
 import { corpoDaMensagem, getLeadContext, type LeadContextMessage } from "@/lib/agent-engine/edge/crm/get-lead-context";
-import { falaDoClienteSemMoldura } from "@/lib/agent-engine/edge/crm/moldura-de-midia";
-import { criarVersaoDoAgente, type DepsDeAgentes } from "@/lib/ai/agents/administracao";
+import {
+  avisoDeDocumentoNaoLido,
+  falaDoClienteSemMoldura,
+  frameMediaBody,
+  textoDoClienteParaRegras,
+} from "@/lib/agent-engine/edge/crm/moldura-de-midia";
+import { recentInboundSignal } from "@/lib/agent-engine/agent/skills";
+import { loadHistoryWithBudget } from "@/lib/ai/runtime/history";
+import { MARCADOR_NAO_LIDA } from "@/lib/messaging/media/derivable";
+import { corpoDigitado } from "@/lib/messaging/media/corpo-digitado";
+import { AVISO_LEITURA_RELIGADA, criarVersaoDoAgente, publicarVersaoDoAgente, type DepsDeAgentes } from "@/lib/ai/agents/administracao";
 import { conteudoDaVersaoNova } from "@/lib/ai/agents/campos-da-versao";
 import { mudancasEntre } from "@/lib/ai/agents/comparar-versoes";
 import { versionPatchSchema } from "@/lib/ai/agents/validation";
@@ -45,7 +54,7 @@ const pdf = (o: Record<string, unknown> = {}) => ({
   body: null as string | null,
   media_url: "https://canal.exemplo/arquivo/" + NOME,
   media_storage_path: "org/conv/msg.pdf",
-  media_mime: "application/pdf",
+  media_mime: o.type && o.type !== "document" ? `${o.type}/teste` : "application/pdf",
   media_derived_text: SEGREDO,
   metadata: { media_filename: NOME },
   sent_at: new Date("2026-12-30T12:00:00Z"),
@@ -168,14 +177,14 @@ describe("o arquivo anexado ao modelo", () => {
     direction: "inbound", body: "", sent_at: "", type: "image", media_storage_path: "org/conv/foto.jpg", media_mime: "image/jpeg",
   };
   const arquivo: LeadContextMessage = { ...foto, type: "document", media_storage_path: "org/conv/msg.pdf", media_mime: "application/pdf" };
-  const montar = async (messages: LeadContextMessage[], lerDocumentos: boolean) => {
+  const montar = async (messages: LeadContextMessage[], lerDocumentos: boolean, bytes = "x") => {
     const baixados: string[] = [];
     const chain: Record<string, unknown> = {};
     for (const k of ["select", "eq", "is"]) chain[k] = () => chain;
     chain.maybeSingle = async () => ({ data: null });
     const admin = {
       from: () => chain,
-      storage: { from: () => ({ download: async (c: string) => (baixados.push(c), { data: new Blob(["x"]), error: null }) }) },
+      storage: { from: () => ({ download: async (c: string) => (baixados.push(c), { data: new Blob([bytes]), error: null }) }) },
     };
     const partes = await buildNativeMediaParts({
       messages, organizationId: "org", provider: "google", model: "gemini-2.5-pro", multimodalInput: true, lerDocumentos, admin: admin as never,
@@ -191,6 +200,105 @@ describe("o arquivo anexado ao modelo", () => {
     const r = await montar([foto, arquivo, foto], false);
     expect(r.tipos).toEqual(["image/jpeg", "image/jpeg"]);
     expect(r.baixados).not.toContain("org/conv/msg.pdf");
+  });
+
+  it("PDF rotulado como imagem, pelos bytes: desligado, não vai; a imagem de verdade vai", async () => {
+    expect((await montar([foto], false, "%PDF-1.7 ...")).tipos).toEqual([]);
+    expect((await montar([foto], false, "bytes de foto")).tipos).toEqual(["image/jpeg"]);
+  });
+});
+
+describe("PDF rotulado como imagem", () => {
+  it("pelo MIME: o corpo e os outros leitores tratam como documento", () => {
+    const m = pdf({ type: "image", media_mime: "application/pdf" });
+    expect(corpoDaMensagem(m, true)).toContain(SEGREDO);
+    limpo(corpoDaMensagem(m, false));
+  });
+
+  it("imagem com MIME genérico segue sendo imagem", () => {
+    const m = pdf({ type: "image", media_mime: "application/octet-stream", media_derived_text: "uma foto" });
+    expect(corpoDaMensagem(m, false)).toBe(corpoDaMensagem(m, true));
+  });
+});
+
+describe("o que as regras determinísticas leem", () => {
+  it.each(["image", "video", "audio", "document", "tipo_novo"])("%s: legenda e conteúdo, sem a instrução do sistema", (tipo) => {
+    expect(textoDoClienteParaRegras(frameMediaBody(tipo, "legenda", "conteúdo dele"))).toBe("legenda\nconteúdo dele");
+  });
+
+  it("aviso e falha de leitura não são fala; legenda e texto digitado são", () => {
+    expect(textoDoClienteParaRegras(avisoDeDocumentoNaoLido(NOME))).toBe("");
+    expect(textoDoClienteParaRegras(avisoDeDocumentoNaoLido("quero cancelar"))).toBe("quero cancelar");
+    expect(textoDoClienteParaRegras(frameMediaBody("audio", null, MARCADOR_NAO_LIDA))).toBe("");
+    expect(textoDoClienteParaRegras("quero falar com uma pessoa")).toBe("quero falar com uma pessoa");
+    const digitado = "[Mídia do cliente: quero falar com uma pessoa";
+    expect(textoDoClienteParaRegras(digitado)).toBe(digitado);
+  });
+
+  it("a skill por palavra-chave não é puxada pelo aviso", () => {
+    const m = (body: string) => ({ direction: "inbound", body, sent_at: "" }) as LeadContextMessage;
+    expect(recentInboundSignal([m("oi"), m(avisoDeDocumentoNaoLido(null))])).toBe("oi");
+  });
+});
+
+describe("quem manda o corpo cru a um modelo não leva o nome do arquivo", () => {
+  it.each(["contrato do joao.pdf", "pagina.html", "nota.xml", "fotos.rar", "texto.pages", "leia.md", "a.csv", "b.txt", "arquivo.qualquer"])(
+    "documento recebido, sem o nome no metadata: %s cai",
+    (body) => expect(corpoDigitado({ type: "document", direction: "inbound", body, metadata: {} })).toBeNull(),
+  );
+
+  it("legenda digitada, texto comum e o documento que nós enviamos ficam", () => {
+    expect(corpoDigitado({ type: "document", direction: "inbound", body: "segue o contrato, custa 10.50" })).toBe("segue o contrato, custa 10.50");
+    expect(corpoDigitado({ type: "text", direction: "inbound", body: "loja.com" })).toBe("loja.com");
+    expect(corpoDigitado({ type: "document", direction: "outbound", body: NOME })).toBe(NOME);
+  });
+
+  it("o histórico do atendimento antigo sai sem o nome", async () => {
+    const linhas = [
+      { id: "2", type: "document", direction: "inbound", body: NOME, sent_at: "2" },
+      { id: "1", type: "text", direction: "inbound", body: "oi", sent_at: "1" },
+    ];
+    const c: Record<string, unknown> = {};
+    for (const k of ["from", "select", "eq", "order"]) c[k] = () => c;
+    c.limit = async () => ({ data: linhas, error: null });
+    const h = await loadHistoryWithBudget(c as never, { conversationId: "c", organizationId: "o", messageWindow: 10, tokenWindow: 1000 });
+    expect(h).toEqual([{ role: "user", content: "oi" }]);
+  });
+});
+
+describe("publicar pela API ou pelo MCP", () => {
+  const publicar = async (agora: boolean, antes: boolean | null) => {
+    let lidas = 0;
+    const admin = {
+      rpc: async () => ({ data: [{ agent_id: "ag", version_id: "nova", previous_version_id: antes === null ? null : "velha", published_at: "agora" }], error: null }),
+      from: (tabela: string) => {
+        const c: Record<string, unknown> = {};
+        let id: unknown;
+        for (const k of ["select", "in", "is", "order", "limit", "insert", "update", "neq"]) c[k] = () => c;
+        c.eq = (k: string, valor: unknown) => ((id = k === "id" ? valor : id), c);
+        c.single = c.maybeSingle = async () => {
+          if (tabela === "ai_agent_versions" && id === "velha") lidas++;
+          return {
+            data: tabela === "ai_agent_versions"
+              ? { id, agent_id: "ag", tool_ids: [], operator_tool_ids: [], provider: "anthropic", model: "m", credential_id: "cred", handoff_legal_enabled: true, document_reading_enabled: id === "velha" ? antes : agora }
+              : { id, published_version_id: "velha", provider: "anthropic", is_active: true },
+            error: null,
+          };
+        };
+        c.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(ok);
+        return c;
+      },
+    };
+    const deps = { supabase: admin, admin, organizationId: "org", actor: { type: "user", id: "u" }, responsavel: "u", requestId: "r" };
+    return { r: await publicarVersaoDoAgente(deps as unknown as DepsDeAgentes, "ag", "nova"), lidas };
+  };
+
+  it("rascunho que lê sobre publicada que não lia: publica e avisa", async () => {
+    expect((await publicar(true, false)).r.aviso).toBe(AVISO_LEITURA_RELIGADA);
+  });
+
+  it.each([[true, true], [false, false], [false, true], [true, null]])("sem religar (agora %s, antes %s): sem aviso", async (agora, antes) => {
+    expect((await publicar(agora, antes)).r).not.toHaveProperty("aviso");
   });
 });
 

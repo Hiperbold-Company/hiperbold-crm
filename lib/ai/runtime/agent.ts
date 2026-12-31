@@ -23,6 +23,7 @@
  *   - Plaintext API keys are never logged.
  */
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { corpoDigitado } from "@/lib/messaging/media/corpo-digitado";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateText, stepCountIs, streamText, type LanguageModel, type StopCondition, type ToolSet } from "ai";
@@ -587,11 +588,11 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     } else if (run.inbound_message_id) {
       const { data: msg } = await admin
         .from("messages")
-        .select("body")
+        .select("type, media_mime, metadata, body")
         .eq("id", run.inbound_message_id)
         .eq("organization_id", run.organization_id)
         .maybeSingle();
-      inboundBody = (msg?.body as string | null) ?? null;
+      inboundBody = msg ? corpoDigitado(msg) : null;
     }
 
     // For non-dry-run, prefetch session_name + contact phone (chatId).

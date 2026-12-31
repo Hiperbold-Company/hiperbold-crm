@@ -23,6 +23,7 @@
  * arestas `always`, e REPORTA erro claro quando o grafo ramifica.
  */
 import type pg from "pg";
+import { ehDocumentoDoCliente } from "@/lib/messaging/media/corpo-digitado";
 
 import {
   flowGraphSchema,
@@ -866,10 +867,11 @@ export async function lerLoteParaORoteiro(
     id: string;
     type: string;
     body: string | null;
+    media_mime: string | null;
     media_derived_text: string | null;
     metadata: unknown;
   }>(
-    `select m.id, m.type, m.body, m.media_derived_text, m.metadata
+    `select m.id, m.type, m.body, m.media_mime, m.media_derived_text, m.metadata
        from messages m
        join messages p on p.id = $3 and p.organization_id = $1 and p.conversation_id = $2
       where m.organization_id = $1
@@ -882,7 +884,7 @@ export async function lerLoteParaORoteiro(
   );
   return rows.map((row) => {
     // Documento que o agente não lê: só a legenda que o cliente digitou, se houver.
-    const fechado = !args.lerDocumentos && row.type === "document";
+    const fechado = !args.lerDocumentos && ehDocumentoDoCliente(row);
     const partes = (
       fechado
         ? [legendaDigitada(row.body, nomeOriginalDaMensagem(row.metadata))]

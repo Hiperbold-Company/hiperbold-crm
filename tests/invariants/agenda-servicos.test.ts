@@ -152,7 +152,7 @@ describe("serviços opt-in e disponibilidade factual", () => {
     const id = await service(); const c = await contact(); const conv = randomUUID(); const session = randomUUID(); const org = tenants[0].org;
     await pool.query("insert into channel_sessions(id,organization_id,waha_session_name,status,webhook_secret_encrypted) values($1::uuid,$2,$1::text,'WORKING','\\x00')", [session, org]);
     await pool.query("insert into conversations(id,organization_id,contact_id,channel_session_id,status,is_group) values($1,$2,$3,$4,'ai_handling',false)", [conv, org, c, session]);
-    const ids = { tenantId: org, leadId: c, conversationId: conv };
+    const ids = { tenantId: org, leadId: c, conversationId: conv, lerDocumentos: true };
     const before = await carregarContextoDoAtendimento(pool, ids); expect(before.operacoes).toEqual([]);
     const a = await book(id, c, randomUUID(), { conversation_id: conv, participant_name: "Pessoa do pedido" });
     await book(id, await contact(), randomUUID(), { participant_name: "OUTRO_CLIENTE_PRIVADO" });

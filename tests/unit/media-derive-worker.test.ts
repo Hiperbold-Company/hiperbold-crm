@@ -224,6 +224,32 @@ describe("deriveMessageMedia", () => {
       expect(deriveMediaText).not.toHaveBeenCalled();
     });
 
+    it("imagem com MIME de PDF: barrada antes de baixar", async () => {
+      messageRow.type = "image";
+      messageRow.media_mime = "application/pdf";
+      leituraDeDocumentos = { data: "nao_le", error: null };
+      expect(await deriveMessageMedia(eventRow())).toMatchObject({ status: "skipped", detail: "leitura_de_documentos_desligada" });
+      expect(downloadMock).not.toHaveBeenCalled();
+    });
+
+    it.each([["nao_le", "skipped"], ["misto", "ok"]])("imagem com bytes de PDF ('%s'): %s, e a linha passa a dizer que é PDF", async (politica, status) => {
+      messageRow.type = "image";
+      messageRow.media_mime = "image/jpeg";
+      downloadMock.mockResolvedValue({ data: new Blob(["%PDF-1.7 conteúdo"]), error: null });
+      leituraDeDocumentos = { data: politica, error: null };
+      expect((await deriveMessageMedia(eventRow())).status).toBe(status);
+      expect(updateEqMock).toHaveBeenCalledWith({ media_mime: "application/pdf" });
+      expect(vi.mocked(deriveMediaText).mock.calls.length).toBe(politica === "misto" ? 1 : 0);
+    });
+
+    it("imagem com MIME genérico continua sendo descrita", async () => {
+      messageRow.type = "image";
+      messageRow.media_mime = "application/octet-stream";
+      leituraDeDocumentos = { data: "nao_le", error: null };
+      expect((await deriveMessageMedia(eventRow())).status).toBe("ok");
+      expect(deriveMediaText).toHaveBeenCalled();
+    });
+
     it("áudio e o documento que NÓS enviamos não perguntam nada", async () => {
       leituraDeDocumentos = { data: "nao_le", error: null };
       expect((await deriveMessageMedia(eventRow())).status).toBe("ok");

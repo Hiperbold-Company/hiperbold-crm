@@ -5,6 +5,7 @@
  * Usa signed URL curta do bucket privado — o provider baixa, nunca base64.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { ehConteudoDePdf } from "@/lib/messaging/media/corpo-digitado";
 
 import { midiasDoTurnoNativo } from "@/lib/agent-engine/agent/midias-do-turno";
 import type { LeadContextMessage } from "@/lib/agent-engine/edge/crm/get-lead-context";
@@ -138,6 +139,8 @@ export async function buildNativeMediaParts(args: BuildNativeMediaPartsArgs): Pr
         // Buffer do Node (não Uint8Array cru) — mesmo shape que o derive worker usa
         // com sucesso; alguns adapters do AI SDK tratam Buffer e Uint8Array diferente.
         const bytes = Buffer.from(await dl.data.arrayBuffer());
+        // PDF rotulado como imagem segue a opção dos documentos.
+        if (isImage && !args.lerDocumentos && ehConteudoDePdf(bytes)) continue;
         // file part com mediaType p/ imagem e pdf; bytes inline (sem URL p/ o provider baixar).
         parts.push({ type: "file", data: bytes, mediaType: isImage ? mime : "application/pdf" });
       } catch {

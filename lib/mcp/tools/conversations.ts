@@ -6,6 +6,7 @@
  * - `crm_get_conversation_history` -> listMessagesHandler (carrega historico)
  */
 import { z } from "zod";
+import { ehDocumentoDoCliente } from "@/lib/messaging/media/corpo-digitado";
 
 import {
   listConversationsHandler,
@@ -469,9 +470,9 @@ export const crmGetConversationHistory: McpToolDefinition<typeof historyInputSha
     // Pela API (sem contato do turno) o link sai normalmente.
     const media = await resolverMidiasDoHistorico(result.messages, { comLink: !ctx.contatoDoTurno });
     const fechados = new Set(
-      result.messages.some((m) => m.type === "document" && m.direction === "inbound") &&
+      result.messages.some((m) => ehDocumentoDoCliente(m)) &&
       !(await turnoLeDocumentos(ctx, input.conversation_id))
-        ? result.messages.filter((m) => m.type === "document" && m.direction === "inbound").map((m) => m.id)
+        ? result.messages.filter((m) => ehDocumentoDoCliente(m)).map((m) => m.id)
         : [],
     );
     return {

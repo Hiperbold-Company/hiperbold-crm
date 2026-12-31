@@ -23,6 +23,7 @@ import { avisoDeDocumentoNaoLido, frameMediaBody, frameMidiaEnviada, INICIO_DA_M
 import type { OutboundInteractive } from '@/lib/channels/types';
 import { opcaoEscolhida, opcoesGravadasNaMensagem } from '../../agent/opcoes-da-mensagem';
 import { MARCADOR_NAO_LIDA } from '@/lib/messaging/media/derivable';
+import { ehDocumentoDoCliente } from '@/lib/messaging/media/corpo-digitado';
 import { nomeOriginalDaMensagem } from '@/lib/messaging/media/nome-de-arquivo';
 
 /**
@@ -514,11 +515,8 @@ export interface CorpoDaMensagemRow {
   direction?: string | null;
   /** Só para reconhecer o nome do arquivo (`media_filename`) quando ele veio no `body`. */
   metadata?: unknown;
-}
-
-/** Documento (PDF, Word, planilha) que o CLIENTE mandou. Sem `direction`, a linha vale como recebida. */
-export function ehDocumentoDoCliente(m: { type?: string | null; direction?: string | null }): boolean {
-  return m.type === 'document' && m.direction !== 'outbound';
+  /** Reconhece o PDF que chegou rotulado como imagem. */
+  media_mime?: string | null;
 }
 
 /**

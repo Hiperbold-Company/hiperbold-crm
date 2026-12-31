@@ -461,6 +461,32 @@ export interface PublicacaoFeita {
   version_id: string;
   previous_version_id: string | null;
   published_at: string;
+  /** Só quando a publicação religou a leitura de documentos do cliente (ou não deu para conferir). */
+  aviso?: string;
+}
+
+export const AVISO_LEITURA_RELIGADA =
+  "Atenção: com esta versão, o agente voltou a ler PDF e documentos do cliente. A versão anterior não lia.";
+export const AVISO_LEITURA_NAO_CONFERIDA =
+  "Atenção: esta versão lê PDF e documentos do cliente, e não foi possível conferir se a anterior também lia.";
+
+/** Publicar por API ou MCP não tem tela que mostre a diferença: o retorno diz quando a leitura voltou. */
+async function avisoDeLeituraReligada(
+  deps: DepsDeAgentes,
+  agentId: string,
+  leAgora: boolean,
+  anterior: string | null,
+): Promise<string | null> {
+  if (!leAgora || !anterior) return null;
+  const { data, error } = await deps.admin
+    .from("ai_agent_versions")
+    .select("document_reading_enabled")
+    .eq("organization_id", deps.organizationId)
+    .eq("agent_id", agentId)
+    .eq("id", anterior)
+    .maybeSingle();
+  if (error || !data) return AVISO_LEITURA_NAO_CONFERIDA;
+  return data.document_reading_enabled === false ? AVISO_LEITURA_RELIGADA : null;
 }
 
 /**
@@ -478,7 +504,7 @@ export async function publicarVersaoDoAgente(
   // conferência é na hora de publicar, fora da transação SQL.)
   const { data: alvo } = await deps.admin
     .from("ai_agent_versions")
-    .select("id, agent_id, organization_id, tool_ids, operator_tool_ids, status")
+    .select("id, agent_id, organization_id, tool_ids, operator_tool_ids, status, document_reading_enabled")
     .eq("id", versionId)
     .eq("organization_id", deps.organizationId)
     .maybeSingle();
@@ -567,11 +593,19 @@ export async function publicarVersaoDoAgente(
     metadata: { version_id: r.version_id, previous_version_id: r.previous_version_id },
   });
 
+  const aviso = await avisoDeLeituraReligada(
+    deps,
+    agentId,
+    alvo.document_reading_enabled === true,
+    r.previous_version_id === versionId ? null : r.previous_version_id,
+  );
+
   return {
     agent_id: r.agent_id,
     version_id: r.version_id,
     previous_version_id: r.previous_version_id,
     published_at: r.published_at,
+    ...(aviso ? { aviso } : {}),
   };
 }
 

@@ -287,7 +287,7 @@ describe("inbound-turn: só no ramo represado, e só depois da regex dizer não"
   });
 
   it("a regex roda primeiro: o modelo só é perguntado no `else` dela", () => {
-    const PORTAO = "inboundsPendentes.some((texto) => detectUrgencySignal(texto))";
+    const PORTAO = "falasPendentes.some((texto) => detectUrgencySignal(texto))";
     expect(bloco, "o portão da regex é o mesmo da cerca #1747 — não muda de lugar").toContain(PORTAO);
     expect(entraUmaVez(bloco, /detectUrgencySignal\(/g)).toBe(1);
     const regra = bloco.indexOf(PORTAO);

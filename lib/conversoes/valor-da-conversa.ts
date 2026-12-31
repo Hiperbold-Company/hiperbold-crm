@@ -34,7 +34,7 @@ import { z } from "zod";
 
 import { llmEdgeConfigFromEnv } from "@/lib/agent-engine/edge/llm/credentials";
 import { runModelCall, tool, type ModelMessage } from "@/lib/agent-engine/edge/llm/run-model-call";
-import { ehDocumentoDoCliente } from "@/lib/agent-engine/edge/crm/get-lead-context";
+import { ehDocumentoDoCliente } from "@/lib/messaging/media/corpo-digitado";
 import {
   leitorSemAgenteLeDocumentos,
   politicaDeDocumentosPeloServico,
@@ -161,7 +161,7 @@ export async function lerValorDaConversa(
   try {
     const { data, error } = await admin
       .from("messages")
-      .select("direction, type, body, media_derived_text, metadata, conversation_id")
+      .select("direction, type, body, media_mime, media_derived_text, metadata, conversation_id")
       .eq("organization_id", organizationId)
       .eq("contact_id", contactId)
       .in("direction", ["inbound", "outbound"])
@@ -172,6 +172,7 @@ export async function lerValorDaConversa(
     const mensagens = (data ?? []) as Array<{
       direction: string;
       type?: string | null;
+      media_mime?: string | null;
       body: string | null;
       media_derived_text: string | null;
       metadata?: unknown;
