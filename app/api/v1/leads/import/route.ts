@@ -40,6 +40,7 @@ import { contatosDonosDosExtras } from "@/lib/channels/contato-por-telefone";
 import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-variants";
 import { CSV_MAX_BYTES, CSV_MAX_DATA_ROWS, decodificarCsv } from "@/lib/contacts/csv";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { criadorNoModoOwn } from "@/lib/leads/dono-no-modo-own";
 import { lerPlanilhaDeLeads, type ErroDaLinha } from "@/lib/leads/planilha";
 import { fichaPrincipal } from "@/lib/lgpd/ficha-principal";
 import { createLeadHandler } from "@/app/api/v1/leads/_handler";
@@ -239,6 +240,16 @@ export async function POST(req: NextRequest): Promise<Response> {
     }
   }
 
+  // No "Só os seus", o negócio que o atendente importa é dele, como na criação pela tela. O modo é lido uma
+  // vez; a carteira, por linha. Cliente de colega recusa só a linha dele.
+  const criador = await criadorNoModoOwn(admin, {
+    organizationId: orgId,
+    userId: authz.user.id,
+    papel: authz.org.role,
+    requestId,
+    idioma: authz.user.idioma,
+  });
+
   const resumo: ResumoDaImportacao = {
     total_linhas: lido.leads.length + lido.erros.length,
     criados: 0,
@@ -324,6 +335,7 @@ export async function POST(req: NextRequest): Promise<Response> {
         }
       }
 
+      const dono = criador ? await criador.donoPara(contactId) : undefined;
       await createLeadHandler(
         supabase,
         { organization_id: orgId, actor: { type: "user", id: authz.user.id }, requestId },
@@ -336,6 +348,7 @@ export async function POST(req: NextRequest): Promise<Response> {
           value_cents: linha.value_cents,
           tags: linha.tags,
           source: linha.source,
+          ...(dono ? { owner_user_id: dono } : {}),
           via_planilha: true,
         },
       );

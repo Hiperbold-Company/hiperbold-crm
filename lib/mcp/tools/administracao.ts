@@ -89,7 +89,8 @@ export const crmGetPipelineConfig: McpToolDefinition<typeof getPipelineConfigSha
     "motivos de perda (lost_reasons — desde a 1021 é a lista da ORGANIZAÇÃO, a mesma em todos os funis) e de " +
     "ganho (won_reasons, won_reason_required), os campos do negócio que o funil mostra (campos_visiveis, null = " +
     "todos), a política de reabertura, " +
-    "a comanda no ganho (comanda_no_ganho), a etapa de entrada do Inbox (entrada_do_inbox), o recorte de " +
+    "a comanda no ganho (comanda_no_ganho), se o negócio novo entra sem responsável mesmo com o cliente na carteira " +
+    "de alguém (nasce_sem_responsavel), a etapa de entrada do Inbox (entrada_do_inbox), o recorte de " +
     "encerrados (ocultar_encerrados_dias, 0 = desligado) e os atalhos do card (atalhos). " +
     "Use antes de crm_update_pipeline_config para não sobrescrever o que já existe.",
   inputSchema: getPipelineConfigShape,
@@ -127,7 +128,7 @@ export const crmUpdatePipelineConfig: McpToolDefinition<typeof updatePipelineCon
     "ORGANIZAÇÃO, sem apagar os outros; categoria informada substitui; a resposta traz a lista da organização), " +
     "campos_visiveis (chaves de campos do NEGÓCIO que este funil mostra; null = todos; campo obrigatório tem de " +
     "estar na lista), won_reasons, " +
-    "won_reason_required, reabertura, reabertura_campos, comanda_no_ganho, entrada_do_inbox, " +
+    "won_reason_required, reabertura, reabertura_campos, comanda_no_ganho, nasce_sem_responsavel, entrada_do_inbox, " +
     "ocultar_encerrados_dias e atalhos. Chave ausente não muda. Exige papel admin.",
   inputSchema: updatePipelineConfigShape,
   category: "write",

@@ -33,6 +33,11 @@ vi.mock("@/lib/impersonate/support", async (importOriginal) => ({
   requireSupportWrite: vi.fn(async () => null),
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("@/lib/supabase/admin", () => {
+  // Só o modo de visibilidade da empresa é lido por aqui: o padrão, sem a regra do "Só os seus".
+  const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: { settings: {} }, error: null }) };
+  return { createAdminClient: vi.fn(() => ({ from: () => q })) };
+});
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("@/app/api/v1/leads/_handler", () => ({ createLeadHandler: vi.fn() }));
 // Modo leitura e bloqueio do plano leem a cobrança pela rede; aqui não são o assunto.

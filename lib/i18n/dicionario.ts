@@ -1713,6 +1713,33 @@ export const DICIONARIO: Traducoes = {
   "Exigir motivo de ganho ao fechar como ganho": {
     es: "Exigir motivo al cerrar como ganado",
   },
+  "Na visibilidade «Só os seus», negócio sem responsável só aparece para gerentes e administradores: nenhum atendente consegue assumir.": {
+    es: "En la visibilidad «Solo los tuyos», un negocio sin responsable solo aparece para gerentes y administradores: ningún agente puede asumirlo.",
+  },
+  "Até alguém assumir, todos os atendentes veem o negócio.": {
+    es: "Hasta que alguien lo asuma, todos los agentes ven el negocio.",
+  },
+  "Sem responsável, avisos e tarefas para ele não têm destinatário: escolha pessoas.": {
+    es: "Sin responsable, los avisos y tareas para él no tienen destinatario: elige personas.",
+  },
+  "Negócio clonado para este funil mantém o responsável da origem.": {
+    es: "Un negocio clonado a este embudo mantiene el responsable de origen.",
+  },
+  "Negócio novo entra sem responsável": {
+    es: "El negocio nuevo entra sin responsable",
+  },
+  "Mesmo que o cliente já tenha um responsável, o negócio novo deste funil entra sem responsável. O responsável do cliente não muda.": {
+    es: "Aunque el cliente ya tenga un responsable, el negocio nuevo de este embudo entra sin responsable. El responsable del cliente no cambia.",
+  },
+  "Quem mudar o negócio de etapa vira o responsável.": {
+    es: "Quien cambie el negocio de etapa pasa a ser el responsable.",
+  },
+  "Para quem mover o negócio virar o responsável, ligue «Quem move um lead sem responsável passa a ser o responsável» em": {
+    es: "Para que quien mueva el negocio pase a ser el responsable, activa «Quien mueve un lead sin responsable pasa a ser el responsable» en",
+  },
+  "Configurações › Distribuição de atendimento": {
+    es: "Configuración › Distribución de atención",
+  },
   "Negócio encerrado que volta abre um negócio novo": {
     es: "Un negocio cerrado que vuelve abre un negocio nuevo",
   },
@@ -9223,9 +9250,9 @@ export const DICIONARIO: Traducoes = {
   },
   // Motivo do 403 quando o negócio novo cairia no cliente de outro vendedor
   // (rota de criação, modo "Só os seus").
-  "Este cliente pertence à carteira de outro vendedor. O negócio novo nasce com o dono da carteira.":
+  "Este cliente pertence à carteira de outro vendedor. Só ele ou um gerente pode criar o negócio.":
     {
-      es: "Este cliente pertenece a la cartera de otro vendedor. El negocio nuevo nace con el dueño de la cartera.",
+      es: "Este cliente pertenece a la cartera de otro vendedor. Solo él o un gerente puede crear el negocio.",
     },
   // Respostas da porta dedicada `PATCH /contacts/[id]/carteira`.
   // #3746: a régua deixou de ser "só gerente". O Atendente dono do cliente muda
