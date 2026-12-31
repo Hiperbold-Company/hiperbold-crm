@@ -195,11 +195,8 @@ export async function situacaoDaExclusaoDaOrganizacao(input: {
       .eq("organization_id", parsed.data.organizationId)
       .maybeSingle();
     if (erroContrato) throw new Error(`billing_contracts: ${erroContrato.message}`);
-    const contrato = linhaContrato as { status: string; bloqueio_a_partir_de: string | null } | null;
-    const fimDoPrazo =
-      contrato?.bloqueio_a_partir_de && ["atrasada", "suspensa", "cancelada"].includes(contrato.status)
-        ? Date.parse(contrato.bloqueio_a_partir_de)
-        : 0;
+    const contrato = linhaContrato as ContratoDoPrazo;
+    const fimDoPrazo = fimDoPrazoExtra(contrato);
     const sugerida = diaCivil(new Date(Math.max(inicio.getTime(), fimDoPrazo) + diasDeGuarda * 86_400_000));
     const amanha = diaCivil(new Date(Date.now() + 86_400_000));
     return {
@@ -209,8 +206,7 @@ export async function situacaoDaExclusaoDaOrganizacao(input: {
       diasDeGuarda,
       assinaturaValendo: assinaturaValendo(contrato?.status),
       contaDoPrazoExtra: fimDoPrazo > inicio.getTime() && sugerida >= amanha,
-      // A mesma conta de `fn_exclusao_data_da_manual` (prazo + 31 dias): só para a tela avisar antes; quem decide é o banco.
-      primeiraDataPeloPrazo: fimDoPrazo > Date.now() ? diaCivil(new Date(fimDoPrazo + 31 * 86_400_000)) : null,
+      primeiraDataPeloPrazo: primeiraDataDoPrazo(contrato),
     };
   } catch (err) {
     logger.error("[exclusao] situação da organização falhou", { erro: err instanceof Error ? err.message.slice(0, 200) : "erro" });
@@ -224,6 +220,8 @@ const entradaProgramar = z.object({
   data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   /** O admin viu que a assinatura está valendo e confirmou assim mesmo. */
   confirmarAssinaturaValendo: z.boolean().optional(),
+  /** A situação que a tela mostrou quando ele confirmou; se mudou desde então, a confirmação não vale. */
+  assinaturaVista: z.enum(["ativa", "avaliacao", "atrasada"]).optional(),
 });
 
 export interface ProgramacaoFeita {
@@ -239,12 +237,30 @@ export interface ProgramacaoRecusada {
   error: string;
   /** A assinatura não é a que a tela mostrou: a situação dela pede a confirmação, `terminada` pede conferir de novo. */
   assinatura?: AssinaturaValendo | "terminada";
+  /** Como em `SituacaoDaExclusaoDaOrganizacao`: com prazo extra correndo, a exclusão só vale a partir deste dia. */
+  primeiraDataPeloPrazo?: string | null;
+}
+
+type ContratoDoPrazo = { status: string; bloqueio_a_partir_de: string | null } | null;
+
+/** O fim do prazo extra do contrato em milissegundos, ou 0. */
+function fimDoPrazoExtra(contrato: ContratoDoPrazo): number {
+  return contrato?.bloqueio_a_partir_de && ["atrasada", "suspensa", "cancelada"].includes(contrato.status)
+    ? Date.parse(contrato.bloqueio_a_partir_de)
+    : 0;
+}
+
+/** A mesma conta de `fn_exclusao_data_da_manual` (prazo + 31 dias): só para a tela avisar antes; quem decide é o banco. */
+function primeiraDataDoPrazo(contrato: ContratoDoPrazo): string | null {
+  const fim = fimDoPrazoExtra(contrato);
+  return fim > Date.now() ? diaCivil(new Date(fim + 31 * 86_400_000)) : null;
 }
 
 export async function programarExclusao(input: {
   organizationId: string;
   data: string;
   confirmarAssinaturaValendo?: boolean;
+  assinaturaVista?: AssinaturaValendo;
 }): Promise<ProgramacaoFeita | ProgramacaoRecusada> {
   const gate = await autorizar();
   if (!gate.ok) return gate;
@@ -264,14 +280,22 @@ export async function programarExclusao(input: {
   if (!regua.liberada) return { ok: false, error: regua.mensagem };
   const confirmou = parsed.data.confirmarAssinaturaValendo === true;
   if (confirmou) {
-    // A confirmação vale para a assinatura em dia que o admin viu; se ela terminou nesse meio tempo, ele confere de novo.
+    // A confirmação vale para a situação que o admin viu; se ela mudou nesse meio tempo, ele confere de novo.
     const { data: contrato, error: erroContrato } = await admin
       .from("billing_contracts")
-      .select("status")
+      .select("status, bloqueio_a_partir_de")
       .eq("organization_id", parsed.data.organizationId)
       .maybeSingle();
     if (erroContrato) return { ok: false, error: MENSAGEM_GENERICA };
-    if (!assinaturaValendo(contrato?.status)) return { ok: false, error: MENSAGEM_SITUACAO_MUDOU, assinatura: "terminada" };
+    const agora = assinaturaValendo(contrato?.status);
+    if (!agora || agora !== parsed.data.assinaturaVista) {
+      return {
+        ok: false,
+        error: MENSAGEM_SITUACAO_MUDOU,
+        assinatura: agora ?? "terminada",
+        primeiraDataPeloPrazo: primeiraDataDoPrazo(contrato),
+      };
+    }
   }
   const { data: gravada, error } = await admin.rpc("fn_exclusao_programar" as never, {
     p_org: parsed.data.organizationId,
@@ -287,13 +311,18 @@ export async function programarExclusao(input: {
     if (motivo.includes("exclusao_assinatura_valendo")) {
       const { data: contrato } = await admin
         .from("billing_contracts")
-        .select("status")
+        .select("status, bloqueio_a_partir_de")
         .eq("organization_id", parsed.data.organizationId)
         .maybeSingle();
       // Terminou logo depois da recusa (ou a leitura falhou): o admin confere de novo.
       const agora = assinaturaValendo(contrato?.status);
       if (!agora) return { ok: false, error: MENSAGEM_SITUACAO_MUDOU, assinatura: "terminada" };
-      return { ok: false, error: MENSAGEM_ASSINATURA_VALENDO, assinatura: agora };
+      return {
+        ok: false,
+        error: MENSAGEM_ASSINATURA_VALENDO,
+        assinatura: agora,
+        primeiraDataPeloPrazo: primeiraDataDoPrazo(contrato),
+      };
     }
     logger.error("[exclusao] programar falhou", { code: (error as { code?: string }).code ?? null });
     return { ok: false, error: MENSAGEM_GENERICA };

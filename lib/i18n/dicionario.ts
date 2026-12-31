@@ -1725,6 +1725,15 @@ export const DICIONARIO: Traducoes = {
   "Negócio clonado para este funil mantém o responsável da origem.": {
     es: "Un negocio clonado a este embudo mantiene el responsable de origen.",
   },
+  "Definir a carteira do cliente, à mão ou pela integração, dá responsável aos negócios abertos dele, inclusive os deste funil.": {
+    es: "Definir la cartera del cliente, a mano o por la integración, asigna responsable a sus negocios abiertos, incluidos los de este embudo.",
+  },
+  "Este negócio já foi retomado e está com outra pessoa da equipe. Fale com um gerente.": {
+    es: "Este negocio ya fue retomado y está con otra persona del equipo. Habla con un gerente.",
+  },
+  "Não foi possível conferir a carteira do cliente. Tente de novo.": {
+    es: "No fue posible verificar la cartera del cliente. Inténtalo de nuevo.",
+  },
   "Negócio novo entra sem responsável": {
     es: "El negocio nuevo entra sin responsable",
   },

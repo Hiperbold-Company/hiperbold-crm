@@ -35,9 +35,8 @@ export const SEM_CARTEIRA: CarteiraDoContato = { dono: null, qualificado: false 
  * Lê a carteira do contato. `admin` é service-role: o `organization_id` do
  * chamador é obrigatório nos dois `.eq` (RLS não segura nada aqui).
  *
- * Falha de leitura devolve `SEM_CARTEIRA` de propósito: quem chama decide
- * degradar (seguir sem carteira) ou recusar, mas NUNCA é a leitura que derruba
- * a criação de um negócio que existiria sem a carteira.
+ * Falha de leitura LANÇA: "não consegui ler" não é "sem carteira", e trocar um
+ * pelo outro daria a um atendente o cliente de um colega.
  */
 export async function carteiraDoContato(
   admin: SupabaseClient,
@@ -45,15 +44,16 @@ export async function carteiraDoContato(
   contactId: string | null | undefined,
 ): Promise<CarteiraDoContato> {
   if (!contactId) return SEM_CARTEIRA;
-  const { data: contato } = await admin
+  const { data: contato, error } = await admin
     .from("contacts")
     .select("carteira_user_id")
     .eq("id", contactId)
     .eq("organization_id", organizationId)
     .maybeSingle();
+  if (error) throw new Error(error.message);
   const dono = (contato as { carteira_user_id?: string | null } | null)?.carteira_user_id ?? null;
   if (!dono) return SEM_CARTEIRA;
-  return { dono, qualificado: await donoQualificado(admin, organizationId, dono) };
+  return { dono, qualificado: await donoQualificado(admin, organizationId, dono, { lancarSeFalhar: true }) };
 }
 
 /** O vínculo de HOJE decide: membro aceito, não revogado, papel que conta, e que recebe atendimento (1322). */
@@ -61,13 +61,16 @@ export async function donoQualificado(
   admin: SupabaseClient,
   organizationId: string,
   dono: string,
+  /** Sem isto, leitura que falha responde "não conta" (o aviso ao dono e a ficha do contato). */
+  opcoes: { lancarSeFalhar?: boolean } = {},
 ): Promise<boolean> {
-  const { data: vinculo } = await admin
+  const { data: vinculo, error } = await admin
     .from("user_organizations")
     .select("role, accepted_at, revoked_at, recebe_atendimento")
     .eq("user_id", dono)
     .eq("organization_id", organizationId)
     .maybeSingle();
+  if (error && opcoes.lancarSeFalhar) throw new Error(error.message);
   const linha = vinculo as {
     role?: string | null;
     accepted_at?: string | null;

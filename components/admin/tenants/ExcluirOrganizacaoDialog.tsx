@@ -136,6 +136,7 @@ function Conteudo({
           organizationId: organizacao.id,
           data: dia,
           confirmarAssinaturaValendo: assinaturaValendo !== null && confirmaValendo,
+          ...(assinaturaValendo && confirmaValendo ? { assinaturaVista: assinaturaValendo } : {}),
         }),
       (r) => {
         toast.success(

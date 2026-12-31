@@ -1,3 +1,4 @@
+\set ON_ERROR_STOP on
 -- ORDEM: volte o CÓDIGO primeiro, depois rode este arquivo. O código novo chama fn_exclusao_programar com um
 -- parâmetro que deixa de existir aqui.
 --
@@ -11,6 +12,8 @@
 -- e quem tem exclusão manual programada com o contrato valendo:
 --   select x.* from public.org_exclusoes_programadas x join public.billing_contracts bc using (organization_id)
 --    where x.origem = 'manual' and bc.status not in ('cancelada', 'suspensa');
+begin;
+set local lock_timeout = '3s';
 
 create or replace function public.fn_exclusao_candidatas()
 returns table (organization_id uuid, motivo text, fim_em timestamptz)
@@ -350,3 +353,4 @@ comment on column public.org_exclusoes_programadas.fim_da_assinatura_em is
   '0959: o instante em que o contrato entrou em cancelada/suspensa (último evento de estado em billing_contract_eventos; sem evento, updated_at do contrato). Nulo na programação manual.';
 
 notify pgrst, 'reload schema';
+commit;

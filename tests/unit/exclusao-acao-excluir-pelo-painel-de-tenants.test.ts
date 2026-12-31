@@ -262,16 +262,29 @@ describe("programarExclusao com a assinatura valendo (migration 1325)", () => {
 
   it("com a confirmação, manda o parâmetro ao banco e a auditoria registra", async () => {
     contrato = { status: "ativa", ...PERIODO };
-    expect((await programarExclusao({ organizationId: ORG, data: amanha(), confirmarAssinaturaValendo: true })).ok).toBe(true);
+    expect((await programarExclusao({ organizationId: ORG, data: amanha(), confirmarAssinaturaValendo: true, assinaturaVista: "ativa" })).ok).toBe(true);
     expect(argumentos.at(-1)).toMatchObject({ p_confirmar_assinatura_valendo: true });
     expect(auditar).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ assinatura_valendo: true }) }));
   });
 
   it("a assinatura terminou entre abrir e confirmar: recusa sem chamar o banco", async () => {
     contrato = { status: "cancelada", ...PERIODO };
-    const r = await programarExclusao({ organizationId: ORG, data: amanha(), confirmarAssinaturaValendo: true });
+    const r = await programarExclusao({ organizationId: ORG, data: amanha(), confirmarAssinaturaValendo: true, assinaturaVista: "ativa" });
     expect(r).toMatchObject({ ok: false, assinatura: "terminada" });
     expect(rpcs).not.toContain("fn_exclusao_programar");
+  });
+
+  it.each(["atrasada", undefined] as const)("viu %s e a assinatura está em dia: recusa, devolve a situação de agora e não chama o banco", async (vista) => {
+    contrato = { status: "ativa", ...PERIODO };
+    const r = await programarExclusao({
+      organizationId: ORG,
+      data: amanha(),
+      confirmarAssinaturaValendo: true,
+      ...(vista ? { assinaturaVista: vista } : {}),
+    });
+    expect(r).toMatchObject({ ok: false, assinatura: "ativa", error: expect.stringContaining("mudou") });
+    expect(rpcs).not.toContain("fn_exclusao_programar");
+    expect(auditar).not.toHaveBeenCalled();
   });
 
   it("exclusão já começada: diz que já começou", async () => {

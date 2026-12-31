@@ -6,7 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ admin: null as unknown }));
+const h = vi.hoisted(() => ({ admin: null as unknown, evento: "evt_1", fatura: undefined as string | undefined }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => h.admin }));
 vi.mock("@/lib/env", async (original) => {
@@ -20,9 +20,9 @@ vi.mock("@/lib/billing/stripe/config", async (original) => ({
 // Só a leitura na Stripe é trocada: a chamada ao banco e o tratamento do erro são os da rota.
 vi.mock("@/lib/billing/stripe/webhook", async (original) => ({
   ...(await original<object>()),
-  eventoVerificado: () => ({ id: "evt_1", tipo: "invoice.paid", livemode: false, objeto: {} }),
+  eventoVerificado: () => ({ id: h.evento, tipo: "invoice.paid", livemode: false, objeto: {} }),
   processarEventoStripe: (deps: { aplicar: (...a: unknown[]) => Promise<unknown> }) =>
-    deps.aplicar("evt_1", "invoice.paid", "teste", { customer: "cus_1" }),
+    deps.aplicar(h.evento, "invoice.paid", "teste", { customer: "cus_1", ...(h.fatura ? { invoice_id: h.fatura } : {}) }),
 }));
 
 import { POST } from "@/app/api/v1/webhooks/stripe-planos/route";
@@ -77,6 +77,8 @@ function banco(o: { rpc: unknown; evento?: unknown; insertFalha?: string }) {
 beforeEach(() => {
   linhas = { billing_trigger_alarmes: [], api_audit_log: [] };
   filtros = {};
+  h.evento = "evt_1";
+  h.fatura = undefined;
 });
 
 describe("Asaas", () => {
@@ -88,6 +90,15 @@ describe("Asaas", () => {
     expect(r).toEqual({ data: { resultado: "erro", organizationId: null, alarme: null }, error: null });
     expect(linhas).toEqual({ billing_trigger_alarmes: [AVISO], api_audit_log: [AUDITORIA] });
     expect(filtros).toMatchObject({ "billing_customers.asaas_customer_id": "cus_9", "billing_customers.ambiente": "producao" });
+  });
+
+  it("dois eventos do mesmo pagamento viram um aviso só; outro pagamento, outro aviso", async () => {
+    const db = criarDbEventosAsaasSobre(banco({ rpc: fechadoComErro, evento: { erro_codigo: "billing_org_em_exclusao", ambiente: "producao" } }));
+    await db.aplicarEvento("ev-1", "lease", { id: "pay_1", customer: "cus_9" });
+    await db.aplicarEvento("ev-2", "lease", { id: "pay_1", customer: "cus_9" });
+    expect(linhas).toEqual({ billing_trigger_alarmes: [AVISO], api_audit_log: [AUDITORIA] });
+    await db.aplicarEvento("ev-3", "lease", { id: "pay_2", customer: "cus_9" });
+    expect(Object.values(linhas).map((l) => l.length)).toEqual([2, 2]);
   });
 
   it("outro erro não avisa, e falha do aviso não muda o desfecho", async () => {
@@ -122,6 +133,18 @@ describe("Stripe", () => {
     expect((await chamar()).status).toBe(500);
     expect((await chamar()).status).toBe(500);
     expect(linhas).toEqual({ billing_trigger_alarmes: [AVISO], api_audit_log: [AUDITORIA] });
+  });
+
+  it("dois eventos da mesma fatura: um aviso só; sem fatura, conta por evento", async () => {
+    h.admin = banco({ rpc: { data: null, error: { code: "55000", message: "billing_org_em_exclusao" } } });
+    h.fatura = "in_1";
+    await chamar();
+    h.evento = "evt_2";
+    await chamar();
+    expect(linhas).toEqual({ billing_trigger_alarmes: [AVISO], api_audit_log: [AUDITORIA] });
+    h.fatura = undefined;
+    await chamar();
+    expect(Object.values(linhas).map((l) => l.length)).toEqual([2, 2]);
   });
 
   it("falha ao gravar: a resposta à Stripe não muda", async () => {

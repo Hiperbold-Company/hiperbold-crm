@@ -74,7 +74,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     authz.via === "session" &&
     authz.actor.type === "user" &&
     authz.actor.role === "agent" &&
-    input.owner_user_id == null &&
+    (input.owner_user_id == null || input.owner_user_id === authz.actor.id) &&
     input.owner_agent_id == null
   ) {
     // A regra inteira (modo, carteira de colega, quem não recebe) é a mesma da importação e da
@@ -88,7 +88,8 @@ export async function POST(req: NextRequest): Promise<Response> {
     });
     // `null` explícito continua sendo pedido de criar sem dono, que a visibilidade recusa (403).
     const semMencionarDono = input.owner_user_id === undefined && input.owner_agent_id === undefined;
-    if (criador && (semMencionarDono || criador.naoRecebe)) {
+    // Pedir a si mesmo de responsável é o mesmo pedido que não dizer ninguém: confere a carteira também.
+    if (criador && (semMencionarDono || input.owner_user_id != null || criador.naoRecebe)) {
       try {
         input = { ...input, owner_user_id: await criador.donoPara(input.contact_id) };
       } catch (err) {

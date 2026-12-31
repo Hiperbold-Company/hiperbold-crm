@@ -82,6 +82,12 @@ export class ContatoDaEtiquetaNaoEncontrado extends Error {
   }
 }
 
+/** O detalhe do banco fica no log: quem chama (inclusive o MCP) devolve a mensagem do erro a quem pediu. */
+function falhaNasEtiquetas(organizationId: string, etapa: string, erro: { message: string }): Error {
+  logger.error("[etiquetas-do-contato] falha do banco", { organization_id: organizationId, etapa, error: erro.message });
+  return new Error("Não foi possível ler ou gravar as etiquetas agora. Tente de novo.");
+}
+
 async function lerContatoDaEtiqueta(
   supabase: SupabaseClient,
   organizationId: string,
@@ -93,7 +99,7 @@ async function lerContatoDaEtiqueta(
     .eq("organization_id", organizationId)
     .eq("id", contactId)
     .maybeSingle();
-  if (error) throw new Error(error.message);
+  if (error) throw falhaNasEtiquetas(organizationId, "ler o contato", error);
   if (!data) throw new ContatoDaEtiquetaNaoEncontrado();
   const linha = data as { tags?: unknown; is_anonymized?: unknown };
   const tags = Array.isArray(linha.tags) ? linha.tags.filter((t): t is string => typeof t === "string") : [];
@@ -258,7 +264,7 @@ export async function adicionarEtiquetasAoContato(
     p_contato: contactId,
     p_etiquetas: aceitas,
   });
-  if (error) throw new Error(error.message);
+  if (error) throw falhaNasEtiquetas(organizationId, "acrescentar", error);
   // Nulo = o contato sumiu (ou não é desta organização) entre ler e gravar.
   if (!data) throw new ContatoDaEtiquetaNaoEncontrado();
   const r = data as { tags?: unknown; adicionadas?: unknown };
@@ -287,7 +293,7 @@ export async function removerEtiquetasDoContato(
     p_contato: contactId,
     p_etiquetas: pedidas,
   });
-  if (error) throw new Error(error.message);
+  if (error) throw falhaNasEtiquetas(organizationId, "remover", error);
   if (!data) throw new ContatoDaEtiquetaNaoEncontrado();
   const r = data as { tags?: unknown; removidas?: unknown };
   return {
@@ -382,7 +388,7 @@ export async function alterarEtiquetasPeloNegocio(entrada: {
     .eq("organization_id", organizationId)
     .eq("id", leadId)
     .maybeSingle();
-  if (error) throw new Error(error.message);
+  if (error) throw falhaNasEtiquetas(organizationId, "ler o negócio", error);
   const linha = lead as { contact_id?: string | null; tags?: unknown; status?: string | null } | null;
   if (!linha) return { caminho: "sem_negocio" };
   if (entrada.soNegocioAberto && linha.status !== "open") return { caminho: "sem_negocio" };

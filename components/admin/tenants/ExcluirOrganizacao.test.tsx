@@ -291,7 +291,7 @@ describe("ExcluirOrganizacaoDialog com a assinatura em dia", () => {
     await userEvent.click(screen.getByTestId("confirmar-assinatura-valendo"));
     await waitFor(() => expect(botao).toBeEnabled());
     await userEvent.click(botao);
-    expect(acoes.programar).toHaveBeenCalledWith(expect.objectContaining({ confirmarAssinaturaValendo: true }));
+    expect(acoes.programar).toHaveBeenCalledWith(expect.objectContaining({ confirmarAssinaturaValendo: true, assinaturaVista: expect.any(String) }));
   });
 
   it("a empresa pagou entre abrir e confirmar: mostra a recusa e a situação nova, sem confirmação marcada", async () => {

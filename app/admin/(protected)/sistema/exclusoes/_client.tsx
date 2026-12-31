@@ -212,20 +212,26 @@ export function FormularioDeProgramar({ organizacoes }: { organizacoes: Organiza
   const tagDoIdioma = useTagDeIdioma();
   const [org, setOrg] = useState("");
   const [dia, setDia] = useState("");
-  const [confirmando, setConfirmando] = useState<AssinaturaValendo | null>(null);
+  const [confirmando, setConfirmando] = useState<{ assinatura: AssinaturaValendo; primeiraData: string | null } | null>(null);
 
   if (organizacoes.length === 0) {
     return <p className="text-sm text-text-muted">{t("Todas as organizações já estão programadas.")}</p>;
   }
 
-  function programar(confirmarAssinaturaValendo: boolean) {
+  function programar(vista: AssinaturaValendo | null) {
     iniciar(async () => {
-      const r = await programarExclusao({ organizationId: org, data: dia, confirmarAssinaturaValendo });
+      const r = await programarExclusao({
+        organizationId: org,
+        data: dia,
+        confirmarAssinaturaValendo: vista !== null,
+        ...(vista ? { assinaturaVista: vista } : {}),
+      });
       if (!r.ok) {
         // Assinatura ainda valendo: abre a confirmação própria. Qualquer outra recusa fecha e diz o motivo.
         const valendo = r.assinatura && r.assinatura !== "terminada" ? r.assinatura : null;
-        setConfirmando(valendo);
-        if (!valendo) toast.error(t(r.error));
+        setConfirmando(valendo && { assinatura: valendo, primeiraData: r.primeiraDataPeloPrazo ?? null });
+        // Já tinha confirmado e a situação mudou: a janela mostra a nova, e o aviso diz por quê.
+        if (!valendo || vista) toast.error(t(r.error));
         return;
       }
       setConfirmando(null);
@@ -242,6 +248,9 @@ export function FormularioDeProgramar({ organizacoes }: { organizacoes: Organiza
       router.refresh();
     });
   }
+
+  // Prazo extra correndo: antes desta data nenhuma exclusão programada vale (o banco adia).
+  const adiadaPara = confirmando?.primeiraData && dia < confirmando.primeiraData ? confirmando.primeiraData : null;
 
   return (
     <div className="flex flex-wrap items-end gap-3">
@@ -265,17 +274,18 @@ export function FormularioDeProgramar({ organizacoes }: { organizacoes: Organiza
         <span className="block font-medium">{t("Excluir em")}</span>
         <Input type="date" value={dia} onChange={(e) => setDia(e.target.value)} data-testid="programar-exclusao-data" />
       </label>
-      <Button disabled={pendente || !org || !dia} onClick={() => programar(false)} data-testid="programar-exclusao">
+      <Button disabled={pendente || !org || !dia} onClick={() => programar(null)} data-testid="programar-exclusao">
         {t("Programar exclusão")}
       </Button>
       <AlertDialog open={confirmando !== null} onOpenChange={(aberto) => !aberto && setConfirmando(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{confirmando && t(TEXTO_DA_ASSINATURA_VALENDO[confirmando])}</AlertDialogTitle>
+            <AlertDialogTitle>{confirmando && t(TEXTO_DA_ASSINATURA_VALENDO[confirmando.assinatura])}</AlertDialogTitle>
             <AlertDialogDescription>
               {t("Os dados de {empresa} serão excluídos em {data}. Quer programar a exclusão mesmo assim?")
-                .replace("{data}", () => dia.split("-").reverse().join("/"))
+                .replace("{data}", () => (adiadaPara ?? dia).split("-").reverse().join("/"))
                 .replace("{empresa}", () => organizacoes.find((o) => o.id === org)?.empresa ?? "")}
+              {adiadaPara && ` ${t("Esta empresa tem prazo extra: a exclusão só vale 31 dias depois que ele acabar.")}`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -283,7 +293,7 @@ export function FormularioDeProgramar({ organizacoes }: { organizacoes: Organiza
             <Button
               variant="destructive"
               disabled={pendente}
-              onClick={() => programar(true)}
+              onClick={() => programar(confirmando?.assinatura ?? null)}
               data-testid="confirmar-programar-com-assinatura-valendo"
             >
               {t("Programar mesmo assim")}

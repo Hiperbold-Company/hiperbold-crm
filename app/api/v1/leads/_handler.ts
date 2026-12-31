@@ -924,7 +924,7 @@ export async function createLeadHandler(
     .maybeSingle();
 
   if (stageErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, stageErr.message);
+    throw falhaInternaDaEdicao(ctx, null, "ler a etapa do negócio novo", stageErr);
   }
   if (!stage || stage.organization_id !== ctx.organization_id) {
     throw new ApiError(
@@ -1085,7 +1085,7 @@ export async function createLeadHandler(
     .maybeSingle();
 
   if (primeiraErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, primeiraErr.message);
+    throw falhaInternaDaEdicao(ctx, null, "ler a posição na etapa", primeiraErr);
   }
   const nextPos = posicaoDeEntradaNaEtapa(
     primeiraRow?.position_in_stage == null ? null : Number(primeiraRow.position_in_stage),
@@ -1209,13 +1209,17 @@ export async function createLeadHandler(
     if (recusa) {
       throw new ApiError(STATUS_RECUSA_DO_PLANO, "plano_limite_atingido", undefined, ctx.requestId, recusa.mensagem);
     }
-    throw new ApiError(
+    if (insErr) falhaInternaDaEdicao(ctx, null, "criar o negócio", insErr);
+    const falha = new ApiError(
       500,
       "internal_error",
       undefined,
       ctx.requestId,
-      insErr?.message ?? traduzir("Falha ao criar lead.", ctx.idioma ?? "pt-BR"),
+      traduzir("Falha ao criar lead.", ctx.idioma ?? "pt-BR"),
     );
+    // O texto do banco nunca vai na resposta; a captação o lê daqui para reconhecer o envio repetido.
+    falha.cause = insErr;
+    throw falha;
   }
 
   if (donoHerdadoDescartado) {
@@ -2818,7 +2822,7 @@ export async function retomarLeadHandler(
     .eq("id", leadId)
     .maybeSingle();
   if (selErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, selErr.message);
+    throw falhaInternaDaEdicao(ctx, leadId, "ler o negócio da retomada", selErr);
   }
   if (!origem || origem.organization_id !== ctx.organization_id) {
     throw new ApiError(404, "not_found", undefined, ctx.requestId, traduzir("Lead não encontrado.", idioma));
@@ -2873,9 +2877,30 @@ export async function retomarLeadHandler(
     .limit(1)
     .maybeSingle();
   if (jaErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, jaErr.message);
+    throw falhaInternaDaEdicao(ctx, leadId, "procurar a retomada aberta", jaErr);
   }
   if (jaRetomado) return ocultarProvaMetaNaResposta(jaRetomado as Record<string, unknown>);
+
+  // A leitura acima passa pela RLS: no "Só os seus" ela não vê a retomada que está com um colega. A
+  // empresa inteira é conferida pelo client de serviço, e a recusa não diz nada sobre o negócio dele.
+  const { data: deColega, error: deColegaErr } = await createAdminClient()
+    .from("crm_leads")
+    .select("id")
+    .eq("organization_id", ctx.organization_id)
+    .eq("retomado_de_lead_id", origemTipada.id)
+    .eq("status", "open")
+    .limit(1)
+    .maybeSingle();
+  if (deColegaErr) throw falhaInternaDaEdicao(ctx, leadId, "procurar a retomada aberta de um colega", deColegaErr);
+  if (deColega) {
+    throw new ApiError(
+      409,
+      "state_conflict",
+      undefined,
+      ctx.requestId,
+      traduzir("Este negócio já foi retomado e está com outra pessoa da equipe. Fale com um gerente.", idioma),
+    );
+  }
 
   const { data: funil, error: funilErr } = await supabase
     .from("crm_pipelines")
@@ -2883,7 +2908,7 @@ export async function retomarLeadHandler(
     .eq("id", origemTipada.pipeline_id)
     .maybeSingle();
   if (funilErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, funilErr.message);
+    throw falhaInternaDaEdicao(ctx, leadId, "ler o funil da retomada", funilErr);
   }
   const settings = (funil as { settings?: unknown } | null)?.settings;
 
@@ -2901,7 +2926,7 @@ export async function retomarLeadHandler(
       .eq("id", input.stage_id)
       .maybeSingle();
     if (error) {
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
+      throw falhaInternaDaEdicao(ctx, leadId, "ler a etapa da retomada", error);
     }
     if (
       !data ||
@@ -2928,7 +2953,7 @@ export async function retomarLeadHandler(
       .eq("is_archived", false)
       .order("position", { ascending: true });
     if (error) {
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
+      throw falhaInternaDaEdicao(ctx, leadId, "ler as etapas da retomada", error);
     }
     const aberta = (data ?? []).find((e) => !e.is_won && !e.is_lost);
     if (!aberta) {
@@ -3005,7 +3030,13 @@ export async function retomarLeadHandler(
   };
 
   // Sem dono copiado, a linha chegaria sem dono à RLS do modo "Só os seus" e o atendente levaria 403.
-  if (interno.papelDaSessao && ctx.actor.type === "user" && !payload.owner_user_id && !payload.owner_agent_id) {
+  // Com ele mesmo copiado, vale a mesma conferência: a carteira pode ter passado a um colega.
+  if (
+    interno.papelDaSessao &&
+    ctx.actor.type === "user" &&
+    !payload.owner_agent_id &&
+    (!payload.owner_user_id || payload.owner_user_id === ctx.actor.id)
+  ) {
     const criador = await criadorNoModoOwn(createAdminClient(), {
       organizationId: ctx.organization_id,
       userId: ctx.actor.id,

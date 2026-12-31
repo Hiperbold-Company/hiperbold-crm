@@ -6,10 +6,16 @@
  *  - A retomada entra numa etapa: se a etapa exige um campo que o negócio novo
  *    não terá, é 422 `required_fields_missing` — e nada é criado.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { retomarLeadHandler } from "@/app/api/v1/leads/_handler";
 import { ApiError } from "@/lib/api/types";
+
+// A retomada de um colega é procurada pelo client de serviço; aqui não há nenhuma.
+vi.mock("@/lib/supabase/admin", () => {
+  const q = { select: () => q, eq: () => q, limit: () => q, maybeSingle: async () => ({ data: null, error: null }) };
+  return { createAdminClient: () => ({ from: () => q }) };
+});
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const FUNIL = "44444444-4444-4444-8444-444444444444";

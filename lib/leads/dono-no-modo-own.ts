@@ -23,7 +23,7 @@ export interface CriadorNoModoOwn {
   naoRecebe: boolean;
   /**
    * O dono do negócio novo deste contato: quem cria. Lança 403 quando o cliente é da carteira de um
-   * colega (#2591, regra 4) e 422 quando quem cria não recebe atendimento.
+   * colega (#2591, regra 4), 422 quando quem cria não recebe atendimento e 500 quando a carteira não pôde ser lida.
    */
   donoPara(contactId: string | null | undefined): Promise<string>;
 }
@@ -60,7 +60,20 @@ export async function criadorNoModoOwn(
     naoRecebe,
     async donoPara(contactId) {
       // Dono que não conta mais (saiu, virou viewer, não recebe) vale como cliente sem carteira.
-      const carteira = await carteiraDoContato(admin, p.organizationId, contactId);
+      const carteira = await carteiraDoContato(admin, p.organizationId, contactId).catch((err: unknown) => {
+        logger.error("leads.create: leitura da carteira do cliente falhou; negócio recusado", {
+          requestId: p.requestId,
+          orgId: p.organizationId,
+          error: err instanceof Error ? err.message : "erro",
+        });
+        throw new ApiError(
+          500,
+          "internal_error",
+          undefined,
+          p.requestId,
+          traduzir("Não foi possível conferir a carteira do cliente. Tente de novo.", idioma),
+        );
+      });
       if (
         recusaNegocioNaCarteiraDeOutro({
           modo,

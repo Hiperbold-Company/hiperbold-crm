@@ -89,7 +89,7 @@ export async function POST(req: NextRequest): Promise<Response> {
           if (error) {
             // A recusa desfez o recibo junto: o aviso ao admin é gravado aqui, e a Stripe reentrega como em qualquer erro.
             if (recusadoPorExclusao(error.message)) {
-              await avisarPagamentoEmExclusao(admin, { gateway: "stripe", modo: m, cliente: dados.customer ?? null }, eventId);
+              await avisarPagamentoEmExclusao(admin, { gateway: "stripe", modo: m, cliente: dados.customer ?? null, pagamentoId: dados.invoice_id ?? null }, eventId);
             }
             throw new Error(`fn_billing_stripe_aplicar_evento: ${error.code ?? ""}`);
           }

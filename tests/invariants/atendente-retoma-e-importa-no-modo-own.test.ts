@@ -11,16 +11,20 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
+vi.mock("@/lib/api/auth-dual-admin", () => ({ autorizarAdministracao: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 
-import { retomarLeadHandler } from "@/app/api/v1/leads/_handler";
+import { createLeadHandler, retomarLeadHandler } from "@/app/api/v1/leads/_handler";
 import { POST as retomar } from "@/app/api/v1/leads/[id]/retomar/route";
+import { POST as criar } from "@/app/api/v1/leads/route";
 import { POST as importar } from "@/app/api/v1/leads/import/route";
+import { autorizarAdministracao } from "@/lib/api/auth-dual-admin";
 import { requireRole } from "@/lib/auth/require-role";
 import { MOTIVO_DA_RECUSA } from "@/lib/carteira/negocio-novo";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { erroDoBancoContem } from "@/lib/webhooks/captacao-repetida";
 import { routingPgSupabase } from "../support/routing-pg-supabase";
 import { GOV_AGENT_A as ANA, GOV_AGENT_B as BRUNO, seedGov } from "./gov-helpers";
 
@@ -70,6 +74,17 @@ beforeEach(async () => {
     user: { id: ANA, idioma: "pt-BR" },
     org: { orgId: ORG, name: "Org", role: "agent" },
   } as never);
+  vi.mocked(autorizarAdministracao).mockImplementation(
+    async () =>
+      ({
+        ok: true,
+        via: "session",
+        organizationId: ORG,
+        actor: { type: "user", id: ANA, role: "agent" },
+        idioma: "pt-BR",
+        supabase: routingPgSupabase(sessaoDaAna).client,
+      }) as never,
+  );
 });
 
 const modo = (valor: string) =>
@@ -132,6 +147,69 @@ describe("atendente em 'Só os seus', com a RLS de verdade", () => {
     expect(res.status).toBe(403);
     expect((await res.json()).error).toMatchObject({ code: "carteira_de_outro_vendedor", message: MOTIVO_DA_RECUSA });
     expect(await donosDosNovos()).toEqual([]);
+  });
+
+  it("retomada já aberta com um colega: 409 sem dados dela, e nenhuma segunda é criada", async () => {
+    const id = await perdido(DA_ANA);
+    const [deBruno] = await q(
+      `insert into crm_leads(organization_id,pipeline_id,stage_id,contact_id,title,status,owner_user_id,owner_kind,position_in_stage,retomado_de_lead_id)
+       values ('${ORG}','${FUNIL}','${ETAPA}','${DA_ANA}','Segredo do Bruno','open','${BRUNO}','user',1000,$1) returning id`,
+      [id],
+    );
+    const res = await chamaRetomar(id);
+    const corpo = await res.text();
+    expect(res.status).toBe(409);
+    expect(JSON.parse(corpo).error.code).toBe("state_conflict");
+    for (const dado of ["Segredo do Bruno", BRUNO, deBruno.id]) expect(corpo).not.toContain(dado);
+    expect(await donosDosNovos()).toEqual([[BRUNO, DA_ANA]]);
+  });
+
+  it("retomada já aberta com ela mesma continua sendo a resposta", async () => {
+    const id = await perdido(DA_ANA);
+    const [primeira, segunda] = [await (await chamaRetomar(id)).json(), await (await chamaRetomar(id)).json()];
+    expect(segunda.data.lead.id).toBe(primeira.data.lead.id);
+    expect(await donosDosNovos()).toHaveLength(1);
+  });
+
+  it("funil que copia o responsável: a carteira de um colega recusa também quando o dono copiado é ela", async () => {
+    await q(`update crm_pipelines set settings = settings || '{"reabertura_campos":["owner_user_id"]}' where id='${FUNIL}'`);
+    try {
+      const res = await chamaRetomar(await perdido(DO_BRUNO));
+      expect([res.status, (await res.json()).error.code]).toEqual([403, "carteira_de_outro_vendedor"]);
+      expect(await donosDosNovos()).toEqual([]);
+      expect((await chamaRetomar(await perdido(DA_ANA))).status).toBe(201);
+      expect(await donosDosNovos()).toEqual([[ANA, DA_ANA]]);
+    } finally {
+      await q(`update crm_pipelines set settings = settings - 'reabertura_campos' where id='${FUNIL}'`);
+    }
+  });
+
+  it("criar pedindo a si mesma de responsável: cliente de colega é recusado, o dela entra", async () => {
+    const pedir = (contact_id: string) =>
+      criar(
+        new NextRequest("http://x/api/v1/leads", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ pipeline_id: FUNIL, stage_id: ETAPA, title: "Pela tela", contact_id, owner_user_id: ANA }),
+        }),
+      );
+    const recusado = await pedir(DO_BRUNO);
+    expect([recusado.status, (await recusado.json()).error.code]).toEqual([403, "carteira_de_outro_vendedor"]);
+    expect((await pedir(DA_ANA)).status).toBe(201);
+    expect(await donosDosNovos()).toEqual([[ANA, DA_ANA]]);
+  });
+
+  it("erro do banco na criação: a resposta não leva o texto dele, e a captação ainda reconhece o repetido", async () => {
+    const cria = () =>
+      createLeadHandler(
+        routingPgSupabase(servico).client,
+        { organization_id: ORG, actor: { type: "user", id: ANA }, requestId: "r" },
+        { pipeline_id: FUNIL, stage_id: ETAPA, title: "Repetido", source: "webhook", external_id: "ext-1326" } as never,
+      );
+    await cria();
+    const erro = await cria().catch((e: unknown) => e);
+    expect(erro).toMatchObject({ status: 500, code: "internal_error", message: "Falha ao criar lead." });
+    expect(erroDoBancoContem(erro, "uniq_crm_leads_org_source_external")).toBe(true);
   });
 
   it("importa cliente da própria carteira e cliente novo; o do colega é recusado só na linha dele", async () => {

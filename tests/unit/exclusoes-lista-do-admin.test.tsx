@@ -46,6 +46,19 @@ describe("programar pela tela de Exclusões", () => {
     await waitFor(() => expect(confirmar).toBeEnabled());
     fireEvent.click(confirmar);
     await waitFor(() => expect(screen.queryByTestId("confirmar-programar-com-assinatura-valendo")).toBeNull());
-    expect(programar).toHaveBeenLastCalledWith({ organizationId: "a", data: "2027-03-10", confirmarAssinaturaValendo: true });
+    expect(programar).toHaveBeenLastCalledWith({ organizationId: "a", data: "2027-03-10", confirmarAssinaturaValendo: true, assinaturaVista: "avaliacao" });
+  });
+
+  it("prazo extra adia: a confirmação mostra a data que vai valer, e não a escolhida", async () => {
+    const programar = vi.mocked(programarExclusao);
+    programar.mockResolvedValueOnce({ ok: false, error: "em dia", assinatura: "atrasada", primeiraDataPeloPrazo: "2027-04-20" });
+    render(<FormularioDeProgramar organizacoes={[{ id: "a", empresa: "Empresa a" }]} />);
+    fireEvent.change(screen.getByTestId("programar-exclusao-organizacao"), { target: { value: "a" } });
+    fireEvent.change(screen.getByTestId("programar-exclusao-data"), { target: { value: "2027-03-10" } });
+    fireEvent.click(screen.getByTestId("programar-exclusao"));
+    const janela = await screen.findByRole("alertdialog");
+    expect(janela).toHaveTextContent("serão excluídos em 20/04/2027");
+    expect(janela).toHaveTextContent("a exclusão só vale 31 dias depois");
+    expect(janela).not.toHaveTextContent("10/03/2027");
   });
 });

@@ -1187,7 +1187,9 @@ async function avisarSeRecusadoPorExclusao(
     if (!evento || !recusadoPorExclusao(evento.erro_codigo)) return;
     // O cliente é o do objeto CONFIRMADO pelo GET, nunca o do corpo do webhook.
     const cliente = typeof confirmacao?.customer === "string" ? confirmacao.customer : null;
-    await avisarPagamentoEmExclusao(admin, { gateway: "asaas", ambiente: evento.ambiente, cliente }, eventoId);
+    // `customer` só vem na confirmação de cobrança, então o `id` dela é o do pagamento.
+    const pagamentoId = cliente && typeof confirmacao?.id === "string" ? confirmacao.id : null;
+    await avisarPagamentoEmExclusao(admin, { gateway: "asaas", ambiente: evento.ambiente, cliente, pagamentoId }, eventoId);
   } catch {
     // Só o aviso se perde: o erro do evento já está gravado na linha dele.
   }

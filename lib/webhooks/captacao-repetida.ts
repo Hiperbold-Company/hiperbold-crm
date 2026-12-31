@@ -25,11 +25,16 @@ export const JANELA_DA_CAPTACAO_REPETIDA_MS = 10 * 60 * 1000;
 /** A mensagem da recusa do gatilho (sqlstate PT409). */
 export const MENSAGEM_DA_CAPTACAO_REPETIDA = "captacao_repetida_na_janela";
 
-/** A recusa veio do gatilho da captação repetida? `createLeadHandler` repassa a mensagem do banco. */
-export function ehCaptacaoRepetida(erro: unknown): boolean {
+/** O texto do banco por trás do erro: `createLeadHandler` o guarda em `cause`, fora da resposta. */
+export function erroDoBancoContem(erro: unknown, trecho: string): boolean {
   if (!erro || typeof erro !== "object") return false;
-  const mensagem = (erro as { message?: unknown }).message;
-  return typeof mensagem === "string" && mensagem.includes(MENSAGEM_DA_CAPTACAO_REPETIDA);
+  const { message, cause } = erro as { message?: unknown; cause?: unknown };
+  return (typeof message === "string" && message.includes(trecho)) || erroDoBancoContem(cause, trecho);
+}
+
+/** A recusa veio do gatilho da captação repetida? */
+export function ehCaptacaoRepetida(erro: unknown): boolean {
+  return erroDoBancoContem(erro, MENSAGEM_DA_CAPTACAO_REPETIDA);
 }
 
 export interface NegocioCandidato {

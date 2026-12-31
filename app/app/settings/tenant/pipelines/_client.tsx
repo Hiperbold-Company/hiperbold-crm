@@ -1049,7 +1049,10 @@ function PipelineEditor({
             <>{t("Até alguém assumir, todos os atendentes veem o negócio.")} </>
           )}
           {t("Sem responsável, avisos e tarefas para ele não têm destinatário: escolha pessoas.")}{" "}
-          {t("Negócio clonado para este funil mantém o responsável da origem.")}
+          {t("Negócio clonado para este funil mantém o responsável da origem.")}{" "}
+          {t(
+            "Definir a carteira do cliente, à mão ou pela integração, dá responsável aos negócios abertos dele, inclusive os deste funil.",
+          )}
         </p>
         {semResponsavel && soOProprio && (
           <p

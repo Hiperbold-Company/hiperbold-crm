@@ -40,6 +40,7 @@ import { contatosDonosDosExtras } from "@/lib/channels/contato-por-telefone";
 import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-variants";
 import { CSV_MAX_BYTES, CSV_MAX_DATA_ROWS, decodificarCsv } from "@/lib/contacts/csv";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { EU_NAO_RECEBO_NEGOCIO } from "@/lib/team/recebe-atendimento";
 import { criadorNoModoOwn } from "@/lib/leads/dono-no-modo-own";
 import { lerPlanilhaDeLeads, type ErroDaLinha } from "@/lib/leads/planilha";
 import { fichaPrincipal } from "@/lib/lgpd/ficha-principal";
@@ -249,6 +250,10 @@ export async function POST(req: NextRequest): Promise<Response> {
     requestId,
     idioma: authz.user.idioma,
   });
+  // Vale para a planilha inteira: recusa antes de criar contato.
+  if (criador?.naoRecebe) {
+    return fail("validation_failed", t(EU_NAO_RECEBO_NEGOCIO), 422, { requestId });
+  }
 
   const resumo: ResumoDaImportacao = {
     total_linhas: lido.leads.length + lido.erros.length,
@@ -405,7 +410,11 @@ export async function POST(req: NextRequest): Promise<Response> {
       }
       resumo.erros.push({
         linha: linha.linha,
-        motivo: err instanceof Error ? err.message : t("linha recusada pelo banco"),
+        // Falha interna sem frase própria traz só o código: a tela diz que a linha não entrou.
+        motivo:
+          err instanceof Error && !(err instanceof ApiError && err.message === err.code)
+            ? err.message
+            : t("linha recusada pelo banco"),
       });
     }
   }

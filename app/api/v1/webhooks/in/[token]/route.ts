@@ -81,6 +81,7 @@ import {
 import {
   buscarNegocioDaCaptacaoRepetida,
   ehCaptacaoRepetida,
+  erroDoBancoContem,
   JANELA_DA_CAPTACAO_REPETIDA_MS,
 } from "@/lib/webhooks/captacao-repetida";
 import { ipDoClienteParaInet } from "@/lib/http/ip-do-cliente";
@@ -2297,7 +2298,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
       // passam ambos pelo fast-path; o índice único derruba o segundo INSERT
       // (23505) — re-seleciona o vencedor e fecha com a MESMA régua de #2316:
       // dado novo atualiza o vencedor, payload idêntico segue idempotente.
-      if (externalId && err.message?.includes("uniq_crm_leads_org_source_external")) {
+      if (externalId && erroDoBancoContem(err, "uniq_crm_leads_org_source_external")) {
         const vencedor = await findLeadByExternalId();
         if (vencedor) {
           // O contato desta requisição quando existe (foi resolvido acima);
