@@ -40,6 +40,7 @@ describe("a linha canônica é lida pelo id do job", () => {
       tenantId: "org-1",
       conversationId: "conv-1",
       inboundMessageId: "msg-1",
+      lerDocumentos: true,
     });
 
     expect(corpo).toBe("Quero marcar com a Drª Mara.");
@@ -60,14 +61,14 @@ describe("a linha canônica é lida pelo id do job", () => {
     // o motor voltaria ao registro concorrente — o defeito de origem.
     const { db } = pool([{ body: null }]);
     await expect(
-      loadInboundBodyForJob(db, { tenantId: "o", conversationId: "c", inboundMessageId: "m" }),
+      loadInboundBodyForJob(db, { tenantId: "o", conversationId: "c", inboundMessageId: "m", lerDocumentos: true }),
     ).resolves.toBe("");
   });
 
   it("sem linha nenhuma devolve null — e é isso que autoriza o fallback", async () => {
     const { db } = pool([]);
     await expect(
-      loadInboundBodyForJob(db, { tenantId: "o", conversationId: "c", inboundMessageId: "m" }),
+      loadInboundBodyForJob(db, { tenantId: "o", conversationId: "c", inboundMessageId: "m", lerDocumentos: true }),
     ).resolves.toBeNull();
   });
 });

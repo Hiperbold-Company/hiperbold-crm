@@ -45,9 +45,12 @@ let agenteComVideo: Record<string, unknown> | null = { id: "v1" };
 /** Linha de `organizations` lida pelo worker para áudio e vídeo — null = a mesma linha genérica. */
 let linhaDaOrganizacao: Record<string, unknown> | null = null;
 const inboxInsertMock = vi.fn();
+/** Resposta de `fn_leitura_de_documentos_da_conversa`: 'le' é o que toda conversa responde sem a opção desligada. */
+let leituraDeDocumentos: { data: unknown; error: { message: string } | null } = { data: "le", error: null };
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
+    rpc: async () => leituraDeDocumentos,
     from: (tabela: string) => {
       const linha =
         tabela === "organizations" && linhaDaOrganizacao
@@ -179,10 +182,81 @@ describe("deriveMessageMedia", () => {
     messageRow.media_storage_path = "org1/conv1/msg1.ogg";
     agenteComVideo = { id: "v1" };
     linhaDaOrganizacao = null;
+    leituraDeDocumentos = { data: "le", error: null };
     bindingDeVisao = null;
     messageRow.media_mime = "audio/ogg";
     vi.mocked(resolveOrgLlmConfig).mockReset().mockResolvedValue(configResolvida());
     vi.mocked(deriveMediaText).mockReset().mockResolvedValue("transcrição do áudio real");
+  });
+
+  describe("documento quando os agentes não leem documento do cliente (1323)", () => {
+    const documento = () => {
+      messageRow.type = "document";
+      messageRow.media_mime = "application/pdf";
+      messageRow.media_storage_path = "org1/conv1/msg1.pdf";
+    };
+
+    it("nenhum agente da conversa lê: não baixa, não extrai e termina em `skipped`", async () => {
+      documento();
+      leituraDeDocumentos = { data: "nao_le", error: null };
+      const r = await deriveMessageMedia(eventRow());
+      expect(r).toMatchObject({ status: "skipped", detail: "leitura_de_documentos_desligada" });
+      expect(downloadMock).not.toHaveBeenCalled();
+      expect(deriveMediaText).not.toHaveBeenCalled();
+      expect(updateEqMock).toHaveBeenCalledWith({ media_derived_status: "skipped" });
+      expect(inboxInsertMock).not.toHaveBeenCalled();
+    });
+
+    it.each(["le", "misto"])("'%s': extrai como sempre (quem barra é a entrada do turno)", async (politica) => {
+      documento();
+      leituraDeDocumentos = { data: politica, error: null };
+      expect((await deriveMessageMedia(eventRow())).status).toBe("ok");
+      expect(deriveMediaText).toHaveBeenCalled();
+    });
+
+    it("falha ao ler a opção: tenta de novo sem extrair e, na última tentativa, desiste", async () => {
+      documento();
+      leituraDeDocumentos = { data: null, error: { message: "fora do ar" } };
+      expect(await deriveMessageMedia(eventRow(0))).toMatchObject({ status: "error" });
+      expect(updateEqMock).not.toHaveBeenCalled();
+      expect(await deriveMessageMedia(eventRow(4))).toMatchObject({ status: "skipped" });
+      expect(updateEqMock).toHaveBeenCalledWith({ media_derived_status: "skipped" });
+      expect(deriveMediaText).not.toHaveBeenCalled();
+    });
+
+    it("imagem com MIME de PDF: barrada antes de baixar", async () => {
+      messageRow.type = "image";
+      messageRow.media_mime = "application/pdf";
+      leituraDeDocumentos = { data: "nao_le", error: null };
+      expect(await deriveMessageMedia(eventRow())).toMatchObject({ status: "skipped", detail: "leitura_de_documentos_desligada" });
+      expect(downloadMock).not.toHaveBeenCalled();
+    });
+
+    it.each([["nao_le", "skipped"], ["misto", "ok"]])("imagem com bytes de PDF ('%s'): %s, e a linha passa a dizer que é PDF", async (politica, status) => {
+      messageRow.type = "image";
+      messageRow.media_mime = "image/jpeg";
+      downloadMock.mockResolvedValue({ data: new Blob(["%PDF-1.7 conteúdo"]), error: null });
+      leituraDeDocumentos = { data: politica, error: null };
+      expect((await deriveMessageMedia(eventRow())).status).toBe(status);
+      expect(updateEqMock).toHaveBeenCalledWith({ media_mime: "application/pdf" });
+      expect(vi.mocked(deriveMediaText).mock.calls.length).toBe(politica === "misto" ? 1 : 0);
+    });
+
+    it("imagem com MIME genérico continua sendo descrita", async () => {
+      messageRow.type = "image";
+      messageRow.media_mime = "application/octet-stream";
+      leituraDeDocumentos = { data: "nao_le", error: null };
+      expect((await deriveMessageMedia(eventRow())).status).toBe("ok");
+      expect(deriveMediaText).toHaveBeenCalled();
+    });
+
+    it("áudio e o documento que NÓS enviamos não perguntam nada", async () => {
+      leituraDeDocumentos = { data: "nao_le", error: null };
+      expect((await deriveMessageMedia(eventRow())).status).toBe("ok");
+      documento();
+      messageRow.direction = "outbound";
+      expect((await deriveMessageMedia(eventRow())).status).toBe("ok");
+    });
   });
 
   it("usa binding da visão quando a organização não tem credencial padrão (#1591)", async () => {

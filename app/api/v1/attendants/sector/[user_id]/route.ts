@@ -36,6 +36,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { sectorAssignmentSchema, validateRequest } from "@/lib/schemas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { PESSOA_NAO_RECEBE } from "@/lib/team/recebe-atendimento";
 
 export const dynamic = "force-dynamic";
 
@@ -76,7 +77,7 @@ export async function PUT(
 
   const { data: member, error: memberErr } = await admin
     .from("user_organizations")
-    .select("user_id")
+    .select("user_id, recebe_atendimento")
     .eq("organization_id", orgId)
     .eq("user_id", targetUserId)
     .is("revoked_at", null)
@@ -108,6 +109,11 @@ export async function PUT(
   const antes = (anteriores ?? []).map((r) => r.sector_id).sort();
 
   const depois = [...desejadas].sort();
+
+  // Entrar numa fila é passar a receber dela. Sair continua valendo, e o que já estava fica gravado.
+  if (member.recebe_atendimento === false && depois.some((id) => !antes.includes(id))) {
+    return fail("unprocessable_entity", t(PESSOA_NAO_RECEBE), 422, { requestId });
+  }
 
   // Nada mudou: não é mutação, não audita.
   if (antes.join(",") !== depois.join(",")) {

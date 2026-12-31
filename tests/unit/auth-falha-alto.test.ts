@@ -141,6 +141,8 @@ describe("loadAuthUser — falha de permissão não vira 'sem organização'", (
         organization_id: "o1",
         organization_name: "Acme",
         role: "admin",
+        // Só `false` desliga: sem a coluna, a pessoa recebe atendimento (migration 1322).
+        recebe_atendimento: true,
         locale: null,
         timezone: null,
         // Mesma carona, mesmo contrato: quando a consulta não traz, chega

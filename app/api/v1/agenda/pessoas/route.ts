@@ -29,6 +29,8 @@ export const dynamic = "force-dynamic";
 export interface PessoaDaAgenda {
   user_id: string;
   role: string;
+  /** `false`: a barra e o filtro mostram, a escolha de responsável não (migration 1322). */
+  recebe_atendimento: boolean;
   full_name: string | null;
   display_label: string;
 }
@@ -45,7 +47,7 @@ export async function GET(_req: NextRequest): Promise<Response> {
   const client = isServiceRoleConfigured() ? createAdminClient() : await createClient();
   const { data: rows, error } = await client
     .from("user_organizations")
-    .select("user_id, role")
+    .select("user_id, role, recebe_atendimento")
     .eq("organization_id", orgId)
     // Revogado não tem agenda para mostrar hoje: a barra de pessoas da agenda
     // é de quem atende, e ex-membro ali só confunde. (Diferente de
@@ -56,7 +58,7 @@ export async function GET(_req: NextRequest): Promise<Response> {
 
   if (error) return falhaInterna("internal_error", error, { requestId });
 
-  const membros = (rows ?? []) as Array<{ user_id: string; role: string }>;
+  const membros = (rows ?? []) as Array<{ user_id: string; role: string; recebe_atendimento: boolean }>;
 
   const identidades = await rotulosDosResponsaveisDaAgenda(
     membros.map((m) => m.user_id),

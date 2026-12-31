@@ -287,6 +287,7 @@ describe("o rótulo do histórico é o mesmo que a resolução entende", () => {
       ],
       1000,
       "America/Sao_Paulo",
+      true,
     );
     expect(ctx.messages[0]?.ref).toBe(REF);
     // O id NUNCA vai ao prompt: o rótulo é curto e não é endereço interno.

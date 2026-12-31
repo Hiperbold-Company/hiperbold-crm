@@ -18,6 +18,7 @@ import { instanteDaParede, paredeDoInstante, rotuloDoHorario } from "@/lib/mensa
 import { INTERVALO_MAXIMO_DIAS, type RecorrenciaDaAgendada } from "@/lib/mensagens-agendadas/recorrencia";
 import { horarioValido, PRAZO_MAXIMO_DIAS } from "@/lib/mensagens-agendadas/regras";
 import { CalendarBlank, X } from "@/lib/ui/icons";
+import { AZULEJO } from "@/components/inbox/composer/azulejo";
 import { cn } from "@/lib/utils";
 
 /**
@@ -57,8 +58,11 @@ export function AgendarMensagemButton({
   disabled,
   fuso,
   onEscolher,
+  emGrade,
 }: {
   disabled?: boolean;
+  /** Celular: ícone com o nome embaixo, na área do "+". */
+  emGrade?: boolean;
   fuso: string;
   onEscolher: (quando: Date, repeticao: RepeticaoEscolhida | null) => void;
 }) {
@@ -107,18 +111,19 @@ export function AgendarMensagemButton({
           type="button"
           size="icon"
           variant="ghost"
-          className="shrink-0"
+          className={cn("shrink-0", emGrade && AZULEJO)}
           aria-label={t("Agendar mensagem")}
           title={t("Agendar mensagem")}
           disabled={disabled}
         >
           <CalendarBlank size={18} weight="regular" aria-hidden />
+          {emGrade && t("Agendar")}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-72 space-y-3">
+      <PopoverContent align="start" side="top" collisionPadding={emGrade ? 8 : undefined} className={cn("w-72 space-y-3", emGrade && "w-[min(20rem,calc(100vw-1rem))] [&_input]:min-w-0")}>
         <p className="text-sm font-medium">{t("Agendar mensagem")}</p>
         <div className="flex gap-2">
-          <label className="flex flex-1 flex-col gap-1 text-xs text-muted-foreground">
+          <label className={cn("flex flex-1 flex-col gap-1 text-xs text-muted-foreground", emGrade && "min-w-0")}>
             {t("Data")}
             <input type="date" value={data} onChange={(e) => setData(e.target.value)} className={CAMPO} />
           </label>

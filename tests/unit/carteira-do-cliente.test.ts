@@ -184,7 +184,7 @@ describe("#2591 — fatia 3: o negócio novo nasce com o dono", () => {
     );
     // O corpo da função é o que tem de estar certo (o nome aparece também no
     // cabeçalho `-- manifest:`, então procurar só o nome mediria comentário).
-    const criacao = baseline.indexOf("create or replace function public.fn_crm_lead_nasce_na_carteira");
+    const criacao = baseline.lastIndexOf("create or replace function public.fn_crm_lead_nasce_na_carteira");
     expect(criacao, "a função do gatilho não está no schema").toBeGreaterThan(-1);
     const corpo = baseline.slice(criacao, criacao + 3500);
     // A guarda de "já tem dono não muda" é regra da issue: ninguém perde

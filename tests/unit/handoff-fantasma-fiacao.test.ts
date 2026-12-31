@@ -60,7 +60,7 @@ describe("fiação — lead urgente represado pelo cap de warm-up gera alerta cr
     // que chega na 2ª mensagem entra de carona no job da 1ª e, lido só pela
     // mensagem do job, não existiria. O que esta guarda protege é o mesmo — o
     // bloco do cap CHECA urgência antes de adiar — e agora protege mais.
-    expect(janela).toContain("inboundsPendentes.some((texto) => detectUrgencySignal(texto))");
+    expect(janela).toContain("falasPendentes.some((texto) => detectUrgencySignal(texto))");
     expect(janela).toMatch(/kind:\s*'handoff'/);
     expect(janela).toMatch(/severity:\s*'critical'/);
   });

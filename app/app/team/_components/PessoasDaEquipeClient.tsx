@@ -48,6 +48,8 @@ import { ROLES, type Role } from "@/lib/schemas/team";
 import { estaDePlantao } from "@/lib/routing/eligibility";
 import { DotsThree } from "@/lib/ui/icons";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
+import { CampoDeCapacidade } from "./CampoDeCapacidade";
+import { AJUDA_RECEBE_ATENDIMENTO, InterruptorRecebeAtendimento } from "./InterruptorRecebeAtendimento";
 
 interface Props {
   currentUserId: string;
@@ -160,6 +162,11 @@ export function PessoasDaEquipeClient({
           {resumo}
         </span>
       </div>
+      {podeMarcarAusencia ? (
+        <p className="rd-fs-13 text-muted-foreground">
+          <strong>{t("Recebe atendimento")}</strong>: {t(AJUDA_RECEBE_ATENDIMENTO)}
+        </p>
+      ) : null}
 
       <div data-rd-ajustes="pessoas-tabela" role="table" aria-label={t("Pessoas")}>
         <div role="row" data-rd-ajustes="pessoas-cabeca">
@@ -177,6 +184,7 @@ export function PessoasDaEquipeClient({
           const ehVoce = m.user_id === currentUserId;
           const podeMexer = canManage && !ehVoce && !m.membro_da_agencia;
           const atende = m.role !== "viewer";
+          const recebe = m.recebe_atendimento !== false;
           const capacity = a?.capacity ?? 5;
           const load = a?.current_load ?? 0;
           const plantao = a
@@ -185,12 +193,14 @@ export function PessoasDaEquipeClient({
           const ligado = !!a?.is_available;
           const status = !a
             ? null
+            : !recebe
+              ? { texto: t("Não recebe"), tom: "off" }
             : plantao
               ? { texto: t("De plantão"), tom: "ok" }
               : ligado
                 ? { texto: t("Fora do horário"), tom: "aviso" }
                 : { texto: t("Ausente"), tom: "off" };
-          const podeAlternarAusencia = !!a && atende && (ehVoce || podeMarcarAusencia);
+          const podeAlternarAusencia = !!a && atende && recebe && (ehVoce || podeMarcarAusencia);
           const setoresDaPessoa = (a?.sector_ids ?? [])
             .map((id) => setorPorId.get(id))
             .filter((n): n is string => !!n);
@@ -213,6 +223,9 @@ export function PessoasDaEquipeClient({
                     <span data-rd-ajustes="pessoa-email">
                       {t("Acesso da agência que opera o seu CRM. Não ocupa vaga do plano.")}
                     </span>
+                  ) : null}
+                  {podeMarcarAusencia && atende && !m.revoked_at ? (
+                    <InterruptorRecebeAtendimento userId={m.user_id} nome={nome} recebe={recebe} comRotulo />
                   ) : null}
                 </div>
               </div>
@@ -278,23 +291,18 @@ export function PessoasDaEquipeClient({
                     ) : null}
                   </div>
                   <div role="cell" data-col="capacidade" data-rd-ajustes="capacidade">
-                    {atende && a ? (
+                    {atende && a && !recebe ? (
+                      <span>{t("Não recebe atendimento")}</span>
+                    ) : atende && a ? (
                       <>
                         <span>{t("até")}</span>
                         {canManage ? (
-                          <input
-                            type="number"
-                            min={1}
-                            max={1000}
-                            defaultValue={capacity}
-                            aria-label={`${t("Capacidade de")} ${nome}`}
-                            data-rd-ajustes="capacidade-campo"
-                            onBlur={(e) => {
-                              const next = Number(e.target.value);
-                              if (Number.isInteger(next) && next >= 1 && next !== capacity) {
-                                capacidade.mutate({ userId: m.user_id, patch: { capacity: next } });
-                              }
-                            }}
+                          <CampoDeCapacidade
+                            valor={capacity}
+                            rotulo={`${t("Capacidade de")} ${nome}`}
+                            desligado={false}
+                            marca="capacidade-campo"
+                            onSalvar={(capacity) => capacidade.mutate({ userId: m.user_id, patch: { capacity } })}
                           />
                         ) : (
                           <strong>{capacity}</strong>

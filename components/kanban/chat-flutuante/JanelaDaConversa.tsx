@@ -29,7 +29,7 @@ import { useAlturaVisivel } from "@/lib/ui/altura-visivel";
 import { ArrowSquareOut, Minus, X } from "@/lib/ui/icons";
 import { iniciaisDoNome } from "@/lib/ui/iniciais";
 import { cn } from "@/lib/utils";
-import { temRascunho } from "./ChatFlutuante";
+import { temRascunho } from "@/components/inbox/rascunho-do-composer";
 
 /**
  * A janela da conversa, presa no canto do quadro (no celular, folha de tela
@@ -95,6 +95,7 @@ export function JanelaDaConversa({
     bloqueioPelaConexao,
     bloquearAteAssumir: activeOrg?.interface_settings?.bloquearAteAssumir === true,
     participaDoAtendimento: participantes.data?.some((p) => p.user_id === user.id) === true,
+    recebeAtendimento: activeOrg?.recebe_atendimento,
   });
 
   const contato = conversa?.contacts ?? null;

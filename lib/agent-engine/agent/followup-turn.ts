@@ -41,6 +41,7 @@ import {
   type LeadContext,
   type LeadContextMessage,
 } from '../edge/crm/get-lead-context';
+import { documentosSemAgente } from '../edge/crm/leitura-de-documentos';
 import { WahaChannelAdapter } from '../edge/channel/waha-adapter';
 import { applySendOutcome } from '../edge/crm/send-message';
 import { runBeforeSend } from '../guardrails/before-send';
@@ -1070,7 +1071,7 @@ async function runFlowDrivenTurn(
   if (input.purpose === 'classify') {
     const classes = input.classes ?? [];
     const fuso = await fusoDaOrganizacao(pool, target.tenantId, runLog);
-    const context = await getLeadContext(pool, deps.crmCfg, { tenantId: target.tenantId, leadId: target.leadId, fuso }, {
+    const context = await getLeadContext(pool, deps.crmCfg, { tenantId: target.tenantId, leadId: target.leadId, fuso, lerDocumentos: documentosSemAgente(pool, target.tenantId) }, {
       historyLimit: deps.knobs.historyLimit,
       maxTokens: deps.knobs.maxContextTokens,
     });
@@ -1157,7 +1158,12 @@ async function runFlowDrivenTurn(
   const context = await getLeadContext(
     pool,
     deps.crmCfg,
-    { tenantId: target.tenantId, leadId: target.leadId, fuso: await fusoDaOrganizacao(pool, target.tenantId, runLog) },
+    {
+      tenantId: target.tenantId,
+      leadId: target.leadId,
+      fuso: await fusoDaOrganizacao(pool, target.tenantId, runLog),
+      lerDocumentos: documentosSemAgente(pool, target.tenantId),
+    },
     { historyLimit: deps.knobs.historyLimit, maxTokens: deps.knobs.maxContextTokens },
   );
   if (!context.ok) {
@@ -1588,7 +1594,12 @@ async function sendFixedOutbound(
   const context = await getLeadContext(
     pool,
     deps.crmCfg,
-    { tenantId, leadId, fuso: await fusoDaOrganizacao(pool, tenantId, runLog) },
+    {
+      tenantId,
+      leadId,
+      fuso: await fusoDaOrganizacao(pool, tenantId, runLog),
+      lerDocumentos: documentosSemAgente(pool, tenantId),
+    },
     { historyLimit: deps.knobs.historyLimit, maxTokens: deps.knobs.maxContextTokens },
   );
   if (!context.ok) {

@@ -111,6 +111,8 @@ export interface TurnoDoRoteiro {
   flowPointerDoRoteador: string | null;
   /** Últimas mensagens da conversa, para o validador ler no contexto. */
   mensagens: readonly MensagemDoContexto[];
+  /** O agente do turno lê documento do cliente? */
+  lerDocumentos: boolean;
 }
 
 function erroCurto(err: unknown): string {
@@ -157,6 +159,7 @@ export async function prepararRoteiroDoTurno(
         organizationId: t.organizationId,
         conversationId: t.conversationId,
         messageId: t.messageId,
+        lerDocumentos: t.lerDocumentos,
       });
       texto = textoDe(lote);
     }

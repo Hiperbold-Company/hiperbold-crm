@@ -45,6 +45,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { PESSOA_NAO_RECEBE, recusouPorNaoReceber } from "@/lib/team/recebe-atendimento";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +67,9 @@ interface Recusa {
 /** Mensagens em pt-BR fixas, traduzidas na resposta — nunca em inglês. */
 function recusaDaFuncao(erro: { code?: string; message?: string } | null): Recusa {
   const bruto = erro?.message ?? "";
+  if (recusouPorNaoReceber(erro)) {
+    return { status: 422, code: "carteira_dono_invalido", mensagem: PESSOA_NAO_RECEBE };
+  }
   if (bruto.includes("carteira_permissao_negada")) {
     // O papel não opera carteira (o `viewer`; a rota já cobra `agent`+, então
     // isto é a segunda rede). O Atendente NÃO cai aqui: ele cai na régua de

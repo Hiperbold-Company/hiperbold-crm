@@ -248,6 +248,7 @@ interface FormState {
    * jurídica". Padrão LIGADO (`?? true` abaixo), como a coluna na versão.
    */
   handoff_legal_enabled: boolean;
+  document_reading_enabled: boolean;
   proposal_ai_draft_enabled: boolean;
   cases_enabled: boolean;
   split_messages: boolean;
@@ -362,6 +363,7 @@ export function buildState(args: {
     ],
     handoff_tool_enabled: version?.handoff_tool_enabled ?? true,
     handoff_legal_enabled: version?.handoff_legal_enabled ?? true,
+    document_reading_enabled: version?.document_reading_enabled ?? true,
     proposal_ai_draft_enabled: version?.proposal_ai_draft_enabled ?? true,
     cases_enabled: version?.cases_enabled ?? false,
     split_messages: version?.split_messages ?? false,
@@ -439,6 +441,7 @@ function toVersionPayload(s: FormState) {
     handoff_keywords: s.handoff_keywords,
     handoff_tool_enabled: s.handoff_tool_enabled,
     handoff_legal_enabled: s.handoff_legal_enabled,
+    document_reading_enabled: s.document_reading_enabled,
     proposal_ai_draft_enabled: s.proposal_ai_draft_enabled,
     cases_enabled: s.cases_enabled,
     split_messages: s.split_messages,
@@ -589,6 +592,8 @@ export function temConfiguracaoAvancada(
 
 /** Os campos que o modo simples mostra: erro em qualquer outro mora no avançado. */
 const CAMPOS_DO_MODO_SIMPLES = ["name", "system_prompt"];
+const AJUDA_DA_LEITURA_DE_DOCUMENTOS =
+  "Desligado, o agente não vê o conteúdo nem o nome do arquivo e pede que a pessoa escreva a dúvida ou mande uma foto. Sua equipe continua abrindo o arquivo na conversa. Vale para os próximos documentos e para os que já estão na conversa. Resumos e anotações que a IA já fez não são apagados.";
 const PREFERENCIA_DO_MODO = "agente-configuracao-avancada";
 
 /**
@@ -1541,6 +1546,20 @@ export function AgentForm(props: Props) {
               </div>
 
               <Card data-rd-agente={rda("cartao")} className="space-y-3 p-4">
+                <h3 data-rd-agente={rda("titulo")} className="text-sm font-medium">{t("Arquivos que o cliente envia")}</h3>
+                <div data-rd-agente={rda("interruptor")} className="flex items-center gap-2">
+                  <Switch
+                    id="simple-document-reading"
+                    checked={form.document_reading_enabled}
+                    onCheckedChange={(v) => patch({ document_reading_enabled: v })}
+                    disabled={disabled}
+                  />
+                  <Label htmlFor="simple-document-reading">{t("Ler PDF e documentos que o cliente envia")}</Label>
+                </div>
+                <p className="text-xs text-muted-foreground">{t(AJUDA_DA_LEITURA_DE_DOCUMENTOS)}</p>
+              </Card>
+
+              <Card data-rd-agente={rda("cartao")} className="space-y-3 p-4">
                 <h3 data-rd-agente={rda("titulo")} className="text-sm font-medium">{t("Passar para uma pessoa")}</h3>
                 <div data-rd-agente={rda("interruptor")} className="flex items-center gap-2">
                   <Switch
@@ -2056,6 +2075,21 @@ export function AgentForm(props: Props) {
                 props.mode === "edit" && publicadaIgnoraOHorario(props.published?.trigger_config)
               }
             />
+          </Card>
+
+          {/* Documentos do cliente (migration 1323) */}
+          <Card className="space-y-3 p-4">
+            <h3 className="text-sm font-medium">{t("Arquivos que o cliente envia")}</h3>
+            <div className="flex items-center gap-2">
+              <Switch
+                id="document_reading_enabled"
+                checked={form.document_reading_enabled}
+                onCheckedChange={(v) => patch({ document_reading_enabled: v })}
+                disabled={disabled}
+              />
+              <Label htmlFor="document_reading_enabled">{t("Ler PDF e documentos que o cliente envia")}</Label>
+            </div>
+            <p className="text-xs text-muted-foreground">{t(AJUDA_DA_LEITURA_DE_DOCUMENTOS)}</p>
           </Card>
 
           {/* Handoff */}

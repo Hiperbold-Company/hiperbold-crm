@@ -191,6 +191,7 @@ const turno = {
   texto: 'quero financiar, meu nome é Lia Mendes',
   messageId: 'msg-1',
   flowPointerDoRoteador: null,
+  lerDocumentos: true,
   mensagens: [{ de: 'cliente' as const, texto: 'quero financiar, meu nome é Lia Mendes' }],
 };
 

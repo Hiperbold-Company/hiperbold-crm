@@ -441,7 +441,13 @@ test("[P1] o gestor pausa o agente, abre o aviso e acompanha a IA pelo celular",
     //    bastante da borda para o arredondamento de subpixel não decidir.
     // A altura do `::before` também é o que prova o `inline-block`: num link
     // `inline` a caixa é a da fonte (~14,5px) e a área não chega a 44px.
-    const m = await link.evaluate((el) => {
+    //
+    // A tela abre enquanto a área do caso ainda está se acomodando: medir uma
+    // vez só pode cair num instante em que ela é baixa demais para o alvo, e aí
+    // o próprio `scrollIntoView` rola o nome do contato para fora. Por isso a
+    // medida INTEIRA se repete, sempre a partir do topo, até o alvo caber. Se a
+    // área nunca acomodar o alvo, o prazo vence e o caso reprova.
+    const medir = () => link.evaluate((el) => {
       // A tela abre no topo do caso; medir a partir de outra rolagem mede o
       // recorte (ver o comentário acima).
       window.scrollTo(0, 0);
@@ -484,6 +490,7 @@ test("[P1] o gestor pausa o agente, abre o aviso e acompanha a IA pelo celular",
         position: estilo.position,
         caixaTop: +caixa.top.toFixed(2),
         portoTop: +porto.top.toFixed(2),
+        portoAltura: +(porto.bottom - porto.top).toFixed(2),
         inteiroNoRecorte: caixa.top >= porto.top - 0.5 && caixa.bottom <= porto.bottom + 0.5,
         toque: altura / 2 - MARGEM,
         controle: altura / 2 + MARGEM,
@@ -493,13 +500,17 @@ test("[P1] o gestor pausa o agente, abre o aviso e acompanha a IA pelo celular",
         abaixoFora: cai(altura / 2 + MARGEM),
       };
     });
+    await expect
+      .poll(async () => (await medir()).inteiroNoRecorte, { timeout: 15_000 })
+      .toBe(true);
+    const m = await medir();
     expect(m.position, "o `::before` do link não é posicionado: não há alvo declarado para medir").toBe("absolute");
     expect(m.altura, "altura do alvo de toque (::before): caixa do text-xs + 2× `-inset-3.5`").toBeGreaterThanOrEqual(
       PISO_DE_TOQUE - 0.5,
     );
     expect(
       m.inteiroNoRecorte,
-      `o alvo não está inteiro no recorte (topo da caixa ${m.caixaTop}px, topo do recorte ${m.portoTop}px): a régua mediria o recorte, não o alvo`,
+      `o alvo não está inteiro no recorte (topo da caixa ${m.caixaTop}px, topo do recorte ${m.portoTop}px, altura do recorte ${m.portoAltura}px): a régua mediria o recorte, não o alvo`,
     ).toBe(true);
     expect(m.acima, `${m.toque}px acima do centro não cai no link`).toBe(true);
     expect(m.abaixo, `${m.toque}px abaixo do centro não cai no link`).toBe(true);

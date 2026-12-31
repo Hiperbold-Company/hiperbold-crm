@@ -95,7 +95,7 @@ async function cenario(isGroup: boolean) {
   const r = await getLeadContext(
     pool,
     {} as never,
-    { tenantId: GOV_ORG, leadId: ct, conversationId: conv, fuso: "America/Sao_Paulo" },
+    { tenantId: GOV_ORG, leadId: ct, conversationId: conv, fuso: "America/Sao_Paulo", lerDocumentos: true },
     { historyLimit: 20, maxTokens: 4000 },
   );
   if (!r.ok) throw new Error(JSON.stringify(r));

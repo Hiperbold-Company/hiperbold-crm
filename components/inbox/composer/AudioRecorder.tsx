@@ -30,10 +30,12 @@ interface Props {
   disabled?: boolean;
   /** Redesign: o microfone vira ícone discreto na fileira de ferramentas. */
   discreto?: boolean;
+  /** Do toque no microfone (já no pedido de permissão) até a gravação terminar. */
+  onGravando?: (gravando: boolean) => void;
 }
 
 /** Gravação de voz estilo WhatsApp: mic → timer + cancelar/enviar → PTT. */
-export function AudioRecorder({ conversationId, disabled, discreto }: Props) {
+export function AudioRecorder({ conversationId, disabled, discreto, onGravando }: Props) {
   const t = useT();
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -78,6 +80,9 @@ export function AudioRecorder({ conversationId, disabled, discreto }: Props) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
+      // Só depois do microfone liberado: quem fecha o pedido de permissão sem
+      // responder deixa esta promessa parada, e o campo ficaria travado junto.
+      onGravando?.(true);
       streamRef.current = stream;
       const mime = pickMime();
       const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
@@ -89,6 +94,7 @@ export function AudioRecorder({ conversationId, disabled, discreto }: Props) {
       rec.onstop = () => {
         cleanupStream();
         setRecording(false);
+        onGravando?.(false);
         setElapsed(0);
         if (discardRef.current || chunksRef.current.length === 0) return;
         const type = rec.mimeType || "audio/webm";
@@ -122,6 +128,7 @@ export function AudioRecorder({ conversationId, disabled, discreto }: Props) {
       rec.start();
       setRecording(true);
     } catch {
+      onGravando?.(false);
       if (generation !== captureGeneration.current) return;
       cleanupStream();
       // permissão negada / sem mic — não gravar é o estado final; toast simples
@@ -157,7 +164,7 @@ export function AudioRecorder({ conversationId, disabled, discreto }: Props) {
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div data-gravando className="flex items-center gap-2">
       <Button
         type="button"
         size="icon"

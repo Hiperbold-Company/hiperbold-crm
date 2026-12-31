@@ -49,6 +49,7 @@ interface RawMembershipRow {
   role: string;
   /** Só para ORDENAR — a lista decide qual organização fica ativa sem cookie. */
   accepted_at?: string | null;
+  recebe_atendimento?: boolean | null;
   organizations: OrgJoin | OrgJoin[] | null;
   /**
    * As portas da EMPRESA, por embed PRÓPRIO (`organizations.interface_settings`,
@@ -254,7 +255,7 @@ async function lerPermissoes(
           // issue #1341 acabou de engordar), e o alias traz só as portas da EMPRESA.
           // `timezone` veio do main (fuso da organização nas listas, #1290) e convive
           // com o alias: um embed por relação, sem renomear o que já existia.
-          "organization_id, role, interface_settings, accepted_at, organizations!user_organizations_organization_id_fkey(display_name, locale, timezone, currency, country, status, suspended_kind, permissoes:settings->permissoes, logo_path:settings->branding->>logo_path), interface_da_empresa:organizations!user_organizations_organization_id_fkey(interface_settings)",
+          "organization_id, role, interface_settings, accepted_at, recebe_atendimento, organizations!user_organizations_organization_id_fkey(display_name, locale, timezone, currency, country, status, suspended_kind, permissoes:settings->permissoes, logo_path:settings->branding->>logo_path), interface_da_empresa:organizations!user_organizations_organization_id_fkey(interface_settings)",
         )
         .eq("user_id", userId)
         .is("revoked_at", null)
@@ -309,6 +310,7 @@ async function lerPermissoes(
       organization_id: row.organization_id,
       organization_name: org?.display_name ?? "—",
       role: row.role as Role,
+      recebe_atendimento: row.recebe_atendimento !== false,
       // EMPRESA ∩ VÍNCULO (migration 0367): a empresa escolhe o universo de
       // portas da instalação, o vínculo escolhe menos dentro dele. Até aqui o
       // vínculo decidia sozinho, então a escolha da empresa não existia.
@@ -562,6 +564,7 @@ export const orgAtivaSemPortao = cache(async (authUser: AuthUser): Promise<Activ
     orgId: ativo.organization_id,
     name: ativo.organization_name,
     role: ativo.role,
+    recebe_atendimento: ativo.recebe_atendimento,
     interface_settings: ativo.interface_settings,
     timezone: ativo.timezone ?? null,
     currency: ativo.currency ?? null,

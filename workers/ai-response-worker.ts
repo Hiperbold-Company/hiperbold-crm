@@ -1,4 +1,5 @@
 import { recordLegacyNotice } from "@/lib/ai/agents/legacy-notice";
+import { corpoDigitado } from "@/lib/messaging/media/corpo-digitado";
 import { serviceFromMessage } from "@/lib/atendimento/origem-mensagem";
 import { assertServiceBoundarySupabase } from "@/lib/atendimento/origem";
 import type { ServiceBoundary } from "@/lib/atendimento/fronteira";
@@ -1162,14 +1163,14 @@ async function buildContext(input: BuildContextInput): Promise<GuardDecision> {
   // Inbound message body (the trigger payload doesn't carry it).
   const { data: msg, error: msgErr } = await admin
     .from("messages")
-    .select("id, body, direction, organization_id")
+    .select("id, type, media_mime, metadata, body, direction, organization_id")
     .eq("id", input.messageId)
     .eq("organization_id", input.organizationId)
     .maybeSingle();
   if (msgErr) return skip("conversation_not_found", msgErr.message);
   if (!msg) return skip("conversation_not_found", "message not found");
   if (msg.direction !== "inbound") return skip("duplicate_outbound");
-  const inbound_body = (msg.body ?? "").trim();
+  const inbound_body = (corpoDigitado(msg) ?? "").trim();
   if (!inbound_body) return skip("empty_inbound_body");
 
   // O aviso de legado sai só para a conversa que passou as guardas acima.
@@ -1223,12 +1224,14 @@ async function buildContext(input: BuildContextInput): Promise<GuardDecision> {
   // Recent messages (chronological, last RECENT_MESSAGES_LIMIT)
   const { data: recents } = await admin
     .from("messages")
-    .select("id, body, direction, created_at")
+    .select("id, type, media_mime, metadata, body, direction, created_at")
     .eq("organization_id", input.organizationId)
     .eq("conversation_id", input.conversationId)
     .order("created_at", { ascending: false })
     .limit(RECENT_MESSAGES_LIMIT);
-  const recent_messages: RecentMessage[] = ((recents ?? []) as RecentMessage[]).slice().reverse();
+  const recent_messages: RecentMessage[] = ((recents ?? []) as Array<RecentMessage & { type?: string | null; media_mime?: string | null; metadata?: unknown }>)
+    .map((m) => ({ id: m.id, body: corpoDigitado(m), direction: m.direction, created_at: m.created_at }))
+    .reverse();
 
   // RAG best-effort: lista vazia quando não há material ou não há chave.
   const retrieved_chunks = elegivelParaWorkerLegado(agent)

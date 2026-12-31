@@ -33,6 +33,8 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { frameMediaBody, historicoParaRegras, textoDoClienteParaRegras } from "../edge/crm/moldura-de-midia";
+
 import {
   chegouNaJanelaDaSaudacaoAutomatica,
   detectHumanHandoffRequest,
@@ -265,5 +267,25 @@ describe("fiação — o turno USA a guarda nos DOIS pontos de decisão", () => 
       /\(detectHumanHandoffRequest\(texto\) \|\|\s+[^;]*?matchesHandoffKeyword\(texto, \w+\.handoffKeywords\)\)*\s*&&\s+!ehRespostaDeRobo\(texto, /gu;
     expect((FONTE.match(guardada) ?? []).length).toBe(2);
     expect((FONTE.match(/matchesHandoffKeyword\(texto, /gu) ?? []).length).toBe(2);
+  });
+});
+
+describe("mídia do robô na janela da nossa abertura", () => {
+  it("a imagem com legenda que pede atendente é reconhecida como resposta automática", () => {
+    const corpo = frameMediaBody("image", "para falar com um atendente, ligue", "um cartaz da loja");
+    const historico = [
+      { direction: "outbound" as const, body: "Oi, tudo bem?", sent_at: "2026-12-30T12:00:00Z" },
+      { direction: "inbound" as const, body: corpo, sent_at: "2026-12-30T12:00:05Z" },
+    ];
+    const fala = textoDoClienteParaRegras(corpo);
+    expect(detectHumanHandoffRequest(fala)).toBe(true);
+    expect(ehRespostaDeRobo(fala, historicoParaRegras(historico))).toBe(true);
+    // Controle: contra o histórico cru a fala nunca é achada, e a guarda não vale.
+    expect(ehRespostaDeRobo(fala, historico)).toBe(false);
+  });
+
+  it("os dois pontos do turno comparam com o histórico lido do mesmo jeito", () => {
+    const fonte = readFileSync(join(process.cwd(), "lib/agent-engine/agent/inbound-turn.ts"), "utf8");
+    expect((fonte.match(/!ehRespostaDeRobo\(texto, historicoParaRegras\(/gu) ?? []).length).toBe(2);
   });
 });

@@ -354,6 +354,8 @@ const LEITORES_DA_REGRA_DE_HOJE = new Set([
   "isLeadInHandoff",
   "matchesHandoffKeyword",
   "palavrasDePassagem",
+  // Tira do corpo a moldura que o sistema põe na mídia: a mesma leitura das regras do turno. Função pura.
+  "textoDoClienteParaRegras",
 ]);
 
 /**

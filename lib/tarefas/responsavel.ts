@@ -25,7 +25,7 @@
  */
 import type { Db } from "@/lib/db";
 
-export type VereditoDoResponsavel = "aceito" | "fora_da_equipe" | "falha_na_consulta";
+export type VereditoDoResponsavel = "aceito" | "fora_da_equipe" | "nao_recebe" | "falha_na_consulta";
 
 export async function conferirResponsavel(
   db: Db,
@@ -33,8 +33,8 @@ export async function conferirResponsavel(
   userId: string,
 ): Promise<VereditoDoResponsavel> {
   try {
-    const linha = await db.queryOne<{ user_id: string }>(
-      `select user_id
+    const linha = await db.queryOne<{ user_id: string; recebe_atendimento?: boolean }>(
+      `select user_id, recebe_atendimento
          from user_organizations
         where organization_id = $1
           and user_id = $2
@@ -44,7 +44,9 @@ export async function conferirResponsavel(
       [organizationId, userId],
     );
 
-    return linha ? "aceito" : "fora_da_equipe";
+    if (!linha) return "fora_da_equipe";
+    // Migration 1322: é da equipe, mas não fica como responsável por nada novo.
+    return linha.recebe_atendimento === false ? "nao_recebe" : "aceito";
   } catch {
     // Banco fora/inacessível é `falha_na_consulta`, nunca "aceito": a rota
     // traduz isso em 500 e a tarefa não é gravada com responsável duvidoso.

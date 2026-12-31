@@ -87,12 +87,13 @@ export async function ehMembroDaOrganizacao(
 ): Promise<boolean> {
   const { data, error } = await supabase
     .from("user_organizations")
-    .select("user_id")
+    .select("user_id, recebe_atendimento")
     .eq("organization_id", organizationId)
     .eq("user_id", userId)
     .is("revoked_at", null)
     .maybeSingle();
-  return !error && !!data;
+  // Quem não recebe atendimento move o negócio sem virar responsável (migration 1322).
+  return !error && !!data && (data as { recebe_atendimento?: boolean }).recebe_atendimento !== false;
 }
 
 export const ORIGEM_ASSUMIR_AO_MOVER = "assumir_ao_mover";

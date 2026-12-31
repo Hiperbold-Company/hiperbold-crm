@@ -40,6 +40,7 @@ import {
 import type { PlanoDeTarefas } from "@/lib/tarefas/plano";
 import { CaretDown, CaretUp, Pause, Play, X } from "@/lib/ui/icons";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
+import { quemPodeSerEscolhido } from "@/lib/team/recebe-atendimento";
 
 /**
  * #2041 — uma pessoa fixa (a forma de sempre, sem `modo`) ou um rodízio, em que
@@ -938,7 +939,7 @@ function FilaDoRodizio({
     if (pessoa) nova.splice(para, 0, pessoa);
     aoMudarFila(nova);
   };
-  const foraDaFila = (members ?? []).filter((m) => !fila.some((p) => p.user_id === m.user_id));
+  const foraDaFila = quemPodeSerEscolhido(members).filter((m) => !fila.some((p) => p.user_id === m.user_id));
 
   return (
     <div className="space-y-2">
@@ -1242,7 +1243,7 @@ function DestinoForm({ config, onChange }: { config: ConfigDoDestino; onChange: 
               <SelectValue placeholder={t("Escolha o atendente")} />
             </SelectTrigger>
             <SelectContent>
-              {(members ?? []).map((m) => (
+              {quemPodeSerEscolhido(members, config.fallback.user_id).map((m) => (
                 <SelectItem key={m.user_id} value={m.user_id}>
                   {rotuloDoMembro(m, t)}
                 </SelectItem>
@@ -1302,7 +1303,7 @@ function AssignOwnerForm({ config, onChange }: FormProps<ConfigDoAtribuir>) {
             <SelectValue placeholder={t("Escolha o atendente")} />
           </SelectTrigger>
           <SelectContent>
-            {(members ?? []).map((m) => (
+            {quemPodeSerEscolhido(members, config.user_id).map((m) => (
               <SelectItem key={m.user_id} value={m.user_id}>
                 {rotuloDoMembro(m, t)}
               </SelectItem>
@@ -1405,7 +1406,7 @@ function CreateTaskForm({
           <SelectContent>
             <SelectItem value="dono_do_lead">{t("Dono do negócio")}</SelectItem>
             <SelectItem value="dono_da_carteira">{t("Dono da carteira do contato")}</SelectItem>
-            {(members ?? []).map((m) => (
+            {quemPodeSerEscolhido(members, atribuido).map((m) => (
               <SelectItem key={m.user_id} value={m.user_id}>
                 {rotuloDoMembro(m, t)}
               </SelectItem>

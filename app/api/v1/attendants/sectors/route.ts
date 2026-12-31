@@ -64,7 +64,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       .eq("organization_id", orgId).order("name", { ascending: true }),
     admin.from("attendant_sector_members").select("sector_id, user_id")
       .eq("organization_id", orgId),
-    admin.from("user_organizations").select("user_id, role")
+    admin.from("user_organizations").select("user_id, role, recebe_atendimento")
       .eq("organization_id", orgId).is("revoked_at", null),
   ]);
   if (sectors.error) return falhaInterna("internal_error", sectors.error, { requestId });
@@ -72,8 +72,8 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (active.error) return falhaInterna("internal_error", active.error, { requestId });
 
   const activeUserIds = new Set(
-    ((active.data ?? []) as Array<{ user_id: string; role: Role }>)
-      .filter((a) => roleAtLeast(a.role, "agent"))
+    ((active.data ?? []) as Array<{ user_id: string; role: Role; recebe_atendimento?: boolean }>)
+      .filter((a) => roleAtLeast(a.role, "agent") && a.recebe_atendimento !== false)
       .map((a) => a.user_id),
   );
   const countBySector = new Map<string, number>();

@@ -14,7 +14,8 @@
  *
  * O que esta função NÃO é: autorização. Ela devolve um booleano de TELA. Quem
  * decide o que cada pessoa alcança continua sendo papel, RLS e permissões, e a
- * trava é reversível pelo próprio botão "Assumir" — que nunca é escondido.
+ * trava é reversível pelo próprio botão "Assumir" — que só some para quem não
+ * recebe atendimento (migration 1322), e para essa pessoa a trava não vale.
  */
 export function composerBloqueadoAteAssumir(entrada: {
   /** A opção da ORGANIZAÇÃO está ligada? Ausente/`false` = desligada. */
@@ -25,8 +26,11 @@ export function composerBloqueadoAteAssumir(entrada: {
   atendenteId: string | null;
   /** Vínculo ativo lido da rota de participantes, nunca inferido de poder ler. */
   participanteAtivo?: boolean;
+  /** `false` = não pode assumir (migration 1322): travar a caixa seria impedir a resposta para sempre. */
+  recebeAtendimento?: boolean;
 }): boolean {
   if (!entrada.ligada) return false;
+  if (entrada.recebeAtendimento === false) return false;
   // Sem identificação não há como dizer "você é o dono" — e travar quem nem
   // sabe quem é seria pior que liberar. O caminho de sessão sem `user.id` não
   // desenha o Inbox, mas a guarda fica: falha para o lado de sempre.

@@ -444,7 +444,7 @@ describe("fase 15 — modo simples no redesign", () => {
     expect(within(seletor).getByRole("button", { name: "Simples" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByText("Configuração simples")).not.toBeInTheDocument();
     expect(container.querySelector('[data-rd-agente="simples"]')).not.toBeNull();
-    expect(container.querySelectorAll('[data-rd-agente="cartao"]')).toHaveLength(3);
+    expect(container.querySelectorAll('[data-rd-agente="cartao"]')).toHaveLength(4);
     expect(screen.getByTestId("de-onde-tira-as-respostas")).toHaveAttribute("data-rd-agente", "grupo");
 
     fireEvent.click(within(seletor).getByRole("button", { name: "Avançado" }));

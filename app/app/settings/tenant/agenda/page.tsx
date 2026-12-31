@@ -82,7 +82,7 @@ export default async function TiposDeAgendamentoPage() {
       .order("name"),
     supabase
       .from("user_organizations")
-      .select("user_id, role")
+      .select("user_id, role, recebe_atendimento")
       .eq("organization_id", activeOrg.orgId)
       .is("revoked_at", null),
     // A regra "Clientes pela agenda" mora em `organizations.settings.crm`. LER
@@ -148,6 +148,7 @@ export default async function TiposDeAgendamentoPage() {
         pessoas={(pessoas ?? []).map((p) => ({
           id: String(p.user_id),
           papel: String(p.role),
+          recebeAtendimento: p.recebe_atendimento !== false,
           nome:
             rotuloDoResponsavel(String(p.user_id), identidades.get(String(p.user_id))?.display_label, null, t),
         }))}

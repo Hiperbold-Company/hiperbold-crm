@@ -7,6 +7,7 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { channelRoutingPatchSchema } from "@/lib/schemas/routing";
 import { loadChannelRoutingSettings } from "@/lib/routing/channel-policies";
 import { audit } from "@/lib/audit";
+import { PESSOA_NAO_RECEBE, recusouPorNaoReceber } from "@/lib/team/recebe-atendimento";
 export const dynamic = "force-dynamic";
 
 export async function GET(): Promise<Response> {
@@ -40,6 +41,7 @@ export async function PATCH(req: Request): Promise<Response> {
   });
   if (error) {
     if (error.code === "P0002") return fail("not_found", "Canal não encontrado.", 404, { requestId });
+    if (recusouPorNaoReceber(error)) return fail("validation_failed", PESSOA_NAO_RECEBE, 422, { requestId });
     if (error.code === "22023") return fail("validation_failed", "A equipe mudou. Atualize a página e selecione novamente.", 422, { requestId });
     if (error.code === "42501") return fail("forbidden", "Esta sessão não pode alterar os responsáveis.", 403, { requestId });
     return fail("internal_error", "Não foi possível salvar. Tente novamente.", 500, { requestId });

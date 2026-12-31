@@ -34,8 +34,15 @@ import { z } from "zod";
 
 import { llmEdgeConfigFromEnv } from "@/lib/agent-engine/edge/llm/credentials";
 import { runModelCall, tool, type ModelMessage } from "@/lib/agent-engine/edge/llm/run-model-call";
+import { ehDocumentoDoCliente } from "@/lib/messaging/media/corpo-digitado";
+import {
+  leitorSemAgenteLeDocumentos,
+  politicaDeDocumentosPeloServico,
+} from "@/lib/agent-engine/edge/crm/leitura-de-documentos";
+import { legendaDigitada } from "@/lib/agent-engine/edge/crm/moldura-de-midia";
 import { getSkillsPool } from "@/lib/ai/skills/db";
 import { env } from "@/lib/env";
+import { nomeOriginalDaMensagem } from "@/lib/messaging/media/nome-de-arquivo";
 import { montarTranscricao } from "@/lib/propostas/preencher-com-conversa";
 
 /** O suficiente para cobrir negociação e fechamento sem pagar por meses de histórico. */
@@ -154,7 +161,7 @@ export async function lerValorDaConversa(
   try {
     const { data, error } = await admin
       .from("messages")
-      .select("direction, body, media_derived_text")
+      .select("direction, type, body, media_mime, media_derived_text, metadata, conversation_id")
       .eq("organization_id", organizationId)
       .eq("contact_id", contactId)
       .in("direction", ["inbound", "outbound"])
@@ -162,15 +169,40 @@ export async function lerValorDaConversa(
       .limit(LIMITE_DE_MENSAGENS);
     if (error) return { ok: false, motivo: "Não foi possível ler a conversa para achar o valor." };
 
-    const linhas = ((data ?? []) as Array<{
+    const mensagens = (data ?? []) as Array<{
       direction: string;
+      type?: string | null;
+      media_mime?: string | null;
       body: string | null;
       media_derived_text: string | null;
-    }>)
+      metadata?: unknown;
+      conversation_id?: string | null;
+    }>;
+    // Documento do cliente só vai ao modelo se nenhum agente da conversa desligou a leitura.
+    const leNaConversa = new Map<string, boolean>();
+    for (const m of mensagens) {
+      const conversa = m.conversation_id ?? "";
+      if (!ehDocumentoDoCliente(m) || leNaConversa.has(conversa)) continue;
+      leNaConversa.set(
+        conversa,
+        conversa !== "" &&
+          (await leitorSemAgenteLeDocumentos(
+            () => politicaDeDocumentosPeloServico(admin, organizationId, conversa),
+            organizationId,
+          )),
+      );
+    }
+    const linhas = mensagens
       .slice()
       .reverse()
       // Áudio transcrito conta: "fechado, 497 no pix" muitas vezes chega falado.
-      .map((m) => ({ direction: m.direction, body: m.body ?? m.media_derived_text }));
+      .map((m) => ({
+        direction: m.direction,
+        body:
+          ehDocumentoDoCliente(m) && !leNaConversa.get(m.conversation_id ?? "")
+            ? legendaDigitada(m.body, nomeOriginalDaMensagem(m.metadata))
+            : (m.body ?? m.media_derived_text),
+      }));
     const transcricao = montarTranscricao(linhas);
     if (!transcricao) return { ok: false, motivo: "A conversa não tem texto para ler o valor." };
 

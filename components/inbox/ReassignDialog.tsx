@@ -29,6 +29,7 @@ import { useTransferConversation } from "@/hooks/inbox/useTransferConversation";
 import { nomeDoCanal } from "@/lib/channels/estado";
 import { outrosNumerosDoContato } from "@/lib/inbox/outros-numeros";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
+import { quemPodeSerEscolhido } from "@/lib/team/recebe-atendimento";
 
 export type AbaDeTransferencia = "atendente" | "numero";
 
@@ -86,7 +87,7 @@ export function ReassignDialog({
   const [aba, setAba] = useState<AbaDeTransferencia>(abaInicial);
   const [paraSessao, setParaSessao] = useState<string>("");
 
-  const options = (members.data ?? []).filter((m) => m.user_id !== user.id);
+  const options = quemPodeSerEscolhido(members.data).filter((m) => m.user_id !== user.id);
   // #3642 (doc 237, 2-A): avisar ANTES de confirmar quando a conversa vai trocar
   // de número — o vendedor novo fala de um número que o cliente ainda não conhece.
   //

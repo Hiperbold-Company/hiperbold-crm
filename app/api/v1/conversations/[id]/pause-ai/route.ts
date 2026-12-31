@@ -41,6 +41,7 @@ import { registrarTrocaDeComando } from "@/lib/inbox/atividade-de-comando";
 import { createClient } from "@/lib/supabase/server";
 import type { Conversation } from "@/lib/types/messaging";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { recusouPorNaoReceber } from "@/lib/team/recebe-atendimento";
 
 export const dynamic = "force-dynamic";
 
@@ -108,13 +109,16 @@ export async function POST(_req: NextRequest, ctx: RouteCtx): Promise<Response> 
       p_expected_assignee: null,
       p_enforce_expected: true,
     });
-    if (rpcErr) return falhaInterna("internal_error", rpcErr, { requestId });
-    if (!atribuida || (atribuida as unknown[]).length === 0) {
-      return fail("state_conflict", t("Outro atendente assumiu esta conversa agora."), 409, {
-        requestId,
-      });
+    // Quem não recebe atendimento pausa a IA e a conversa continua sem dono (migration 1322).
+    if (!recusouPorNaoReceber(rpcErr)) {
+      if (rpcErr) return falhaInterna("internal_error", rpcErr, { requestId });
+      if (!atribuida || (atribuida as unknown[]).length === 0) {
+        return fail("state_conflict", t("Outro atendente assumiu esta conversa agora."), 409, {
+          requestId,
+        });
+      }
+      assumiu = true;
     }
-    assumiu = true;
   }
 
   // Com dono (o próprio ou outro): só o silêncio. Não roubamos a conversa de

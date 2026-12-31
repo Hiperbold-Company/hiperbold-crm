@@ -16,7 +16,8 @@ interface Props {
   /** Para o gesto de opt-out: a ficha do contato é onde mora o bloqueio. */
   contatoId: string | null;
   /** Assumir a conversa. É o MESMO gesto do cabeçalho — uma rota, um efeito. */
-  onAssumir: () => void;
+  /** Ausente = quem está na tela não recebe atendimento: o cartão informa, sem oferecer o botão. */
+  onAssumir?: () => void;
   assumindo: boolean;
 }
 
@@ -243,7 +244,8 @@ function Rodape({
 }: {
   cartao: CartaoDaPassagem;
   contatoId: string | null;
-  onAssumir: () => void;
+  /** Ausente = quem está na tela não recebe atendimento: o cartão informa, sem oferecer o botão. */
+  onAssumir?: () => void;
   assumindo: boolean;
 }) {
   const t = useT();
@@ -268,6 +270,7 @@ function Rodape({
 
   switch (cartao.acao.tipo) {
     case "assumir_e_responder":
+      if (!onAssumir) return null;
       return (
         <div className="mt-2.5 flex justify-end">
           <Button size="sm" onClick={onAssumir} disabled={assumindo} data-testid="passagem-assumir">

@@ -26,6 +26,7 @@ import { lerContinuidadeHumana } from "@/lib/escalacao/continuidade";
 import { instanteDoBanco } from "@/lib/tempo/agora";
 
 import { corpoDaMensagem, type CorpoDaMensagemRow } from "../../edge/crm/get-lead-context";
+import { semConteudoDeDocumento } from "../../edge/crm/moldura-de-midia";
 import type { FalaDaConversa, EventoDoCaso, MemoriaDoAtendimento } from "./contexto";
 
 /** O caso, com o contato resolvido pela conversa (ids NUNCA vêm do body). */
@@ -112,12 +113,13 @@ export async function lerConversaDoCaso(
     serviceRevision: number | null;
     abertoEm: string;
     limite: number;
+    lerDocumentos: boolean;
   },
 ): Promise<{ origem: FalaDaConversa[]; depois: FalaDaConversa[] }> {
   const { rows } = await db.query<
     CorpoDaMensagemRow & { direction: string; sent_at: Date | null; depois_da_abertura: boolean }
   >(
-    `select direction, type, body, media_url, media_storage_path, media_derived_text,
+    `select direction, type, body, media_url, media_storage_path, media_mime, media_derived_text, metadata,
             sent_at, (sent_at > $5) as depois_da_abertura
        from messages
       where organization_id = $1
@@ -133,7 +135,7 @@ export async function lerConversaDoCaso(
     quando: r.sent_at ? new Date(r.sent_at).toISOString() : input.abertoEm,
     // `corpoDaMensagem` já embute transcrição e descrição de mídia. Reescrever a
     // regra aqui daria dois donos para "o que o modelo lê de um áudio".
-    texto: corpoDaMensagem(r),
+    texto: corpoDaMensagem(r, input.lerDocumentos),
     depois: r.depois_da_abertura,
   }));
   return {
@@ -193,6 +195,7 @@ export async function lerDecisoesDaEquipe(
 export function falasDoSnapshot(
   snapshot: Record<string, unknown> | null,
   abertoEm: string,
+  lerDocumentos: boolean,
 ): FalaDaConversa[] {
   const bruto = snapshot?.last_messages;
   if (!Array.isArray(bruto)) return [];
@@ -205,7 +208,9 @@ export function falasDoSnapshot(
       {
         de: r.direction === "inbound" ? "cliente" : "nos",
         quando: instanteDoBanco(r.sent_at) ?? abertoEm,
-        texto,
+        // O snapshot guardou o corpo composto na abertura do caso; se o agente
+        // deixou de ler documentos depois disso, o texto do PDF ainda está nele.
+        texto: r.direction === "inbound" && !lerDocumentos ? semConteudoDeDocumento(texto) : texto,
       },
     ];
   });

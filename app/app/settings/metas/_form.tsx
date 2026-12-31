@@ -34,6 +34,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { centavosDoTexto, textoDosCentavos } from "@/lib/metas/receita";
 import { simboloDaMoeda } from "@/lib/money";
 import { useMarcaDosAjustes } from "@/lib/redesign/ajustes";
+import { quemPodeSerEscolhido } from "@/lib/team/recebe-atendimento";
 
 /** O símbolo da moeda ("R$", "$", "€") para o rótulo do campo; o código se não houver. */
 function rotuloDaMoeda(moeda: string): string {
@@ -209,7 +210,7 @@ export function FormularioDaMeta({
             onChange={(e) => trocarDono(e.target.value)}
           >
             <option value={EMPRESA}>{t("Empresa (todos)")}</option>
-            {naEquipe.map((membro) => (
+            {quemPodeSerEscolhido(naEquipe, vendedorId).map((membro) => (
               // O nome é dado da pessoa: não passa por `t()`.
               <option key={membro.user_id} value={membro.user_id}>
                 {rotuloDoMembro(membro, t)}

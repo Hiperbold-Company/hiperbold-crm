@@ -168,6 +168,7 @@ async function turnoDoAgente(pool: pg.Pool, externalId: string): Promise<string>
       texto,
       messageId: msg.id as string,
       flowPointerDoRoteador: null,
+      lerDocumentos: true,
       mensagens: [{ de: "cliente", texto }],
     },
   );

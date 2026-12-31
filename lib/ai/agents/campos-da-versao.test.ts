@@ -53,6 +53,7 @@ const VALORES: Record<CampoDaVersao, [unknown, unknown]> = {
   voz_enabled: [false, true],
   voz_quando: ["espelhar", "sempre"],
   multimodal_input: [true, false],
+  document_reading_enabled: [true, false],
   video_frames_enabled: [false, true],
   operator_enabled: [false, true],
   operator_model: [null, "m"],

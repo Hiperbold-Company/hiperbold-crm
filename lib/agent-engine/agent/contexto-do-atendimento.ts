@@ -204,7 +204,7 @@ export function normalizarFontesDoAtendimento(f: FontesDoAtendimento, tenantId: 
 }
 
 /** Um read agrupado, sem rede/LLM; não consulta contas, credenciais, tokens ou conteúdo de outra pessoa. */
-export async function carregarContextoDoAtendimento(db: Queryable, ids: { tenantId: string; leadId: string; conversationId: string; jobId?: string; knowledgeSourceIds?: readonly string[]; skillVersionIds?: readonly string[]; productCodes?: readonly string[] }): Promise<ContextoDoAtendimento> {
+export async function carregarContextoDoAtendimento(db: Queryable, ids: { tenantId: string; leadId: string; conversationId: string; /** A opção do agente que vai ler (`document_reading_enabled`). */ lerDocumentos: boolean; jobId?: string; knowledgeSourceIds?: readonly string[]; skillVersionIds?: readonly string[]; productCodes?: readonly string[] }): Promise<ContextoDoAtendimento> {
   const { rows } = await db.query<FontesDoAtendimento>(`with escopo as (
     select c.id,c.contact_id,c.organization_id,c.service_revision,c.current_demanda_id,ct.force_human from conversations c
     join contacts ct on ct.id=c.contact_id and ct.organization_id=c.organization_id
@@ -231,7 +231,7 @@ export async function carregarContextoDoAtendimento(db: Queryable, ids: { tenant
     (select jsonb_build_object('id',j.id,'organization_id',j.organization_id,'contact_id',j.contact_id,'kind',j.kind,'status',j.status,'created_at',j.created_at,
       'trigger_at',coalesce(e.created_at,j.created_at),'mode',j.payload->>'mode','purpose',j.payload->>'purpose','reason',j.payload->>'reason','promise',j.payload->>'promise','promised_at',j.payload->>'promised_at',
       'flow_kind',case when j.payload ? 'fixed_body' then 'fixed_text' when j.payload->>'purpose' in ('classify','plan_timing') then 'internal_task' else 'ai_reentry' end,
-      'canonical_message',(select jsonb_build_object('id',m.id,'text',coalesce(m.media_derived_text,m.body,''),'at',m.sent_at,'origem',case when m.media_derived_text is not null then 'media_derived' else 'client_message' end)
+      'canonical_message',(select jsonb_build_object('id',m.id,'text',case when not $8::boolean and (m.type='document' or m.media_mime ilike 'application/pdf%') then '[documento]' else coalesce(m.media_derived_text,m.body,'') end,'at',m.sent_at,'origem',case when m.media_derived_text is not null and ($8::boolean or (m.type<>'document' and coalesce(m.media_mime,'') not ilike 'application/pdf%')) then 'media_derived' else 'client_message' end)
         from messages m join escopo s on s.id=m.conversation_id and s.organization_id=m.organization_id
         where m.organization_id=$1 and m.conversation_id=$3 and m.contact_id=$2 and m.direction='inbound' and m.service_revision=s.service_revision
           and (m.demanda_id is not distinct from s.current_demanda_id or m.demanda_id is null)
@@ -263,7 +263,7 @@ export async function carregarContextoDoAtendimento(db: Queryable, ids: { tenant
       'bindings',(select jsonb_agg(jsonb_build_object('purpose',purpose,'provider',provider,'model',model_id,'credential',credential_id,'enabled',is_enabled,'base',base_url) order by purpose) from ai_purpose_bindings where organization_id=$1 and purpose in ('promise_semantic','human_return_confirmation')),
       'sources',(select jsonb_agg(jsonb_build_object('id',id,'active',is_active,'version',active_kb_version_id,'content_hash',content_hash) order by id) from ai_knowledge_sources where organization_id=$1 and id=any($5::uuid[])),
       'skills',(select jsonb_agg(jsonb_build_object('name',name,'version',version_id) order by name) from skill_pointers where organization_id=$1 and version_id=any($6::uuid[]))) from organizations where id=$1) as policy
-    from escopo`, [ids.tenantId, ids.leadId, ids.conversationId, ids.jobId ?? null, ids.knowledgeSourceIds ?? [], ids.skillVersionIds ?? [], ids.productCodes ?? []]);
+    from escopo`, [ids.tenantId, ids.leadId, ids.conversationId, ids.jobId ?? null, ids.knowledgeSourceIds ?? [], ids.skillVersionIds ?? [], ids.productCodes ?? [], ids.lerDocumentos]);
   if (!rows[0]) return contextoDoAtendimentoIndisponivel();
   return normalizarFontesDoAtendimento(rows[0], ids.tenantId);
 }

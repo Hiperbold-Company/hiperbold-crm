@@ -7,6 +7,7 @@ import { claimOfJob } from "@/lib/agent-engine/queue/claim";
 import { googleRpc } from "../google/sync-store";
 import { MOTIVOS_DO_SERVICO } from "./consulta";
 import { logger } from "@/lib/logger";
+import { PESSOA_NAO_RECEBE, recusouPorNaoReceber } from "@/lib/team/recebe-atendimento";
 
 /** Origem interna. Não há um campo de ferramenta que permita fornecer esta autorização. */
 export function execucaoDoServico() {
@@ -55,6 +56,9 @@ export async function rpcDoServico(db: SupabaseClient, ctx: HandlerCtx, name: st
   } catch (error) {
     const e = error as { message?: string; code?: string };
     const reason = e.message ?? "";
+    if (recusouPorNaoReceber(error)) {
+      throw new ApiError(422, "validation_failed", undefined, ctx.requestId, PESSOA_NAO_RECEBE);
+    }
     // O ID QUE A TELA MOSTRA SÓ LEVA À CAUSA SE A CAUSA FOR REGISTRADA (#5661).
     // Até aqui a recusa do banco era descartada: o operador lia
     // "…ID: <request id>" e nem ele nem quem administra a instalação tinha onde

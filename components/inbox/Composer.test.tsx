@@ -349,7 +349,13 @@ describe("Enter no toque quebra linha; quem envia é o botão (F2)", () => {
   function ponteiro(grosso: boolean) {
     vi.stubGlobal(
       "matchMedia",
-      (q: string) => ({ matches: grosso && q.includes("coarse"), media: q }) as MediaQueryList,
+      (q: string) =>
+        ({
+          matches: grosso && q.includes("coarse"),
+          media: q,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
     );
   }
 

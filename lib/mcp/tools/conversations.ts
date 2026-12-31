@@ -6,6 +6,7 @@
  * - `crm_get_conversation_history` -> listMessagesHandler (carrega historico)
  */
 import { z } from "zod";
+import { ehDocumentoDoCliente } from "@/lib/messaging/media/corpo-digitado";
 
 import {
   listConversationsHandler,
@@ -21,10 +22,13 @@ import {
   JANELA_MAXIMA_HORAS,
   TEXTO_MAXIMO,
 } from "@/lib/inbox/rascunho-sugerido";
+import { legendaDigitada } from "@/lib/agent-engine/edge/crm/moldura-de-midia";
+import { nomeOriginalDaMensagem } from "@/lib/messaging/media/nome-de-arquivo";
 import { assinarParaONavegador } from "@/lib/messaging/media/assinar-para-o-navegador";
 import { VALIDADE_DO_LINK_DE_MIDIA_S } from "@/lib/messaging/media/link-temporario";
 import { getQueuePositions } from "@/lib/routing/queue";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { previaNoTurno, turnoLeDocumentos } from "../leitura-de-documentos-do-turno";
 import { resolveUserNames } from "./_users";
 import type { McpToolDefinition } from "../types";
 
@@ -141,6 +145,11 @@ export const crmListConversations: McpToolDefinition<typeof listInputShape> = {
     const queueMap = conversations.some(isInQueue)
       ? await getQueuePositions(ctx.supabase, ctx.organizationId)
       : new Map<string, number>();
+    const previas = new Map(
+      await Promise.all(
+        conversations.map(async (c) => [c.id, await previaNoTurno(ctx, c.last_message_preview, c.id)] as const),
+      ),
+    );
     return {
       conversations: conversations.map((c) => ({
         id: c.id,
@@ -155,7 +164,7 @@ export const crmListConversations: McpToolDefinition<typeof listInputShape> = {
         tags: c.tags ?? [],
         queue_position: queueMap?.get(c.id) ?? null,
         ...(queueMap === null && isInQueue(c) ? { queue_position_unavailable: true } : {}),
-        last_message_preview: c.last_message_preview,
+        last_message_preview: previas.get(c.id) ?? c.last_message_preview,
         last_message_at: c.last_message_at,
         unread_count: c.unread_count_for_assignee,
         is_group: c.is_group,
@@ -285,7 +294,7 @@ export const crmGetConversation: McpToolDefinition<typeof getInputShape> = {
       last_inbound_at: conv.last_inbound_at,
       last_outbound_at: conv.last_outbound_at,
       last_message_at: conv.last_message_at,
-      last_message_preview: conv.last_message_preview,
+      last_message_preview: await previaNoTurno(ctx, conv.last_message_preview, conv.id),
       is_group: conv.is_group,
       group_chat_id: conv.group_chat_id,
       created_at: conv.created_at,
@@ -460,13 +469,20 @@ export const crmGetConversationHistory: McpToolDefinition<typeof historyInputSha
     // registros da rodada, e o agente não tem como abri-lo. Tipo e estado ficam.
     // Pela API (sem contato do turno) o link sai normalmente.
     const media = await resolverMidiasDoHistorico(result.messages, { comLink: !ctx.contatoDoTurno });
+    const fechados = new Set(
+      result.messages.some((m) => ehDocumentoDoCliente(m)) &&
+      !(await turnoLeDocumentos(ctx, input.conversation_id))
+        ? result.messages.filter((m) => ehDocumentoDoCliente(m)).map((m) => m.id)
+        : [],
+    );
     return {
       messages: result.messages.map((m) => ({
         id: m.id,
         direction: m.direction,
         type: m.type,
-        body: m.body,
-        media_url: m.media_url,
+        // Documento que o agente do turno não lê: sem nome de arquivo e sem endereço.
+        body: fechados.has(m.id) ? legendaDigitada(m.body, nomeOriginalDaMensagem(m.metadata)) : m.body,
+        media_url: fechados.has(m.id) ? null : m.media_url,
         // Mídia utilizável por quem consome pela API: tipo, tamanho e um link
         // temporário do arquivo já guardado (`media_url` é o endereço interno do
         // gateway e não serve fora dele). Ver `resolverMidiasDoHistorico`.

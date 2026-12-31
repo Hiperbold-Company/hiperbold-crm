@@ -62,6 +62,8 @@ import { motivoDaRecusaDeDestino } from "@/lib/automation/destinos-internos-auto
 import { DETALHE_TECNICO } from "@/lib/event-log/aviso-de-evento-morto";
 import { DETALHE_CREDENCIAL_AUSENTE, erroDeConfiguracao } from "@/lib/event-log/erro-de-configuracao";
 import { MENSAGEM_REDIGIDA } from "@/lib/lgpd/cascata";
+import { politicaDeDocumentosPeloServico } from "@/lib/agent-engine/edge/crm/leitura-de-documentos";
+import { ehConteudoDePdf, ehDocumentoDoCliente } from "@/lib/messaging/media/corpo-digitado";
 import { lerPessoalDaConversa } from "@/lib/contacts/contato-pessoal";
 import { avaliarPedidosFalados } from "@/workers/media-derive-worker.pedidos";
 
@@ -242,6 +244,29 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
   if (donoDaMidia.pessoal) return markSkipped("contato pessoal");
 
   if (!TIPOS_DERIVAVEIS.has(msg.type)) return { consumer_key, status: "skipped", detail: `type ${msg.type}` };
+  // Documento que NENHUM agente desta conversa lê não é extraído: `skipped` é terminal,
+  // e o turno não espera por ele. Quem atende só se sabe na hora do turno (roteador,
+  // campanha, troca de agente), então com agentes divididos o texto é extraído e quem
+  // o barra é a entrada do turno do agente que não lê (`corpoDaMensagem`).
+  // Falha de leitura tenta de novo e, na última tentativa, desiste sem extrair.
+  const barrarDocumentoNaoLido = async (): Promise<HandlerResult | null> => {
+    try {
+      const politica = await politicaDeDocumentosPeloServico(admin, msg.organization_id, msg.conversation_id);
+      return politica === "nao_le" ? markSkipped("leitura_de_documentos_desligada") : null;
+    } catch (err) {
+      logger.warn("[media-derive] opção de leitura de documentos não lida; o arquivo não é extraído", {
+        organization_id: msg.organization_id,
+        conversation_id: msg.conversation_id,
+        detail: (err instanceof Error ? err.message : String(err)).slice(0, 160),
+      });
+      if (row.attempts >= DRAIN_MAX_ATTEMPTS - 1) return markSkipped("document_reading_check_failed");
+      return { consumer_key, status: "error", detail: "document_reading_check_failed" };
+    }
+  };
+  if (ehDocumentoDoCliente(msg)) {
+    const barrado = await barrarDocumentoNaoLido();
+    if (barrado) return barrado;
+  }
   // Vídeo é opt-in (custo: ffmpeg + N chamadas de visão): só deriva se algum agente
   // publicado da org tem video_frames_enabled=true (flag da migration 0058).
   if (msg.type === "video") {
@@ -470,6 +495,19 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
     const dl = await admin.storage.from("whatsapp-media").download(msg.media_storage_path);
     if (dl.error || !dl.data) throw new Error(`storage_download_failed: ${dl.error?.message ?? "no_data"}`);
     const buffer = Buffer.from(await dl.data.arrayBuffer());
+
+    // PDF que chegou rotulado como imagem: vale a mesma opção. O MIME da linha passa a dizer o
+    // que o arquivo é, porque é por ele que a entrada do turno barra a descrição dele depois.
+    if (msg.type === "image" && !ehDocumentoDoCliente(msg) && msg.direction !== "outbound" && ehConteudoDePdf(buffer)) {
+      const { error: erroDoMime } = await admin
+        .from("messages")
+        .update({ media_mime: "application/pdf" })
+        .eq("id", msg.id)
+        .eq("organization_id", msg.organization_id);
+      if (erroDoMime) throw new Error(erroDoMime.message);
+      const barrado = await barrarDocumentoNaoLido();
+      if (barrado) return barrado;
+    }
 
     // Hiperbold: documento é extração LOCAL (PDF pelo extrator; outro documento
     // não deriva texto) e não chama modelo nenhum. Por isso não resolve

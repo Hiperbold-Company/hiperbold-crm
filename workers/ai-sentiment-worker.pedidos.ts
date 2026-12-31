@@ -50,6 +50,7 @@ import { matchesHandoffKeyword, palavrasDePassagem } from "@/lib/agent-engine/ag
 import { detectHumanHandoffRequest, isLeadInHandoff } from "@/lib/agent-engine/agent/human-handoff";
 import { getRequestPool } from "@/lib/agent-engine/db/request-pool";
 import { corpoDaMensagem, type CorpoDaMensagemRow } from "@/lib/agent-engine/edge/crm/get-lead-context";
+import { textoDoClienteParaRegras } from "@/lib/agent-engine/edge/crm/moldura-de-midia";
 import { haQuemAtendaASessao, palavrasDeQuemPodeAtender } from "@/lib/ai/agents/quem-atende-a-sessao";
 import type { ConfigDoJev } from "@/lib/ai/decisao/config";
 import {
@@ -106,7 +107,7 @@ export async function mensagensDoClienteSemResposta(
   conversationId: string,
 ): Promise<string[]> {
   const { rows } = await db.query<CorpoDaMensagemRow>(
-    `select m.type, m.body, m.media_url, m.media_storage_path, m.media_derived_text
+    `select m.type, m.body, m.media_url, m.media_storage_path, m.media_mime, m.media_derived_text
        from messages m
        join conversations c on c.organization_id = m.organization_id and c.id = m.conversation_id
       where m.organization_id = $1 and m.conversation_id = $2 and m.direction = 'inbound'
@@ -125,7 +126,10 @@ export async function mensagensDoClienteSemResposta(
   );
   return rows
     .reverse()
-    .map(corpoDaMensagem)
+    // `true`: aqui só a REGRA local lê o texto, nada vai a modelo. Ler o documento mesmo
+    // quando o agente não lê só faz a regra pegar mais, o lado de não perguntar.
+    // `textoDoClienteParaRegras`: a mesma leitura das regras do turno, sem a moldura do sistema.
+    .map((r) => textoDoClienteParaRegras(corpoDaMensagem(r, true)))
     .filter((corpo) => corpo.trim() !== "");
 }
 

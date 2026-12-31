@@ -20,6 +20,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { loadChannelRoutingSettings } from "@/lib/routing/channel-policies";
 import { createClient } from "@/lib/supabase/server";
+import { PESSOA_NAO_RECEBE, recusouPorNaoReceber } from "@/lib/team/recebe-atendimento";
 
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ id: string }> };
@@ -75,6 +76,7 @@ export async function PATCH(req: NextRequest, { params }: Context): Promise<Resp
   });
   if (error) {
     if (error.code === "P0002") return fail("not_found", t("Canal não encontrado."), 404, { requestId });
+    if (recusouPorNaoReceber(error)) return fail("validation_failed", t(PESSOA_NAO_RECEBE), 422, { requestId });
     if (error.code === "22023")
       return fail("validation_failed", t("A equipe mudou. Atualize a página e escolha de novo."), 422, { requestId });
     if (error.code === "42501")

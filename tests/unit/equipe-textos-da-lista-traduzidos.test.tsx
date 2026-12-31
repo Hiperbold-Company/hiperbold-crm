@@ -12,6 +12,7 @@
  * controle em português fica junto: as frases de antes não podem mudar.
  */
 import { createElement } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
@@ -74,7 +75,11 @@ const disponibilidade: AttendantAvailability = {
 };
 
 function noIdioma(locale: "pt-BR" | "es", children: React.ReactElement) {
-  return render(createElement(IdiomaProvider, { locale, children }));
+  // O interruptor "Recebe atendimento" da linha grava pelo React Query.
+  const cliente = new QueryClient();
+  return render(
+    createElement(QueryClientProvider, { client: cliente }, createElement(IdiomaProvider, { locale, children })),
+  );
 }
 
 function atendentes(locale: "pt-BR" | "es", estado: "lista" | "erro") {

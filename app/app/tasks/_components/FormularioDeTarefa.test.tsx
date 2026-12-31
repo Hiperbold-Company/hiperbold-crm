@@ -6,7 +6,7 @@ import type { NovaTarefa, RegraDeRecorrencia, Tarefa } from "@/lib/tarefas/tipos
 
 import { FormularioDeTarefa } from "./FormularioDeTarefa";
 
-vi.mock("@/hooks/auth/AuthProvider", () => ({ useUser: () => ({ id: "operator" }) }));
+vi.mock("@/hooks/auth/AuthProvider", () => ({ useUser: () => ({ id: "operator" }), useRecebeAtendimento: () => true }));
 vi.mock("@/hooks/inbox/useAssignableMembers", () => ({
   useAssignableMembers: () => ({ isSuccess: true, data: [] }),
 }));

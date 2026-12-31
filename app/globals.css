@@ -2770,24 +2770,46 @@
   [data-redesign="ligado"] [data-rd-chat="previa"] {
     font-size: 14px;
   }
-  /* O campo ocupa a linha inteira; as ferramentas ficam embaixo. */
-  [data-redesign="ligado"] [data-rd-chat="caixa"] {
-    flex-wrap: wrap;
-  }
-  [data-redesign="ligado"] [data-rd-chat="campo"] {
-    order: -1;
-    flex: 1 1 100%;
-    min-height: 44px;
-    padding: 11px 14px;
-    border: 1px solid var(--color-border-strong);
-    border-radius: 22px;
-    background: var(--color-surface);
-  }
-  [data-redesign="ligado"] [data-rd-modo="note"] [data-rd-chat="campo"] {
-    border-style: dashed;
-    border-color: var(--rd-chat-nota-borda);
-    background: var(--rd-chat-nota-bg);
-  }
+}
+
+/* Desenho de celular da conversa (`useLayoutDaConversa`): uma linha só, com "+",
+   campo em pílula e microfone ou Enviar. Pelo atributo e não pela largura: o
+   telefone deitado passa dos 768px e continua neste desenho. */
+[data-redesign="ligado"] [data-rd-chat="cabecalho"][data-desenho="celular"] {
+  padding: 4px;
+}
+[data-redesign="ligado"] [data-rd-chat="compositor"][data-desenho="celular"] {
+  padding: 6px 8px;
+}
+[data-redesign="ligado"] [data-desenho="celular"] [data-rd-chat="caixa"],
+[data-redesign="ligado"] [data-desenho="celular"][data-rd-modo="note"] [data-rd-chat="caixa"] {
+  align-items: flex-end;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-desenho="celular"] [data-rd-chat="campo"] {
+  min-height: 44px;
+  padding-top: 11px;
+  padding-bottom: 11px;
+  padding-left: 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 22px;
+  background: var(--color-surface);
+  font-size: 16px;
+}
+[data-redesign="ligado"] [data-desenho="celular"][data-rd-modo="note"] {
+  border-top-color: var(--rd-chat-nota-borda);
+  background: var(--rd-chat-nota-bg);
+}
+[data-redesign="ligado"] [data-desenho="celular"] [data-rd-chat="nota-faixa"] {
+  color: var(--rd-chat-nota-fg);
+}
+[data-redesign="ligado"] [data-desenho="celular"][data-rd-modo="note"] [data-rd-chat="campo"] {
+  border-style: dashed;
+  border-color: var(--rd-chat-nota-borda);
 }
 
 /* ── Ficha do contato ── */
@@ -11286,6 +11308,21 @@ body:has([data-modo-tv]) [data-sonner-toaster] {
   margin-left: auto;
   color: var(--color-text-muted);
 }
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-ajustes="pessoas-barra"] {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  [data-redesign="ligado"] [data-rd-ajustes="pessoas-barra"] > [data-rd-lupa="campo"] {
+    flex: 1 1 100%;
+  }
+  [data-redesign="ligado"] [data-rd-ajustes="pessoas-busca"] {
+    width: 100%;
+  }
+  [data-redesign="ligado"] [data-rd-ajustes="pessoas-resumo"] {
+    margin-left: 0;
+  }
+}
 [data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] {
   border: 1px solid var(--color-border);
   border-radius: 12px;
@@ -11327,6 +11364,11 @@ body:has([data-modo-tv]) [data-sonner-toaster] {
 [data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] [data-col="carga"] {
   flex: none;
   width: 104px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-linha"] [data-col="status"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
 }
 [data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] [data-col="capacidade"] {
   flex: none;
@@ -11508,13 +11550,26 @@ body:has([data-modo-tv]) [data-sonner-toaster] {
   font-weight: 600;
   color: var(--color-text);
 }
-@media (max-width: 767px) {
+@media (max-width: 1179px) {
   [data-redesign="ligado"] [data-rd-ajustes="pessoas-cabeca"] {
     display: none;
   }
   [data-redesign="ligado"] [data-rd-ajustes="pessoas-linha"] {
     flex-wrap: wrap;
   }
+  /* A pessoa (nome, e-mail e a chave "Recebe atendimento") ocupa a primeira linha, com o menu ao lado. */
+  [data-redesign="ligado"] [data-rd-ajustes="pessoas-linha"] > * {
+    order: 2;
+  }
+  [data-redesign="ligado"] [data-rd-ajustes="pessoas-linha"] > [data-col="pessoa"] {
+    order: 0;
+    flex: 1 1 calc(100% - 64px);
+  }
+  [data-redesign="ligado"] [data-rd-ajustes="pessoas-linha"] > [data-col="menu"] {
+    order: 1;
+  }
+}
+@media (max-width: 767px) {
   [data-redesign="ligado"] [data-rd-ajustes="papeis-grade"] {
     grid-template-columns: minmax(0, 1fr);
   }

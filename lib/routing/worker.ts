@@ -28,6 +28,7 @@ import { motivoParaNaoRotear, type MotivoDoCaso } from "@/lib/routing/caso-da-co
 import { loadEligibleAttendants, InvalidRoutingChannel, InvalidRoutingSector } from "@/lib/routing/eligibles";
 import { intercalarFilas, novosAntesDosReavaliados } from "@/lib/routing/fila-da-rodada";
 import { routingConfigSchema } from "@/lib/schemas/routing";
+import { naoRecebeAtendimento } from "@/lib/team/recebe-atendimento";
 
 export const ROUTING_WORKER_KEY = "worker.routing.v1";
 export const ROUTING_EVENT_TYPE = "conversation.routing_requested";
@@ -710,7 +711,11 @@ export async function carregarRegraDoNumero(
   const row = data as { distribution_mode: string | null; default_assignee_user_id: string | null };
   return {
     distribution_mode: (row.distribution_mode ?? null) as RegraDoNumero["distribution_mode"],
-    default_assignee_user_id: row.default_assignee_user_id ?? null,
+    // Destino padrão que não recebe atendimento (1322) vale como nenhum: a fila segue para o próximo.
+    default_assignee_user_id:
+      row.default_assignee_user_id && !(await naoRecebeAtendimento(admin, orgId, row.default_assignee_user_id))
+        ? row.default_assignee_user_id
+        : null,
   };
 }
 

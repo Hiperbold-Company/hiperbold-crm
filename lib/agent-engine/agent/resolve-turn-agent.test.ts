@@ -28,7 +28,7 @@ function fakeConfig(agentId: string): PublishedAgentConfig {
     splitMaxChars: 900,
     inboundDebounceMs: null,
     replyMinIntervalMs: null,
-    multimodalInput: false,
+    multimodalInput: false, lerDocumentos: true,
     casesEnabled: false,
     toolIds: [],
     knowledgeSourceIds: [],

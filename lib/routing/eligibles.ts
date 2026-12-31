@@ -119,7 +119,7 @@ export async function loadEligibleAttendants(
 
   const { data: members, error: memberError } = await supabase.from("user_organizations")
     .select("user_id").eq("organization_id", organizationId).is("revoked_at", null)
-    .in("role", ["agent", "manager", "admin"]);
+    .in("role", ["agent", "manager", "admin"]).eq("recebe_atendimento", true);
   if (memberError) throw new Error(memberError.message);
   const active = new Set((members ?? []).map((r: { user_id: string }) => r.user_id));
   const { data: avail, error: availabilityError } = await supabase

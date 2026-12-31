@@ -308,3 +308,11 @@ export function useLocaleDaOrgAtiva(): string | null {
 export function useMoedaDaOrgAtiva(): string | null {
   return useContext(Ctx)?.activeOrg?.currency ?? null;
 }
+
+/**
+ * Quem está na tela pode ficar como responsável por atendimento (migration 1322)? Tolerante como o leitor de
+ * país: fora do provider, `true`, o padrão de todo vínculo.
+ */
+export function useRecebeAtendimento(): boolean {
+  return useContext(Ctx)?.activeOrg?.recebe_atendimento !== false;
+}

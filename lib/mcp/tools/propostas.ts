@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ehDocumentoDoCliente } from "@/lib/messaging/media/corpo-digitado";
 import { audit } from "@/lib/audit";
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { avisarQuePropostaPrecisaDeRevisao } from "@/lib/propostas/aviso-de-revisao";
@@ -133,7 +134,10 @@ interface MensagemDoLote {
   sent_via: string;
   body: string | null;
   media_derived_text: string | null;
+  type?: string | null;
+  media_derived_status?: string | null;
   created_at: string;
+  media_mime?: string | null;
 }
 
 /**
@@ -149,7 +153,7 @@ async function loteDoTurnoAtual(
 ): Promise<{ pendente: boolean; textos: string[] }> {
   const { data } = await ctx.supabase
     .from("messages")
-    .select("direction, sent_via, body, media_derived_text, created_at")
+    .select("direction, sent_via, type, media_mime, body, media_derived_text, media_derived_status, created_at")
     .eq("organization_id", ctx.organizationId)
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: true });
@@ -162,7 +166,13 @@ async function loteDoTurnoAtual(
   const corte = cortes.length > 0 ? cortes.reduce((a, b) => (a > b ? a : b)) : null;
   const lote = corte === null ? recebidas : recebidas.filter((m) => m.created_at > corte);
   const textos = lote.map((m) => (m.body?.trim() ? m.body : (m.media_derived_text ?? "")));
-  return { pendente: textos.some((t) => t.trim().length === 0), textos };
+  // Documento cuja leitura foi pulada (o agente não lê documentos) nunca terá texto:
+  // esperar por ele travaria a confirmação para sempre.
+  const pendente = lote.some(
+    (m, i) =>
+      (textos[i] ?? "").trim().length === 0 && !(ehDocumentoDoCliente(m) && m.media_derived_status === "skipped"),
+  );
+  return { pendente, textos };
 }
 
 export const crmDraftProposal: McpToolDefinition<typeof draftProposalInputShape> = {

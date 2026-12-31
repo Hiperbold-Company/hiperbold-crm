@@ -77,6 +77,8 @@ export type Actor =
   | { type: "webhook_source"; id: string; textoEscritoPelaIA?: true; agent_id?: string };
 
 export interface HandlerCtx {
+  /** Códigos do que foi gravado diferente do pedido. O handler acrescenta; quem chama devolve em `meta.avisos`. */
+  avisos?: string[];
   prospectingDelivery?: ProspectingDelivery;
   agentOperation?: AgentOperationContext;
   meetingDelivery?: MeetingDeliveryContext;

@@ -245,7 +245,7 @@ describe("4. a resposta chega ao modelo como a opção escolhida", () => {
     const ctx = __test_fitToBudget(base, [
       linha("outbound", "Qual o objetivo?", { interactive: { ...interactive, entrega: "nativa" } }, 1),
       linha("inbound", "Investimento", { reply: { id: "opcao_2", title: "Investimento", kind: "button_reply" } }, 2),
-    ] as never, 100000, "UTC");
+    ] as never, 100000, "UTC", true);
     expect(ctx.messages[0]!.opcoes_oferecidas).toEqual(["Moradia", "Investimento"]);
     expect(ctx.messages[1]!.opcao_escolhida).toBe("Investimento");
     expect(ctx.messages[1]!.body).toBe("Investimento");
@@ -255,7 +255,7 @@ describe("4. a resposta chega ao modelo como a opção escolhida", () => {
     const ctx = __test_fitToBudget(base, [
       linha("outbound", "Qual o objetivo?\n\n1) Moradia\n2) Investimento", { interactive: { ...interactive, entrega: "texto_numerado" } }, 1),
       linha("inbound", "1", null, 2),
-    ] as never, 100000, "UTC");
+    ] as never, 100000, "UTC", true);
     expect(ctx.messages[0]!.opcoes_oferecidas).toBeUndefined();
     expect(ctx.messages[1]!.opcao_escolhida).toBe("Moradia");
     expect(ctx.messages[1]!.body).toBe("1");
@@ -267,7 +267,7 @@ describe("4. a resposta chega ao modelo como a opção escolhida", () => {
       linha("inbound", "não sei ainda", null, 2),
       linha("outbound", "Tudo bem!", null, 3),
       linha("inbound", "2", null, 4),
-    ] as never, 100000, "UTC");
+    ] as never, 100000, "UTC", true);
     expect(ctx.messages[1]!.opcao_escolhida).toBeUndefined();
     expect(ctx.messages[3]!.opcao_escolhida).toBeUndefined();
   });

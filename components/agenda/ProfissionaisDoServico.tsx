@@ -31,7 +31,7 @@ export function ProfissionaisDoServico({
   onChange,
 }: {
   escolhidos: string[];
-  pessoas: Array<{ id: string; nome: string }>;
+  pessoas: Array<{ id: string; nome: string; recebeAtendimento?: boolean }>;
   /** No modo individual a reserva precisa de um profissional; no coletivo, não. */
   individual: boolean;
   onChange: (ids: string[]) => void;
@@ -41,7 +41,7 @@ export function ProfissionaisDoServico({
   const lista = React.useRef<HTMLOListElement>(null);
   const [arrastando, setArrastando] = React.useState<string | null>(null);
   const comOrdem = escolhidos.length > 1;
-  const outros = pessoas.filter((p) => !escolhidos.includes(p.id));
+  const outros = pessoas.filter((p) => p.recebeAtendimento !== false && !escolhidos.includes(p.id));
   // Quem saiu da equipe continua na lista gravada: aparece para poder ser tirado.
   const nomeDe = (id: string) => pessoas.find((p) => p.id === id)?.nome ?? t("Pessoa fora da equipe");
 

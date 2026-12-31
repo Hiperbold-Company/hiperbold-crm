@@ -40,7 +40,7 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
     if (dono) {
       const { data: membro, error } = await ctx.admin
         .from("user_organizations")
-        .select("user_id")
+        .select("user_id, recebe_atendimento")
         .eq("organization_id", ctx.organizationId)
         .eq("user_id", dono)
         .is("revoked_at", null)
@@ -49,7 +49,7 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
       if (error) {
         return { type: "create_task", status: "failed", error: "membro_indeterminado" };
       }
-      atribuirA = membro ? { usuario_id: dono } : null;
+      atribuirA = membro && membro.recebe_atendimento !== false ? { usuario_id: dono } : null;
     } else {
       atribuirA = null;
     }

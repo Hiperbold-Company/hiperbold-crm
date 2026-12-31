@@ -345,6 +345,7 @@ export async function criarProximaDaSerie(
                  where uo.user_id = t.assigned_to
                    and uo.organization_id = t.organization_id
                    and uo.revoked_at is null
+                   and uo.recebe_atendimento
               ) then t.assigned_to end as assigned_to,
               t.created_by, t.recurrence
          from public.crm_tasks t

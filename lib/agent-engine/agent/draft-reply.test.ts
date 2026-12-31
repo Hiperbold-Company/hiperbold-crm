@@ -42,7 +42,7 @@ const AGENT: PublishedAgentConfig = {
   splitMaxChars: 400,
   inboundDebounceMs: null,
   replyMinIntervalMs: null,
-  multimodalInput: false,
+  multimodalInput: false, lerDocumentos: true,
   casesEnabled: false,
   toolIds: [],
   knowledgeSourceIds: [],

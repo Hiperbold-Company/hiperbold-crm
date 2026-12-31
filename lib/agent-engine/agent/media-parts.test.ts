@@ -44,7 +44,7 @@ describe("buildNativeMediaParts — regressão da visão nativa", () => {
       messages: [imageInbound],
       provider: "openai",
       model: "gpt-4o",
-      multimodalInput: true,
+      multimodalInput: true, lerDocumentos: true,
       admin: fakeAdmin(bytes),
     });
     expect(parts).toHaveLength(1);
@@ -60,7 +60,7 @@ describe("buildNativeMediaParts — regressão da visão nativa", () => {
       messages: [imageInbound],
       provider: "openai",
       model: "gpt-4o",
-      multimodalInput: false,
+      multimodalInput: false, lerDocumentos: true,
       admin: fakeAdmin(Buffer.from([1])),
     });
     expect(parts).toEqual([]);
@@ -72,7 +72,7 @@ describe("buildNativeMediaParts — regressão da visão nativa", () => {
       messages: [imageInbound],
       provider: "desconhecido",
       model: "modelo-x",
-      multimodalInput: true,
+      multimodalInput: true, lerDocumentos: true,
       admin: fakeAdmin(Buffer.from([1])),
     });
     expect(parts).toEqual([]);
@@ -84,7 +84,7 @@ describe("buildNativeMediaParts — regressão da visão nativa", () => {
       messages: [imageInbound, { direction: "inbound", body: "e aí?", sent_at: "2026-07-23T10:05:00Z" }],
       provider: "openai",
       model: "gpt-4o",
-      multimodalInput: true,
+      multimodalInput: true, lerDocumentos: true,
       admin: fakeAdmin(Buffer.from([1])),
     });
     expect(parts).toEqual([]);
@@ -96,7 +96,7 @@ describe("buildNativeMediaParts — regressão da visão nativa", () => {
       messages: [imageInbound],
       provider: "openai",
       model: "gpt-4o",
-      multimodalInput: true,
+      multimodalInput: true, lerDocumentos: true,
       admin: fakeAdmin(Buffer.from([1]), { fail: true }),
     });
     expect(parts).toEqual([]);
@@ -157,7 +157,7 @@ describe("buildNativeMediaParts — no roteador quem decide é o catálogo", () 
       messages: [imageInbound],
       provider: "openrouter",
       model: "openai/gpt-3.5-turbo",
-      multimodalInput: true,
+      multimodalInput: true, lerDocumentos: true,
       admin: db.admin,
     });
     expect(parts).toEqual([]);
@@ -173,7 +173,7 @@ describe("buildNativeMediaParts — no roteador quem decide é o catálogo", () 
       messages: [imageInbound],
       provider: "openrouter",
       model: "openai/gpt-4o",
-      multimodalInput: true,
+      multimodalInput: true, lerDocumentos: true,
       admin: db.admin,
     });
     expect(parts).toHaveLength(1);
@@ -186,7 +186,7 @@ describe("buildNativeMediaParts — no roteador quem decide é o catálogo", () 
       messages: [imageInbound],
       provider: "openrouter",
       model: "openai/gpt-4o",
-      multimodalInput: true,
+      multimodalInput: true, lerDocumentos: true,
       admin: db.admin,
     });
     expect(parts).toHaveLength(1);
@@ -205,7 +205,7 @@ describe("buildNativeMediaParts — no roteador quem decide é o catálogo", () 
       messages: [imageInbound],
       provider: "openai",
       model: "gpt-4o",
-      multimodalInput: true,
+      multimodalInput: true, lerDocumentos: true,
       admin: db.admin,
     });
     expect(parts).toHaveLength(1);
@@ -221,7 +221,7 @@ describe("buildNativeMediaParts — no roteador quem decide é o catálogo", () 
       messages: [imageInbound],
       provider: "openrouter",
       model: "openai/gpt-4o",
-      multimodalInput: true,
+      multimodalInput: true, lerDocumentos: true,
       admin: db.admin,
     });
     expect(parts).toHaveLength(1);

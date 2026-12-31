@@ -224,11 +224,11 @@ test("responsáveis da agenda usam nome ou e-mail, mantêm IDs e isolam membros 
   expect(response.status()).toBe(200);
   const body = await response.json(); const rows = body.data as Array<{ user_id: string; full_name: string | null; display_label: string }>;
   expect(rows.map((r) => r.user_id).sort()).toEqual([f.user, named.id, unnamed.id].sort());
-  expect(rows.find((r) => r.user_id === named.id)).toEqual({ user_id: named.id, role: "agent", full_name: "Joana Fictícia", display_label: "Joana Fictícia" });
+  expect(rows.find((r) => r.user_id === named.id)).toEqual({ user_id: named.id, role: "agent", full_name: "Joana Fictícia", display_label: "Joana Fictícia", recebe_atendimento: true });
   expect(rows.find((r) => r.user_id === unnamed.id)?.display_label).toBe(unnamed.email);
   expect(JSON.stringify(body)).not.toContain(other.email); expect(JSON.stringify(body)).not.toContain(revoked.email);
   expect(JSON.stringify(body)).not.toContain(named.email);
-  for (const row of rows) expect(Object.keys(row).sort()).toEqual(["user_id", "role", "full_name", "display_label"].sort());
+  for (const row of rows) expect(Object.keys(row).sort()).toEqual(["user_id", "role", "full_name", "display_label", "recebe_atendimento"].sort());
   await page.goto("/app/settings/tenant/agenda");
   await page.getByRole("button", { name: "Novo tipo de agendamento", exact: true }).click();
   const owner = page.getByLabel("Quem atende (sem isto, não há horário para oferecer)");

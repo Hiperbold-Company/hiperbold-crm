@@ -462,7 +462,8 @@ export function TiposDeAgendamentoClient({
   modelos?: ModeloParaLembrete[];
   erroModelos?: string | null;
   tituloDaAgenda?: string | null;
-  pessoas: Array<{ id: string; papel: string; nome: string }>;
+  /** `recebeAtendimento: false` mostra o nome e bloqueia dias, mas não é opção de "Quem atende" (1322). */
+  pessoas: Array<{ id: string; papel: string; nome: string; recebeAtendimento?: boolean }>;
   podeEditar: boolean;
   usuarioAtualId: string;
   podeConfigurarGoogle: boolean;
@@ -508,7 +509,7 @@ export function TiposDeAgendamentoClient({
    */
   const novoRascunho = (): Rascunho => ({
     ...VAZIO,
-    default_owner_user_id: usuarioAtualId,
+    default_owner_user_id: pessoas.find((p) => p.id === usuarioAtualId)?.recebeAtendimento === false ? "" : usuarioAtualId,
   });
   const [rascunho, setRascunho] = React.useState(novoRascunho);
   const [salvando, setSalvando] = React.useState(false);
@@ -530,6 +531,12 @@ export function TiposDeAgendamentoClient({
       setSalvando(false);
     }
   }
+
+  /** Sem responsável, ou com um que não recebe atendimento (migration 1322): nos dois não há horário a oferecer. */
+  const semQuemAtenda = (tipo: TipoRow) =>
+    !tipo.service_enabled &&
+    (!tipo.default_owner_user_id ||
+      pessoas.find((p) => p.id === tipo.default_owner_user_id)?.recebeAtendimento === false);
 
   // Peças da tela, definidas uma vez e usadas pela lista de sempre e pela do redesign.
   const formularioNovo = (
@@ -631,7 +638,7 @@ export function TiposDeAgendamentoClient({
                   className="rounded-md border border-border bg-surface-elevated p-2 text-sm text-text"
                 >
                   <option value="">{t("Definir depois")}</option>
-                  {pessoas.map((p) => (
+                  {pessoas.filter((p) => p.recebeAtendimento !== false).map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.nome}
                     </option>
@@ -834,9 +841,9 @@ export function TiposDeAgendamentoClient({
                       className="rounded-md border border-border bg-surface-elevated p-2 text-sm text-text"
                     >
                       <option value="">{t("Sem responsável")}</option>
-                      {pessoas.map((p) => (
+                      {pessoas.filter((p) => p.recebeAtendimento !== false || p.id === tipo.default_owner_user_id).map((p) => (
                         <option key={p.id} value={p.id}>
-                          {p.nome}
+                          {p.recebeAtendimento === false ? `${p.nome} (${t("não recebe atendimento")})` : p.nome}
                         </option>
                       ))}
                     </select>
@@ -911,7 +918,7 @@ export function TiposDeAgendamentoClient({
 
   if (ligado) {
     const quemAtende = (tipo: TipoRow) =>
-      tipo.default_owner_user_id ? (pessoas.find((p) => p.id === tipo.default_owner_user_id)?.nome ?? null) : null;
+      tipo.default_owner_user_id && !semQuemAtenda(tipo) ? (pessoas.find((p) => p.id === tipo.default_owner_user_id)?.nome ?? null) : null;
     const duracao = (min: number) =>
       min % 60 === 0 && min >= 60 ? `${min / 60} h` : `${min} min`;
     const ativos = tiposIniciais.filter((x) => x.is_active).length;
@@ -993,7 +1000,7 @@ export function TiposDeAgendamentoClient({
               titulo: t("Quem atende"),
               celula: (tipo) =>
                 quemAtende(tipo) ??
-                (tipo.service_enabled ? "—" : <span className="text-[var(--color-warning-fg)]">{t("Sem responsável")}</span>),
+                (tipo.service_enabled ? "—" : <span className="text-[var(--color-warning-fg)]">{t("Sem responsável, escolha um")}</span>),
             },
             {
               id: "status",
@@ -1025,7 +1032,7 @@ export function TiposDeAgendamentoClient({
                   [t("Categoria"), t(rotuloDe(CATEGORIAS, tipo.category))],
                   [t("Duração"), duracao(tipo.duration_minutes)],
                   [t("Local"), t(rotuloDe(LOCAIS, tipo.location_kind))],
-                  [t("Quem atende"), quemAtende(tipo) ?? t("Sem responsável")],
+                  [t("Quem atende"), quemAtende(tipo) ?? (tipo.service_enabled ? "—" : t("Sem responsável, escolha um"))],
                   [
                     t("Aviso ao cliente"),
                     tipo.reminder_enabled
@@ -1127,7 +1134,7 @@ export function TiposDeAgendamentoClient({
               <span className="text-xs tabular-nums text-text-muted">{tipo.duration_minutes} min</span>
               <span className="text-xs text-text-muted">{t(rotuloDe(LOCAIS, tipo.location_kind))}</span>
               {tipo.service_enabled && <span className="text-xs text-text-muted">{tipo.booking_mode === "collective_limited" ? `${t("Coletivo com capacidade")} · ${tipo.service_capacity}` : tipo.booking_mode === "collective_unlimited" ? t("Coletivo sem limite automático") : t("Individual por profissional")}</span>}
-              {!tipo.default_owner_user_id && !tipo.service_enabled ? (
+              {semQuemAtenda(tipo) ? (
                 // O aviso existe porque o sintoma é MUDO: sem dono, a tela de
                 // marcar simplesmente não mostra horário, sem dizer por quê.
                 //
@@ -1147,7 +1154,7 @@ export function TiposDeAgendamentoClient({
                     onClick={() => setEditandoId(tipo.id)}
                     className="text-xs text-warning-fg underline underline-offset-2"
                   >
-                    {t("sem responsável — definir quem atende")}
+                    {t("sem responsável, escolha um")}
                   </button>
                 ) : (
                   <span data-testid={`sem-dono-${tipo.id}`} className="text-xs text-warning-fg">

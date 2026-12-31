@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ConversationHeader } from "./ConversationHeader";
@@ -85,6 +85,7 @@ vi.mock("@/hooks/inbox/useEnsinarAgente", () => ({
 vi.mock("@/components/kanban/OwnerBadge", () => ({ OwnerBadge: () => null }));
 vi.mock("@/components/inbox/FaixaDaCarteira", () => ({ FaixaDaCarteira: () => null }));
 vi.mock("@/components/inbox/ReassignDialog", () => ({ ReassignDialog: () => null }));
+vi.mock("@/components/agenda/ReservarServicoNaConversa", () => ({ ReservarServicoNaConversa: () => null }));
 vi.mock("@/components/inbox/JanelaSelo", () => ({ JanelaSelo: () => null }));
 vi.mock("@/components/inbox/ChannelLogo", () => ({ ChannelLogo: () => null }));
 vi.mock("@/components/voice/DialButton", () => ({ DialButton: () => null }));
@@ -436,5 +437,35 @@ describe("Marcar como não lida no cabeçalho", () => {
     estado.auth = { user: { id: "u1", support: null, is_platform_admin: true } };
     render(<ConversationHeader conversation={conversa} />);
     expect(screen.queryByRole("button", { name: "Marcar como não lida", hidden: true })).toBeNull();
+  });
+});
+
+describe("quem não recebe atendimento (migration 1322)", () => {
+  const auth = {
+    user: { id: "u1", support: null, is_platform_admin: true },
+    activeOrg: { orgId: "org-1", role: "admin", recebe_atendimento: false },
+  };
+  const daqui5 = () => new Date(Date.now() + 5 * 60_000).toISOString();
+  const rotulos = (conversa: Record<string, unknown>, quem: Cenario["auth"] = auth) => {
+    montar({ nome: "", ancora: "", esperadas: [], auth: quem, conversa });
+    return ["Assumir", "Pausar o automático", "Devolver ao automático"].filter((r) => screen.queryByText(r) !== null);
+  };
+
+  it("com a IA atendendo, pode pausar e não vê Assumir", () => {
+    expect(rotulos({})).toEqual(["Pausar o automático"]);
+  });
+
+  it("nos 5 minutos depois da resposta dela, Pausar continua à mão; para quem recebe, nada muda", () => {
+    const conversa = { bot_silenced_until: daqui5() };
+    expect(rotulos(conversa)).toContain("Pausar o automático");
+    cleanup();
+    expect(rotulos(conversa, { user: auth.user })).not.toContain("Pausar o automático");
+  });
+
+  it("calada sem prazo: Devolver ao automático para ela e para a equipe, e Pausar some", () => {
+    const conversa = { bot_silenced_until: "infinity" };
+    expect(rotulos(conversa)).toEqual(["Devolver ao automático"]);
+    cleanup();
+    expect(rotulos(conversa, { user: auth.user })).toContain("Devolver ao automático");
   });
 });

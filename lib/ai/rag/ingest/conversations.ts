@@ -20,6 +20,7 @@
  */
 
 import { embedText } from "@/lib/ai/embed";
+import { corpoDigitado } from "@/lib/messaging/media/corpo-digitado";
 import { modeloDeEmbedding, resolverChaveDeEmbedding } from "@/lib/ai/embeddings/chave";
 import { anonymize, detectResidualPii, padroesDaIngestao } from "@/lib/ai/anonymize";
 import { perfilDaOrganizacao } from "@/lib/legal/perfil-do-pais";
@@ -120,6 +121,9 @@ interface ConvRow {
 }
 
 interface MsgRow {
+  type?: string | null;
+  media_mime?: string | null;
+  metadata?: unknown;
   body: string | null;
   direction: string;
   sent_at: string;
@@ -128,7 +132,7 @@ interface MsgRow {
 function buildTranscript(messages: MsgRow[]): string {
   const lines: string[] = [];
   for (const m of messages) {
-    const body = (m.body ?? "").trim();
+    const body = (corpoDigitado(m) ?? "").trim();
     if (!body) continue;
     const speaker = m.direction === "inbound" ? "Cliente" : "Atendente";
     lines.push(`${speaker}: ${body}`);
@@ -302,7 +306,7 @@ export async function ingestConversationsBatch(
     // a. Load messages (filter org).
     const { data: msgRows, error: msgErr } = await admin
       .from("messages")
-      .select("body, direction, sent_at")
+      .select("type, media_mime, metadata, body, direction, sent_at")
       .eq("organization_id", organizationId)
       .eq("conversation_id", conv.id)
       .order("sent_at", { ascending: true });

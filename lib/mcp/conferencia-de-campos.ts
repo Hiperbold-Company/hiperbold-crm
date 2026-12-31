@@ -24,6 +24,7 @@
  * `custom_fields` intacto, sem conferência, com `estado` dizendo o porquê.
  */
 import { conferirCamposDoNegocio, type CampoPersonalizado, type CampoRecusado } from "@/lib/ai/decisao/campo-do-negocio";
+import { ehDocumentoDoCliente } from "@/lib/messaging/media/corpo-digitado";
 import { lerConfigDoJev } from "@/lib/ai/decisao/config";
 import { estadoEfetivoDaTarefa, TAREFA_DA_CONFERENCIA_DE_CAMPO } from "@/lib/ai/decisao/tarefas";
 import type { DependenciasDoPonto } from "@/lib/ai/decisao/ponto";
@@ -40,7 +41,10 @@ import {
 } from "@/lib/leads/padrao-do-campo";
 import { testaComPrazo } from "@/lib/leads/padrao-do-campo-no-servidor";
 import { scrubMessage } from "@/lib/sentry/scrub";
+import { legendaDigitada } from "@/lib/agent-engine/edge/crm/moldura-de-midia";
+import { nomeOriginalDaMensagem } from "@/lib/messaging/media/nome-de-arquivo";
 
+import { turnoLeDocumentos } from "./leitura-de-documentos-do-turno";
 import type { McpContext } from "./types";
 
 /**
@@ -55,6 +59,8 @@ export function origemEhAgenteDeIa(ctx: Pick<McpContext, "role" | "contatoDoTurn
 
 interface MensagemDoTurno {
   direction: string;
+  type?: string | null;
+  media_mime?: string | null;
   body: string | null;
   media_derived_text: string | null;
   created_at: string;
@@ -92,7 +98,7 @@ export async function mensagensPendentesDoTurno(
     const conversationId = (conversa as { id: string }).id;
     const { data, error: msgErr } = await ctx.supabase
       .from("messages")
-      .select("direction, body, media_derived_text, created_at, metadata")
+      .select("direction, type, body, media_mime, media_derived_text, created_at, metadata")
       .eq("organization_id", ctx.organizationId)
       .eq("conversation_id", conversationId)
       .order("created_at", { ascending: false })
@@ -104,9 +110,15 @@ export async function mensagensPendentesDoTurno(
     let i = 0;
     while (i < linhas.length && linhas[i]?.direction === "outbound") i += 1;
     const pendentes: string[] = [];
+    let leDocumentos: boolean | null = null;
     for (; i < linhas.length; i += 1) {
       const m = linhas[i];
       if (m === undefined || m.direction === "outbound") break;
+      if (ehDocumentoDoCliente(m) && !(leDocumentos ??= await turnoLeDocumentos(ctx, conversationId))) {
+        const legenda = legendaDigitada(m.body, nomeOriginalDaMensagem(m.metadata));
+        if (legenda !== null) pendentes.unshift(legenda);
+        continue;
+      }
       const corpo = (m.body?.trim() ? m.body : m.media_derived_text) ?? "";
       if (corpo.trim() !== "") pendentes.unshift(corpo);
     }

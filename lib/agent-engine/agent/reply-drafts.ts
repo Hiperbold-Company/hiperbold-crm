@@ -87,6 +87,7 @@ export async function generateReplyDraft(
           leadId: input.contactId,
           conversationId: input.conversationId,
           fuso: await fusoDaOrganizacao(pool, input.organizationId),
+          lerDocumentos: agent.lerDocumentos,
         },
         { historyLimit: agent.historyMessageWindow, maxTokens: agent.historyTokenWindow },
       );

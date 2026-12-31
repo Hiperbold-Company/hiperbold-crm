@@ -72,6 +72,8 @@ function linhaDa(tabela: string): { data: Linha; error: { message: string } | nu
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
+    // fn_leitura_de_documentos_da_conversa: nenhum agente desligou a leitura.
+    rpc: async () => ({ data: "le", error: null }),
     from: (tabela: string) => {
       tabelasConsultadas.push(tabela);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

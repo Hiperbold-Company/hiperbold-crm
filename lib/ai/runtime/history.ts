@@ -6,6 +6,7 @@
  * cheap-and-cheerful len/4 heuristic — within the noise of the runtime budget.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { corpoDigitado } from "@/lib/messaging/media/corpo-digitado";
 
 export interface HistoryMessage {
   role: "user" | "assistant";
@@ -32,7 +33,7 @@ export async function loadHistoryWithBudget(
   const limit = Math.max(input.messageWindow, 1);
   const { data, error } = await supabase
     .from("messages")
-    .select("id, body, direction, sent_at")
+    .select("id, type, media_mime, metadata, body, direction, sent_at")
     .eq("organization_id", input.organizationId)
     .eq("conversation_id", input.conversationId)
     .order("sent_at", { ascending: false })
@@ -42,11 +43,15 @@ export async function loadHistoryWithBudget(
 
   const filtered = (data as Array<{
     id: string;
+    type?: string | null;
+    media_mime?: string | null;
+    metadata?: unknown;
     body: string | null;
     direction: string;
     sent_at: string;
   }>)
     .filter((m) => m.id !== input.excludeMessageId)
+    .map((m) => ({ ...m, body: corpoDigitado(m) }))
     .filter((m) => (m.body ?? "").trim().length > 0);
 
   // Sort oldest-first, then trim greedily from the back so newest messages stay.

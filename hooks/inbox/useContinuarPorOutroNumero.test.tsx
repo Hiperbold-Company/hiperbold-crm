@@ -25,7 +25,8 @@ vi.mock("@/lib/api/client", () => ({
 }));
 vi.mock("sonner", () => ({ toast }));
 vi.mock("@/components/feedback/ApiErrorToast", () => ({ showApiError: (e: unknown) => showApiError(e) }));
-vi.mock("@/hooks/auth/AuthProvider", () => ({ useAuth: () => ({ user: { id: "eu" } }) }));
+const empresa = vi.hoisted(() => ({ atual: undefined as { recebe_atendimento: boolean } | undefined }));
+vi.mock("@/hooks/auth/AuthProvider", () => ({ useAuth: () => ({ user: { id: "eu" }, activeOrg: empresa.atual }) }));
 
 import { useContinuarPorOutroNumero } from "./useContinuarPorOutroNumero";
 
@@ -48,6 +49,7 @@ async function continuar() {
 
 describe("useContinuarPorOutroNumero", () => {
   beforeEach(() => {
+    empresa.atual = undefined;
     post.mockReset();
     get.mockReset();
     showApiError.mockReset();
@@ -64,6 +66,24 @@ describe("useContinuarPorOutroNumero", () => {
     ]);
     expect(post.mock.calls[1]).toEqual(["/api/v1/conversations/conv-b/claim", { expected_assignee: null }]);
     expect(toast.success).toHaveBeenCalled();
+  });
+
+  it("quem não recebe atendimento: pausa a IA na conversa livre, e não mexe na de um colega", async () => {
+    empresa.atual = { recebe_atendimento: false };
+    get.mockResolvedValueOnce({ data: { assigned_to_user_id: null } });
+    post.mockResolvedValueOnce({});
+    expect(await continuar()).toBe("conv-b");
+    expect(post.mock.calls.map(([url]) => url)).toEqual([
+      "/api/v1/conversations/open-with-contact",
+      "/api/v1/conversations/conv-b/pause-ai",
+    ]);
+
+    post.mockClear();
+    post.mockResolvedValueOnce({ data: { conversation_id: "conv-b" } });
+    get.mockResolvedValueOnce({ data: { assigned_to_user_id: "outra", assigned_to_user_name: "Ana" } });
+    await continuar();
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining("Ana"));
   });
 
   it("409 com a conversa já sendo sua: segue sem aviso de conflito", async () => {
