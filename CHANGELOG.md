@@ -8,6 +8,32 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.39.0] — 2026-12-31
+
+### Adicionado
+
+- **Agente de IA que não lê PDF enviado pelo cliente** Cada agente de IA ganhou a opção "Ler PDF e documentos que o cliente envia", na tela do agente. Ela vem ligada, e nada muda para quem já usa. Desligada, o agente não recebe o conteúdo nem o nome do arquivo. Isso vale para os próximos documentos e para os que já estão na conversa, mas os resumos e as anotações que a IA já fez não são apagados. Ele só sabe que veio um documento e pede que a pessoa escreva a dúvida ou mande uma foto. Fotos, áudios e vídeos continuam iguais, sua equipe segue abrindo o arquivo na conversa e os materiais da sua empresa não mudam. A troca vale depois de publicar a versão do agente.
+
+- **Escolha quem da equipe recebe atendimento** Em Configurações > Equipe, cada pessoa ganhou o interruptor "Recebe atendimento". Desligado, a pessoa usa o CRM normalmente, com o mesmo acesso de antes, mas nenhum contato, conversa, negócio, tarefa ou agendamento novo fica no nome dela: ela sai das listas de responsável, do rodízio e das automações, e pode responder uma conversa sem virar dona dela (se responder assumiria a conversa, a IA para e a conversa fica na fila até alguém assumir ou devolver ao automático). O que já estava no nome da pessoa continua como está.
+
+  As pessoas da agência que administra o CRM começam com o interruptor desligado; todas as outras começam ligadas. Se um tipo de agendamento, uma conexão ou um número tinha uma pessoa da agência como responsável, escolha outra pessoa ou ligue o interruptor dela. A Agenda e Configurações > Agenda mostram "Sem responsável, escolha um" nesses tipos, e dá para escolher a pessoa na hora de marcar.
+
+  O campo Capacidade da equipe agora avisa quando o valor não é aceito e volta ao número salvo. Antes, digitar 0 não salvava e o 0 continuava na tela.
+
+### Alterado
+
+- **Mais espaço para as mensagens no chat pelo celular** No celular, a conversa agora ocupa quase toda a tela. O topo ficou em uma linha: o botão de voltar, o nome do cliente, a ação do momento (como **Assumir**) e o botão de três pontos, que abre todas as outras ações. Para ver a ficha, toque no nome do cliente.
+
+  Embaixo, o campo de mensagem também ficou em uma linha. O botão **+** abre fotos, documentos, contato, produto do catálogo, mensagens rápidas, agendamento e nota interna. Ao escrever uma nota interna, a cor do campo muda e aparece o aviso de que só o time vê. Se você girar o aparelho, o que estava escrito, a gravação de áudio e as janelas abertas continuam no lugar.
+
+  No celular e no computador, o texto da nota interna e o da resposta ao cliente agora ficam separados: trocar de um para o outro não leva mais o texto junto, e um aviso mostra quando ficou algo escrito no outro. Não é preciso mudar nada para atualizar.
+
+### Corrigido
+
+- **Aviso de WhatsApp desconectado menor no celular e com X para fechar** No celular, o aviso de WhatsApp desconectado ocupava boa parte da tela. Agora ele cabe em uma ou duas linhas e, em qualquer aparelho, tem um X para fechar.
+
+  Fechar esconde o aviso só naquela aba. Ele volta se outra conexão cair, se a mesma religar e cair de novo, ou quando o CRM for aberto outra vez. Não é preciso mudar nada para atualizar.
+
 ## [2.38.0] — 2026-12-30
 
 ### Adicionado
@@ -16557,7 +16583,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.38.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.39.0...HEAD
+[2.39.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.38.0...v2.39.0
 [2.38.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.37.2...v2.38.0
 [2.37.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.37.1...v2.37.2
 [2.37.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.37.0...v2.37.1
