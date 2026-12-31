@@ -138,6 +138,20 @@ Cross-field (`governance.ts:48-52`): `release ⇔ to_user_id null`;
   `to_user_id`, a resposta é sucesso com `idempotent: true` (é a repetição do mesmo pedido).
   Argumento que a versão instalada não conhece é descartado em silêncio: confira o campo no
   `inputSchema` de `tools/list` antes de confiar na conferência.
+
+**Carteira do cliente** (opção da empresa `integration_assign_fills_empty_carteira`,
+desligada por padrão, em Configurações › Atendimento): com ela ligada, a atribuição feita por
+chave de API dá ao **destinatário** a carteira do contato que não tem dono.
+- Vale nas respostas com `idempotent: true` também. Para preencher a carteira de quem já foi
+  atribuído, repita a chamada com o responsável atual em `to_user_id` e em
+  `expected_assigned_to_user_id`: a conversa não muda, e se outra pessoa assumiu o erro é
+  `assignment_conflict`.
+- Contato com carteira de outra pessoa, pessoal ou mesclado não muda. Liberar (`release`)
+  também não mexe na carteira.
+- Com a carteira vão as outras conversas abertas do contato sem responsável (fora as que a IA
+  está atendendo) e os negócios abertos sem responsável.
+- A resposta da tool não muda. Falha ao gravar a carteira não desfaz nem recusa a atribuição.
+- O agente de IA do próprio CRM não aciona esta regra, só a chave de API.
 - O efeito real (UPDATE + assignment event na mesma transação) é a RPC
   `fn_conversation_assign` (migration 0031/0032). Recusa cross-org — ver §6.1.
 - Sucesso não-idempotente grava audit `conversation.transferred|released`
@@ -231,6 +245,9 @@ scope `mcp:write`.
 - Enfileirado: `assigned_to=null`, `queued=true`, `position=<1-based>`.
 - `assigned_to_user_id` é alias de compat com o contrato anterior (`handoff.ts:170-171`).
 - `idempotent=true` quando o handoff foi suprimido pela janela de 5s (`handoff.ts:172`).
+- Chamada por chave de API que entrega a conversa a uma pessoa também segue a regra da
+  carteira do cliente (§3.1). Conversa que foi para a fila, ou que outra pessoa assumiu no
+  meio, não dá carteira.
 
 ### 3.5 Read tools de conversa (campos de governança expostos — G6-03)
 
@@ -264,7 +281,8 @@ mensagens para contexto) — não expõe campos de governança novos.
 **`crm_update_lead`** e `PATCH /api/v1/leads/{id}` aceitam `expected_owner_user_id` (uuid | null,
 opcional): o responsável que você espera encontrar (`null` = sem responsável; ausente = não
 conferir). Se for outro, nada do pedido é gravado: pelo MCP o erro é `owner_conflict`; pela REST,
-409 com o mesmo código. Repetir um pedido que já valeu também dá conflito: releia o responsável.
+409 com o mesmo código. Exceção: se o responsável atual **já é** o `owner_user_id`
+pedido, não há conflito e os outros campos são gravados (é a repetição do mesmo pedido).
 
 `crm_list_leads` aceita `contact_id` (uuid, opcional): só os negócios daquele contato.
 

@@ -42,6 +42,7 @@ const inicial: AtendimentoConfig = {
   conversation_stays_with_attendant: false,
   assign_owner_on_move: false,
   claim_fills_empty_carteira: false,
+  integration_assign_fills_empty_carteira: false,
   manual_reply_silence_minutes: null,
   conversation_connection_mode: "choose",
 };
@@ -235,6 +236,19 @@ describe("Distribuição de atendimento — assumir preenche a carteira", () => 
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
     expect(corpoDoPatch()).toMatchObject({ claim_fills_empty_carteira: true });
+  });
+
+  it("a caixa da integração é outra: ligar uma não liga a outra", async () => {
+    montar(<AtendimentoForm initial={inicial} />);
+    expect(screen.getByTestId("integracao-preenche-carteira-chave")).not.toBeChecked();
+    fireEvent.click(screen.getByTestId("integracao-preenche-carteira-chave"));
+    expect(screen.getByTestId("assumir-preenche-carteira-chave")).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    expect(corpoDoPatch()).toMatchObject({
+      claim_fills_empty_carteira: false,
+      integration_assign_fills_empty_carteira: true,
+    });
   });
 
   it("empresa com o ajuste ligado vê a caixa marcada", () => {

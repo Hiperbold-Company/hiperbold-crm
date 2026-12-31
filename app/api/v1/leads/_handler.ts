@@ -1386,8 +1386,16 @@ export async function updateLeadHandler(
 
   // Recusa cedo, para o caso comum. Quem GARANTE é o filtro no próprio UPDATE,
   // mais abaixo: entre esta leitura e a escrita alguém pode assumir o negócio.
+  // Quem já é o responsável PEDIDO também passa: é a repetição de um pedido que
+  // valeu, ou o mesmo pedido chegando por outro lado.
   const donoEsperado = input.expected_owner_user_id;
-  if (donoEsperado !== undefined && donoEsperado !== ((existing.owner_user_id as string | null) ?? null)) {
+  const donosAceitos: (string | null)[] | null =
+    donoEsperado === undefined
+      ? null
+      : input.owner_user_id === undefined || input.owner_agent_id
+        ? [donoEsperado]
+        : [donoEsperado, input.owner_user_id];
+  if (donosAceitos && !donosAceitos.includes((existing.owner_user_id as string | null) ?? null)) {
     throw conflitoDeDono(ctx);
   }
 
@@ -1691,9 +1699,11 @@ export async function updateLeadHandler(
     .eq("id", leadId);
   // Primeira escrita desta requisição: com 0 linhas aqui, nem campo personalizado,
   // nem etiqueta, nem atividade, evento ou auditoria acontecem.
-  if (donoEsperado !== undefined) {
-    escrita =
-      donoEsperado === null ? escrita.is("owner_user_id", null) : escrita.eq("owner_user_id", donoEsperado);
+  if (donosAceitos) {
+    // Só `null` e uuid já validado pelo Zod entram neste filtro.
+    escrita = escrita.or(
+      donosAceitos.map((d) => (d === null ? "owner_user_id.is.null" : `owner_user_id.eq.${d}`)).join(","),
+    );
   }
   const { data: updated, error: updErr } = await escrita.select(LEAD_COLS).maybeSingle();
 
@@ -1702,7 +1712,7 @@ export async function updateLeadHandler(
   if (updErr) {
     throw new ApiError(500, "internal_error", undefined, ctx.requestId, updErr.message);
   }
-  if (!updated && donoEsperado !== undefined) {
+  if (!updated && donosAceitos) {
     // 0 linhas com dono esperado: ou o dono mudou no meio, ou o negócio sumiu (404, abaixo).
     const { data: aindaExiste, error: releituraErr } = await supabase
       .from("crm_leads")

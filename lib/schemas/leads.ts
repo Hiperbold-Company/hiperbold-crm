@@ -313,6 +313,7 @@ export const updateLeadSchema = z.object({
   /**
    * O responsável que o chamador viu (`null` = sem responsável). É CONFERIDO, nunca
    * gravado: se o dono atual for outro, 409 `owner_conflict` e nada do corpo entra.
+   * Se o dono atual já é o `owner_user_id` pedido, não há conflito.
    * Ausente = não conferir.
    */
   expected_owner_user_id: z.string().uuid().nullable().optional(),

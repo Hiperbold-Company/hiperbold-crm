@@ -25,6 +25,7 @@ import {
   sugerirEtiquetasDaIa,
 } from "@/lib/tags/aplicar-etiquetas";
 import { getQueueStatus } from "@/lib/routing/queue";
+import { preencherCarteiraDoDestinatario } from "../carteira-do-destinatario";
 import { donoEsperado } from "../dono-esperado";
 import type { McpContext } from "../types";
 import type { McpToolDefinition } from "../types";
@@ -83,7 +84,7 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
     // Defesa em profundidade — service role bypassa RLS: a conversa TEM que ser da org.
     const { data: conv, error: convErr } = await ctx.supabase
       .from("conversations")
-      .select("id, organization_id, assigned_to_user_id")
+      .select("id, organization_id, contact_id, assigned_to_user_id")
       .eq("id", parsed.conversation_id)
       .eq("organization_id", ctx.organizationId)
       .maybeSingle();
@@ -96,6 +97,7 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
     // após o 1º já ter aplicado): a conversa JÁ está no dono alvo ⇒ nada a mudar,
     // retorna sucesso sem novo assignment event.
     if (currentOwner === parsed.to_user_id) {
+      await preencherCarteiraDoDestinatario(ctx, conv.contact_id, parsed.to_user_id);
       return {
         assigned: true,
         conversation_id: parsed.conversation_id,
@@ -149,6 +151,7 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
         .eq("organization_id", ctx.organizationId)
         .maybeSingle();
       if (recheck && (recheck.assigned_to_user_id ?? null) === parsed.to_user_id) {
+        await preencherCarteiraDoDestinatario(ctx, conv.contact_id, parsed.to_user_id);
         return {
           assigned: true,
           conversation_id: parsed.conversation_id,
@@ -171,6 +174,7 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
       requestId: ctx.requestId,
       metadata: { ...a.metadataActor, to_user_id: parsed.to_user_id, reason: parsed.reason, via: "mcp" },
     });
+    await preencherCarteiraDoDestinatario(ctx, conv.contact_id, parsed.to_user_id);
 
     return {
       assigned: true,

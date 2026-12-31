@@ -96,7 +96,8 @@ export const ApiErrorCodes = {
   // retentar depois resolve, enquanto conflito manda trocar a chave.
   idempotency_in_progress: "idempotency_in_progress",
   state_conflict: "state_conflict",
-  // PATCH /api/v1/leads/[id] com `expected_owner_user_id` diferente do dono atual:
+  // PATCH /api/v1/leads/[id] com `expected_owner_user_id` diferente do dono atual (que
+  // também não é o `owner_user_id` pedido):
   // alguém assumiu o negócio no meio. Nada do corpo foi gravado; releia antes de insistir.
   owner_conflict: "owner_conflict",
   // 409: apagar o telefone principal com telefone extra na ficha.

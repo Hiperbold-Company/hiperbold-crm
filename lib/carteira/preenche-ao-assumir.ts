@@ -19,6 +19,10 @@
  * função nunca "rouba" cliente. Contato pessoal (não é cliente) e contato
  * mesclado em outro também ficam de fora.
  *
+ * O segundo caminho é a INTEGRAÇÃO: um sistema de fora, por chave de API, entrega a
+ * conversa a alguém da equipe, e o cliente sem dono passa a ser dessa pessoa. A
+ * regra é a mesma, o interruptor é outro (`preencherCarteiraVaziaPorIntegracao`).
+ *
  * ─── Por que não é um caminho novo de dono ──────────────────────────────────
  *
  * A escrita é a MESMA porta única da tela da carteira
@@ -37,9 +41,10 @@
  * funcionou, e o operador tentaria de novo. A carteira é o efeito secundário:
  * se não deu, fica o log e o cliente segue sem dono, como era antes.
  */
+import type { Actor } from "@/lib/api/handlers/types";
 import { audit } from "@/lib/audit";
 import { conversasDoContato, registrarNumerosQueMudaram } from "@/lib/carteira/numeros-que-mudaram";
-import { assumirPreencheCarteira } from "@/lib/schemas/routing";
+import { assumirPreencheCarteira, atribuicaoPorIntegracaoPreencheCarteira } from "@/lib/schemas/routing";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export interface PreencherCarteiraAoAssumirParams {
@@ -57,15 +62,24 @@ interface LinhaDoContato {
   is_merged_into: string | null;
 }
 
-/**
- * Dá a carteira de um cliente SEM dono a quem acabou de assumir a conversa dele,
- * SÓ quando a empresa ligou `settings.routing.claim_fills_empty_carteira`
- * (desligado de fábrica: a carteira nasceu como escolha de quem gerencia).
- * Nunca lança: o claim já aconteceu.
- */
-export async function preencherCarteiraVaziaAoAssumir(
-  p: PreencherCarteiraAoAssumirParams,
-): Promise<void> {
+interface PreencherCarteiraVaziaParams {
+  organizationId: string;
+  contactId: string | null | undefined;
+  /** Quem passa a ser o dono, se o cliente não tinha. É também quem passa na régua de posse do banco. */
+  donoId: string;
+  requestId: string;
+  /** O interruptor da empresa que libera ESTE caminho. */
+  ligado: (settings: unknown) => boolean;
+  /** Quem agiu, para a linha do tempo. */
+  ator: Actor;
+  /** Quem agiu, nas colunas da auditoria. */
+  autoria: { actorUserId: string | null; actorApiTokenId?: string };
+  motivo: string;
+  metadataExtra?: Record<string, unknown>;
+}
+
+/** O que os dois caminhos têm em comum. Nunca lança: a atribuição já aconteceu. */
+async function preencherCarteiraVazia(p: PreencherCarteiraVaziaParams): Promise<void> {
   if (!p.contactId) return;
 
   try {
@@ -78,7 +92,7 @@ export async function preencherCarteiraVaziaAoAssumir(
       .maybeSingle();
     if (erroDaEmpresa) throw erroDaEmpresa;
     // Desligado (o padrão) ou ilegível: nada a fazer, como antes desta função.
-    if (!assumirPreencheCarteira((org as { settings?: unknown } | null)?.settings)) return;
+    if (!p.ligado((org as { settings?: unknown } | null)?.settings)) return;
 
     const { data: contato, error: erroDeLeitura } = await admin
       .from("contacts")
@@ -109,11 +123,11 @@ export async function preencherCarteiraVaziaAoAssumir(
     // (`fn_definir_carteira_do_cliente`). `null` = alguém chegou antes.
     const { data: gravado, error } = await admin.rpc("fn_assumir_carteira_vazia", {
       p_org: p.organizationId,
-      p_actor: p.atorId,
+      p_actor: p.donoId,
       p_contact: p.contactId,
     });
     if (error) throw error;
-    if (gravado !== p.atorId) return;
+    if (gravado !== p.donoId) return;
 
     await registrarNumerosQueMudaram({
       supabase: admin,
@@ -121,25 +135,80 @@ export async function preencherCarteiraVaziaAoAssumir(
       organizationId: p.organizationId,
       contactId: p.contactId,
       antes: numerosAntes,
-      ator: { type: "user", id: p.atorId },
+      ator: p.ator,
     });
 
     await audit({
       action: "contact.carteira_changed",
-      actorUserId: p.atorId,
+      ...p.autoria,
       organizationId: p.organizationId,
       resourceType: "contact",
       resourceId: p.contactId,
       requestId: p.requestId,
       metadata: {
         antes: null,
-        depois: p.atorId,
+        depois: p.donoId,
         origem: "manual",
         adotados: true,
-        motivo: "assumiu_a_conversa",
+        motivo: p.motivo,
+        ...p.metadataExtra,
       },
     });
   } catch (erro) {
-    console.error("[carteira.assumir] carteira do cliente não preenchida", erro);
+    console.error(`[carteira] carteira do cliente não preenchida (${p.motivo})`, erro);
   }
+}
+
+/**
+ * Dá a carteira de um cliente SEM dono a quem acabou de assumir a conversa dele,
+ * SÓ quando a empresa ligou `settings.routing.claim_fills_empty_carteira`
+ * (desligado de fábrica: a carteira nasceu como escolha de quem gerencia).
+ * Nunca lança: o claim já aconteceu.
+ */
+export async function preencherCarteiraVaziaAoAssumir(
+  p: PreencherCarteiraAoAssumirParams,
+): Promise<void> {
+  await preencherCarteiraVazia({
+    organizationId: p.organizationId,
+    contactId: p.contactId,
+    donoId: p.atorId,
+    requestId: p.requestId,
+    ligado: assumirPreencheCarteira,
+    ator: { type: "user", id: p.atorId },
+    autoria: { actorUserId: p.atorId },
+    motivo: "assumiu_a_conversa",
+  });
+}
+
+export interface PreencherCarteiraPorIntegracaoParams {
+  organizationId: string;
+  contactId: string | null | undefined;
+  /** A pessoa que recebeu a conversa — e que passa a ser a dona do cliente. */
+  destinatarioId: string;
+  requestId: string;
+  /** A chave de API que atribuiu. Ela é a autora; o destinatário não fez nada. */
+  ator: Actor;
+  apiTokenId: string;
+}
+
+/**
+ * O mesmo efeito quando quem entrega a conversa é uma INTEGRAÇÃO (chave de API):
+ * a carteira vazia vai para o DESTINATÁRIO. Interruptor próprio,
+ * `settings.routing.integration_assign_fills_empty_carteira`, desligado de fábrica.
+ * Nunca lança.
+ */
+export async function preencherCarteiraVaziaPorIntegracao(
+  p: PreencherCarteiraPorIntegracaoParams,
+): Promise<void> {
+  await preencherCarteiraVazia({
+    organizationId: p.organizationId,
+    contactId: p.contactId,
+    donoId: p.destinatarioId,
+    requestId: p.requestId,
+    ligado: atribuicaoPorIntegracaoPreencheCarteira,
+    ator: p.ator,
+    autoria: { actorUserId: null, actorApiTokenId: p.apiTokenId },
+    motivo: "integracao_atribuiu_a_conversa",
+    metadataExtra: { actor_type: p.ator.type, actor_id: p.ator.id, via: "mcp" },
+  });
 }

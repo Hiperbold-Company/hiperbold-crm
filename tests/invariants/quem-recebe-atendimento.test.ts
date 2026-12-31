@@ -30,6 +30,11 @@ const MIGRATION = readFileSync(
   "supabase/migrations/20261222124900_1322_quem_recebe_atendimento.sql",
   "utf8",
 );
+/** Redefine, depois da 1322, uma das funções dela: reaplicar a cadeia é aplicar as duas. */
+const MIGRATION_SEGUINTE = readFileSync(
+  "supabase/migrations/20261222145100_1324_carteira_respeita_quem_assumiu.sql",
+  "utf8",
+);
 const DESFAZER = readFileSync("hiperbold/desfazer/desfazer-1322.sql", "utf8")
   .replace(/^\\set.*$/m, "")
   .replace(/^begin;$/m, "")
@@ -93,7 +98,7 @@ describe("quem recebe atendimento: a marca", () => {
       select 'SONDA|${rotulo}|coluna=' || (select count(*) from information_schema.columns where table_schema='public' and column_name='recebe_atendimento')
         || '|gatilhos=' || (select count(*) from pg_trigger where tgname in ('trg_routing_recebe_atendimento','trg_user_orgs_recebe_atendimento'))
         || '|citam=' || (select count(*) from pg_proc p where p.pronamespace='public'::regnamespace and p.prosrc ~ 'recebe_atendimento|fn_pode_receber_atendimento');`;
-    const l = prova(`${foto("a")} ${DESFAZER} ${foto("d")} ${MIGRATION} ${foto("b")}`);
+    const l = prova(`${foto("a")} ${DESFAZER} ${foto("d")} ${MIGRATION} ${MIGRATION_SEGUINTE} ${foto("b")}`);
     const de = (r: string) => l.filter((x) => x.startsWith(`${r}|`)).map((x) => x.slice(2));
     expect(de("b")).toEqual(de("a"));
     expect(de("d")[0]).not.toBe(de("a")[0]);

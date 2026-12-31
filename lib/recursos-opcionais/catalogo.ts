@@ -37,7 +37,11 @@ import { NAV_CATALOG, type NavMetadata } from "@/lib/navigation/catalogo";
 import { vendaPeloCanalLigada } from "@/lib/conversoes/venda-pelo-canal";
 import { lerConfigDoJev } from "@/lib/ai/decisao/config";
 import { capacidadesLigadas, type CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
-import { assumirPreencheCarteira, conversaFicaComQuemAtendeu } from "@/lib/schemas/routing";
+import {
+  assumirPreencheCarteira,
+  atribuicaoPorIntegracaoPreencheCarteira,
+  conversaFicaComQuemAtendeu,
+} from "@/lib/schemas/routing";
 import { registrarVendaLigado, transcreverAudiosLigado } from "@/lib/schemas/settings";
 import { configAssinatura } from "@/lib/messaging/assinatura";
 import { calendlyLigadoNaEmpresa } from "@/lib/calendly/configuracao";
@@ -443,6 +447,16 @@ const DA_EMPRESA: RecursoOpcional[] = [
     quemDecide: "manager",
     href: "/app/settings/atendimento",
     ler: peloSettings((s) => assumirPreencheCarteira(s)),
+  },
+  {
+    id: "integracao_preenche_carteira",
+    nome: "Integração que atribui a conversa dá a carteira ao cliente sem dono",
+    oQueFaz: "Quando um sistema ligado por chave de acesso entrega a conversa a alguém da equipe, o cliente sem carteira passa a ser dessa pessoa.",
+    nivel: "organizacao",
+    padrao: "desligado",
+    quemDecide: "manager",
+    href: "/app/settings/atendimento",
+    ler: peloSettings((s) => atribuicaoPorIntegracaoPreencheCarteira(s)),
   },
   {
     id: "ia_volta_sozinha",

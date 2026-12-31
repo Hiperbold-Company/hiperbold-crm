@@ -31,6 +31,8 @@ const banco = vi.hoisted(() => ({
   rpcs: [] as { fn: string; args: Record<string, unknown> }[],
   /** Roda uma vez, imediatamente antes do primeiro UPDATE em `crm_leads`. */
   antesDoUpdate: null as null | (() => void),
+  /** `fn_assumir_carteira_vazia` devolve erro. */
+  carteiraFalha: false,
 }));
 
 const cliente = vi.hoisted(() => ({
@@ -58,6 +60,16 @@ const cliente = vi.hoisted(() => ({
       eq: (c: string, v: unknown) => (filtros.push((l) => (l[c] ?? null) === v), q),
       is: (c: string, v: unknown) => (filtros.push((l) => (l[c] ?? null) === v), q),
       in: (c: string, vs: unknown[]) => (filtros.push((l) => vs.includes(l[c])), q),
+      // A forma que o PATCH usa: `coluna.is.null` e `coluna.eq.<valor>`, separadas por vírgula.
+      or: (expressao: string) => {
+        const partes = expressao.split(",").map((parte) => {
+          const [coluna, operador, valor] = parte.split(".") as [string, string, string];
+          if (operador !== "eq" && !(operador === "is" && valor === "null")) throw new Error(`or: ${parte}`);
+          return { coluna, valor: operador === "is" ? null : valor };
+        });
+        filtros.push((l) => partes.some((p) => (l[p.coluna] ?? null) === p.valor));
+        return q;
+      },
       limit: (n: number) => ((limite = n), q),
       update: (v: Record<string, unknown>) => ((valores = v), q),
       maybeSingle: um,
@@ -66,7 +78,7 @@ const cliente = vi.hoisted(() => ({
         Promise.resolve({ data: executar(), error: null }).then(ok, falha),
     };
     const cadeia: unknown = new Proxy(q, { get: (t, p: string) => (p in t ? t[p] : () => cadeia) });
-    for (const m of ["eq", "is", "in", "limit", "update"]) {
+    for (const m of ["eq", "is", "in", "or", "limit", "update"]) {
       const original = q[m] as (...a: unknown[]) => unknown;
       q[m] = (...a: unknown[]) => (original(...a), cadeia);
     }
@@ -82,6 +94,16 @@ const cliente = vi.hoisted(() => ({
       }
       conversa.assigned_to_user_id = args.p_to_user_id;
       return Promise.resolve({ data: [conversa], error: null });
+    }
+    // `fn_assumir_carteira_vazia`: só grava em quem ainda não tem dono, na própria organização.
+    if (fn === "fn_assumir_carteira_vazia") {
+      if (banco.carteiraFalha) return Promise.resolve({ data: null, error: { message: "carteira_fora_da_posse" } });
+      const contato = (banco.tabelas.contacts ?? []).find(
+        (c) => c.id === args.p_contact && c.organization_id === args.p_org && c.carteira_user_id === null,
+      );
+      if (!contato) return Promise.resolve({ data: null, error: null });
+      contato.carteira_user_id = args.p_actor;
+      return Promise.resolve({ data: args.p_actor, error: null });
     }
     return Promise.resolve({ data: null, error: null });
   },
@@ -120,6 +142,7 @@ const { PATCH } = await import("@/app/api/v1/leads/[id]/route");
 const { audit } = await import("@/lib/audit");
 const { emitLeadActivity } = await import("@/lib/leads/activity-emitter");
 const { createMcpServer } = await import("@/lib/mcp/server");
+const { crmAssignConversation } = await import("@/lib/mcp/tools/governance");
 
 const lead = (id: string, contato: string, over: Linha = {}): Linha => ({
   id,
@@ -149,17 +172,27 @@ beforeEach(() => {
       lead(LEAD_DE_OUTRO_CONTATO, OUTRO_CONTATO),
       lead(LEAD_DE_OUTRA_ORG, CONTATO, { organization_id: OUTRA_ORG }),
     ],
-    contacts: [{ id: CONTATO, organization_id: ORG, is_personal: false, tags: [] }],
+    contacts: [
+      {
+        id: CONTATO,
+        organization_id: ORG,
+        is_personal: false,
+        is_merged_into: null,
+        carteira_user_id: null,
+        tags: [],
+      },
+    ],
     user_organizations: [
       { user_id: VENDEDOR, organization_id: ORG, role: "agent", revoked_at: null },
       { user_id: COLEGA, organization_id: ORG, role: "agent", revoked_at: null },
       { user_id: NAO_RECEBE, organization_id: ORG, role: "agent", revoked_at: null, recebe_atendimento: false },
     ],
-    conversations: [{ id: CONV, organization_id: ORG, assigned_to_user_id: null }],
+    conversations: [{ id: CONV, organization_id: ORG, contact_id: CONTATO, assigned_to_user_id: null }],
   };
   banco.updates = [];
   banco.rpcs = [];
   banco.antesDoUpdate = null;
+  banco.carteiraFalha = false;
 });
 
 async function patch(corpo: unknown) {
@@ -243,6 +276,34 @@ describe("PATCH /api/v1/leads/{id} — expected_owner_user_id", () => {
     expect(auditadas()).toEqual(["lead.updated"]);
   });
 
+  it.each([
+    ["o esperado era ninguém", null, VENDEDOR],
+    ["o esperado era outra pessoa", COLEGA, VENDEDOR],
+    ["soltar um negócio que já está sem dono", COLEGA, null],
+  ])("quem está já é o pedido (%s): sem conflito, e os outros campos entram", async (_nome, esperado, pedido) => {
+    negocio().owner_user_id = pedido;
+    const r = await patch({ owner_user_id: pedido, title: "Outro título", expected_owner_user_id: esperado });
+    expect(r.status).toBe(200);
+    expect(negocio()).toMatchObject({ owner_user_id: pedido, title: "Outro título" });
+  });
+
+  it("corrida: o mesmo pedido já valeu entre a leitura e o UPDATE → sem conflito", async () => {
+    banco.antesDoUpdate = () => {
+      negocio().owner_user_id = VENDEDOR;
+    };
+    const r = await patch({ owner_user_id: VENDEDOR, title: "Outro título", expected_owner_user_id: null });
+    expect(banco.antesDoUpdate).toBeNull();
+    expect(r.status).toBe(200);
+    expect(negocio()).toMatchObject({ owner_user_id: VENDEDOR, title: "Outro título" });
+  });
+
+  it("sem owner_user_id no corpo vale só o esperado", async () => {
+    negocio().owner_user_id = COLEGA;
+    const r = await patch({ title: "Outro título", expected_owner_user_id: null });
+    expect(r.status).toBe(409);
+    esperaNadaGravado();
+  });
+
   it("omitido: troca o dono como sempre, sem conferir (nem na corrida)", async () => {
     negocio().owner_user_id = COLEGA;
     banco.antesDoUpdate = () => {
@@ -305,6 +366,12 @@ describe("crm_update_lead — expected_owner_user_id, pelo servidor MCP", () => 
     expect((await editar({ expected_owner_user_id: null })).texto).toBe("owner_conflict");
     expect(banco.antesDoUpdate).toBeNull();
     esperaNadaGravado();
+  });
+
+  it("quem está já é o pedido: sem conflito, e os outros campos entram", async () => {
+    negocio().owner_user_id = VENDEDOR;
+    expect((await editar({ expected_owner_user_id: null })).erro).toBe(false);
+    expect(negocio()).toMatchObject({ owner_user_id: VENDEDOR, title: "Outro título" });
   });
 
   it("confere: grava; omitido: grava sem conferir", async () => {
@@ -392,6 +459,117 @@ describe("crm_assign_conversation — expected_assigned_to_user_id, pelo servido
     expect(r.erro).toBe(true);
     expect(r.texto).toContain("omita expected_assigned_to_user_id");
     expect(conversa().assigned_to_user_id).toBe(COLEGA);
+  });
+});
+
+describe("crm_assign_conversation — a carteira vazia vai para o destinatário", () => {
+  const contato = () => banco.tabelas.contacts![0]!;
+  const ligar = () => {
+    banco.tabelas.organizations = [
+      { id: ORG, settings: { routing: { integration_assign_fills_empty_carteira: true } } },
+    ];
+  };
+  const pediuCarteira = () => banco.rpcs.some((r) => r.fn === "fn_assumir_carteira_vazia");
+
+  it("ligada: grava o destinatário, com a chave como autora", async () => {
+    ligar();
+    expect((await atribuir()).erro).toBe(false);
+    expect(contato().carteira_user_id).toBe(VENDEDOR);
+    expect(vi.mocked(audit).mock.calls.map(([a]) => a)).toContainEqual(
+      expect.objectContaining({
+        action: "contact.carteira_changed",
+        organizationId: ORG,
+        actorUserId: null,
+        actorApiTokenId: "tok-1",
+      }),
+    );
+  });
+
+  it("desligada (padrão): atribui e a carteira continua vazia", async () => {
+    expect((await atribuir()).erro).toBe(false);
+    expect(conversa().assigned_to_user_id).toBe(VENDEDOR);
+    expect(contato().carteira_user_id).toBeNull();
+  });
+
+  it("conversa que já é do destinatário: a repetição preenche, sem nova atribuição", async () => {
+    ligar();
+    conversa().assigned_to_user_id = VENDEDOR;
+    const r = await atribuir({ expected_assigned_to_user_id: VENDEDOR });
+    expect(JSON.parse(r.texto)).toMatchObject({ assigned: true, idempotent: true });
+    expect(contato().carteira_user_id).toBe(VENDEDOR);
+    expect(banco.rpcs.map((c) => c.fn)).toEqual(["fn_assumir_carteira_vazia"]);
+  });
+
+  it("conflito de responsável: a carteira não muda", async () => {
+    ligar();
+    conversa().assigned_to_user_id = COLEGA;
+    expect((await atribuir({ expected_assigned_to_user_id: null })).texto).toBe("assignment_conflict");
+    expect(pediuCarteira()).toBe(false);
+  });
+
+  it.each([
+    ["carteira de outra pessoa", { carteira_user_id: COLEGA }],
+    ["contato pessoal", { is_personal: true }],
+    ["contato mesclado", { is_merged_into: OUTRO_CONTATO }],
+    ["contato de outra organização", { organization_id: OUTRA_ORG }],
+  ])("%s: não muda", async (_nome, over) => {
+    ligar();
+    Object.assign(contato(), over);
+    const antes = contato().carteira_user_id;
+    expect((await atribuir()).erro).toBe(false);
+    expect(contato().carteira_user_id).toBe(antes);
+    expect(pediuCarteira()).toBe(false);
+  });
+
+  it("a opção ligada em outra organização não vale nesta", async () => {
+    banco.tabelas.organizations!.unshift({
+      id: OUTRA_ORG,
+      settings: { routing: { integration_assign_fills_empty_carteira: true } },
+    });
+    await atribuir();
+    expect(pediuCarteira()).toBe(false);
+  });
+
+  it("devolver à fila não mexe na carteira", async () => {
+    ligar();
+    conversa().assigned_to_user_id = COLEGA;
+    expect((await atribuir({ to_user_id: null, reason: "release" })).erro).toBe(false);
+    expect(pediuCarteira()).toBe(false);
+  });
+
+  it("falha na carteira não derruba a atribuição", async () => {
+    ligar();
+    banco.carteiraFalha = true;
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const r = await atribuir();
+    expect(JSON.parse(r.texto)).toMatchObject({ assigned: true, idempotent: false });
+    expect(conversa().assigned_to_user_id).toBe(VENDEDOR);
+    expect(contato().carteira_user_id).toBeNull();
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it("o turno do agente de IA do CRM não aciona; a chave que age como agente aciona", async () => {
+    ligar();
+    // O que o turno monta (`pickToolsFromMcp`): ator de IA e NENHUM escopo de token.
+    const turno = {
+      organizationId: ORG,
+      role: "manager",
+      actor: { type: "ai_agent", id: "run-1", role: "manager" },
+      apiTokenId: "tok-1",
+      requestId: "req-1",
+      supabase: cliente,
+    };
+    const pedido = { conversation_id: CONV, to_user_id: VENDEDOR, reason: "transfer" };
+    await crmAssignConversation.handler(pedido as never, turno as never);
+    expect(conversa().assigned_to_user_id).toBe(VENDEDOR);
+    expect(pediuCarteira()).toBe(false);
+
+    await crmAssignConversation.handler(
+      pedido as never,
+      { ...turno, tokenScopes: ["mcp:write", "actor:ai_agent"] } as never,
+    );
+    expect(contato().carteira_user_id).toBe(VENDEDOR);
   });
 });
 

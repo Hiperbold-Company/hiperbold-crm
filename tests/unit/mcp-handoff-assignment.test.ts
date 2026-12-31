@@ -15,9 +15,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { triggerHandoff } from "@/lib/ai/handoff/orchestrator";
 import { crmRequestHumanHandoff } from "@/lib/mcp/tools/handoff";
+import { preencherCarteiraVaziaPorIntegracao } from "@/lib/carteira/preenche-ao-assumir";
 import type { McpContext } from "@/lib/mcp/types";
 
 vi.mock("@/lib/ai/handoff/orchestrator", () => ({ triggerHandoff: vi.fn() }));
+// A regra da carteira tem suíte própria (`lib/carteira/preenche-ao-assumir.test.ts`); aqui se mede
+// QUANDO a passagem a aciona, e com quem.
+vi.mock("@/lib/carteira/preenche-ao-assumir", () => ({ preencherCarteiraVaziaPorIntegracao: vi.fn(async () => undefined) }));
 vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
@@ -307,5 +311,24 @@ describe("crm_request_human_handoff · o contexto para quem assume", () => {
       next_action: string;
     };
     expect(r.next_action).toContain("Não foi possível avisar o cliente");
+  });
+});
+
+describe("a carteira do cliente na passagem pedida de fora", () => {
+  const deFora = (state: StubState) => ({ ...makeCtx(state), tokenScopes: ["mcp:write"] }) as McpContext;
+
+  it("chave de API que entrega a uma pessoa: a carteira vazia vai para ela", async () => {
+    await crmRequestHumanHandoff.handler(baseInput, deFora(stubState()));
+    expect(preencherCarteiraVaziaPorIntegracao).toHaveBeenCalledTimes(1);
+    expect(preencherCarteiraVaziaPorIntegracao).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: ORG_ID, destinatarioId: AGENT_ID, apiTokenId: "tok" }),
+    );
+  });
+
+  it("turno do agente do CRM, fila e claim perdido não acionam", async () => {
+    await crmRequestHumanHandoff.handler(baseInput, makeCtx(stubState()));
+    await crmRequestHumanHandoff.handler(baseInput, deFora(stubState({ attendants: [] })));
+    await crmRequestHumanHandoff.handler(baseInput, deFora(stubState({ claimResult: "conflict" })));
+    expect(preencherCarteiraVaziaPorIntegracao).not.toHaveBeenCalled();
   });
 });
