@@ -25,6 +25,8 @@ import {
   sugerirEtiquetasDaIa,
 } from "@/lib/tags/aplicar-etiquetas";
 import { getQueueStatus } from "@/lib/routing/queue";
+import { preencherCarteiraDoDestinatario } from "../carteira-do-destinatario";
+import { donoEsperado } from "../dono-esperado";
 import type { McpContext } from "../types";
 import type { McpToolDefinition } from "../types";
 import { PESSOA_NAO_RECEBE, recusouPorNaoReceber } from "@/lib/team/recebe-atendimento";
@@ -51,8 +53,10 @@ function actorAudit(ctx: McpContext): {
 const assignInputShape = {
   conversation_id: z.string().uuid(),
   /** null = release (volta à fila). */
-  to_user_id: z.string().uuid().nullable().default(null),
+  to_user_id: z.string().uuid().toLowerCase().nullable().default(null),
   reason: z.enum(["transfer", "release"]).default("transfer"),
+  /** O dono que o chamador viu; `null` = "sem dono", ausente = não conferir. */
+  expected_assigned_to_user_id: donoEsperado("expected_assigned_to_user_id", "assignment_conflict"),
 };
 
 /** Cross-field: release ⇔ to_user_id null; transfer ⇔ to_user_id preenchido. */
@@ -80,7 +84,7 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
     // Defesa em profundidade — service role bypassa RLS: a conversa TEM que ser da org.
     const { data: conv, error: convErr } = await ctx.supabase
       .from("conversations")
-      .select("id, organization_id, assigned_to_user_id")
+      .select("id, organization_id, contact_id, assigned_to_user_id")
       .eq("id", parsed.conversation_id)
       .eq("organization_id", ctx.organizationId)
       .maybeSingle();
@@ -93,6 +97,7 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
     // após o 1º já ter aplicado): a conversa JÁ está no dono alvo ⇒ nada a mudar,
     // retorna sucesso sem novo assignment event.
     if (currentOwner === parsed.to_user_id) {
+      await preencherCarteiraDoDestinatario(ctx, conv, parsed.to_user_id);
       return {
         assigned: true,
         conversation_id: parsed.conversation_id,
@@ -102,11 +107,20 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
       };
     }
 
+    // O chamador disse quem esperava encontrar, e não é quem está: nada é
+    // gravado. DEPOIS da idempotência de propósito — repetir um pedido que já
+    // valeu encontra o alvo como dono, e isso é sucesso, não conflito.
+    const esperado = parsed.expected_assigned_to_user_id;
+    if (esperado !== undefined && esperado !== currentOwner) {
+      throw new Error("assignment_conflict");
+    }
+
     // fn_conversation_assign: UPDATE + assignment event na MESMA transação; RAISE
     // (guard INB-06a) se destino não é membro ativo da org. p_enforce_expected=
     // true com o dono que ACABAMOS de ler ⇒ optimistic lock: sob CORRIDA (dois
     // assigns idênticos leem o mesmo dono antigo), o 1º vence (1 evento) e o 2º
     // vê o dono já mudado (v_from ≠ expected) ⇒ 0 rows, SEM evento duplicado.
+    // Com o dono ESPERADO pelo chamador, é ele que vai para o lock.
     //
     // `p_source_job_id` (#3926): o turno DIZ que foi ele quem atribuiu, e o
     // gatilho de assumir poupa esse job em vez de revogá-lo. Vem de
@@ -120,7 +134,7 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
       p_conversation_id: parsed.conversation_id,
       p_to_user_id: parsed.to_user_id,
       p_reason: parsed.reason,
-      p_expected_assignee: currentOwner,
+      p_expected_assignee: esperado !== undefined ? esperado : currentOwner,
       p_enforce_expected: true,
       p_source_job_id: ctx.sourceJobId ?? null,
     });
@@ -137,6 +151,7 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
         .eq("organization_id", ctx.organizationId)
         .maybeSingle();
       if (recheck && (recheck.assigned_to_user_id ?? null) === parsed.to_user_id) {
+        await preencherCarteiraDoDestinatario(ctx, conv, parsed.to_user_id);
         return {
           assigned: true,
           conversation_id: parsed.conversation_id,
@@ -159,6 +174,7 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
       requestId: ctx.requestId,
       metadata: { ...a.metadataActor, to_user_id: parsed.to_user_id, reason: parsed.reason, via: "mcp" },
     });
+    await preencherCarteiraDoDestinatario(ctx, conv, parsed.to_user_id);
 
     return {
       assigned: true,

@@ -19201,6 +19201,10 @@ export type Database = {
         Args: { p_actor: string; p_contact: string; p_org: string };
         Returns: string;
       };
+      fn_carteira_vazia_ao_destinatario: {
+        Args: { p_conversation: string; p_destinatario: string; p_org: string };
+        Returns: string;
+      };
       fn_definir_carteira_do_cliente: {
         Args: {
           p_actor: string;

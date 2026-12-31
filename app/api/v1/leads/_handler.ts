@@ -137,7 +137,7 @@ async function ownerPatchOrThrow(
       .maybeSingle();
 
     if (agentErr) {
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, agentErr.message);
+      throw falhaInternaDaEdicao(ctx, null, "conferir o agente", agentErr);
     }
     if (!agent) {
       throw new ApiError(
@@ -174,7 +174,7 @@ async function ownerPatchOrThrow(
       .maybeSingle();
 
     if (membroErr) {
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, membroErr.message);
+      throw falhaInternaDaEdicao(ctx, null, "conferir o responsável", membroErr);
     }
     if (!membro || membro.role === "viewer") {
       throw new ApiError(
@@ -263,7 +263,7 @@ async function comEtiquetasDaEscrita(
     .eq("organization_id", ctx.organization_id)
     .eq("id", contactId)
     .maybeSingle();
-  if (error) throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
+  if (error) throw falhaInternaDaEdicao(ctx, null, "ler as etiquetas para a resposta", error);
   const doContato = Array.isArray((data as { tags?: unknown } | null)?.tags) ? (data as { tags: string[] }).tags : [];
   const doNegocio = Array.isArray(linha.tags) ? (linha.tags as string[]) : [];
   return {
@@ -300,7 +300,7 @@ async function contatoDaOrgOrThrow(supabase: SB, ctx: HandlerCtx, contactId: str
     .maybeSingle();
 
   if (contatoErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, contatoErr.message);
+    throw falhaInternaDaEdicao(ctx, null, "conferir o contato", contatoErr);
   }
   const pessoal = (contato as { is_personal?: boolean } | null)?.is_personal === true;
   if (!contato || (pessoal && atorEhChaveDeIntegracao(ctx.actor))) {
@@ -347,7 +347,7 @@ async function contatoEfetivoEhPessoal(
     .eq("organization_id", ctx.organization_id)
     .maybeSingle();
   if (error) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
+    throw falhaInternaDaEdicao(ctx, null, "conferir se o contato é pessoal", error);
   }
   return (data as { is_personal?: boolean } | null)?.is_personal === true;
 }
@@ -418,6 +418,37 @@ function recusaDaGuardaDoBanco(
     );
   }
   return null;
+}
+
+/**
+ * Falha do banco no PATCH: o detalhe vai só para o log; quem chama recebe a mensagem fixa.
+ * `leadId` é null nos auxiliares que a criação e outras rotas também usam.
+ */
+function falhaInternaDaEdicao(
+  ctx: HandlerCtx,
+  leadId: string | null,
+  etapa: string,
+  err: { message: string },
+): ApiError {
+  logger.error("leads: falha do banco", {
+    request_id: ctx.requestId,
+    organization_id: ctx.organization_id,
+    lead_id: leadId,
+    etapa,
+    detalhe: err.message,
+  });
+  return new ApiError(500, "internal_error", undefined, ctx.requestId);
+}
+
+/** O dono do negócio não é o que o chamador esperava (`expected_owner_user_id`): nada foi gravado. */
+function conflitoDeDono(ctx: HandlerCtx): ApiError {
+  return new ApiError(
+    409,
+    "owner_conflict",
+    undefined,
+    ctx.requestId,
+    traduzir("O responsável por este negócio mudou. Nada foi gravado.", ctx.idioma ?? "pt-BR"),
+  );
 }
 
 function actorAuditPayload(actor: Actor): {
@@ -1361,7 +1392,7 @@ export async function updateLeadHandler(
     .maybeSingle();
 
   if (selErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, selErr.message);
+    throw falhaInternaDaEdicao(ctx, leadId, "ler o negócio", selErr);
   }
   if (!existing) {
     throw new ApiError(
@@ -1371,6 +1402,25 @@ export async function updateLeadHandler(
       ctx.requestId,
       traduzir("Lead não encontrado.", ctx.idioma ?? "pt-BR"),
     );
+  }
+
+  // Recusa cedo, para o caso comum. Quem GARANTE é o filtro no próprio UPDATE,
+  // mais abaixo: entre esta leitura e a escrita alguém pode assumir o negócio.
+  // Quem já é o responsável PEDIDO também passa: é a repetição de um pedido que
+  // valeu, ou o mesmo pedido chegando por outro lado.
+  const donoEsperado = input.expected_owner_user_id;
+  const donosAceitos: (string | null)[] | null =
+    donoEsperado === undefined
+      ? null
+      : input.owner_user_id === undefined || input.owner_agent_id
+        ? [donoEsperado]
+        : [donoEsperado, input.owner_user_id];
+  // Negócio de um agente de IA TEM dono: não vale como "sem dono" nem como de uma pessoa.
+  if (
+    donosAceitos &&
+    (existing.owner_agent_id || !donosAceitos.includes((existing.owner_user_id as string | null) ?? null))
+  ) {
+    throw conflitoDeDono(ctx);
   }
 
   // ── O PADRÃO (#2730) — a MESMA régua da criação, na EDIÇÃO ───────────────
@@ -1593,7 +1643,7 @@ export async function updateLeadHandler(
       .eq("id", contatoEfetivo)
       .maybeSingle();
     if (contatoTagsErr) {
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, contatoTagsErr.message);
+      throw falhaInternaDaEdicao(ctx, leadId, "ler as etiquetas do contato", contatoTagsErr);
     }
     const doContato = Array.isArray((contatoDasTags as { tags?: unknown } | null)?.tags)
       ? ((contatoDasTags as { tags: string[] }).tags)
@@ -1666,18 +1716,38 @@ export async function updateLeadHandler(
     ? ctx.serviceOrigin ?? await observeServiceOrigin(createAdminClient(), ctx.organization_id, contatoEfetivo)
     : null;
   await guardServiceEffect();
-  const { data: updated, error: updErr } = await supabase
+  let escrita = supabase
     .from("crm_leads")
     .update(patch)
     .eq("organization_id", ctx.organization_id)
-    .eq("id", leadId)
-    .select(LEAD_COLS)
-    .maybeSingle();
+    .eq("id", leadId);
+  // Primeira escrita desta requisição: com 0 linhas aqui, nem campo personalizado,
+  // nem etiqueta, nem atividade, evento ou auditoria acontecem.
+  if (donosAceitos) {
+    // Só `null` e uuid já validado pelo Zod entram neste filtro.
+    escrita = escrita.is("owner_agent_id", null).or(
+      donosAceitos.map((d) => (d === null ? "owner_user_id.is.null" : `owner_user_id.eq.${d}`)).join(","),
+    );
+  }
+  const { data: updated, error: updErr } = await escrita.select(LEAD_COLS).maybeSingle();
 
   const recusaNoUpdate = recusaDaGuardaDoBanco(ctx, updErr);
   if (recusaNoUpdate) throw recusaNoUpdate;
   if (updErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, updErr.message);
+    throw falhaInternaDaEdicao(ctx, leadId, "gravar o negócio", updErr);
+  }
+  if (!updated && donosAceitos) {
+    // 0 linhas com dono esperado: ou o dono mudou no meio, ou o negócio sumiu (404, abaixo).
+    const { data: aindaExiste, error: releituraErr } = await supabase
+      .from("crm_leads")
+      .select("id")
+      .eq("organization_id", ctx.organization_id)
+      .eq("id", leadId)
+      .maybeSingle();
+    if (releituraErr) {
+      throw falhaInternaDaEdicao(ctx, leadId, "reler o negócio", releituraErr);
+    }
+    if (aindaExiste) throw conflitoDeDono(ctx);
   }
   if (!updated) {
     throw new ApiError(
@@ -1699,7 +1769,7 @@ export async function updateLeadHandler(
       { p_org: ctx.organization_id, p_lead: leadId, p_campos: input.custom_fields },
     );
     if (anotarErr) {
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, anotarErr.message);
+      throw falhaInternaDaEdicao(ctx, leadId, "gravar os campos personalizados", anotarErr);
     }
     // A resposta é o que EXISTE no banco, não o que esta requisição mandou: sob
     // concorrência as duas coisas diferem, e é a do banco que vale.
@@ -1750,7 +1820,7 @@ export async function updateLeadHandler(
       if (erro instanceof ContatoDaEtiquetaNaoEncontrado) {
         throw new ApiError(404, "not_found", undefined, ctx.requestId, traduzir("Contato não encontrado.", ctx.idioma ?? "pt-BR"));
       }
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, (erro as Error).message);
+      throw falhaInternaDaEdicao(ctx, leadId, "gravar as etiquetas do contato", erro as Error);
     }
   }
 

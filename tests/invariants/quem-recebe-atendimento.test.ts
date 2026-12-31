@@ -30,10 +30,20 @@ const MIGRATION = readFileSync(
   "supabase/migrations/20261222124900_1322_quem_recebe_atendimento.sql",
   "utf8",
 );
-const DESFAZER = readFileSync("hiperbold/desfazer/desfazer-1322.sql", "utf8")
-  .replace(/^\\set.*$/m, "")
-  .replace(/^begin;$/m, "")
-  .replace(/^commit;$/m, "");
+/** Redefine, depois da 1322, uma das funções dela: reaplicar a cadeia é aplicar as duas. */
+const MIGRATION_SEGUINTE = readFileSync(
+  "supabase/migrations/20261222145100_1324_carteira_respeita_quem_assumiu.sql",
+  "utf8",
+);
+const semMoldura = (arquivo: string) =>
+  readFileSync(arquivo, "utf8")
+    .replace(/^\\set.*$/m, "")
+    .replace(/^begin;$/m, "")
+    .replace(/^commit;$/m, "");
+const DESFAZER_1322 = semMoldura("hiperbold/desfazer/desfazer-1322.sql");
+const DESFAZER_1324 = semMoldura("hiperbold/desfazer/desfazer-1324.sql");
+/** A ordem que os dois arquivos cobram: primeiro a 1324, depois a 1322. */
+const DESFAZER = `${DESFAZER_1324}\n${DESFAZER_1322}`;
 
 /** O bloco ANTIGO do baseline que adota tipo sem dono, tirado do arquivo que o cliente aplica. */
 const BASELINE = readFileSync("supabase/baseline.sql", "utf8");
@@ -93,11 +103,26 @@ describe("quem recebe atendimento: a marca", () => {
       select 'SONDA|${rotulo}|coluna=' || (select count(*) from information_schema.columns where table_schema='public' and column_name='recebe_atendimento')
         || '|gatilhos=' || (select count(*) from pg_trigger where tgname in ('trg_routing_recebe_atendimento','trg_user_orgs_recebe_atendimento'))
         || '|citam=' || (select count(*) from pg_proc p where p.pronamespace='public'::regnamespace and p.prosrc ~ 'recebe_atendimento|fn_pode_receber_atendimento');`;
-    const l = prova(`${foto("a")} ${DESFAZER} ${foto("d")} ${MIGRATION} ${foto("b")}`);
+    const l = prova(`${foto("a")} ${DESFAZER} ${foto("d")} ${MIGRATION} ${MIGRATION_SEGUINTE} ${foto("b")}`);
     const de = (r: string) => l.filter((x) => x.startsWith(`${r}|`)).map((x) => x.slice(2));
     expect(de("b")).toEqual(de("a"));
     expect(de("d")[0]).not.toBe(de("a")[0]);
     expect(de("d")[1]).toBe("coluna=0|gatilhos=0|citam=0");
+  });
+
+  it("fora de ordem, cada arquivo para antes de mexer em algo", () => {
+    expect(erro(DESFAZER_1322)).toContain("rode antes o desfazer-1324.sql");
+    // Só o corpo da 1324 em vigor, sem a função nova: ainda é a 1324.
+    expect(
+      erro(`drop function public.fn_carteira_vazia_ao_destinatario(uuid,uuid,uuid); ${DESFAZER_1322}`),
+    ).toContain("rode antes o desfazer-1324.sql");
+    // A 1326 em vigor (a marca dela no corpo da função) também para o arquivo, mesmo com a 1324 já desfeita.
+    expect(
+      erro(`create or replace function public.fn_crm_lead_nasce_na_carteira() returns trigger language plpgsql as
+              $$ begin /* nasce_sem_responsavel */ return new; end $$; ${DESFAZER}`),
+    ).toContain("rode antes o desfazer-1326.sql");
+    expect(erro(`${DESFAZER} ${DESFAZER_1324}`)).toContain("A 1322 já foi desfeita");
+    expect(erro(`${DESFAZER} ${MIGRATION_SEGUINTE}`)).toContain("aplique a 1322 antes da 1324");
   });
 
   it("o backfill desliga só a agência, e reaplicar não desfaz quem religou à mão", () => {
