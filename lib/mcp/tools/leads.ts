@@ -40,6 +40,7 @@ import {
 import { guardServiceEffect } from "@/lib/atendimento/fronteira-server";
 import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import { normalizarTag, normalizarTags } from "@/lib/contacts/tag-normalizada";
+import { donoEsperado } from "../dono-esperado";
 import { resolveUserNames } from "./_users";
 import type { McpContext, McpToolDefinition } from "../types";
 import { ApiError } from "@/lib/api/types";
@@ -591,6 +592,8 @@ const updateInputShape = {
   owner_user_id: z.string().uuid().optional(),
   /** 0070: transferir o negócio para (ou de) um agente — passa pelo mesmo helper. */
   owner_agent_id: z.string().uuid().optional(),
+  /** O responsável que o chamador viu; conferido pelo handler no próprio UPDATE, nunca gravado. */
+  expected_owner_user_id: donoEsperado("expected_owner_user_id", "owner_conflict"),
   expected_close_date: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -707,7 +710,12 @@ export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
     const soEtiquetas = acrescentarNoContato !== null && Object.values(corpo).every((v) => v === undefined);
     let lead = soEtiquetas
       ? await getLeadHandler(ctx.supabase, handlerCtx, lead_id)
-      : await updateLeadHandler(ctx.supabase, handlerCtx, lead_id, corpo);
+      : await updateLeadHandler(ctx.supabase, handlerCtx, lead_id, corpo).catch((err: unknown) => {
+          // Pelo MCP só chega o texto do erro: o conflito vai como código estável,
+          // igual ao `assignment_conflict` da conversa.
+          if (err instanceof ApiError && err.code === "owner_conflict") throw new Error("owner_conflict");
+          throw err;
+        });
     if (acrescentarNoContato !== null && acrescentarNoContato.length > 0) {
       if (soEtiquetas) {
         // Sem o handler, as guardas dele correm aqui: o turno ainda vale e o

@@ -25,7 +25,7 @@ import {
   sugerirEtiquetasDaIa,
 } from "@/lib/tags/aplicar-etiquetas";
 import { getQueueStatus } from "@/lib/routing/queue";
-import { ehUuidDeAterro } from "../uuid-de-aterro";
+import { donoEsperado } from "../dono-esperado";
 import type { McpContext } from "../types";
 import type { McpToolDefinition } from "../types";
 import { PESSOA_NAO_RECEBE, recusouPorNaoReceber } from "@/lib/team/recebe-atendimento";
@@ -54,24 +54,8 @@ const assignInputShape = {
   /** null = release (volta à fila). */
   to_user_id: z.string().uuid().nullable().default(null),
   reason: z.enum(["transfer", "release"]).default("transfer"),
-  /**
-   * O dono que o chamador viu. Ausente = não conferir; `null` = "sem dono".
-   *
-   * O uuid de aterro (todo zeros/efes) é RECUSADO aqui: num campo opcional a
-   * higiene da fronteira (`uuid-de-aterro.ts`) apagaria a chave, e a conferência
-   * pedida viraria "não conferir" em silêncio.
-   */
-  expected_assigned_to_user_id: z
-    .string()
-    .uuid()
-    .refine((v) => !ehUuidDeAterro(v), {
-      message: "omita expected_assigned_to_user_id para não conferir, ou mande null para 'sem dono'.",
-    })
-    .nullable()
-    .optional()
-    .describe(
-      "Opcional. Só grava se o dono atual for este (null = sem dono); senão, erro assignment_conflict. Omita para não conferir.",
-    ),
+  /** O dono que o chamador viu; `null` = "sem dono", ausente = não conferir. */
+  expected_assigned_to_user_id: donoEsperado("expected_assigned_to_user_id", "assignment_conflict"),
 };
 
 /** Cross-field: release ⇔ to_user_id null; transfer ⇔ to_user_id preenchido. */

@@ -283,6 +283,48 @@ async function chamar(nome: string, argumentos: Record<string, unknown>) {
   return { erro: res.isError === true, texto: res.content[0]!.text };
 }
 
+describe("crm_update_lead — expected_owner_user_id, pelo servidor MCP", () => {
+  const editar = (extra: Record<string, unknown> = {}) =>
+    chamar("crm_update_lead", { lead_id: LEAD, ...CORPO_DO_MCP, ...extra });
+  const CORPO_DO_MCP = { owner_user_id: VENDEDOR, title: "Outro título", custom_fields: { origem: "x" } };
+
+  it.each([
+    ["esperava sem dono, tem dono", COLEGA, null],
+    ["esperava um dono, está sem", null, COLEGA],
+  ])("%s: owner_conflict, sem gravar nada", async (_nome, atual, esperado) => {
+    negocio().owner_user_id = atual;
+    expect(await editar({ expected_owner_user_id: esperado })).toEqual({ erro: true, texto: "owner_conflict" });
+    expect(negocio().owner_user_id).toBe(atual);
+    esperaNadaGravado();
+  });
+
+  it("corrida: alguém assume entre a leitura e o UPDATE → owner_conflict", async () => {
+    banco.antesDoUpdate = () => {
+      negocio().owner_user_id = COLEGA;
+    };
+    expect((await editar({ expected_owner_user_id: null })).texto).toBe("owner_conflict");
+    expect(banco.antesDoUpdate).toBeNull();
+    esperaNadaGravado();
+  });
+
+  it("confere: grava; omitido: grava sem conferir", async () => {
+    expect((await editar({ expected_owner_user_id: null })).erro).toBe(false);
+    expect(negocio()).toMatchObject({ owner_user_id: VENDEDOR, title: "Outro título" });
+    expect(negocio()).not.toHaveProperty("expected_owner_user_id");
+    negocio().owner_user_id = COLEGA;
+    expect((await editar()).erro).toBe(false);
+    expect(negocio().owner_user_id).toBe(VENDEDOR);
+  });
+
+  it("uuid de aterro é recusado, nunca ignorado", async () => {
+    negocio().owner_user_id = COLEGA;
+    const r = await editar({ expected_owner_user_id: "00000000-0000-0000-0000-000000000000" });
+    expect(r.erro).toBe(true);
+    expect(r.texto).toContain("omita expected_owner_user_id");
+    esperaNadaGravado();
+  });
+});
+
 const atribuir = (extra: Record<string, unknown> = {}) =>
   chamar("crm_assign_conversation", { conversation_id: CONV, to_user_id: VENDEDOR, ...extra });
 

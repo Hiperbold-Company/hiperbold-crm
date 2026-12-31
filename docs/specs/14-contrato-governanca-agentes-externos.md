@@ -64,7 +64,7 @@ handler; nenhuma tool de governança do catálogo ficou de fora deste contrato.
 | `crm_get_lead` | read | L28 | `leads.ts:124` | **sim** | §3.6 |
 | `crm_list_pipelines` | read | L29 | `pipelines.ts` | não (metadados de pipeline) | fora do escopo |
 | `crm_create_lead` | write | L31 | `leads.ts:173` | não (CRUD de lead) | fora do escopo |
-| `crm_update_lead` | write | L32 | `leads.ts:227` | não (CRUD de lead) | fora do escopo |
+| `crm_update_lead` | write | L32 | `leads.ts:227` | não (CRUD de lead), salvo `expected_owner_user_id` | §3.6 |
 | `crm_move_lead_stage` | write | L33 | `leads.ts:263` | não (CRUD de lead) | fora do escopo |
 | `crm_send_whatsapp_message` | write | L34 | `messages.ts:38` | não (envio) — mas tocado pelas proibições (`is_blocked`) | §6.2 |
 | `crm_assign_conversation` | write | L35 | `governance.ts:54` | **sim** | §3.1 |
@@ -260,6 +260,11 @@ mensagens para contexto) — não expõe campos de governança novos.
 
 **`crm_list_leads`** (`lib/mcp/tools/leads.ts:82`) e **`crm_get_lead`**
 (`leads.ts:124`). Categoria `read`, `role>=agent`, scope `mcp:read`.
+
+**`crm_update_lead`** e `PATCH /api/v1/leads/{id}` aceitam `expected_owner_user_id` (uuid | null,
+opcional): o responsável que você espera encontrar (`null` = sem responsável; ausente = não
+conferir). Se for outro, nada do pedido é gravado: pelo MCP o erro é `owner_conflict`; pela REST,
+409 com o mesmo código. Repetir um pedido que já valeu também dá conflito: releia o responsável.
 
 `crm_list_leads` aceita `contact_id` (uuid, opcional): só os negócios daquele contato.
 
