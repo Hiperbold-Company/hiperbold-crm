@@ -53,6 +53,7 @@ export function AgendaInterativa({
   recorte,
   tipos,
   tipo,
+  tipoSemResponsavel = false,
   onEscolherTipo,
   onMarcarEm,
   onAbrirAgendamento,
@@ -81,6 +82,8 @@ export function AgendaInterativa({
    * errado.
    */
   tipo: { id: string; duracaoMin: number } | null;
+  /** Ninguém atende este tipo (migration 1322): não há de quem mostrar horário. */
+  tipoSemResponsavel?: boolean;
   /**
    * OS TIPOS, para o seletor que esta tela não tinha — e a ausência dele virou
    * defeito no primeiro contato com dado real.
@@ -115,7 +118,7 @@ export function AgendaInterativa({
   const localeDaData = useLocaleDeData();
   const t = useT();
   const { data: horarios, isError: horariosFalharam } = useHorariosLivres(
-    tipo ? { event_type_id: tipo.id, de: recorte.de, ate: recorte.ate } : null,
+    tipo && !tipoSemResponsavel ? { event_type_id: tipo.id, de: recorte.de, ate: recorte.ate } : null,
   );
 
   const horariosPorDia = React.useMemo(() => {
@@ -144,7 +147,9 @@ export function AgendaInterativa({
    * aviso nenhum. Por isso o erro é testado ANTES, e a ausência de resposta não
    * vira afirmação.
    */
-  const motivo: MotivoDaGradeTravada | null = horariosFalharam
+  const motivo: MotivoDaGradeTravada | null = tipoSemResponsavel
+    ? "sem-responsavel"
+    : horariosFalharam
     ? "erro"
     : horarios && !horarios.publicou_horarios
       ? "sem-jornada"
@@ -275,7 +280,11 @@ export function AgendaInterativa({
           role="status"
           className="rounded-sm border border-border bg-surface-elevated px-3 py-2 text-xs leading-4 text-text-muted"
         >
-          {motivo === "sem-jornada" ? (
+          {motivo === "sem-responsavel" ? (
+            <span className="font-semibold text-text">
+              {t("Este tipo está sem responsável, escolha um ao marcar ou em Configurações > Agenda.")}
+            </span>
+          ) : motivo === "sem-jornada" ? (
             <>
               <span className="font-semibold text-text">
                 {/* Sem "Você": esta grade é a de quem a agenda mostra, que não é

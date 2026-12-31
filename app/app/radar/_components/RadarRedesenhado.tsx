@@ -19,6 +19,8 @@ import { formatCents } from "@/lib/money";
 import { iniciaisDoNome } from "@/lib/ui/iniciais";
 import { CheckCircle } from "@/lib/ui/icons";
 import { AvisosDoRadar } from "./RiskRadarList";
+import { useRecebeAtendimento } from "@/hooks/auth/AuthProvider";
+import { quemPodeSerEscolhido } from "@/lib/team/recebe-atendimento";
 
 /**
  * O Radar como o protótipo v49 (Radar.dc.html). Só monta com a chave do
@@ -377,13 +379,14 @@ function CartaoDoRadar({
   const t = useT();
   const qc = useQueryClient();
   const claim = useClaimConversation();
+  const recebeAtendimento = useRecebeAtendimento();
   const transferir = useTransferConversation();
 
   const grave = lead.hours_since_activity > HORAS_GRAVE;
   const nome = lead.contact_name ?? lead.title;
   const resp = responsavelDoCartao(lead, conversa, membros);
   const ownedByHuman = Boolean(lead.owner_user_id) || lead.assignee_kind === "user";
-  const canClaim = Boolean(lead.conversation_id) && !ownedByHuman;
+  const canClaim = recebeAtendimento && Boolean(lead.conversation_id) && !ownedByHuman;
   const temValor = typeof lead.value_cents === "number" && lead.value_cents > 0;
   const tempo = tempoParado(lead.hours_since_activity, t);
 
@@ -532,7 +535,7 @@ function CartaoDoRadar({
             data-testid="radar-passar"
           >
             <option value="">{t("Passar para…")}</option>
-            {membros
+            {quemPodeSerEscolhido(membros)
               .filter((m) => m.user_id !== resp.userId)
               .map((m) => (
                 <option key={m.user_id} value={m.user_id}>

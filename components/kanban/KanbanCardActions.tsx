@@ -38,6 +38,7 @@ import { fechamentoDoNegocio, RegistrarVendaDialog } from "./RegistrarVendaDialo
 import type { Lead } from "@/lib/types/leads";
 import type { Stage } from "@/lib/kanban/types";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
+import { quemPodeSerEscolhido } from "@/lib/team/recebe-atendimento";
 
 interface KanbanCardActionsProps {
   lead: Lead;
@@ -160,8 +161,8 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
                 >
                   {t("Sem responsável")}
                 </DropdownMenuItem>
-                {(members ?? []).length > 0 && <DropdownMenuSeparator />}
-                {(members ?? []).map((m) => (
+                {quemPodeSerEscolhido(members, lead.owner_user_id).length > 0 && <DropdownMenuSeparator />}
+                {quemPodeSerEscolhido(members, lead.owner_user_id).map((m) => (
                   <DropdownMenuItem
                     key={m.user_id}
                     disabled={editMutation.isPending || m.user_id === lead.owner_user_id}

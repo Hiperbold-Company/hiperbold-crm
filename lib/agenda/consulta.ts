@@ -85,6 +85,7 @@ import {
 } from "./ocupados";
 import { posicaoDeCorValida } from "./cor-do-tipo";
 import type { SituacaoDoAgendamento } from "./tipos";
+import { naoRecebeAtendimento } from "@/lib/team/recebe-atendimento";
 
 /** Teto de dias por consulta: uma varredura de ano inteiro é erro de chamada, não pedido. */
 export const MAXIMO_DE_DIAS = 62;
@@ -272,14 +273,31 @@ export async function horariosLivresDaOrg(
   }
 
   const donoId = params.ownerUserId ?? tipo.default_owner_user_id;
-  if (!donoId) {
+  // O responsável PADRÃO que não recebe atendimento (1322) vale como nenhum: oferecer o horário dele para a
+  // marcação recusar depois seria pior. Pessoa pedida pelo nome segue, porque remarcar o que já é dela vale.
+  let padraoNaoRecebe = false;
+  if (donoId && !params.ownerUserId) {
+    try {
+      padraoNaoRecebe = await naoRecebeAtendimento(supabase, organizationId, donoId);
+    } catch (err) {
+      return {
+        ok: false,
+        codigo: "erro_interno",
+        motivoParaOperador: err instanceof Error ? err.message : "Falha ao ler o responsável.",
+        motivoParaCliente: `Não consegui consultar a agenda agora. ${NAO_OFERECA}`,
+      };
+    }
+  }
+  if (!donoId || padraoNaoRecebe) {
     // Sem dono não há jornada, e sem jornada não há horário. Lista vazia aqui
     // faria a tela dizer "nenhum horário disponível" para uma configuração
     // incompleta — o erro nomeado é o que leva alguém a corrigir.
     return {
       ok: false,
       codigo: "sem_responsavel",
-      motivoParaOperador: `"${tipo.name}" não tem responsável definido, e sem responsável não há agenda para consultar.`,
+      motivoParaOperador: padraoNaoRecebe
+        ? `O responsável de "${tipo.name}" não recebe atendimento. Escolha outro em Configurações > Agenda.`
+        : `"${tipo.name}" não tem responsável definido, e sem responsável não há agenda para consultar.`,
       motivoParaCliente: `Ainda não há um responsável definido para "${tipo.name}". ${NAO_OFERECA}`,
     };
   }

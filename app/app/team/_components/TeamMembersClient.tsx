@@ -48,6 +48,7 @@ import { ROLES, type Role } from "@/lib/schemas/team";
 import { DotsThree } from "@/lib/ui/icons";
 import { useMarcaDosAjustes } from "@/lib/redesign/ajustes";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
+import { InterruptorRecebeAtendimento } from "./InterruptorRecebeAtendimento";
 
 /** Referência estável enquanto a lista não chega (o corte memoriza por ela). */
 const SEM_MEMBROS: TeamMember[] = [];
@@ -112,6 +113,16 @@ export function TeamMembersClient({ currentUserId, canManage }: Props) {
                       <span className="text-xs text-muted-foreground">
                         {t("Acesso da agência que opera o seu CRM. Não ocupa vaga do plano.")}
                       </span>
+                    </div>
+                  ) : null}
+                  {canManage && m.role !== "viewer" && !m.revoked_at ? (
+                    <div className="mt-1">
+                      <InterruptorRecebeAtendimento
+                        userId={m.user_id}
+                        nome={rotuloDoMembro(m, t)}
+                        recebe={m.recebe_atendimento !== false}
+                        comRotulo
+                      />
                     </div>
                   ) : null}
                 </TableCell>

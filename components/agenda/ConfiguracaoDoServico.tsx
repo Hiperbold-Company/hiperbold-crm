@@ -25,7 +25,7 @@ const NEW_ROW: HorarioDoServico = { weekday: 1, on_date: null, timing_kind: "fix
 
 /** Formulário real: salva no mesmo núcleo que serve ao operador e à IA. */
 export function ConfiguracaoDoServico({ typeId, name, pessoas, onClose, onEditType }: {
-  typeId: string; name: string; pessoas: Array<{ id: string; nome: string }>; onClose: () => void; onEditType?: () => void;
+  typeId: string; name: string; pessoas: Array<{ id: string; nome: string; recebeAtendimento?: boolean }>; onClose: () => void; onEditType?: () => void;
 }) {
   const t = useT(); const locale = useTagDeIdioma();
   const days = [t("Domingo"), t("Segunda-feira"), t("Terça-feira"), t("Quarta-feira"), t("Quinta-feira"), t("Sexta-feira"), t("Sábado")];

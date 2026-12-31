@@ -29,6 +29,7 @@ import {
 import { aplicarMarcadores } from "@/lib/inbox/marcador-da-conversa";
 import { aplicarAguardandoResposta } from "@/lib/inbox/aguardando-resposta";
 import { exigirControleDaConversa } from "@/lib/inbox/controle-da-conversa";
+import { EU_NAO_RECEBO, recusouPorNaoReceber } from "@/lib/team/recebe-atendimento";
 
 /**
  * Prepara o termo digitado para viajar dentro de um `or=` do PostgREST.
@@ -790,6 +791,9 @@ export async function patchConversationHandler(
       p_expected_assignee: donoAtual,
       p_enforce_expected: true,
     });
+    if (recusouPorNaoReceber(erroRpc)) {
+      throw new ApiError(422, "unprocessable_entity", undefined, ctx.requestId, traduzir(EU_NAO_RECEBO, ctx.idioma ?? "pt-BR"));
+    }
     if (erroRpc) {
       throw new ApiError(500, "internal_error", undefined, ctx.requestId, erroRpc.message);
     }

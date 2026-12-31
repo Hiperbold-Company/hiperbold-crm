@@ -95,6 +95,7 @@ export function JanelaDaConversa({
     bloqueioPelaConexao,
     bloquearAteAssumir: activeOrg?.interface_settings?.bloquearAteAssumir === true,
     participaDoAtendimento: participantes.data?.some((p) => p.user_id === user.id) === true,
+    recebeAtendimento: activeOrg?.recebe_atendimento,
   });
 
   const contato = conversa?.contacts ?? null;

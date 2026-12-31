@@ -37,7 +37,7 @@ vi.mock("@/components/feedback/ApiErrorToast", () => ({
   showApiError: (...args: unknown[]) => showApiError(...args),
 }));
 
-import { assumirConversaAoAbrir } from "./assumir-conversa-ao-abrir";
+import { assumirConversaAoAbrir, pausarIaAntesDeFalar } from "./assumir-conversa-ao-abrir";
 
 const EU = "usuario-eu";
 /** O `t` do teste não traduz: as asserções leem o texto em português. */
@@ -104,5 +104,29 @@ describe("assumirConversaAoAbrir", () => {
 
     await expect(assumirConversaAoAbrir("conv-1", { userId: EU, t })).resolves.toBe(false);
     expect(toast.info).toHaveBeenCalledWith("A conversa neste número está com outro atendente.");
+  });
+
+  describe("quem não recebe atendimento", () => {
+    const abrir = () => assumirConversaAoAbrir("conv-1", { userId: EU, t, recebeAtendimento: false });
+
+    it("conversa sem dono: pode falar, e abrir não assume nem cala a IA", async () => {
+      get.mockResolvedValue({ data: { assigned_to_user_id: null } });
+      await expect(abrir()).resolves.toBe(true);
+      expect(post).not.toHaveBeenCalled();
+    });
+
+    it("conversa de colega: diz de quem é e não fala nela", async () => {
+      get.mockResolvedValue({ data: { assigned_to_user_id: "colega", assigned_to_user_name: "Bia" } });
+      await expect(abrir()).resolves.toBe(false);
+      expect(toast.info).toHaveBeenCalledWith(expect.stringContaining("Bia"));
+    });
+
+    it("a primeira mensagem cala a IA; a falha avisa e não segura a mensagem", async () => {
+      await pausarIaAntesDeFalar("conv-1");
+      expect(post).toHaveBeenCalledWith("/api/v1/conversations/conv-1/pause-ai", {});
+      post.mockRejectedValue(recusa(500));
+      await expect(pausarIaAntesDeFalar("conv-1")).resolves.toBeUndefined();
+      expect(showApiError).toHaveBeenCalled();
+    });
   });
 });

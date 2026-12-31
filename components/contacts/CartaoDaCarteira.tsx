@@ -12,6 +12,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { UsersThree } from "@/lib/ui/icons";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 import { useMarcaDoChat } from "@/components/inbox/redesign/marca";
+import { quemPodeSerEscolhido } from "@/lib/team/recebe-atendimento";
 
 interface Props {
   contactId: string;
@@ -86,6 +87,9 @@ export function CartaoDaCarteira({ contactId, variante = "cartao" }: Props) {
 
   const membroDoDono = (membros.data ?? []).find((m) => m.user_id === donoAtual) ?? null;
   const nomeDoDono = membroDoDono?.full_name ?? null;
+  const opcoesDeDono = quemPodeSerEscolhido(membros.data, donoAtual);
+  const porQueNaoConta =
+    membroDoDono?.recebe_atendimento === false ? t("Não recebe atendimento") : t("Não conta: saiu da equipe ou só lê");
   const conta = carteira.data?.qualificado === true;
   const selecionadoLimpo = selecionado === "__sem_dono__" ? null : selecionado;
   const mudou = selecionadoLimpo !== donoAtual;
@@ -138,7 +142,7 @@ export function CartaoDaCarteira({ contactId, variante = "cartao" }: Props) {
                     {nomeDoDono ?? t("Membro da equipe")}
                   </option>
                 )}
-                {(membros.data ?? []).map((m) => (
+                {opcoesDeDono.map((m) => (
                   <option key={m.user_id} value={m.user_id}>
                     {rotuloDoMembro(m, t)}
                   </option>
@@ -147,7 +151,7 @@ export function CartaoDaCarteira({ contactId, variante = "cartao" }: Props) {
             )}
             {donoAtual && !conta && (
               <Badge variant="warning" data-testid="carteira-dono-inativo">
-                {t("Não conta: saiu da equipe ou só lê")}
+                {porQueNaoConta}
               </Badge>
             )}
             {podeMudar && mudou && (
@@ -215,7 +219,7 @@ export function CartaoDaCarteira({ contactId, variante = "cartao" }: Props) {
                         {nomeDoDono ?? t("Membro da equipe")}
                       </option>
                     )}
-                    {(membros.data ?? []).map((m) => (
+                    {opcoesDeDono.map((m) => (
                       <option key={m.user_id} value={m.user_id}>
                         {rotuloDoMembro(m, t)}
                       </option>
@@ -224,7 +228,7 @@ export function CartaoDaCarteira({ contactId, variante = "cartao" }: Props) {
                 )}
                 {donoAtual && !conta && (
                   <Badge variant="warning" data-testid="carteira-dono-inativo">
-                    {t("Não conta: saiu da equipe ou só lê")}
+                    {porQueNaoConta}
                   </Badge>
                 )}
                 {podeMudar && mudou && (
@@ -267,7 +271,7 @@ export function CartaoDaCarteira({ contactId, variante = "cartao" }: Props) {
               </span>
               {!conta && (
                 <Badge variant="warning" data-testid="carteira-dono-inativo">
-                  {t("Não conta: saiu da equipe ou só lê")}
+                  {porQueNaoConta}
                 </Badge>
               )}
             </div>
@@ -293,7 +297,7 @@ export function CartaoDaCarteira({ contactId, variante = "cartao" }: Props) {
                   onChange={(e) => setSelecionado(e.target.value)}
                 >
                   <option value="__sem_dono__">{t("Sem vendedor dono")}</option>
-                  {(membros.data ?? []).map((m) => (
+                  {opcoesDeDono.map((m) => (
                     <option key={m.user_id} value={m.user_id}>
                       {rotuloDoMembro(m, t)}
                     </option>

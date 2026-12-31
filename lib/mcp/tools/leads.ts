@@ -508,12 +508,14 @@ export const crmCreateLead: McpToolDefinition<typeof createInputShape> = {
       input.custom_fields,
     );
     const custom_fields = conferencia.custom_fields ?? input.custom_fields;
+    const avisos: string[] = [];
     const lead = await createLeadHandler(
       ctx.supabase,
       {
         organization_id: ctx.organizationId,
         actor: ctx.actor,
         requestId: ctx.requestId,
+        avisos,
       },
       // `custom_fields` entra POR FORA do `createLeadSchema.parse`, de
       // propósito: o schema de criação aceita a chave desde #3038, mas o parse
@@ -530,6 +532,7 @@ export const crmCreateLead: McpToolDefinition<typeof createInputShape> = {
     const etiquetas = await concluirReguaDoLead(ctx, (lead as { id: string }).id, regua);
     return {
       lead: await recortarLeadDoMcp(ctx, lead),
+      ...(avisos.length > 0 ? { avisos } : {}),
       ...etiquetas,
       ...(conferencia.recusados.length > 0
         ? {

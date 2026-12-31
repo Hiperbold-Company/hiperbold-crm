@@ -13,6 +13,8 @@ export interface TeamMember {
   created_at: string;
   /** Vínculo da agência que opera o CRM (migration 0974): sem ação para o cliente. */
   membro_da_agencia?: boolean;
+  /** `false` = usa o CRM, mas não fica como responsável por atendimento (migration 1322). */
+  recebe_atendimento?: boolean;
   email: string | null;
   full_name: string | null;
   last_sign_in_at: string | null;

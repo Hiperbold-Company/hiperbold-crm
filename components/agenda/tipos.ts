@@ -29,6 +29,8 @@ export type Pessoa = {
   nome: string;
   /** Atribuída na entrada da pessoa na organização, não sorteada a cada render. */
   trilha: TrilhaDeCor;
+  /** `false` = aparece na barra e no histórico, mas não é opção de responsável (migration 1322). */
+  recebeAtendimento?: boolean;
 };
 
 /**

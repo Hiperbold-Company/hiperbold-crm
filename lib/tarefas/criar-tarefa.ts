@@ -291,7 +291,10 @@ export async function criarTarefaInterna(
   const recusa = recusaDeConfiguracao(pedido.atribuirA, pedido.titulo, { lead, contact });
   if (recusa) return { ok: false, codigo: recusa };
 
-  const assignedTo = donoDoPedido(pedido.atribuirA, lead);
+  const pedidoPara = donoDoPedido(pedido.atribuirA, lead);
+  // O responsável que FICOU na linha: o banco tira quem não recebe atendimento (migration 1322) e a tarefa nasce
+  // sem responsável, em vez de sumir. É ele que vai para a auditoria e para o push.
+  let assignedTo: string | null;
   const titulo = interpolarTitulo(pedido.titulo, { lead, contact });
 
   // `venceEm` (instante já calculado, a ocorrência da série) ganha de
@@ -310,7 +313,7 @@ export async function criarTarefaInterna(
     // mesma data e chega duas vezes aqui. O índice único parcial
     // `(recurrence_source_id, due_date)` recusa a segunda, e `do nothing` a
     // transforma em "já existia". Para tarefa avulsa a cláusula é inerte.
-    const criadas = await db.query<{ id: string }>(
+    const criadas = await db.query<{ id: string; assigned_to?: string | null }>(
       `insert into crm_tasks
          (organization_id, title, description, due_date, priority, status,
           lead_id, contact_id, demanda_id, assigned_to, created_by, recurrence_source_id,
@@ -319,7 +322,7 @@ export async function criarTarefaInterna(
        on conflict (recurrence_source_id, due_date)
          where recurrence_source_id is not null and due_date is not null
        do nothing
-       returning id`,
+       returning id, assigned_to`,
       [
         pedido.organizationId,
         titulo,
@@ -330,7 +333,7 @@ export async function criarTarefaInterna(
         lead?.id ?? null,
         contactId,
         pedido.demandaId ?? null,
-        assignedTo,
+        pedidoPara,
         pedido.createdBy ?? null,
         pedido.recurrenceSourceId ?? null,
         pedido.tipoDeOrigem ?? null,
@@ -346,6 +349,7 @@ export async function criarTarefaInterna(
       return pedido.recurrenceSourceId ? { ok: false, codigo: "ja_existe" } : { ok: false, codigo: "falha" };
     }
     tarefaId = criada.id;
+    assignedTo = criada.assigned_to === undefined ? pedidoPara : criada.assigned_to;
   } catch (err) {
     return { ok: false, codigo: "falha", erro: mensagemDoErro(err) };
   }

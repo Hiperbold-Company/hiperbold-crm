@@ -74,6 +74,9 @@ import type { HandlerCtx } from "@/lib/api/handlers/types";
  *     npx vitest run tests/unit/agenda-emite-atividade.test.ts
  */
 
+vi.mock("@/lib/supabase/admin", async (original) =>
+  (await import("@/tests/helpers/admin-com-vinculos")).adminComVinculos(original),
+);
 vi.mock("@/lib/audit", () => ({
   audit: vi.fn(async () => undefined),
   isServiceRoleConfigured: vi.fn(() => true),

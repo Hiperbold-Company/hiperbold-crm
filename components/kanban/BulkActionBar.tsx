@@ -33,6 +33,7 @@ import { GanharComVendasDialog, ganhoDiverge } from "./GanharComVendasDialog";
 import { LoseLeadDialog } from "./LoseLeadDialog";
 import { LevarLoteParaOutroFunilDialog } from "./LevarLoteParaOutroFunilDialog";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
+import { quemPodeSerEscolhido } from "@/lib/team/recebe-atendimento";
 
 interface BulkActionBarProps {
   selectedIds: string[];
@@ -335,8 +336,10 @@ export function BulkActionBar({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-              <DropdownMenuItem onClick={() => runAssign(user.id)}>{t("Eu")}</DropdownMenuItem>
-              {(members ?? [])
+              {activeOrg?.recebe_atendimento !== false && (
+                <DropdownMenuItem onClick={() => runAssign(user.id)}>{t("Eu")}</DropdownMenuItem>
+              )}
+              {quemPodeSerEscolhido(members)
                 .filter((m) => m.user_id !== user.id)
                 .map((m) => (
                   <DropdownMenuItem key={m.user_id} onClick={() => runAssign(m.user_id)}>

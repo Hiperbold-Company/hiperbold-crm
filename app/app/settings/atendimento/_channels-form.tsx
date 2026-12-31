@@ -34,6 +34,12 @@ export function ChannelRoutingForm({ initial }: { initial: ChannelRoutingSetting
       setFeedback(t("Responsáveis salvos.")); router.refresh();
     } catch { setFeedback(t("Não foi possível salvar. Tente novamente.")); } finally { setBusy(null); }
   }
+  const quemRecebe = new Set(initial.members.filter((m) => m.recebe_atendimento !== false).map((m) => m.id));
+  /** Há gente escolhida (ou a organização inteira) e ninguém dela recebe: o rodízio não acha para quem mandar. */
+  const semNinguemQueAtenda = (c: ChannelRoutingSettings["channels"][number]) =>
+    initial.members.length > 0 && (c.mode === "legacy_unconfigured" && !c.user_ids.length
+      ? quemRecebe.size === 0
+      : c.user_ids.length > 0 && !c.user_ids.some((id) => quemRecebe.has(id)));
   const trocarModo = (id: string, valor: string) => setChannels((current) => current.map((c) => c.id === id
     ? { ...c, distribution_mode: (valor === "" ? null : valor) as RoutingMode | null,
         // Sem modo próprio não há distribuição por modo: o destino padrão perde o
@@ -48,6 +54,7 @@ export function ChannelRoutingForm({ initial }: { initial: ChannelRoutingSetting
     {channels.map((channel) => <fieldset key={channel.id} className="rounded-lg border p-4 space-y-3" disabled={busy !== null}>
       <legend className="px-2 font-medium">{t(nomeDoCanal(channel))}</legend>
       <p className="text-sm" data-testid="channel-routing-state">{t(channel.mode === "legacy_unconfigured" ? "Usa todos os atendentes elegíveis da organização." : channel.mode === "restricted_empty" ? "Ninguém configurado — as conversas ficarão na fila." : "Somente as pessoas selecionadas recebem este número.")}</p>
+      {semNinguemQueAtenda(channel) && <p role="alert" data-testid="canal-sem-quem-atenda" className="rounded-md bg-warning-bg p-2 text-sm text-warning-fg">{t("Ninguém escolhido aqui recebe atendimento. As conversas novas deste número ficam na fila até você escolher outra pessoa.")}</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <label className="block text-sm font-medium" htmlFor={`modo-${channel.id}`}>{t("Como este número distribui")}</label>
@@ -63,15 +70,15 @@ export function ChannelRoutingForm({ initial }: { initial: ChannelRoutingSetting
           <select id={`destino-${channel.id}`} data-testid={`destino-do-numero-${channel.id}`} className="w-full rounded-md border bg-background p-2 text-sm"
             value={channel.default_assignee_user_id ?? ""} onChange={(e) => trocarDestino(channel.id, e.target.value)} disabled={!channel.distribution_mode}>
             <option value="">{t("Nenhum — distribuir pelo modo")}</option>
-            {initial.members.map((member) => <option key={member.id} value={member.id}>{t(member.name)}</option>)}
+            {initial.members.filter((m) => m.recebe_atendimento !== false || m.id === channel.default_assignee_user_id).map((member) => <option key={member.id} value={member.id}>{t(member.name)}</option>)}
           </select>
           <p className="text-xs text-muted-foreground">{t("Escolhendo uma pessoa, todo cliente novo deste número vai direto para ela, sem passar pela distribuição. Precisa estar disponível para receber.")}</p>
         </div>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
-        {initial.members.map((member) => <label key={member.id} className="flex items-center gap-2 rounded-md p-2 hover:bg-muted">
+        {initial.members.filter((m) => m.recebe_atendimento !== false || channel.user_ids.includes(m.id)).map((member) => <label key={member.id} className="flex items-center gap-2 rounded-md p-2 hover:bg-muted">
           <Checkbox checked={channel.user_ids.includes(member.id)} onChange={(e) => setChannels((current) => current.map((c) => c.id === channel.id ? { ...c, user_ids: e.target.checked ? [...c.user_ids, member.id] : c.user_ids.filter((id) => id !== member.id) } : c))} />
-          <span>{t(member.name)}</span>
+          <span>{t(member.name)}{member.recebe_atendimento === false ? ` (${t("não recebe atendimento")})` : ""}</span>
         </label>)}
       </div>
       {!initial.members.length && <p className="text-sm text-muted-foreground">{t("Nenhum atendente ativo na equipe.")}</p>}

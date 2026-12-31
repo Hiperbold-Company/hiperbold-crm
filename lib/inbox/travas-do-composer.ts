@@ -35,6 +35,8 @@ export interface ContextoDasTravas {
   /** `interface_settings.bloquearAteAssumir` da organização. */
   bloquearAteAssumir: boolean;
   participaDoAtendimento: boolean;
+  /** `activeOrg.recebe_atendimento`: `false` responde sem assumir. */
+  recebeAtendimento?: boolean;
 }
 
 export function travasDoComposer(conversa: ConversaDasTravas | null | undefined, ctx: ContextoDasTravas) {
@@ -63,6 +65,7 @@ export function travasDoComposer(conversa: ConversaDasTravas | null | undefined,
       donoDaConversa: conversa?.assigned_to_user_id ?? null,
       atendenteId: ctx.usuarioId,
       participanteAtivo: ctx.participaDoAtendimento,
+      recebeAtendimento: ctx.recebeAtendimento,
     }),
   };
 }

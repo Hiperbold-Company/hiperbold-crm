@@ -278,7 +278,7 @@ export function SectorsClient({
           <ul className="divide-y">
             {list.map((s) => {
               const membros = membrosDoSetor(s.id);
-              const deFora = atendentes.filter((a) => !a.sector_ids.includes(s.id));
+              const deFora = atendentes.filter((a) => a.recebe_atendimento !== false && !a.sector_ids.includes(s.id));
               return (
                 <li key={s.id} data-testid="setor" className="px-4 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">

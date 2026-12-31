@@ -38,7 +38,9 @@ import type { Actor } from "@/lib/api/handlers/types";
 import { audit } from "@/lib/audit";
 import { preencherCarteiraVaziaAoAssumir } from "@/lib/carteira/preenche-ao-assumir";
 import { registrarTrocaDeComando } from "@/lib/inbox/atividade-de-comando";
+import { pausarIaSemAssumir } from "@/lib/inbox/pausar-ia-sem-assumir";
 import { conversaFicaComQuemAtendeu } from "@/lib/schemas/routing";
+import { recusouPorNaoReceber } from "@/lib/team/recebe-atendimento";
 
 export interface AssumirConversaAposEnvioParams {
   supabase: SupabaseClient;
@@ -80,6 +82,17 @@ export async function assumirConversaAposEnvio(
       p_reason: "claim",
       p_enforce_expected: true,
     });
+    // Quem não recebe atendimento responde sem virar dono (migration 1322), e a IA para como pararia se assumisse.
+    if (recusouPorNaoReceber(claimError)) {
+      await pausarIaSemAssumir({
+        supabase: p.supabase,
+        organizationId: p.organizationId,
+        conversationId: p.conversationId,
+        actor: p.actor,
+        requestId: p.requestId,
+      });
+      return;
+    }
     if (claimError) throw claimError;
     if (!claimed?.[0]) return;
 

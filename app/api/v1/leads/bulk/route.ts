@@ -54,6 +54,7 @@ import { observeServiceOrigin } from "@/lib/atendimento/origem";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { VIA_ACAO_EM_MASSA } from "@/lib/automacoes/chaves";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { PESSOA_NAO_RECEBE } from "@/lib/team/recebe-atendimento";
 
 export const dynamic = "force-dynamic";
 
@@ -132,7 +133,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       const admin = createAdminClient();
       const { data: member, error: memberErr } = await admin
         .from("user_organizations")
-        .select("role")
+        .select("role, recebe_atendimento")
         .eq("organization_id", authz.org.orgId)
         .eq("user_id", ownerId)
         .is("revoked_at", null)
@@ -145,6 +146,9 @@ export async function POST(req: NextRequest): Promise<Response> {
           422,
           { requestId },
         );
+      }
+      if (member.recebe_atendimento === false) {
+        return fail("invalid_owner", t(PESSOA_NAO_RECEBE), 422, { requestId });
       }
     }
   }

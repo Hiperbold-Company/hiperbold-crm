@@ -178,7 +178,8 @@ export function ConversationHeader({
   const [devolverAoFechar, setDevolverAoFechar] = useState(true);
   const [confirmArquivarOpen, setConfirmArquivarOpen] = useState(false);
   const podeEnsinar = usePermission("inbox.claim");
-  const podeAssumirPorPapel = usePermission("inbox.claim");
+  const recebeAtendimento = activeOrg?.recebe_atendimento !== false;
+  const podeAssumirPorPapel = usePermission("inbox.claim") && recebeAtendimento;
   const [confirmPessoalOpen, setConfirmPessoalOpen] = useState(false);
 
   const c = conversation.contacts ?? null;
@@ -322,8 +323,11 @@ export function ConversationHeader({
    * distribui sem calar, de propósito, senão uma org em round_robin ficaria sem
    * automático nenhum.
    */
-  const podePausar =
-    automaticoAtivo && !encerrada && conversation.assigned_to_user_id !== null;
+  // Sem o "Assumir" (quem não recebe atendimento), pausar é o único jeito de calar o automático, e vale também
+  // durante o silêncio com prazo: ele volta sozinho em minutos.
+  const podePausar = recebeAtendimento
+    ? automaticoAtivo && !encerrada && conversation.assigned_to_user_id !== null
+    : !encerrada && (automaticoAtivo || motivo === "resposta_humana_recente");
 
   const somenteLeitura = user.support?.access_mode === "support_readonly";
   if (somenteLeitura && !celular) return <header className="flex items-center justify-between border-b p-4">
@@ -333,7 +337,7 @@ export function ConversationHeader({
   /* QUAL AÇÃO FICA À VISTA NO CELULAR, ao lado do nome: Assumir; sem ela, a que o
       estado pede (Reabrir a encerrada, Devolver a que está com a equipe). As
       outras, todas, estão na folha do "⋮". */
-  const assumirDisponivel = isOpen || podeAssumirDeColega;
+  const assumirDisponivel = recebeAtendimento && (isOpen || podeAssumirDeColega);
   const principal = !celular
     ? null
     : assumirDisponivel
@@ -514,9 +518,8 @@ export function ConversationHeader({
       variant="outline"
       disabled={pausar.isPending}
       data-testid="pausar-o-automatico"
-      // `podePausar` já exige dono != null, então este botão NUNCA aparece
-      // sem dono — prometer "você assume" aqui seria prometer o que a rota
-      // não faz: com dono, ela só cala, nunca rouba a conversa de quem a tem.
+      // Aparece com dono, ou para quem não recebe atendimento: nos dois casos a
+      // rota só cala. Prometer \"você assume\" aqui seria prometer o que ela não faz.
       title={t("O atendimento automático para nesta conversa. O dono não muda.")}
       onClick={() => pausar.mutate({ conversation_id: conversation.id })}
     >

@@ -10,7 +10,7 @@ import { apiClient } from "@/lib/api/client";
 
 interface Estado {
   owner_user_id: string | null;
-  members: Array<{ id: string; name: string }>;
+  members: Array<{ id: string; name: string; recebe_atendimento?: boolean }>;
 }
 
 /**
@@ -55,7 +55,7 @@ export function DonaDoNumero({ channelId }: { channelId: string }) {
         onChange={(e) => salvar.mutate(e.target.value || null)}
       >
         <option value="">{t("Ninguém")}</option>
-        {estado.members.map((m) => (
+        {estado.members.filter((m) => m.recebe_atendimento !== false || m.id === estado.owner_user_id).map((m) => (
           <option key={m.id} value={m.id}>
             {m.name}
           </option>

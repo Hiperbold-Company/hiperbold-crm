@@ -30,6 +30,7 @@ const CONTATO_INEXISTENTE = "10000000-0000-4000-8000-000000000000";
 const ATENDENTE_A = "20000000-0000-4000-8000-00000000000a";
 const MEMBRO_B = "20000000-0000-4000-8000-00000000000b";
 const DESLIGADO_A = "20000000-0000-4000-8000-0000000000de";
+const NAO_RECEBE_A = "20000000-0000-4000-8000-0000000000fa";
 const VIEWER_A = "20000000-0000-4000-8000-0000000000ee";
 
 const tabelas: Record<string, Linha[]> = {};
@@ -49,6 +50,7 @@ function reiniciaBanco() {
     { user_id: MEMBRO_B, organization_id: ORG_B, role: "admin", revoked_at: null },
     { user_id: DESLIGADO_A, organization_id: ORG_A, role: "agent", revoked_at: "2026-09-01T00:00:00Z" },
     { user_id: VIEWER_A, organization_id: ORG_A, role: "viewer", revoked_at: null },
+    { user_id: NAO_RECEBE_A, organization_id: ORG_A, role: "admin", revoked_at: null, recebe_atendimento: false },
   ];
   tabelas.crm_leads = [
     {
@@ -173,6 +175,31 @@ describe("createLeadHandler — contato", () => {
     await createLeadHandler(banco as never, ctx, novo({ contact_id: CONTATO_A }));
     expect(leadsGravados()).toHaveLength(1);
     expect(primeiroLead().valores).toMatchObject({ contact_id: CONTATO_A, organization_id: ORG_A });
+  });
+});
+
+describe("responsável que não recebe atendimento (migration 1322)", () => {
+  const chave = { ...ctx, actor: { type: "api_token" as const, id: "tok" } } as never;
+
+  it("chave de integração cria SEM dono e avisa; a pessoa com sessão recebe 422", async () => {
+    const avisos: string[] = [];
+    await createLeadHandler(banco as never, { ...(chave as object), avisos } as never, novo({ owner_user_id: NAO_RECEBE_A }));
+    expect(primeiroLead().valores.owner_user_id ?? null).toBeNull();
+    expect(avisos).toEqual(["responsavel_nao_recebe_atendimento"]);
+
+    reiniciaBanco();
+    await expect(
+      createLeadHandler(banco as never, ctx, novo({ owner_user_id: NAO_RECEBE_A })),
+    ).rejects.toMatchObject({ status: 422 });
+    expect(leadsGravados()).toHaveLength(0);
+  });
+
+  it("na criação por chave, outro motivo de recusa continua 422; e o PATCH por chave também", async () => {
+    await expect(createLeadHandler(banco as never, chave, novo({ owner_user_id: MEMBRO_B }))).rejects.toMatchObject({ status: 422 });
+    await expect(
+      updateLeadHandler(banco as never, chave, LEAD, { owner_user_id: NAO_RECEBE_A } as never),
+    ).rejects.toMatchObject({ status: 422 });
+    expect(leadsGravados()).toHaveLength(0);
   });
 });
 

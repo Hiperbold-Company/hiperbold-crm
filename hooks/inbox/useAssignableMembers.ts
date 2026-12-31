@@ -6,9 +6,14 @@ export interface AssignableMember {
   user_id: string;
   role: string;
   full_name: string | null;
+  /** `false` = só para filtro e nome; a lista de ESCOLHA passa por `quemPodeSerEscolhido`. */
+  recebe_atendimento?: boolean;
 }
 
-/** G3-01: destinos válidos de transferência (membros ativos agent+ da org). */
+/**
+ * G3-01: membros ativos agent+ da org. Serve filtro e nome (lista inteira) e ESCOLHA de responsável, que tira
+ * quem não recebe atendimento com `quemPodeSerEscolhido` (`lib/team/recebe-atendimento.ts`).
+ */
 export function useAssignableMembers(enabled: boolean) {
   return useQuery({
     queryKey: ["team", "assignable"],

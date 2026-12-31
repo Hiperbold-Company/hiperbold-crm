@@ -51,6 +51,7 @@ import type { PassoDePlano, PlanoDeTarefas } from "@/lib/tarefas/plano";
 import { explicarRecusaDoPlano, frasePrazoDoPasso } from "@/lib/tarefas/recusa-do-plano";
 import { PRIORIDADES_DA_TAREFA, type PrioridadeDaTarefa } from "@/lib/tarefas/tipos";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
+import { quemPodeSerEscolhido } from "@/lib/team/recebe-atendimento";
 
 const CHAVE_DA_CONSULTA = ["settings", "task-plans"] as const;
 
@@ -622,7 +623,7 @@ function Editor({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="dono_do_lead">{t("Dono do negócio")}</SelectItem>
-                    {(members ?? []).map((m) => (
+                    {quemPodeSerEscolhido(members, typeof passo.atribuir_a === "object" ? passo.atribuir_a.usuario_id : null).map((m) => (
                       <SelectItem key={m.user_id} value={m.user_id}>
                         {rotuloDoMembro(m, t)}
                       </SelectItem>

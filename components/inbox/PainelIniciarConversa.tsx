@@ -66,7 +66,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api/client";
 import { normalizePhoneBR, phoneForDisplay, samePhone } from "@/lib/channels/phone-variants";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
-import { assumirConversaAoAbrir } from "@/lib/inbox/assumir-conversa-ao-abrir";
+import { assumirConversaAoAbrir, pausarIaAntesDeFalar } from "@/lib/inbox/assumir-conversa-ao-abrir";
 import { ChatCircle, Plus, UserCircle, Users } from "@/lib/ui/icons";
 import { useAuth, usePermission } from "@/hooks/auth/AuthProvider";
 import { useContactList } from "@/hooks/contacts/useContactList";
@@ -298,7 +298,7 @@ export function IniciarConversaDialog({
   const t = useT();
   const router = useRouter();
   const qc = useQueryClient();
-  const { user } = useAuth();
+  const { user, activeOrg } = useAuth();
   /** A primeira mensagem, lida no `aoAbrir` — quando a conversa já existe. */
   const primeiraMensagem = useRef("");
 
@@ -319,10 +319,11 @@ export function IniciarConversaDialog({
        * `false` = sem dono seu, e a primeira mensagem não sai: não se fala na
        * conversa de outro atendente, nem numa que a IA ainda atende.
        */
-      const assumiu = await assumirConversaAoAbrir(conversationId, { userId: user.id, t });
+      const assumiu = await assumirConversaAoAbrir(conversationId, { userId: user.id, t, recebeAtendimento: activeOrg?.recebe_atendimento });
 
       const texto = primeiraMensagem.current.trim();
       if (texto && assumiu) {
+        if (activeOrg?.recebe_atendimento === false) await pausarIaAntesDeFalar(conversationId);
         try {
           await apiClient.post("/api/v1/messages", { conversation_id: conversationId, body: texto });
         } catch {

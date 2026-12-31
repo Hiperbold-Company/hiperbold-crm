@@ -92,6 +92,7 @@ describe("o sinal de presença (lib/atendimento/presenca)", () => {
     const base = {
       userId: "11111111-1111-4111-8111-111111111111",
       papel: "agent" as const,
+      recebeAtendimento: true,
       disponivel: true,
       capacidade: 5,
       agenda: jornada,

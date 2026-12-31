@@ -19,6 +19,8 @@ export interface AttendantAvailability {
   updated_at: string | null;
   /** Conversas abertas atribuídas (G5-04): a mesma carga que o router usa. */
   current_load: number;
+  /** `false` = não entra em distribuição nem em lista de responsável (migration 1322). */
+  recebe_atendimento?: boolean;
   /**
    * Carimbo do último sinal de presença do navegador (issue #996). `null` =
    * nunca abriu nenhuma tela logado. Vem do emissor

@@ -32,6 +32,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDoRedesign } from "@/components/contacts/useMarcaDoRedesign";
 import { AddressBook, Check, DownloadSimple, PencilSimple, Tag, Trash, Users, X } from "@/lib/ui/icons";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
+import { quemPodeSerEscolhido } from "@/lib/team/recebe-atendimento";
 
 interface Props {
   /** Quantos contatos estão marcados. Zero = a barra não existe. */
@@ -113,7 +114,7 @@ export function BarraDeContatosEmLote({
   const [chave, setChave] = useState("");
   const [valor, setValor] = useState("");
   const membros = useAssignableMembers(responsavelAberto);
-  const lista = membros.data ?? [];
+  const lista = quemPodeSerEscolhido(membros.data);
 
   if (quantidade === 0) return null;
 

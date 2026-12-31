@@ -23,6 +23,7 @@ import {
   PaperPlaneTilt,
   Warning,
 } from "@/lib/ui/icons";
+import { useRecebeAtendimento } from "@/hooks/auth/AuthProvider";
 
 const RISK_META: Record<
   Exclude<RiskBucket, "em_dia">,
@@ -261,6 +262,7 @@ function RadarRow({ lead }: { lead: AtRiskLead }) {
     : `/app/pipelines/${lead.pipeline_id}?lead=${lead.id}`;
 
   const claim = useClaimConversation();
+  const recebeAtendimento = useRecebeAtendimento();
   const qc = useQueryClient();
 
   // Dono do NEGÓCIO — humano OU agente (0070). Antes desta linha o radar lia só
@@ -280,7 +282,7 @@ function RadarRow({ lead }: { lead: AtRiskLead }) {
   // "Assumir" é tirar da IA e trazer para si: continua valendo enquanto não há
   // dono HUMANO — dono agente não bloqueia o handoff, é justamente o caso dele.
   const ownedByHuman = Boolean(lead.owner_user_id) || lead.assignee_kind === "user";
-  const canClaim = Boolean(lead.conversation_id) && !ownedByHuman;
+  const canClaim = recebeAtendimento && Boolean(lead.conversation_id) && !ownedByHuman;
 
   function handleClaim() {
     if (!lead.conversation_id) return;

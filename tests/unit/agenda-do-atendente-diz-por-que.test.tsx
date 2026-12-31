@@ -213,7 +213,7 @@ describe("(c) o Atendente lê a lista de pessoas da agenda", () => {
   });
 
   it("a lista exposta é mínima: rótulo da agenda, sem e-mail separado ou último acesso", () => {
-    expect([...CAMPOS_DA_LISTA]).toEqual(["user_id", "role", "full_name", "display_label"]);
+    expect([...CAMPOS_DA_LISTA]).toEqual(["user_id", "role", "full_name", "display_label", "recebe_atendimento"]);
     expect(CAMPOS_DA_LISTA).not.toContain("email");
     expect(CAMPOS_DA_LISTA).not.toContain("last_sign_in_at");
   });
@@ -222,7 +222,7 @@ describe("(c) o Atendente lê a lista de pessoas da agenda", () => {
     const rota = fonte("app/api/v1/agenda/pessoas/route.ts");
 
     expect(rota).toContain("requireRole(PAPEL_MINIMO_DA_LISTA");
-    expect(rota).toContain('.select("user_id, role")');
+    expect(rota).toContain('.select("user_id, role, recebe_atendimento")');
     expect(rota).not.toContain("selectedEmail");
     expect(rota).not.toContain('select("user_id, role, email');
   });

@@ -21,6 +21,7 @@ interface MembroDto {
   role: string;
   full_name: string | null;
   display_label?: string;
+  recebe_atendimento?: boolean;
   revoked_at?: string | null;
 }
 
@@ -55,6 +56,7 @@ export function usePessoasDaAgenda() {
           nome: rotuloDoResponsavel(m.user_id, m.display_label, m.full_name,
             (texto) => traduzir(texto, idiomaAtual())),
           trilha: trilhas.get(m.user_id) ?? 1,
+          recebeAtendimento: m.recebe_atendimento !== false,
         }));
       } catch (err) {
         // O 403 desta lista chegava como "Você não tem permissão para esta

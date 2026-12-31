@@ -143,6 +143,11 @@ export interface UserOrgMembership {
   organization_name: string;
   role: Role;
   /**
+   * `false` = a pessoa não fica como responsável por atendimento nesta empresa (migration 1322). Só decide o que
+   * a tela oferece; quem recusa é o banco. Ausente (acompanhamento, sessão antiga) = recebe.
+   */
+  recebe_atendimento?: boolean;
+  /**
    * Idioma padrão da organização (`organizations.locale`).
    *
    * Vem junto porque quem escolhe a organização ativa é a mesma função que
@@ -293,6 +298,11 @@ export interface ActiveOrg {
   permissoes?: PermissoesResolvidas;
   name: string;
   role: Role;
+  /**
+   * `false` = a pessoa não fica como responsável por atendimento nesta empresa (migration 1322). Só decide o que
+   * a tela oferece; quem recusa é o banco. Ausente (acompanhamento, sessão antiga) = recebe.
+   */
+  recebe_atendimento?: boolean;
   /**
    * Escopo de visualização da org (G4-01). Opcional: só é preenchido no client
    * context (AppLayout) para a UI do inbox decidir visões visíveis. Não é fonte

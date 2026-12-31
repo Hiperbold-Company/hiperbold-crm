@@ -21,6 +21,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { PainelDoCalendly, type OpcoesDoCalendly } from "./_components/PainelDoCalendly";
+import { quemPodeSerEscolhido } from "@/lib/team/recebe-atendimento";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Calendly" };
@@ -49,7 +50,7 @@ export default async function CalendlyPage() {
       .eq("organization_id", org)
       .eq("is_active", true)
       .order("name"),
-    admin.from("user_organizations").select("user_id").eq("organization_id", org).is("revoked_at", null),
+    admin.from("user_organizations").select("user_id, recebe_atendimento").eq("organization_id", org).is("revoked_at", null),
     admin
       .from("crm_pipelines")
       .select("id, name, crm_stages(id, name, position, is_archived)")
@@ -58,9 +59,10 @@ export default async function CalendlyPage() {
       .order("position"),
   ]);
 
-  const ids = ((membros ?? []) as Array<{ user_id: string }>).map((m) => m.user_id);
-  const rotulos = await rotulosDosResponsaveisDaAgenda(ids, (t) => traduzir(t, idioma));
   const config = integracao?.status === "healthy" ? lerConfiguracaoDoCalendly(integracao.store_metadata) : null;
+  // Quem não recebe atendimento só aparece se já é o responsável gravado (migration 1322).
+  const ids = quemPodeSerEscolhido(membros ?? [], config?.owner_user_id).map((m) => m.user_id);
+  const rotulos = await rotulosDosResponsaveisDaAgenda(ids, (t) => traduzir(t, idioma));
 
   const opcoes: OpcoesDoCalendly = {
     tipos: ((tipos ?? []) as Array<{ id: string; name: string; service_enabled: boolean | null }>)

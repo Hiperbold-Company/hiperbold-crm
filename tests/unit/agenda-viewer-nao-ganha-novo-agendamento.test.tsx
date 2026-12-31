@@ -119,7 +119,7 @@ const TIPOS = [
     id: "tipo-1",
     nome: "Consulta",
     duracaoMin: 30,
-    donoId: null,
+    donoId: "u-atendente",
     localKind: null,
     localDetalhes: null,
   },

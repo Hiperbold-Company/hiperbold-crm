@@ -27,6 +27,8 @@ export interface AtendenteDoRoster {
   papel: Role;
   disponivel: boolean;
   /** null quando a pessoa nunca configurou disponibilidade. */
+  /** `false` = administra a conta e não fica como responsável por nada (migration 1322). */
+  recebeAtendimento: boolean;
   capacidade: number | null;
   agenda: unknown;
   atualizadoEm: string | null;
@@ -62,13 +64,13 @@ export async function carregarRosterDeAtendimento(
 ): Promise<AtendenteDoRoster[]> {
   const { data: members, error: mErr } = await admin
     .from("user_organizations")
-    .select("user_id, role")
+    .select("user_id, role, recebe_atendimento")
     .eq("organization_id", organizationId)
     .is("revoked_at", null);
   if (mErr) throw new Error(mErr.message);
 
   // Atendentes = agent+ (viewer não é insumo de roteamento).
-  const atendentes = ((members ?? []) as Array<{ user_id: string; role: Role }>).filter(
+  const atendentes = ((members ?? []) as Array<{ user_id: string; role: Role; recebe_atendimento?: boolean }>).filter(
     (m) => ROLE_RANK[m.role] >= ROLE_RANK.agent,
   );
   const userIds = atendentes.map((m) => m.user_id);
@@ -114,6 +116,7 @@ export async function carregarRosterDeAtendimento(
     return {
       userId: m.user_id,
       papel: m.role,
+      recebeAtendimento: m.recebe_atendimento !== false,
       disponivel: a?.is_available ?? false,
       capacidade: a?.capacity ?? null,
       agenda: a?.schedule ?? { timezone: "America/Sao_Paulo", windows: [] },
@@ -138,7 +141,7 @@ export async function carregarRosterDeAtendimento(
  * agente prometer um atendente que o roteamento nunca escolheria.
  */
 export function podeAssumirAgora(atendente: AtendenteDoRoster, now: Date): boolean {
-  if (atendente.capacidade === null) return false;
+  if (!atendente.recebeAtendimento || atendente.capacidade === null) return false;
   return isAttendantEligible(
     {
       isAvailable: atendente.disponivel,

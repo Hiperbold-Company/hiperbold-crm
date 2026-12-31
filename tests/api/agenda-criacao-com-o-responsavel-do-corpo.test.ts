@@ -1,6 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
 const deps = vi.hoisted(() => ({ audit: vi.fn() }));
+vi.mock("@/lib/supabase/admin", async (original) =>
+  (await import("@/tests/helpers/admin-com-vinculos")).adminComVinculos(original),
+);
 vi.mock("@/lib/audit", () => ({ audit: deps.audit }));
 
 /**

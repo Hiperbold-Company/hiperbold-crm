@@ -144,6 +144,7 @@ beforeEach(() => {
       user_id: u,
       revoked_at: null,
       role: "agent",
+      recebe_atendimento: true,
     })),
     attendant_availability: PESSOAS.map((u) => ({
       organization_id: ORG,

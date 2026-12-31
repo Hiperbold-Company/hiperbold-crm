@@ -39,7 +39,7 @@ interface Args {
 export function useContinuarPorOutroNumero() {
   const qc = useQueryClient();
   const t = useT();
-  const { user } = useAuth();
+  const { user, activeOrg } = useAuth();
 
   return useMutation({
     mutationFn: async (args: Args): Promise<string> => {
@@ -48,6 +48,11 @@ export function useContinuarPorOutroNumero() {
         args,
       );
       const id = aberta.data.conversation_id;
+      // Quem não recebe atendimento continua pelo outro número sem ficar com a conversa (migration 1322).
+      if (activeOrg?.recebe_atendimento === false) {
+        toast.success(t("Atendimento continua pelo outro número."));
+        return id;
+      }
       try {
         await apiClient.post(`/api/v1/conversations/${id}/claim`, { expected_assignee: null });
         toast.success(t("Atendimento continua pelo outro número."));

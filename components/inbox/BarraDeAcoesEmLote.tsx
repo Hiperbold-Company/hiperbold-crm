@@ -33,6 +33,7 @@ import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useT } from "@/hooks/i18n/useT";
 import { ArrowRight, Archive, Check, EnvelopeSimple, Pause, Robot, X } from "@/lib/ui/icons";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
+import { quemPodeSerEscolhido } from "@/lib/team/recebe-atendimento";
 
 interface Props {
   /** Quantas conversas estão marcadas. Zero = a barra não existe. */
@@ -92,7 +93,7 @@ export function BarraDeAcoesEmLote({
   const [destino, setDestino] = useState("");
   const [motivo, setMotivo] = useState("");
   const membros = useAssignableMembers(transferirAberto);
-  const lista = membros.data ?? [];
+  const lista = quemPodeSerEscolhido(membros.data);
 
   if (quantidade === 0) return null;
 
