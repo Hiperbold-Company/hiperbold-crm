@@ -21,6 +21,8 @@ const PERIODO = { cycle: "mensal", current_period_end: "2026-11-01T03:00:00.000Z
 const excluir = vi.fn();
 const rpcs: string[] = [];
 let respostas: Record<string, unknown> = {};
+let erroDaRpc: { message: string } | null = null;
+const argumentos: Record<string, unknown>[] = [];
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -52,8 +54,10 @@ vi.mock("@/lib/supabase/admin", () => ({
         }),
       }),
     }),
-    rpc: async (nome: string) => {
+    rpc: async (nome: string, args: Record<string, unknown>) => {
       rpcs.push(nome);
+      argumentos.push(args);
+      if (erroDaRpc) return { data: null, error: erroDaRpc };
       return { data: respostas[nome] ?? null, error: null };
     },
   }),
@@ -71,6 +75,8 @@ beforeEach(() => {
   contrato = null;
   rpcs.length = 0;
   respostas = {};
+  erroDaRpc = null;
+  argumentos.length = 0;
   auditar.mockClear();
   diasConfigurados = "";
   org = { display_name: "Acme Ltda", slug: "acme-ltda", status: "suspended", suspended_at: new Date().toISOString() };
@@ -239,5 +245,47 @@ describe("situacaoDaExclusaoDaOrganizacao", () => {
     programacao = { origem: "automatica", estado: "cancelada", excluir_em: "2027-02-10T05:00:00.000Z" };
     r = await situacaoDaExclusaoDaOrganizacao({ organizationId: ORG });
     expect(r.ok && r.programada).toBeNull();
+  });
+});
+
+describe("programarExclusao com a assinatura valendo (migration 1325)", () => {
+  const amanha = () => new Date(Date.now() + 40 * DIA).toISOString().slice(0, 10);
+
+  it("pagou entre abrir e confirmar: o banco recusa, a ação diz o que mudou e nada se audita", async () => {
+    contrato = { status: "ativa", ...PERIODO };
+    erroDaRpc = { message: "exclusao_assinatura_valendo" };
+    const r = await programarExclusao({ organizationId: ORG, data: amanha() });
+    expect(r).toMatchObject({ ok: false, assinatura: "valendo" });
+    expect(argumentos.at(-1)).toMatchObject({ p_confirmar_assinatura_valendo: false });
+    expect(auditar).not.toHaveBeenCalled();
+  });
+
+  it("com a confirmação, manda o parâmetro ao banco e a auditoria registra", async () => {
+    contrato = { status: "ativa", ...PERIODO };
+    expect((await programarExclusao({ organizationId: ORG, data: amanha(), confirmarAssinaturaValendo: true })).ok).toBe(true);
+    expect(argumentos.at(-1)).toMatchObject({ p_confirmar_assinatura_valendo: true });
+    expect(auditar).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ assinatura_valendo: true }) }));
+  });
+
+  it("a assinatura terminou entre abrir e confirmar: recusa sem chamar o banco", async () => {
+    contrato = { status: "cancelada", ...PERIODO };
+    const r = await programarExclusao({ organizationId: ORG, data: amanha(), confirmarAssinaturaValendo: true });
+    expect(r).toMatchObject({ ok: false, assinatura: "terminada" });
+    expect(rpcs).not.toContain("fn_exclusao_programar");
+  });
+
+  it("exclusão já começada: diz que já começou", async () => {
+    erroDaRpc = { message: "exclusao_em_execucao" };
+    const r = await programarExclusao({ organizationId: ORG, data: amanha() });
+    expect(r).toEqual({ ok: false, error: "A exclusão desta empresa já começou e não pode mais ser cancelada." });
+  });
+
+  it("a situação diz se a assinatura está valendo", async () => {
+    for (const [status, esperado] of [["ativa", true], ["cancelada", false], ["suspensa", false]] as const) {
+      contrato = { status, ...PERIODO };
+      expect(await situacaoDaExclusaoDaOrganizacao({ organizationId: ORG }), status).toMatchObject({ assinaturaValendo: esperado });
+    }
+    contrato = null;
+    expect(await situacaoDaExclusaoDaOrganizacao({ organizationId: ORG })).toMatchObject({ assinaturaValendo: false });
   });
 });

@@ -8,11 +8,13 @@
 --   "Excluir agora" do admin da plataforma (p_forcar) segue passando.
 -- - Prazo dado com exclusão agendada: a automática sai na hora e volta com data e avisos novos; a manual vai para
 --   prazo + 31 dias. Com a exclusão já começada, dar prazo é recusado.
--- - Assinatura que sai de cancelada/suspensa: a manual programada sai na mesma transação. A programada com o contrato
---   valendo continua (decisão explícita do admin).
+-- - Assinatura que sai de cancelada/suspensa: a manual programada sai na mesma transação. A programada com a assinatura
+--   valendo pede confirmação própria (p_confirmar_assinatura_valendo) e fica, até a empresa cancelar e voltar a pagar.
 -- - Sem prazo (nulo) ou com prazo anterior ao fim da assinatura: igual a antes.
 --
--- Recria seis funções com a mesma assinatura e as mesmas permissões e cria duas. Não altera dado nenhum ao ser aplicada.
+-- Recria seis funções com as mesmas permissões e cria duas. fn_exclusao_programar ganha um parâmetro com padrão: o
+-- código que está no ar continua chamando com três, e só recebe a recusa quando a assinatura está valendo.
+-- Não altera dado nenhum ao ser aplicada.
 -- fn_exclusao_executar NÃO é recriada de propósito: recriá-la apagaria o statement_timeout posto pela 1270.
 
 -- ── 1. A data da exclusão manual, num lugar só ──
@@ -39,6 +41,14 @@ comment on function public.fn_exclusao_data_da_manual(uuid, timestamptz) is
 
 revoke execute on function public.fn_exclusao_data_da_manual(uuid, timestamptz) from public, anon, authenticated;
 grant execute on function public.fn_exclusao_data_da_manual(uuid, timestamptz) to service_role;
+
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'agent_worker') then
+    execute 'revoke execute on function public.fn_exclusao_data_da_manual(uuid, timestamptz) from agent_worker';
+  end if;
+end
+$$;
 
 -- ── 2. fn_exclusao_sincronizar ──
 create or replace function public.fn_exclusao_sincronizar(p_dias integer)
@@ -252,7 +262,8 @@ begin
     end if;
   end if;
   -- 1325: reforço do trigger de reativação. A manual programada com a assinatura já terminada guarda o fim dela; se o
-  -- contrato voltou, o cliente voltou a pagar. A programada com o contrato ativo tem o campo nulo e segue valendo.
+  -- contrato voltou, o cliente voltou a pagar. A programada com a assinatura valendo tem o campo nulo e vale
+  -- enquanto ela não for cancelada: se for e depois voltar, quem tira a programação é o trigger de reativação.
   if v_prog.origem = 'manual' and v_prog.fim_da_assinatura_em is not null and not exists (
     select 1 from public.billing_contracts bc
      where bc.organization_id = p_org and bc.status in ('cancelada', 'suspensa')
@@ -273,7 +284,14 @@ revoke execute on function public.fn_exclusao_pode_executar(uuid, boolean) from 
 grant execute on function public.fn_exclusao_pode_executar(uuid, boolean) to service_role;
 
 -- ── 4. fn_exclusao_programar ──
-create or replace function public.fn_exclusao_programar(p_org uuid, p_quando timestamptz, p_actor uuid)
+-- Assinatura nova: a de três argumentos sai, senão as duas ficariam ambíguas para quem chama.
+drop function if exists public.fn_exclusao_programar(uuid, timestamptz, uuid);
+create or replace function public.fn_exclusao_programar(
+  p_org uuid,
+  p_quando timestamptz,
+  p_actor uuid,
+  p_confirmar_assinatura_valendo boolean default false
+)
 returns jsonb
 language plpgsql
 volatile
@@ -297,6 +315,14 @@ begin
   -- 1325: o contrato é travado antes da linha (a mesma ordem de fn_exclusao_iniciar): um pagamento que está
   -- reativando agora termina antes e é visto aqui, ou espera e então remove esta programação.
   perform 1 from public.billing_contracts where organization_id = p_org for update;
+  -- Com o contrato travado, a resposta não muda até o fim da transação: quem pagou entre o admin abrir a tela e
+  -- confirmar é visto aqui. Organização sem contrato não tem assinatura valendo.
+  if not coalesce(p_confirmar_assinatura_valendo, false) and exists (
+    select 1 from public.billing_contracts
+     where organization_id = p_org and status not in ('cancelada', 'suspensa')
+  ) then
+    raise exception 'exclusao_assinatura_valendo' using errcode = '55000';
+  end if;
   v_quando := public.fn_exclusao_data_da_manual(p_org, p_quando);
   -- Com a assinatura já terminada, guarda o fim dela: é o que diz à guarda que esta manual não sobrevive à reativação.
   select coalesce(
@@ -335,11 +361,19 @@ begin
 end;
 $$;
 
-comment on function public.fn_exclusao_programar(uuid, timestamptz, uuid) is
-  '0959: o admin da plataforma programa (ou reprograma) a exclusão de QUALQUER organização para p_quando. Vira programação manual: a sincronização automática não a toca. "Excluir agora" é programar para agora e executar em seguida. 1325: devolve em excluir_em a data EFETIVA (fn_exclusao_data_da_manual: com prazo extra correndo, nunca antes de prazo + 31 dias).';
+comment on function public.fn_exclusao_programar(uuid, timestamptz, uuid, boolean) is
+  '0959: o admin da plataforma programa (ou reprograma) a exclusão de QUALQUER organização para p_quando. Vira programação manual: a sincronização automática não a toca. "Excluir agora" é programar para agora e executar em seguida. 1325: devolve em excluir_em a data EFETIVA (fn_exclusao_data_da_manual: com prazo extra correndo, nunca antes de prazo + 31 dias). Com o contrato fora de cancelada/suspensa, recusa (55000, exclusao_assinatura_valendo) salvo p_confirmar_assinatura_valendo = true. O parâmetro tem padrão, então a chamada nomeada de três argumentos continua resolvendo.';
 
-revoke execute on function public.fn_exclusao_programar(uuid, timestamptz, uuid) from public, anon, authenticated;
-grant execute on function public.fn_exclusao_programar(uuid, timestamptz, uuid) to service_role;
+revoke execute on function public.fn_exclusao_programar(uuid, timestamptz, uuid, boolean) from public, anon, authenticated;
+grant execute on function public.fn_exclusao_programar(uuid, timestamptz, uuid, boolean) to service_role;
+
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'agent_worker') then
+    execute 'revoke execute on function public.fn_exclusao_programar(uuid, timestamptz, uuid, boolean) from agent_worker';
+  end if;
+end
+$$;
 
 -- ── 5. Reativar tira a exclusão manual programada ──
 create or replace function public.fn_billing_contracts_barra_reativacao_em_exclusao()
@@ -348,6 +382,8 @@ language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
+declare
+  v_excluir_em timestamptz;
 begin
   if old.status in ('cancelada', 'suspensa')
      and new.status not in ('cancelada', 'suspensa')
@@ -359,18 +395,23 @@ begin
     raise exception 'billing_org_em_exclusao' using errcode = '55000';
   end if;
   -- 1325: voltou a pagar (ou foi reativada): a exclusão MANUAL programada sai junto, na mesma transação. A automática
-  -- sai pela sincronização, e a guarda já a recusa. A manual programada com o contrato ativo não passa por aqui.
+  -- sai pela sincronização, e a guarda já a recusa. Vale também para a manual que o admin programou com a assinatura
+  -- valendo, se depois disso a empresa cancelou e voltou. Só a auditoria é protegida: uma falha dela não derruba o
+  -- pagamento, mas uma falha do delete derruba, porque a exclusão não pode sobreviver a quem pagou.
   if old.status in ('cancelada', 'suspensa') and new.status not in ('cancelada', 'suspensa') then
-    with removida as (
-      delete from public.org_exclusoes_programadas
-       where organization_id = new.organization_id and origem = 'manual' and estado = 'programada'
-      returning organization_id, excluir_em
-    )
-    insert into public.api_audit_log (organization_id, action, resource_type, resource_id, bypassed_rls, metadata)
-    select r.organization_id, 'org.deletion_cancelled', 'organization', r.organization_id, true,
-           jsonb_build_object('origem', 'reativacao', 'programacao', 'manual', 'excluir_em_antes', r.excluir_em,
-                              'contrato_de', old.status, 'contrato_para', new.status)
-      from removida r;
+    delete from public.org_exclusoes_programadas
+     where organization_id = new.organization_id and origem = 'manual' and estado = 'programada'
+    returning excluir_em into v_excluir_em;
+    if found then
+      begin
+        insert into public.api_audit_log (organization_id, action, resource_type, resource_id, bypassed_rls, metadata)
+        values (new.organization_id, 'org.deletion_cancelled', 'organization', new.organization_id, true,
+                jsonb_build_object('origem', 'reativacao', 'programacao', 'manual', 'excluir_em_antes', v_excluir_em,
+                                   'contrato_de', old.status, 'contrato_para', new.status));
+      exception when others then
+        raise warning 'exclusao_reativacao_auditoria_falhou: organizacao=%, sqlerrm=%', new.organization_id, sqlerrm;
+      end;
+    end if;
   end if;
   return new;
 end;
@@ -505,14 +546,19 @@ begin
         where x.organization_id = new.organization_id and x.estado = 'executando'
      )
   then
-    insert into public.billing_trigger_alarmes (organization_id, gatilho, falha)
-    values (
-      new.organization_id,
-      'fn_billing_contracts_prazo_com_exclusao_em_andamento',
-      'A exclusão dos dados desta empresa já tinha começado quando ela ganhou prazo até '
-        || to_char(new.bloqueio_a_partir_de at time zone 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI')
-        || '. O banco não será apagado até lá; arquivos e conexões podem já ter saído. Depois do prazo, a exclusão continua.'
-    );
+    -- O aviso nunca derruba quem deu o prazo.
+    begin
+      insert into public.billing_trigger_alarmes (organization_id, gatilho, falha)
+      values (
+        new.organization_id,
+        'fn_billing_contracts_prazo_com_exclusao_em_andamento',
+        'A exclusão dos dados desta empresa já tinha começado quando ela ganhou prazo até '
+          || to_char(new.bloqueio_a_partir_de at time zone 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI')
+          || '. O banco não será apagado até lá; arquivos e conexões podem já ter saído. Depois do prazo, a exclusão continua.'
+      );
+    exception when others then
+      raise warning 'exclusao_prazo_alarme_falhou: organizacao=%, sqlerrm=%', new.organization_id, sqlerrm;
+    end;
   end if;
   return new;
 end;
@@ -523,8 +569,9 @@ comment on function public.fn_billing_contracts_prazo_com_exclusao_em_andamento(
 
 revoke execute on function public.fn_billing_contracts_prazo_com_exclusao_em_andamento() from public, anon, authenticated;
 
-drop trigger if exists trg_billing_contracts_prazo_com_exclusao_em_andamento on public.billing_contracts;
-create trigger trg_billing_contracts_prazo_com_exclusao_em_andamento
+-- create or replace, e não drop + create: se a trava não vier a tempo, o gatilho que já existe fica como estava.
+set local lock_timeout = '3s';
+create or replace trigger trg_billing_contracts_prazo_com_exclusao_em_andamento
   after update of bloqueio_a_partir_de on public.billing_contracts
   for each row execute function public.fn_billing_contracts_prazo_com_exclusao_em_andamento();
 
@@ -580,6 +627,6 @@ revoke execute on function public.fn_exclusao_candidatas() from public, anon, au
 grant execute on function public.fn_exclusao_candidatas() to service_role;
 
 comment on column public.org_exclusoes_programadas.fim_da_assinatura_em is
-  '0959: o instante em que o contrato entrou em cancelada/suspensa (último evento de estado em billing_contract_eventos; sem evento, updated_at do contrato). 1325: na automática, quando houve prazo extra depois disso, é o fim do prazo; na manual, vem preenchido se ela foi programada com a assinatura já terminada (e então não sobrevive à reativação) e nulo se o contrato estava valendo.';
+  '0959: o instante em que o contrato entrou em cancelada/suspensa (último evento de estado em billing_contract_eventos; sem evento, updated_at do contrato). 1325: na automática, quando houve prazo extra depois disso, é o fim do prazo; na manual, vem preenchido se ela foi programada com a assinatura já terminada (e então não sobrevive à reativação) e nulo se a assinatura estava valendo (se a empresa cancelar e depois voltar a pagar, essa também sai).';
 
 notify pgrst, 'reload schema';

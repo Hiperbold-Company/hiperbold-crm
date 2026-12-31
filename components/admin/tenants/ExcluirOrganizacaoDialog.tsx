@@ -11,6 +11,7 @@ import {
   type SituacaoDaExclusaoDaOrganizacao,
 } from "@/app/actions/admin/exclusoes";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -29,7 +30,7 @@ import { useReguaDaExclusao } from "./useReguaDaExclusao";
  * "Excluir organização" do painel de tenants (`/admin/tenants`). Só se chega aqui com o tenant SUSPENSO.
  *
  * Não reinventa a exclusão: programar, cancelar e excluir agora são as ações da tela Sistema › Exclusões
- * (migration 0959). A frase de erro vem pronta da ação e vai direto ao toast. "Excluir agora" só habilita o
+ * (migration 0959). A frase de erro vem pronta da ação; `t()` traduz as que estão no dicionário. "Excluir agora" só habilita o
  * botão com o slug IGUAL ao da organização; a ação confere de novo no servidor, e lá exige a suspensão.
  *
  * Hiperbold: no meio da régua de cobrança própria (contrato atrasada ou suspensa) "Programar" e "Excluir agora"
@@ -87,6 +88,7 @@ function Conteudo({
   const [erroDeLeitura, setErroDeLeitura] = useState<string | null>(null);
   const [dia, setDia] = useState("");
   const [slug, setSlug] = useState("");
+  const [confirmaValendo, setConfirmaValendo] = useState(false);
   const { motivo: motivoDaRegua } = useReguaDaExclusao(organizacao.id, true);
   const bloqueadaPelaRegua = motivoDaRegua !== null;
 
@@ -96,6 +98,7 @@ function Conteudo({
       setErroDeLeitura(null);
       setSituacao(r);
       setDia(r.dataPadrao);
+      setConfirmaValendo(false);
     });
   }
 
@@ -104,23 +107,35 @@ function Conteudo({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- lê a situação uma vez por abertura
   }, [organizacao.id]);
 
-  async function executar<R extends { ok: true }>(
-    acao: () => Promise<R | { ok: false; error: string }>,
-    sucesso: (r: R) => void,
+  async function executar<R extends { ok: true } | { ok: false; error: string }>(
+    acao: () => Promise<R>,
+    sucesso: (r: Extract<R, { ok: true }>) => void,
+    recusa?: (r: Extract<R, { ok: false }>) => void,
   ) {
     setPendente(true);
     try {
       const r = await acao();
-      if (!r.ok) return void toast.error(r.error);
-      sucesso(r);
+      if (!r.ok) {
+        toast.error(t(r.error));
+        return void recusa?.(r as Extract<R, { ok: false }>);
+      }
+      sucesso(r as Extract<R, { ok: true }>);
     } finally {
       setPendente(false);
     }
   }
 
+  const programada = situacao?.programada ?? null;
+  const assinaturaValendo = situacao?.assinaturaValendo ?? false;
+
   function programar() {
     void executar(
-      () => programarExclusao({ organizationId: organizacao.id, data: dia }),
+      () =>
+        programarExclusao({
+          organizationId: organizacao.id,
+          data: dia,
+          confirmarAssinaturaValendo: assinaturaValendo && confirmaValendo,
+        }),
       (r) => {
         toast.success(
           r.adiadaPeloPrazo
@@ -128,6 +143,10 @@ function Conteudo({
             : t("Exclusão programada."),
         );
         carregar();
+      },
+      // A assinatura mudou entre abrir e confirmar: mostra a situação nova.
+      (r) => {
+        if (r.assinatura) carregar();
       },
     );
   }
@@ -156,7 +175,6 @@ function Conteudo({
   }
 
   const confere = slug === organizacao.slug;
-  const programada = situacao?.programada ?? null;
   // Prazo extra correndo: antes desta data nenhuma exclusão programada vale (o banco adia).
   const adiadaPara = situacao?.primeiraDataPeloPrazo && dia < situacao.primeiraDataPeloPrazo ? situacao.primeiraDataPeloPrazo : null;
 
@@ -213,6 +231,23 @@ function Conteudo({
             "Os dados ficam guardados até a data escolhida e a organização é excluída sozinha nesse dia. Você pode cancelar antes.",
           )}
         </p>
+        {assinaturaValendo && (
+          <div
+            className="space-y-2 rounded-md border border-warning bg-warning-bg px-3 py-2 text-sm text-warning-fg"
+            data-testid="assinatura-valendo"
+          >
+            <p>{t("A assinatura desta empresa está em dia.")}</p>
+            <label className="flex items-start gap-2">
+              <Checkbox
+                className="mt-0.5"
+                checked={confirmaValendo}
+                onChange={(e) => setConfirmaValendo(e.target.checked)}
+                data-testid="confirmar-assinatura-valendo"
+              />
+              <span>{t("Quero programar a exclusão mesmo assim.")}</span>
+            </label>
+          </div>
+        )}
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-1">
             <Label htmlFor="excluir-org-data">{t("Excluir em")}</Label>
@@ -226,7 +261,7 @@ function Conteudo({
           </div>
           <Button
             variant="outline"
-            disabled={pendente || !situacao || !dia || bloqueadaPelaRegua}
+            disabled={pendente || !situacao || !dia || bloqueadaPelaRegua || (assinaturaValendo && !confirmaValendo)}
             onClick={programar}
             data-testid="programar-exclusao-da-organizacao"
           >

@@ -40,6 +40,10 @@ const ORG = {
   corridaPago3: U(21),
   corridaSinc: U(22),
   saiPorPrazo: U(23),
+  pagouAntes: U(24),
+  cancelouEVoltou: U(25),
+  semAuditoria: U(26),
+  semAlarme: U(27),
 } as const;
 const ADMIN = U(99);
 
@@ -73,8 +77,11 @@ const vencerAvisada = (org: string) =>
           set excluir_em = now() - interval '1 hour', aviso_30_dias_em = now() - interval '30 days', aviso_7_dias_em = now() - interval '7 days'
         where organization_id = '${org}';`);
 
-const programar = (org: string, expr: string) =>
-  um(`select public.fn_exclusao_programar('${org}', ${expr}, '${ADMIN}') ->> 'excluir_em';`);
+const programar = (org: string, expr: string, confirmar = false) =>
+  um(`select public.fn_exclusao_programar('${org}', ${expr}, '${ADMIN}', ${confirmar}) ->> 'excluir_em';`);
+/** A chamada do código que está no ar antes do deploy: três parâmetros nomeados. */
+const programarAntigo = (org: string) =>
+  `select public.fn_exclusao_programar(p_org => '${org}', p_quando => now() + interval '5 days', p_actor => '${ADMIN}');`;
 const situacao = (org: string, status: string) =>
   sql(`update public.billing_contracts set status = '${status}' where organization_id = '${org}';`);
 const auditoria = (org: string, acao: string, origem: string) =>
@@ -319,7 +326,7 @@ describe("a exclusão manual respeita o prazo", () => {
     prazo(ORG.manualAntiga, "null");
     sql(`select public.fn_billing_dar_carencia(id, 15) from public.billing_contracts where organization_id = '${ORG.manualAntiga}';`);
     situacao(ORG.manualAtrasada, "atrasada");
-    programar(ORG.manualAtrasada, "now() + interval '3 days'");
+    programar(ORG.manualAtrasada, "now() + interval '3 days'", true);
     prazo(ORG.manualAtrasada, "now() + interval '10 days'");
     sql(`update public.org_exclusoes_programadas set aviso_7_dias_em = now()
           where organization_id in ('${ORG.manualAntiga}', '${ORG.manualAtrasada}');`);
@@ -338,7 +345,7 @@ describe("a exclusão manual respeita o prazo", () => {
 
   it("contrato ativo: a carência não mexe na exclusão manual", () => {
     situacao(ORG.ativa, "ativa");
-    programar(ORG.ativa, "now() - interval '1 hour'");
+    programar(ORG.ativa, "now() - interval '1 hour'", true);
     darPrazo(ORG.ativa, "now() + interval '20 days'");
     expect(um(`select public.fn_exclusao_pode_executar('${ORG.ativa}', false);`)).toBe("ok");
   });
@@ -389,10 +396,94 @@ describe("a exclusão manual não sobrevive ao pagamento", () => {
 
   it("manual programada com o contrato JÁ ativo: executa como hoje", () => {
     situacao(ORG.manualDeAtiva, "ativa");
-    programar(ORG.manualDeAtiva, "now() - interval '1 hour'");
+    programar(ORG.manualDeAtiva, "now() - interval '1 hour'", true);
     expect(iniciar(ORG.manualDeAtiva)).toBe("ok");
     expect(executar(ORG.manualDeAtiva)).toBeNull();
     expect(existe(ORG.manualDeAtiva)).toBe(false);
+  });
+});
+
+describe("programar com a assinatura valendo", () => {
+  it("recusa sem a confirmação (também na chamada antiga, de três parâmetros), e com ela aceita", () => {
+    for (const status of ["ativa", "atrasada", "avaliacao"]) {
+      situacao(ORG.cancelouEVoltou, status);
+      expect(erroDe(programarAntigo(ORG.cancelouEVoltou)), status).toMatch(/exclusao_assinatura_valendo/);
+    }
+    expect(estado(ORG.cancelouEVoltou)).not.toBe("SEM"); // segue a automática de quando estava suspensa
+    expect(um(`select origem from public.org_exclusoes_programadas where organization_id = '${ORG.cancelouEVoltou}';`)).toBe("automatica");
+    situacao(ORG.cancelouEVoltou, "ativa");
+    programar(ORG.cancelouEVoltou, "now() + interval '40 days'", true);
+    expect(um(`select origem from public.org_exclusoes_programadas where organization_id = '${ORG.cancelouEVoltou}';`)).toBe("manual");
+  });
+
+  it("essa programação também sai se a empresa cancelar e depois voltar a pagar", () => {
+    situacao(ORG.cancelouEVoltou, "cancelada");
+    expect(estado(ORG.cancelouEVoltou)).toBe("programada");
+    situacao(ORG.cancelouEVoltou, "ativa");
+    expect(estado(ORG.cancelouEVoltou)).toBe("SEM");
+  });
+
+  it("assinatura terminada: a chamada antiga continua funcionando, e só existe uma assinatura da função", () => {
+    expect(erroDe(programarAntigo(ORG.semAlarme))).toBeNull();
+    expect(um(`select count(*) from pg_proc where proname = 'fn_exclusao_programar';`)).toBe("1");
+  });
+
+  it("a empresa paga entre o admin abrir a tela e confirmar: recusa; contraprova, a função antiga aceitava", async () => {
+    const pagar = `update public.billing_contracts set status = 'ativa' where organization_id = '${ORG.pagouAntes}';`;
+    const antiga = sql(`
+      begin;
+      drop function public.fn_exclusao_programar(uuid, timestamptz, uuid, boolean);
+      ${corpoAntigo("fn_exclusao_programar")}
+      ${pagar}
+      ${programarAntigo(ORG.pagouAntes)}
+      select 'antiga=' || origem from public.org_exclusoes_programadas where organization_id = '${ORG.pagouAntes}';
+      rollback;
+    `);
+    expect(antiga).toContain("antiga=manual");
+    const r = await corrida(pagar, programarAntigo(ORG.pagouAntes));
+    expect(r.a.erro).toBe("");
+    expect(r.esperou).toBe(true);
+    expect(r.b.erro).toMatch(/exclusao_assinatura_valendo/);
+    expect(um(`select count(*) from public.org_exclusoes_programadas where organization_id = '${ORG.pagouAntes}' and origem = 'manual';`)).toBe("0");
+  });
+});
+
+describe("falha de registro não derruba o pagamento nem o prazo", () => {
+  /** Um gatilho que recusa todo insert na tabela, só dentro da transação do teste. */
+  const quebrar = (tabela: string) => `
+    create function public.tmp_i1325_recusa() returns trigger language plpgsql as $f$ begin raise exception 'registro_quebrado'; end $f$;
+    create trigger tmp_i1325_recusa before insert on public.${tabela} for each row execute function public.tmp_i1325_recusa();`;
+  const consertar = (tabela: string) => `drop trigger tmp_i1325_recusa on public.${tabela}; drop function public.tmp_i1325_recusa();`;
+
+  it("auditoria falhando: o pagamento passa e a exclusão manual sai mesmo assim", () => {
+    programar(ORG.semAuditoria, "now() + interval '40 days'");
+    sql(`begin; ${quebrar("api_audit_log")}
+         update public.billing_contracts set status = 'ativa' where organization_id = '${ORG.semAuditoria}';
+         ${consertar("api_audit_log")} commit;`);
+    expect(um(`select status from public.billing_contracts where organization_id = '${ORG.semAuditoria}';`)).toBe("ativa");
+    expect(estado(ORG.semAuditoria)).toBe("SEM");
+    expect(auditoria(ORG.semAuditoria, "org.deletion_cancelled", "reativacao")).toBe("0");
+  });
+
+  it("a remoção falhando derruba o pagamento: a exclusão não sobrevive calada a quem pagou", () => {
+    situacao(ORG.semAuditoria, "cancelada");
+    programar(ORG.semAuditoria, "now() + interval '40 days'");
+    expect(
+      erroDe(`begin;
+        create function public.tmp_i1325_recusa() returns trigger language plpgsql as $f$ begin raise exception 'registro_quebrado'; end $f$;
+        create trigger tmp_i1325_recusa before delete on public.org_exclusoes_programadas for each row execute function public.tmp_i1325_recusa();
+        update public.billing_contracts set status = 'ativa' where organization_id = '${ORG.semAuditoria}'; commit;`),
+    ).toMatch(/registro_quebrado/);
+    expect(um(`select status from public.billing_contracts where organization_id = '${ORG.semAuditoria}';`)).toBe("cancelada");
+  });
+
+  it("aviso falhando: o prazo dado com a exclusão em andamento é gravado mesmo assim", () => {
+    sql(`update public.org_exclusoes_programadas set estado = 'executando' where organization_id = '${ORG.semAlarme}';`);
+    sql(`begin; ${quebrar("billing_trigger_alarmes")}
+         update public.billing_contracts set bloqueio_a_partir_de = now() + interval '5 days' where organization_id = '${ORG.semAlarme}';
+         ${consertar("billing_trigger_alarmes")} commit;`);
+    expect(um(`select (bloqueio_a_partir_de > now())::text from public.billing_contracts where organization_id = '${ORG.semAlarme}';`)).toBe("true");
+    expect(um(`select count(*) from public.billing_trigger_alarmes where organization_id = '${ORG.semAlarme}';`)).toBe("0");
   });
 });
 
@@ -407,6 +498,7 @@ describe("auditoria e contagem do prazo na automática", () => {
 
   it("a sincronização conta quem saiu por prazo separado de quem reativou", () => {
     expect(estado(ORG.saiPorPrazo)).toBe("programada");
+    sincronizar(); // zera o que os casos anteriores reativaram
     prazo(ORG.saiPorPrazo, "now() + interval '5 days'");
     const r = JSON.parse(um(`select public.fn_exclusao_sincronizar(90);`)) as Record<string, number>;
     expect(r).toMatchObject({ canceladas_por_prazo: 1, canceladas_por_reativacao: 0 });
@@ -495,13 +587,20 @@ describe("permissões das funções recriadas", () => {
       "fn_exclusao_sincronizar(integer)",
       "fn_exclusao_pode_executar(uuid, boolean)",
       "fn_billing_estender_carencia(uuid, timestamptz, uuid)",
-      "fn_exclusao_programar(uuid, timestamptz, uuid)",
+      "fn_exclusao_programar(uuid, timestamptz, uuid, boolean)",
       "fn_exclusao_data_da_manual(uuid, timestamptz)",
     ]) {
       const acl = (papel: string) => um(`select has_function_privilege('${papel}', 'public.${f}', 'execute')::text;`);
       expect([acl("anon"), acl("authenticated"), acl("service_role")]).toEqual(["false", "false", "true"]);
       expect(um(`select (prosecdef and 'search_path=public, pg_temp' = any(proconfig))::text from pg_proc where oid = 'public.${f}'::regprocedure;`)).toBe("true");
     }
+  });
+
+  it("agent_worker, quando existe, não executa a data da manual nem o programar", () => {
+    expect(
+      um(`select coalesce(bool_or(has_function_privilege(r.oid, f.oid, 'execute')), false)::text
+            from pg_roles r, pg_proc f where r.rolname = 'agent_worker' and f.proname in ('fn_exclusao_data_da_manual', 'fn_exclusao_programar');`),
+    ).toBe("false");
   });
 
   it("as funções de gatilho não são executáveis por anon nem authenticated", () => {

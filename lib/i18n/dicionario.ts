@@ -28709,6 +28709,35 @@ export const DICIONARIO: Traducoes = {
     es: "Plazo extra con la eliminación de los datos ya iniciada",
     en: "Extra time granted after data deletion had already started",
   },
+  "Pagou com a exclusão dos dados em andamento": {
+    es: "Pagó con la eliminación de los datos en curso",
+    en: "Paid while the data deletion was in progress",
+  },
+  "Aqui também aparecem os avisos de empresas que ganharam prazo ou pagaram com a exclusão dos dados já começada.": {
+    es: "Aquí también aparecen los avisos de empresas que recibieron un plazo o pagaron con la eliminación de los datos ya iniciada.",
+    en: "This page also lists companies that were given extra time or paid after their data deletion had already started.",
+  },
+  "A assinatura desta empresa está em dia.": {
+    es: "La suscripción de esta empresa está al día.",
+    en: "This company's subscription is up to date.",
+  },
+  "A assinatura desta empresa está em dia. Confirme que quer programar a exclusão mesmo assim.": {
+    es: "La suscripción de esta empresa está al día. Confirma que quieres programar la eliminación de todos modos.",
+    en: "This company's subscription is up to date. Confirm that you want to schedule the deletion anyway.",
+  },
+  "A situação da assinatura desta empresa mudou. Confira antes de programar a exclusão.": {
+    es: "La situación de la suscripción de esta empresa cambió. Revísala antes de programar la eliminación.",
+    en: "This company's subscription status has changed. Check it before scheduling the deletion.",
+  },
+  "Quero programar a exclusão mesmo assim.": {
+    es: "Quiero programar la eliminación de todos modos.",
+    en: "I want to schedule the deletion anyway.",
+  },
+  "Programar mesmo assim": { es: "Programar de todos modos", en: "Schedule anyway" },
+  "Os dados dela serão excluídos na data escolhida, mesmo com a assinatura em dia. Quer programar a exclusão?": {
+    es: "Sus datos se eliminarán en la fecha elegida, aunque la suscripción esté al día. ¿Quieres programar la eliminación?",
+    en: "Its data will be deleted on the chosen date even though the subscription is up to date. Do you want to schedule the deletion?",
+  },
   "Data escolhida por você.": { es: "Fecha elegida por ti." },
   "Apaga na hora os contatos, negócios, conversas, mídias, conexões e as contas de usuário que pertencem só a esta organização. Os registros fiscais ficam arquivados por 5 anos e a auditoria é mantida. Não tem volta.":
     {

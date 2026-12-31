@@ -1,0 +1,100 @@
+/**
+ * O pagamento recusado porque a exclusão dos dados já começou (`billing_org_em_exclusao`) vira aviso em
+ * `billing_trigger_alarmes`, gravado fora da transação desfeita, pelos dois gateways. O banco é o limite do teste.
+ */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const h = vi.hoisted(() => ({ admin: null as unknown }));
+vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => h.admin }));
+vi.mock("@/lib/env", async (original) => {
+  const real = await original<{ env: object }>();
+  return { ...real, env: { ...real.env, STRIPE_PLANOS_WEBHOOK_SECRET: "whsec_teste", STRIPE_PLANOS_SECRET_KEY: "sk_test_teste" } };
+});
+vi.mock("@/lib/billing/stripe/config", async (original) => ({
+  ...(await original<object>()),
+  modoDaStripePlanos: () => "teste",
+}));
+// Só a leitura na Stripe é trocada: a chamada ao banco e o tratamento do erro são os da rota.
+vi.mock("@/lib/billing/stripe/webhook", async (original) => ({
+  ...(await original<object>()),
+  eventoVerificado: () => ({ id: "evt_1", tipo: "invoice.paid", livemode: false, objeto: {} }),
+  processarEventoStripe: (deps: { aplicar: (...a: unknown[]) => Promise<unknown> }) =>
+    deps.aplicar("evt_1", "invoice.paid", "teste", { customer: "cus_1" }),
+}));
+
+import { POST } from "@/app/api/v1/webhooks/stripe-planos/route";
+import { criarDbEventosAsaasSobre } from "@/lib/billing/asaas/processar-eventos";
+
+const ORG = "11111111-2222-4333-8444-555555555555";
+let avisos: Record<string, unknown>[];
+let filtros: Record<string, unknown>;
+
+function banco(o: { rpc: unknown; evento?: unknown; avisoFalha?: boolean }) {
+  return {
+    rpc: async () => o.rpc,
+    from: (tabela: string) => {
+      const consulta = {
+        select: () => consulta,
+        eq: (coluna: string, valor: unknown) => {
+          filtros[`${tabela}.${coluna}`] = valor;
+          return consulta;
+        },
+        maybeSingle: async () =>
+          tabela === "asaas_webhook_events" ? { data: o.evento, error: null } : { data: { organization_id: ORG }, error: null },
+        insert: async (linha: Record<string, unknown>) => {
+          if (o.avisoFalha) throw new Error("banco fora");
+          avisos.push(linha);
+          return { error: null };
+        },
+      };
+      return consulta;
+    },
+  } as unknown as SupabaseClient;
+}
+
+beforeEach(() => {
+  avisos = [];
+  filtros = {};
+});
+
+describe("Asaas", () => {
+  const fechadoComErro = { data: { resultado: "erro", organization_id: null, alarme: null }, error: null };
+
+  it("recusado por exclusão: avisa a organização do cliente confirmado, e o desfecho do evento não muda", async () => {
+    const db = criarDbEventosAsaasSobre(banco({ rpc: fechadoComErro, evento: { erro_codigo: "billing_org_em_exclusao", ambiente: "producao" } }));
+    const r = await db.aplicarEvento("ev-1", "lease", { customer: "cus_9" });
+    expect(r).toEqual({ data: { resultado: "erro", organizationId: null, alarme: null }, error: null });
+    expect(avisos).toEqual([expect.objectContaining({ organization_id: ORG, gatilho: "pagamento_com_exclusao_em_andamento" })]);
+    expect(filtros).toMatchObject({ "billing_customers.asaas_customer_id": "cus_9", "billing_customers.ambiente": "producao" });
+  });
+
+  it("outro erro não avisa, e falha do aviso não muda o desfecho", async () => {
+    const outro = criarDbEventosAsaasSobre(banco({ rpc: fechadoComErro, evento: { erro_codigo: "billing_outro", ambiente: "producao" } }));
+    await outro.aplicarEvento("ev-2", "lease", { customer: "cus_9" });
+    expect(avisos).toEqual([]);
+    const quebrado = criarDbEventosAsaasSobre(
+      banco({ rpc: fechadoComErro, evento: { erro_codigo: "billing_org_em_exclusao", ambiente: "producao" }, avisoFalha: true }),
+    );
+    expect((await quebrado.aplicarEvento("ev-3", "lease", { customer: "cus_9" })).data?.resultado).toBe("erro");
+  });
+});
+
+describe("Stripe", () => {
+  const chamar = () => POST(new NextRequest("http://localhost/api/v1/webhooks/stripe-planos", { method: "POST", body: "{}" }));
+
+  it("recusado por exclusão: avisa e segue respondendo 500, para a Stripe reentregar", async () => {
+    h.admin = banco({ rpc: { data: null, error: { code: "55000", message: "billing_org_em_exclusao" } } });
+    expect((await chamar()).status).toBe(500);
+    expect(avisos).toEqual([expect.objectContaining({ organization_id: ORG, gatilho: "pagamento_com_exclusao_em_andamento" })]);
+    expect(filtros).toMatchObject({ "billing_stripe_clientes.stripe_customer_id": "cus_1", "billing_stripe_clientes.modo": "teste" });
+  });
+
+  it("outro erro: 500 sem aviso", async () => {
+    h.admin = banco({ rpc: { data: null, error: { code: "XX000", message: "outro" } } });
+    expect((await chamar()).status).toBe(500);
+    expect(avisos).toEqual([]);
+  });
+});

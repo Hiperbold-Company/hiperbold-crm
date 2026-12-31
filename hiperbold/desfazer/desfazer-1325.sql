@@ -137,6 +137,7 @@ comment on function public.fn_billing_contracts_barra_reativacao_em_exclusao() i
 
 revoke execute on function public.fn_billing_contracts_barra_reativacao_em_exclusao() from public, anon, authenticated;
 
+drop function if exists public.fn_exclusao_programar(uuid, timestamptz, uuid, boolean);
 create or replace function public.fn_exclusao_programar(p_org uuid, p_quando timestamptz, p_actor uuid)
 returns jsonb
 language plpgsql

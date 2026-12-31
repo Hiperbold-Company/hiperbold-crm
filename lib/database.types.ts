@@ -19403,7 +19403,7 @@ export type Database = {
       fn_exclusao_iniciar: { Args: { p_forcar?: boolean; p_org: string }; Returns: string };
       fn_exclusao_pode_executar: { Args: { p_forcar?: boolean; p_org: string }; Returns: string };
       fn_exclusao_programar: {
-        Args: { p_actor: string; p_org: string; p_quando: string };
+        Args: { p_actor: string; p_confirmar_assinatura_valendo?: boolean; p_org: string; p_quando: string };
         Returns: Json;
       };
       fn_exclusao_sincronizar: { Args: { p_dias: number }; Returns: Json };

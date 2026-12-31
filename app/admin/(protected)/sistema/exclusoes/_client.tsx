@@ -211,15 +211,23 @@ export function FormularioDeProgramar({ organizacoes }: { organizacoes: Organiza
   const tagDoIdioma = useTagDeIdioma();
   const [org, setOrg] = useState("");
   const [dia, setDia] = useState("");
+  const [confirmando, setConfirmando] = useState(false);
 
   if (organizacoes.length === 0) {
     return <p className="text-sm text-text-muted">{t("Todas as organizações já estão programadas.")}</p>;
   }
 
-  function programar() {
+  function programar(confirmarAssinaturaValendo: boolean) {
     iniciar(async () => {
-      const r = await programarExclusao({ organizationId: org, data: dia });
-      if (!r.ok) return void toast.error(r.error);
+      const r = await programarExclusao({ organizationId: org, data: dia, confirmarAssinaturaValendo });
+      if (!r.ok) {
+        // Assinatura em dia: abre a confirmação própria. Qualquer outra recusa fecha e diz o motivo.
+        const pedeConfirmacao = r.assinatura === "valendo";
+        setConfirmando(pedeConfirmacao);
+        if (!pedeConfirmacao) toast.error(t(r.error));
+        return;
+      }
+      setConfirmando(false);
       toast.success(
         r.adiadaPeloPrazo
           ? t("Esta empresa tem prazo extra: a exclusão ficou para {data}.").replace(
@@ -256,9 +264,30 @@ export function FormularioDeProgramar({ organizacoes }: { organizacoes: Organiza
         <span className="block font-medium">{t("Excluir em")}</span>
         <Input type="date" value={dia} onChange={(e) => setDia(e.target.value)} data-testid="programar-exclusao-data" />
       </label>
-      <Button disabled={pendente || !org || !dia} onClick={programar} data-testid="programar-exclusao">
+      <Button disabled={pendente || !org || !dia} onClick={() => programar(false)} data-testid="programar-exclusao">
         {t("Programar exclusão")}
       </Button>
+      <AlertDialog open={confirmando} onOpenChange={(aberto) => !aberto && setConfirmando(false)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("A assinatura desta empresa está em dia.")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("Os dados dela serão excluídos na data escolhida, mesmo com a assinatura em dia. Quer programar a exclusão?")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pendente}>{t("Voltar")}</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              disabled={pendente}
+              onClick={() => programar(true)}
+              data-testid="confirmar-programar-com-assinatura-valendo"
+            >
+              {t("Programar mesmo assim")}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
