@@ -137,15 +137,15 @@ export async function listarExclusoes(): Promise<
 export interface SituacaoDaExclusaoDaOrganizacao {
   /** A exclusão programada que está valendo (a cancelada não conta), ou `null`. */
   programada: { excluirEm: string; origem: "automatica" | "manual" } | null;
-  /** Dia civil `aaaa-mm-dd` sugerido: suspensão + dias de guarda da instalação, nunca antes de amanhã. */
+  /** Dia civil `aaaa-mm-dd` sugerido: suspensão (ou fim do prazo extra) + dias de guarda, nunca antes de amanhã. */
   dataPadrao: string;
   diasDeGuarda: number;
 }
 
 /**
  * O que o modal "Excluir organização" do painel de tenants precisa saber: se já há exclusão programada e qual
- * data a regra existente sugere (a mesma contagem de `fn_exclusao_sincronizar`: início do estado + dias de guarda
- * da instalação, 90 por padrão). Só leitura; mesmo gate das demais ações.
+ * data a regra existente sugere (a mesma contagem de `fn_exclusao_sincronizar`: início do estado, ou o fim do prazo
+ * extra se for mais tarde, + dias de guarda da instalação, 90 por padrão). Só leitura; mesmo gate das demais ações.
  */
 export async function situacaoDaExclusaoDaOrganizacao(input: {
   organizationId: string;
@@ -177,7 +177,20 @@ export async function situacaoDaExclusaoDaOrganizacao(input: {
     const inicio = (org as { suspended_at: string | null }).suspended_at
       ? new Date((org as { suspended_at: string }).suspended_at)
       : new Date();
-    const sugerida = diaCivil(new Date(inicio.getTime() + diasDeGuarda * 86_400_000));
+
+    // Prazo extra (migration 1325): os dias de guarda contam do maior entre a suspensão e o fim do prazo.
+    const { data: linhaContrato, error: erroContrato } = await admin
+      .from("billing_contracts")
+      .select("status, bloqueio_a_partir_de")
+      .eq("organization_id", parsed.data.organizationId)
+      .maybeSingle();
+    if (erroContrato) throw new Error(`billing_contracts: ${erroContrato.message}`);
+    const contrato = linhaContrato as { status: string; bloqueio_a_partir_de: string | null } | null;
+    const fimDoPrazo =
+      contrato?.bloqueio_a_partir_de && (contrato.status === "cancelada" || contrato.status === "suspensa")
+        ? Date.parse(contrato.bloqueio_a_partir_de)
+        : 0;
+    const sugerida = diaCivil(new Date(Math.max(inicio.getTime(), fimDoPrazo) + diasDeGuarda * 86_400_000));
     const amanha = diaCivil(new Date(Date.now() + 86_400_000));
     return {
       ok: true,

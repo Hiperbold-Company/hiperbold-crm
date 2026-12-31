@@ -10,7 +10,13 @@ let org: Org | null;
 let programacao: { origem: string; estado: string; excluir_em: string } | null;
 let diasConfigurados = "";
 /** Hiperbold: o contrato da régua de cobrança própria (`billing_contracts`); `null` = sem contrato. */
-let contrato: { status: string; cycle: string; current_period_end: string; billing_plans: null } | null;
+let contrato: {
+  status: string;
+  cycle: string;
+  current_period_end: string;
+  billing_plans: null;
+  bloqueio_a_partir_de?: string | null;
+} | null;
 const PERIODO = { cycle: "mensal", current_period_end: "2026-11-01T03:00:00.000Z", billing_plans: null };
 const excluir = vi.fn();
 const rpcs: string[] = [];
@@ -158,6 +164,23 @@ describe("situacaoDaExclusaoDaOrganizacao", () => {
     const esperado = new Date(suspensaEm.getTime() + 90 * DIA);
     expect([dia(new Date(esperado.getTime() - DIA)), dia(esperado)]).toContain(r.dataPadrao);
     expect(r.programada).toBeNull();
+  });
+
+  it("prazo extra depois da suspensão: os 90 dias contam do fim do prazo", async () => {
+    org = { ...org!, suspended_at: "2027-01-01T12:00:00.000Z" };
+    contrato = { status: "suspensa", ...PERIODO, bloqueio_a_partir_de: "2099-02-01T02:59:59.000Z" }; // 31/01 23:59:59 em SP
+    const r = await situacaoDaExclusaoDaOrganizacao({ organizationId: ORG });
+    expect(r.ok && r.dataPadrao).toBe("2099-05-01");
+  });
+
+  it("prazo já vencido antes da suspensão, ou contrato ativo: vale a suspensão", async () => {
+    org = { ...org!, suspended_at: "2099-01-01T12:00:00.000Z" };
+    contrato = { status: "cancelada", ...PERIODO, bloqueio_a_partir_de: "2098-12-01T12:00:00.000Z" };
+    let r = await situacaoDaExclusaoDaOrganizacao({ organizationId: ORG });
+    expect(r.ok && r.dataPadrao).toBe("2099-04-01");
+    contrato = { status: "ativa", ...PERIODO, bloqueio_a_partir_de: "2099-06-01T12:00:00.000Z" };
+    r = await situacaoDaExclusaoDaOrganizacao({ organizationId: ORG });
+    expect(r.ok && r.dataPadrao).toBe("2099-04-01");
   });
 
   it("respeita os dias de guarda configurados na instalação", async () => {

@@ -15,7 +15,7 @@
  *   arquivos do Storage -> conexões no provedor (melhor esforço) -> `fn_exclusao_executar` (a guarda de verdade,
  *   no banco, numa transação) -> recibo ao operador. Se o Storage falha, a organização NÃO é excluída nessa
  *   rodada. Nunca apaga nada que não seja da organização devida: o banco recusa organização não programada,
- *   cancelada, ainda no prazo ou (a automática) reativada.
+ *   cancelada, ainda no prazo, com prazo extra correndo (migration 1325) ou (a automática) reativada.
  *
  * Nada aqui lança; falha vira item no resumo e log. O texto do banco nunca vai para a resposta HTTP.
  */
@@ -196,7 +196,7 @@ export async function excluirOrganizacao(
   } as never);
   if (error) {
     const msg = (error as { message?: string }).message ?? "";
-    const guarda = /exclusao_(nao_programada|cancelada|ainda_nao_venceu|org_reativada|sem_aviso_de_7_dias|org_inexistente)/.exec(msg);
+    const guarda = /exclusao_(nao_programada|cancelada|em_prazo_extra|ainda_nao_venceu|org_reativada|sem_aviso_de_7_dias|org_inexistente)/.exec(msg);
     if (guarda) return { ok: false, etapa: "guarda", motivo: `exclusao_${guarda[1]}` };
     logger.error("[exclusao] fn_exclusao_executar falhou", {
       organization_id: organizationId,

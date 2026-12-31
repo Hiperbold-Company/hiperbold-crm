@@ -128,7 +128,7 @@ describe("avisos D-30 e D-7", () => {
 describe("excluir uma organização", () => {
   it("A GUARDA VEM ANTES DO STORAGE: recusada pelo banco, nada é apagado no Storage nem nas conexões", async () => {
     apagarArquivos.mockReset();
-    for (const recusa of ["exclusao_org_reativada", "exclusao_sem_aviso_de_7_dias", "exclusao_ainda_nao_venceu", "exclusao_cancelada", "exclusao_nao_programada"]) {
+    for (const recusa of ["exclusao_org_reativada", "exclusao_sem_aviso_de_7_dias", "exclusao_em_prazo_extra", "exclusao_ainda_nao_venceu", "exclusao_cancelada", "exclusao_nao_programada"]) {
       const { admin, rpcs } = adminFalso({ rpc: (nome) => (nome === "fn_exclusao_iniciar" ? { data: recusa } : { data: null }) });
       expect(await excluirOrganizacao(admin, ORG, null)).toEqual({ ok: false, etapa: "guarda", motivo: recusa });
       expect(rpcs.map((x) => x.nome)).toEqual(["fn_exclusao_iniciar"]);
@@ -166,6 +166,12 @@ describe("excluir uma organização", () => {
     apagarArquivos.mockResolvedValue({ ok: true, apagados: 0 });
     const { admin } = adminFalso({ rpc: (nome) => (nome === "fn_exclusao_iniciar" ? { data: "ok" } : { error: { message: "exclusao_org_reativada", code: "22023" } }) });
     expect(await excluirOrganizacao(admin, ORG, null)).toEqual({ ok: false, etapa: "guarda", motivo: "exclusao_org_reativada" });
+  });
+
+  it("o prazo extra chegou depois de a exclusão começar: recusa da guarda, não erro de banco", async () => {
+    apagarArquivos.mockResolvedValue({ ok: true, apagados: 0 });
+    const { admin } = adminFalso({ rpc: (nome) => (nome === "fn_exclusao_iniciar" ? { data: "ok" } : { error: { message: "exclusao_em_prazo_extra", code: "22023" } }) });
+    expect(await excluirOrganizacao(admin, ORG, null)).toEqual({ ok: false, etapa: "guarda", motivo: "exclusao_em_prazo_extra" });
   });
 
   it("sucesso: chama fn_exclusao_executar com a organização e o ator e devolve o resumo", async () => {
