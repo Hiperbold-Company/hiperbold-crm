@@ -29,6 +29,7 @@ import {
 } from "@/lib/retencao/exclusao-de-organizacao/datas";
 import { excluirOrganizacao } from "@/lib/retencao/exclusao-de-organizacao/rodada";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { assinaturaValendo, type AssinaturaValendo } from "@/lib/tenants/assinatura-valendo";
 import { reguaDaCobrancaPermiteExcluir } from "@/lib/tenants/regua-de-cobranca";
 
 const MENSAGEM_MFA = "Confirme a verificação em duas etapas.";
@@ -38,6 +39,9 @@ const MENSAGEM_LEITURA = "Não foi possível carregar as exclusões.";
 const MENSAGEM_SEM_ESCOPO = "Seu acesso de suporte não permite mexer nas exclusões.";
 const CAMINHO_DA_TELA = "/admin/sistema/exclusoes";
 const CAMINHO_DOS_TENANTS = "/admin/tenants";
+const MENSAGEM_JA_COMECOU = "A exclusão desta empresa já começou e não pode mais ser cancelada.";
+const MENSAGEM_ASSINATURA_VALENDO = "A assinatura desta empresa ainda vale. Confirme que quer programar a exclusão mesmo assim.";
+const MENSAGEM_SITUACAO_MUDOU = "A situação da assinatura desta empresa mudou. Confira antes de programar a exclusão.";
 const MENSAGEM_SO_SUSPENSA = "Suspenda a organização antes de excluir.";
 const LIMITE_DA_LISTA = 200;
 
@@ -46,7 +50,7 @@ export interface ExclusaoListada {
   empresa: string;
   origem: "automatica" | "manual";
   motivo: "cancelada" | "suspensa" | "manual";
-  estado: "programada" | "cancelada";
+  estado: "programada" | "cancelada" | "executando";
   excluirEm: string;
   fimDaAssinaturaEm: string | null;
   aviso30DiasEm: string | null;
@@ -137,15 +141,21 @@ export async function listarExclusoes(): Promise<
 export interface SituacaoDaExclusaoDaOrganizacao {
   /** A exclusão programada que está valendo (a cancelada não conta), ou `null`. */
   programada: { excluirEm: string; origem: "automatica" | "manual" } | null;
-  /** Dia civil `aaaa-mm-dd` sugerido: suspensão + dias de guarda da instalação, nunca antes de amanhã. */
+  /** Dia civil `aaaa-mm-dd` sugerido: suspensão (ou fim do prazo extra) + dias de guarda, nunca antes de amanhã. */
   dataPadrao: string;
   diasDeGuarda: number;
+  /** De onde `dataPadrao` conta: a suspensão, ou o fim do prazo extra quando ele é mais tarde. */
+  contaDoPrazoExtra: boolean;
+  /** A situação da assinatura que não terminou: programar pede confirmação própria. `null` = terminou ou não há. */
+  assinaturaValendo: AssinaturaValendo | null;
+  /** Com prazo extra correndo, o primeiro dia civil em que uma exclusão programada à mão vale; senão `null`. */
+  primeiraDataPeloPrazo: string | null;
 }
 
 /**
  * O que o modal "Excluir organização" do painel de tenants precisa saber: se já há exclusão programada e qual
- * data a regra existente sugere (a mesma contagem de `fn_exclusao_sincronizar`: início do estado + dias de guarda
- * da instalação, 90 por padrão). Só leitura; mesmo gate das demais ações.
+ * data a regra existente sugere (a mesma contagem de `fn_exclusao_sincronizar`: início do estado, ou o fim do prazo
+ * extra se for mais tarde, + dias de guarda da instalação, 90 por padrão). Só leitura; mesmo gate das demais ações.
  */
 export async function situacaoDaExclusaoDaOrganizacao(input: {
   organizationId: string;
@@ -177,13 +187,30 @@ export async function situacaoDaExclusaoDaOrganizacao(input: {
     const inicio = (org as { suspended_at: string | null }).suspended_at
       ? new Date((org as { suspended_at: string }).suspended_at)
       : new Date();
-    const sugerida = diaCivil(new Date(inicio.getTime() + diasDeGuarda * 86_400_000));
+
+    // Prazo extra (migration 1325): os dias de guarda contam do maior entre a suspensão e o fim do prazo.
+    const { data: linhaContrato, error: erroContrato } = await admin
+      .from("billing_contracts")
+      .select("status, bloqueio_a_partir_de")
+      .eq("organization_id", parsed.data.organizationId)
+      .maybeSingle();
+    if (erroContrato) throw new Error(`billing_contracts: ${erroContrato.message}`);
+    const contrato = linhaContrato as { status: string; bloqueio_a_partir_de: string | null } | null;
+    const fimDoPrazo =
+      contrato?.bloqueio_a_partir_de && ["atrasada", "suspensa", "cancelada"].includes(contrato.status)
+        ? Date.parse(contrato.bloqueio_a_partir_de)
+        : 0;
+    const sugerida = diaCivil(new Date(Math.max(inicio.getTime(), fimDoPrazo) + diasDeGuarda * 86_400_000));
     const amanha = diaCivil(new Date(Date.now() + 86_400_000));
     return {
       ok: true,
       programada: prog && prog.estado === "programada" ? { excluirEm: prog.excluir_em, origem: prog.origem } : null,
       dataPadrao: sugerida < amanha ? amanha : sugerida,
       diasDeGuarda,
+      assinaturaValendo: assinaturaValendo(contrato?.status),
+      contaDoPrazoExtra: fimDoPrazo > inicio.getTime() && sugerida >= amanha,
+      // A mesma conta de `fn_exclusao_data_da_manual` (prazo + 31 dias): só para a tela avisar antes; quem decide é o banco.
+      primeiraDataPeloPrazo: fimDoPrazo > Date.now() ? diaCivil(new Date(fimDoPrazo + 31 * 86_400_000)) : null,
     };
   } catch (err) {
     logger.error("[exclusao] situação da organização falhou", { erro: err instanceof Error ? err.message.slice(0, 200) : "erro" });
@@ -195,12 +222,30 @@ const entradaProgramar = z.object({
   organizationId: z.string().uuid(),
   /** Dia civil `aaaa-mm-dd`, de amanhã em diante (fuso de São Paulo). */
   data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  /** O admin viu que a assinatura está valendo e confirmou assim mesmo. */
+  confirmarAssinaturaValendo: z.boolean().optional(),
 });
+
+export interface ProgramacaoFeita {
+  ok: true;
+  /** A data EFETIVA, a que o banco gravou. */
+  excluirEm: string;
+  /** O banco levou a data para depois do prazo extra da empresa. */
+  adiadaPeloPrazo: boolean;
+}
+
+export interface ProgramacaoRecusada {
+  ok: false;
+  error: string;
+  /** A assinatura não é a que a tela mostrou: a situação dela pede a confirmação, `terminada` pede conferir de novo. */
+  assinatura?: AssinaturaValendo | "terminada";
+}
 
 export async function programarExclusao(input: {
   organizationId: string;
   data: string;
-}): Promise<{ ok: true } | { ok: false; error: string }> {
+  confirmarAssinaturaValendo?: boolean;
+}): Promise<ProgramacaoFeita | ProgramacaoRecusada> {
   const gate = await autorizar();
   if (!gate.ok) return gate;
   const parsed = entradaProgramar.safeParse(input);
@@ -217,18 +262,43 @@ export async function programarExclusao(input: {
   // agora". Leitura que falha recusa (lib/tenants/regua-de-cobranca.ts).
   const regua = await reguaDaCobrancaPermiteExcluir(admin, parsed.data.organizationId);
   if (!regua.liberada) return { ok: false, error: regua.mensagem };
-  const { error } = await admin.rpc("fn_exclusao_programar" as never, {
+  const confirmou = parsed.data.confirmarAssinaturaValendo === true;
+  if (confirmou) {
+    // A confirmação vale para a assinatura em dia que o admin viu; se ela terminou nesse meio tempo, ele confere de novo.
+    const { data: contrato, error: erroContrato } = await admin
+      .from("billing_contracts")
+      .select("status")
+      .eq("organization_id", parsed.data.organizationId)
+      .maybeSingle();
+    if (erroContrato) return { ok: false, error: MENSAGEM_GENERICA };
+    if (!assinaturaValendo(contrato?.status)) return { ok: false, error: MENSAGEM_SITUACAO_MUDOU, assinatura: "terminada" };
+  }
+  const { data: gravada, error } = await admin.rpc("fn_exclusao_programar" as never, {
     p_org: parsed.data.organizationId,
     p_quando: quando.toISOString(),
     p_actor: gate.userId,
+    p_confirmar_assinatura_valendo: confirmou,
   } as never);
   if (error) {
-    if ((error as { message?: string }).message?.includes("exclusao_org_inexistente")) {
-      return { ok: false, error: "Organização não encontrada." };
+    const motivo = (error as { message?: string }).message ?? "";
+    if (motivo.includes("exclusao_org_inexistente")) return { ok: false, error: "Organização não encontrada." };
+    if (motivo.includes("exclusao_em_execucao")) return { ok: false, error: MENSAGEM_JA_COMECOU };
+    // Quem decide é o banco, com o contrato travado: pega também quem pagou depois de a tela abrir.
+    if (motivo.includes("exclusao_assinatura_valendo")) {
+      const { data: contrato } = await admin
+        .from("billing_contracts")
+        .select("status")
+        .eq("organization_id", parsed.data.organizationId)
+        .maybeSingle();
+      // Terminou logo depois da recusa (ou a leitura falhou): o admin confere de novo.
+      const agora = assinaturaValendo(contrato?.status);
+      if (!agora) return { ok: false, error: MENSAGEM_SITUACAO_MUDOU, assinatura: "terminada" };
+      return { ok: false, error: MENSAGEM_ASSINATURA_VALENDO, assinatura: agora };
     }
     logger.error("[exclusao] programar falhou", { code: (error as { code?: string }).code ?? null });
     return { ok: false, error: MENSAGEM_GENERICA };
   }
+  const efetiva = new Date((gravada as { excluir_em?: string } | null)?.excluir_em ?? quando.toISOString());
 
   const { requestId, ip, userAgent } = await contextoDaRequisicao();
   await audit({
@@ -238,14 +308,19 @@ export async function programarExclusao(input: {
     organizationId: parsed.data.organizationId,
     resourceType: "organization",
     resourceId: parsed.data.organizationId,
-    metadata: { origem: "manual", excluir_em: quando.toISOString() },
+    metadata: {
+      origem: "manual",
+      excluir_em: efetiva.toISOString(),
+      pedida_para: quando.toISOString(),
+      ...(confirmou ? { assinatura_valendo: true } : {}),
+    },
     requestId,
     ip,
     userAgent,
   });
   revalidatePath(CAMINHO_DA_TELA);
   revalidatePath(CAMINHO_DOS_TENANTS);
-  return { ok: true };
+  return { ok: true, excluirEm: efetiva.toISOString(), adiadaPeloPrazo: efetiva.getTime() > quando.getTime() };
 }
 
 export async function cancelarExclusao(input: {
@@ -265,6 +340,8 @@ export async function cancelarExclusao(input: {
     logger.error("[exclusao] cancelar falhou", { code: (error as { code?: string }).code ?? null });
     return { ok: false, error: MENSAGEM_GENERICA };
   }
+  // A exclusão já começou: nada foi cancelado, então nada se audita.
+  if (data === "em_execucao") return { ok: false, error: MENSAGEM_JA_COMECOU };
   if (data === "inexistente" || data === "ja_cancelada") return { ok: false, error: "Esta exclusão já não está programada." };
 
   const { requestId, ip, userAgent } = await contextoDaRequisicao();

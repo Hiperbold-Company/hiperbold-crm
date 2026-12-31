@@ -48,7 +48,7 @@ const ORG_CORRIDA = U(18);
 const FUNCOES = [
   "fn_exclusao_candidatas()",
   "fn_exclusao_sincronizar(integer)",
-  "fn_exclusao_programar(uuid, timestamptz, uuid)",
+  "fn_exclusao_programar(uuid, timestamptz, uuid, boolean)",
   "fn_exclusao_cancelar(uuid, uuid)",
   "fn_exclusao_pode_executar(uuid, boolean)",
   "fn_exclusao_executar(uuid, uuid, boolean)",
@@ -243,8 +243,8 @@ describe("1. quem entra na exclusão automática", () => {
   });
 
   it("a programação manual vale para qualquer organização e a sincronização não a toca", () => {
-    sql(`select public.fn_exclusao_programar('${ORG_PROGRAMADA_A_MAO}', now() + interval '40 days', '${ADMIN_PLATAFORMA}');
-         select public.fn_exclusao_programar('${ORG_MANUAL_ACESSO}', now() + interval '40 days', '${ADMIN_PLATAFORMA}');`);
+    sql(`select public.fn_exclusao_programar('${ORG_PROGRAMADA_A_MAO}', now() + interval '40 days', '${ADMIN_PLATAFORMA}', true);
+         select public.fn_exclusao_programar('${ORG_MANUAL_ACESSO}', now() + interval '40 days', '${ADMIN_PLATAFORMA}', true);`);
     const antes = um(`select excluir_em from public.org_exclusoes_programadas where organization_id = '${ORG_MANUAL_ACESSO}';`);
     sincronizar(90);
     expect(um(`select origem from public.org_exclusoes_programadas where organization_id = '${ORG_MANUAL_ACESSO}';`)).toBe("manual");

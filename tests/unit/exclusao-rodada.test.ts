@@ -21,7 +21,7 @@ function adminFalso(opcoes: {
   vencidas?: unknown[];
   rpc?: (nome: string, args: unknown) => { data?: unknown; error?: unknown };
 }) {
-  const atualizacoes: { tabela: string; valores: Record<string, unknown>; org: unknown }[] = [];
+  const atualizacoes: { tabela: string; valores: Record<string, unknown>; org: unknown; filtros: Record<string, unknown> }[] = [];
   const rpcs: { nome: string; args: unknown }[] = [];
   const admin = {
     from(tabela: string) {
@@ -44,12 +44,17 @@ function adminFalso(opcoes: {
           data: estado.modo === "vencidas" ? (opcoes.vencidas ?? []) : (opcoes.programacoes ?? []),
           error: null,
         }),
-        update: (valores: Record<string, unknown>) => ({
-          eq: async (_c: string, org: unknown) => {
-            atualizacoes.push({ tabela, valores, org });
-            return { error: null };
-          },
-        }),
+        update: (valores: Record<string, unknown>) => {
+          const filtros: Record<string, unknown> = {};
+          const alvo = {
+            eq: (c: string, v: unknown) => ((filtros[c] = v), alvo),
+            then: (ok: (r: { error: null }) => unknown) => {
+              atualizacoes.push({ tabela, valores, org: filtros.organization_id, filtros });
+              return Promise.resolve({ error: null }).then(ok);
+            },
+          };
+          return alvo;
+        },
       };
       return cadeia;
     },
@@ -87,6 +92,8 @@ describe("avisos D-30 e D-7", () => {
       motivo: "cancelada",
     });
     expect(atualizacoes[0]?.valores).toHaveProperty("aviso_30_dias_em");
+    // só marca a programação que ainda tem a data avisada
+    expect(atualizacoes[0]?.filtros).toEqual({ organization_id: ORG, excluir_em: "2026-12-31T08:00:00Z" });
   });
 
   it("segunda rodada no mesmo dia (marcador gravado) não enfileira nada", async () => {
@@ -128,7 +135,7 @@ describe("avisos D-30 e D-7", () => {
 describe("excluir uma organização", () => {
   it("A GUARDA VEM ANTES DO STORAGE: recusada pelo banco, nada é apagado no Storage nem nas conexões", async () => {
     apagarArquivos.mockReset();
-    for (const recusa of ["exclusao_org_reativada", "exclusao_sem_aviso_de_7_dias", "exclusao_ainda_nao_venceu", "exclusao_cancelada", "exclusao_nao_programada"]) {
+    for (const recusa of ["exclusao_org_reativada", "exclusao_sem_aviso_de_7_dias", "exclusao_em_prazo_extra", "exclusao_ainda_nao_venceu", "exclusao_cancelada", "exclusao_nao_programada"]) {
       const { admin, rpcs } = adminFalso({ rpc: (nome) => (nome === "fn_exclusao_iniciar" ? { data: recusa } : { data: null }) });
       expect(await excluirOrganizacao(admin, ORG, null)).toEqual({ ok: false, etapa: "guarda", motivo: recusa });
       expect(rpcs.map((x) => x.nome)).toEqual(["fn_exclusao_iniciar"]);
@@ -168,6 +175,12 @@ describe("excluir uma organização", () => {
     expect(await excluirOrganizacao(admin, ORG, null)).toEqual({ ok: false, etapa: "guarda", motivo: "exclusao_org_reativada" });
   });
 
+  it("o prazo extra chegou depois de a exclusão começar: recusa da guarda, não erro de banco", async () => {
+    apagarArquivos.mockResolvedValue({ ok: true, apagados: 0 });
+    const { admin } = adminFalso({ rpc: (nome) => (nome === "fn_exclusao_iniciar" ? { data: "ok" } : { error: { message: "exclusao_em_prazo_extra", code: "22023" } }) });
+    expect(await excluirOrganizacao(admin, ORG, null)).toEqual({ ok: false, etapa: "guarda", motivo: "exclusao_em_prazo_extra" });
+  });
+
   it("sucesso: chama fn_exclusao_executar com a organização e o ator e devolve o resumo", async () => {
     apagarArquivos.mockResolvedValue({ ok: true, apagados: 7 });
     const { admin, rpcs } = adminFalso({
@@ -194,6 +207,22 @@ describe("a rodada", () => {
     expect(r).toMatchObject({ sincronizacaoFalhou: true, avisosEnfileirados: 0, vencidas: 0, excluidas: 0 });
     expect(rpcs.some((x) => x.nome === "fn_exclusao_executar" || x.nome === "fn_exclusao_iniciar")).toBe(false);
     expect(apagarArquivos).not.toHaveBeenCalled();
+  });
+
+  it("a sincronização (que refaz as datas) vem antes de ler as programações para avisar, e separa prazo de reativação", async () => {
+    const ordem: string[] = [];
+    const { admin } = adminFalso({
+      rpc: (nome) => {
+        ordem.push(nome);
+        return { data: nome === "fn_exclusao_sincronizar" ? { canceladas_por_reativacao: 1, canceladas_por_prazo: 2, manuais_adiadas: 3 } : 0 };
+      },
+    });
+    const from = (admin as unknown as { from: (t: string) => unknown }).from;
+    (admin as unknown as { from: (t: string) => unknown }).from = (t) => (ordem.push(t), from(t));
+    const r = await rodarExclusaoDeDados(admin, { diasDeGuarda: 90 });
+    expect(ordem.indexOf("fn_exclusao_sincronizar")).toBe(0);
+    expect(ordem.indexOf("org_exclusoes_programadas")).toBeGreaterThan(0);
+    expect(r).toMatchObject({ canceladasPorReativacao: 1, canceladasPorPrazo: 2, manuaisAdiadas: 3 });
   });
 
   it("rodada vazia: tudo zero, só sincroniza e expurga", async () => {

@@ -26,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
+import { TEXTO_DA_ASSINATURA_VALENDO, type AssinaturaValendo } from "@/lib/tenants/assinatura-valendo";
 
 /**
  * A lista das exclusões programadas e o formulário de programar à mão (migration 0959). A frase de erro vem
@@ -44,6 +45,11 @@ export function ListaDeExclusoes({ exclusoes }: { exclusoes: ExclusaoListada[] }
     cancelada: t("Assinatura cancelada"),
     suspensa: t("Suspensa por falta de pagamento"),
     manual: t("Programada à mão"),
+  } as const;
+  const rotuloDoEstado = {
+    programada: t("Programada"),
+    cancelada: t("Cancelada"),
+    executando: t("Em andamento"),
   } as const;
 
   return (
@@ -70,8 +76,8 @@ export function ListaDeExclusoes({ exclusoes }: { exclusoes: ExclusaoListada[] }
               {[e.aviso30DiasEm ? t("30 dias") : null, e.aviso7DiasEm ? t("7 dias") : null].filter(Boolean).join(", ") || "-"}
             </TableCell>
             <TableCell>
-              <Badge variant={e.estado === "programada" ? "warning" : "neutral"}>
-                {e.estado === "programada" ? t("Programada") : t("Cancelada")}
+              <Badge variant={e.estado === "cancelada" ? "neutral" : "warning"}>
+                {rotuloDoEstado[e.estado]}
               </Badge>
             </TableCell>
             <TableCell>
@@ -203,18 +209,34 @@ export function FormularioDeProgramar({ organizacoes }: { organizacoes: Organiza
   const t = useT();
   const router = useRouter();
   const [pendente, iniciar] = useTransition();
+  const tagDoIdioma = useTagDeIdioma();
   const [org, setOrg] = useState("");
   const [dia, setDia] = useState("");
+  const [confirmando, setConfirmando] = useState<AssinaturaValendo | null>(null);
 
   if (organizacoes.length === 0) {
     return <p className="text-sm text-text-muted">{t("Todas as organizações já estão programadas.")}</p>;
   }
 
-  function programar() {
+  function programar(confirmarAssinaturaValendo: boolean) {
     iniciar(async () => {
-      const r = await programarExclusao({ organizationId: org, data: dia });
-      if (!r.ok) return void toast.error(r.error);
-      toast.success(t("Exclusão programada."));
+      const r = await programarExclusao({ organizationId: org, data: dia, confirmarAssinaturaValendo });
+      if (!r.ok) {
+        // Assinatura ainda valendo: abre a confirmação própria. Qualquer outra recusa fecha e diz o motivo.
+        const valendo = r.assinatura && r.assinatura !== "terminada" ? r.assinatura : null;
+        setConfirmando(valendo);
+        if (!valendo) toast.error(t(r.error));
+        return;
+      }
+      setConfirmando(null);
+      toast.success(
+        r.adiadaPeloPrazo
+          ? t("Esta empresa tem prazo extra: a exclusão ficou para {data}.").replace(
+              "{data}",
+              new Date(r.excluirEm).toLocaleDateString(tagDoIdioma, { timeZone: "America/Sao_Paulo" }),
+            )
+          : t("Exclusão programada."),
+      );
       setOrg("");
       setDia("");
       router.refresh();
@@ -243,9 +265,32 @@ export function FormularioDeProgramar({ organizacoes }: { organizacoes: Organiza
         <span className="block font-medium">{t("Excluir em")}</span>
         <Input type="date" value={dia} onChange={(e) => setDia(e.target.value)} data-testid="programar-exclusao-data" />
       </label>
-      <Button disabled={pendente || !org || !dia} onClick={programar} data-testid="programar-exclusao">
+      <Button disabled={pendente || !org || !dia} onClick={() => programar(false)} data-testid="programar-exclusao">
         {t("Programar exclusão")}
       </Button>
+      <AlertDialog open={confirmando !== null} onOpenChange={(aberto) => !aberto && setConfirmando(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{confirmando && t(TEXTO_DA_ASSINATURA_VALENDO[confirmando])}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("Os dados de {empresa} serão excluídos em {data}. Quer programar a exclusão mesmo assim?")
+                .replace("{data}", () => dia.split("-").reverse().join("/"))
+                .replace("{empresa}", () => organizacoes.find((o) => o.id === org)?.empresa ?? "")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pendente}>{t("Voltar")}</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              disabled={pendente}
+              onClick={() => programar(true)}
+              data-testid="confirmar-programar-com-assinatura-valendo"
+            >
+              {t("Programar mesmo assim")}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

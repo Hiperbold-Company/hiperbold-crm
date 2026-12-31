@@ -28727,6 +28727,59 @@ export const DICIONARIO: Traducoes = {
   "Esta é a data da regra padrão: suspensão mais {n} dias de guarda.": {
     es: "Esta es la fecha de la regla estándar: suspensión más {n} días de custodia.",
   },
+  "Esta é a data da regra padrão: fim do prazo extra mais {n} dias de guarda.": {
+    es: "Esta es la fecha de la regla estándar: fin del plazo extra más {n} días de custodia.",
+    en: "This is the default rule's date: end of the extra time plus {n} days of retention.",
+  },
+  "Esta empresa tem prazo extra: a exclusão ficou para {data}.": {
+    es: "Esta empresa tiene un plazo extra: la eliminación quedó para el {data}.",
+    en: "This company has extra time: the deletion was moved to {data}.",
+  },
+  "Esta empresa tem prazo extra: a exclusão só vale 31 dias depois que ele acabar.": {
+    es: "Esta empresa tiene un plazo extra: la eliminación solo vale 31 días después de que termine.",
+    en: "This company has extra time: the deletion only takes effect 31 days after it ends.",
+  },
+  "Prazo extra com a exclusão dos dados já começada": {
+    es: "Plazo extra con la eliminación de los datos ya iniciada",
+    en: "Extra time granted after data deletion had already started",
+  },
+  "Pagou com a exclusão dos dados em andamento": {
+    es: "Pagó con la eliminación de los datos en curso",
+    en: "Paid while the data deletion was in progress",
+  },
+  "Aqui também aparecem os avisos de empresas que ganharam prazo ou pagaram com a exclusão dos dados já começada.": {
+    es: "Aquí también aparecen los avisos de empresas que recibieron un plazo o pagaron con la eliminación de los datos ya iniciada.",
+    en: "This page also lists companies that were given extra time or paid after their data deletion had already started.",
+  },
+  "A assinatura desta empresa está em dia.": {
+    es: "La suscripción de esta empresa está al día.",
+    en: "This company's subscription is up to date.",
+  },
+  "Esta empresa está no período de avaliação.": {
+    es: "Esta empresa está en el período de prueba.",
+    en: "This company is in its trial period.",
+  },
+  "Esta empresa está com o pagamento atrasado, mas a assinatura ainda vale.": {
+    es: "Esta empresa tiene el pago atrasado, pero la suscripción sigue vigente.",
+    en: "This company's payment is overdue, but its subscription is still active.",
+  },
+  "A assinatura desta empresa ainda vale. Confirme que quer programar a exclusão mesmo assim.": {
+    es: "La suscripción de esta empresa sigue vigente. Confirma que quieres programar la eliminación de todos modos.",
+    en: "This company's subscription is still active. Confirm that you want to schedule the deletion anyway.",
+  },
+  "A situação da assinatura desta empresa mudou. Confira antes de programar a exclusão.": {
+    es: "La situación de la suscripción de esta empresa cambió. Revísala antes de programar la eliminación.",
+    en: "This company's subscription status has changed. Check it before scheduling the deletion.",
+  },
+  "Quero programar a exclusão mesmo assim.": {
+    es: "Quiero programar la eliminación de todos modos.",
+    en: "I want to schedule the deletion anyway.",
+  },
+  "Programar mesmo assim": { es: "Programar de todos modos", en: "Schedule anyway" },
+  "Os dados de {empresa} serão excluídos em {data}. Quer programar a exclusão mesmo assim?": {
+    es: "Los datos de {empresa} se eliminarán el {data}. ¿Quieres programar la eliminación de todos modos?",
+    en: "The data of {empresa} will be deleted on {data}. Do you want to schedule the deletion anyway?",
+  },
   "Data escolhida por você.": { es: "Fecha elegida por ti." },
   "Apaga na hora os contatos, negócios, conversas, mídias, conexões e as contas de usuário que pertencem só a esta organização. Os registros fiscais ficam arquivados por 5 anos e a auditoria é mantida. Não tem volta.":
     {
