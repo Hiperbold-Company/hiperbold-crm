@@ -420,6 +420,17 @@ function recusaDaGuardaDoBanco(
   return null;
 }
 
+/** O dono do negócio não é o que o chamador esperava (`expected_owner_user_id`): nada foi gravado. */
+function conflitoDeDono(ctx: HandlerCtx): ApiError {
+  return new ApiError(
+    409,
+    "owner_conflict",
+    undefined,
+    ctx.requestId,
+    traduzir("O responsável por este negócio mudou. Nada foi gravado.", ctx.idioma ?? "pt-BR"),
+  );
+}
+
 function actorAuditPayload(actor: Actor): {
   actorUserId: string | null;
   metadataActor: Record<string, unknown>;
@@ -1373,6 +1384,13 @@ export async function updateLeadHandler(
     );
   }
 
+  // Recusa cedo, para o caso comum. Quem GARANTE é o filtro no próprio UPDATE,
+  // mais abaixo: entre esta leitura e a escrita alguém pode assumir o negócio.
+  const donoEsperado = input.expected_owner_user_id;
+  if (donoEsperado !== undefined && donoEsperado !== ((existing.owner_user_id as string | null) ?? null)) {
+    throw conflitoDeDono(ctx);
+  }
+
   // ── O PADRÃO (#2730) — a MESMA régua da criação, na EDIÇÃO ───────────────
   //
   // O funil é o do PRÓPRIO negócio (a linha já está em mãos), e o julgamento é
@@ -1666,18 +1684,36 @@ export async function updateLeadHandler(
     ? ctx.serviceOrigin ?? await observeServiceOrigin(createAdminClient(), ctx.organization_id, contatoEfetivo)
     : null;
   await guardServiceEffect();
-  const { data: updated, error: updErr } = await supabase
+  let escrita = supabase
     .from("crm_leads")
     .update(patch)
     .eq("organization_id", ctx.organization_id)
-    .eq("id", leadId)
-    .select(LEAD_COLS)
-    .maybeSingle();
+    .eq("id", leadId);
+  // Primeira escrita desta requisição: com 0 linhas aqui, nem campo personalizado,
+  // nem etiqueta, nem atividade, evento ou auditoria acontecem.
+  if (donoEsperado !== undefined) {
+    escrita =
+      donoEsperado === null ? escrita.is("owner_user_id", null) : escrita.eq("owner_user_id", donoEsperado);
+  }
+  const { data: updated, error: updErr } = await escrita.select(LEAD_COLS).maybeSingle();
 
   const recusaNoUpdate = recusaDaGuardaDoBanco(ctx, updErr);
   if (recusaNoUpdate) throw recusaNoUpdate;
   if (updErr) {
     throw new ApiError(500, "internal_error", undefined, ctx.requestId, updErr.message);
+  }
+  if (!updated && donoEsperado !== undefined) {
+    // 0 linhas com dono esperado: ou o dono mudou no meio, ou o negócio sumiu (404, abaixo).
+    const { data: aindaExiste, error: releituraErr } = await supabase
+      .from("crm_leads")
+      .select("id")
+      .eq("organization_id", ctx.organization_id)
+      .eq("id", leadId)
+      .maybeSingle();
+    if (releituraErr) {
+      throw new ApiError(500, "internal_error", undefined, ctx.requestId, releituraErr.message);
+    }
+    if (aindaExiste) throw conflitoDeDono(ctx);
   }
   if (!updated) {
     throw new ApiError(

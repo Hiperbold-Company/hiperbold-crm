@@ -256,6 +256,12 @@ describe("crm_list_leads: só os negócios do contato do turno, filtrados antes 
     expect(leads.map((l) => l.id)).toEqual([NEGOCIO_DO_TURNO]);
   });
 
+  it("o contato do turno vence o `contact_id` do argumento", async () => {
+    supabase = bancoFalso(tabelas());
+    const r = await noHandler("crm_list_leads", { limit: 5, contact_id: DE_OUTRO_CLIENTE }, DA_CONVERSA);
+    expect((r.leads as Linha[]).map((l) => l.id)).toEqual([NEGOCIO_DO_TURNO]);
+  });
+
   it("CONTROLE: sem turno, a listagem da organização segue como antes", async () => {
     supabase = bancoFalso(tabelas());
     const r = await executar("crm_list_leads", { limit: 5 });

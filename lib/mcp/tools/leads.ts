@@ -230,6 +230,7 @@ const listInputShape = {
   stage_id: z.string().uuid().optional(),
   status: z.enum(["open", "won", "lost"]).optional(),
   owner_user_id: z.string().uuid().optional(),
+  contact_id: z.string().uuid().optional().describe("Opcional. Só os negócios deste contato."),
   /** `lost_reason` exato do negócio perdido (issue #1537). */
   lost_reason: z.string().min(1).max(500).optional(),
   /**
@@ -245,7 +246,7 @@ const listInputShape = {
 export const crmListLeads: McpToolDefinition<typeof listInputShape> = {
   name: "crm_list_leads",
   description:
-    "Lista leads do CRM filtrando por pipeline, stage, status e owner. Cursor base64 para paginação. " +
+    "Lista leads do CRM filtrando por pipeline, stage, status, owner e contato (contact_id). Cursor base64 para paginação. " +
     "Governança por lead: owner_user_id + owner_user_name (só o nome do dono, sem email/telefone), stage ({ id, name } legível além do stage_id) e tags[]." +
     " Em conversa de atendimento, lista apenas os negócios do contato desta conversa.",
   inputSchema: listInputShape,
@@ -268,8 +269,9 @@ export const crmListLeads: McpToolDefinition<typeof listInputShape> = {
         lost_reason: input.lost_reason,
         lost_reason_category: input.lost_reason_category,
         // Escopo do turno NA CONSULTA, antes do limite: filtrar a página depois
-        // esconderia negócios do próprio cliente que caíssem fora dela.
-        contact_id: ctx.contatoDoTurno,
+        // esconderia negócios do próprio cliente que caíssem fora dela. No turno
+        // ele vence o `contact_id` do argumento: o modelo não escolhe o cliente.
+        contact_id: ctx.contatoDoTurno ?? input.contact_id,
         limit: input.limit,
         cursor: input.cursor,
       },

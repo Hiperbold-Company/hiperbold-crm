@@ -26678,6 +26678,10 @@ export const DICIONARIO: Traducoes = {
   "Passar o negócio para outra pessoa exige papel de gerente.": {
     es: "Pasar el negocio a otra persona requiere rol de gerente.",
   },
+  // PATCH do negócio com `expected_owner_user_id` (409 owner_conflict).
+  "O responsável por este negócio mudou. Nada foi gravado.": {
+    es: "El responsable de este negocio cambió. No se guardó nada.",
+  },
   // D-154: portão de escrita do modo leitura nas importações e no financeiro
   // (lib/billing/assinatura/recusa-de-escrita.ts).
   "A conta está suspensa por falta de pagamento: importações e lançamentos financeiros ficam parados até a assinatura ser regularizada. Fale com o suporte.":

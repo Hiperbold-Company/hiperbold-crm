@@ -113,6 +113,7 @@ scope `mcp:write`.
 | `conversation_id` | uuid | — | obrigatório |
 | `to_user_id` | uuid \| null | `null` | `null` = release (volta à fila) |
 | `reason` | `"transfer"` \| `"release"` | `"transfer"` | cross-field abaixo |
+| `expected_assigned_to_user_id` | uuid \| null | ausente | opcional; o dono que você espera encontrar. `null` = sem dono; ausente = não conferir |
 
 Cross-field (`governance.ts:48-52`): `release ⇔ to_user_id null`;
 `transfer ⇔ to_user_id preenchido`. Violar isso rejeita antes de qualquer efeito.
@@ -131,6 +132,12 @@ Cross-field (`governance.ts:48-52`): `release ⇔ to_user_id null`;
   `p_expected_assignee` — o 1º vence com 1 evento; o 2º vê 0 rows, re-lê e, se o dono
   já é o alvo, devolve `idempotent: true`; senão `assignment_conflict`
   (`governance.ts:98-127`).
+- **Dono esperado** (`expected_assigned_to_user_id`): se o dono atual for outro, erro
+  `assignment_conflict` e nada é gravado. O valor vai para o lock da RPC, então quem assume
+  entre a leitura e o UPDATE também gera conflito. Exceção: se o dono atual **já é** o
+  `to_user_id`, a resposta é sucesso com `idempotent: true` (é a repetição do mesmo pedido).
+  Argumento que a versão instalada não conhece é descartado em silêncio: confira o campo no
+  `inputSchema` de `tools/list` antes de confiar na conferência.
 - O efeito real (UPDATE + assignment event na mesma transação) é a RPC
   `fn_conversation_assign` (migration 0031/0032). Recusa cross-org — ver §6.1.
 - Sucesso não-idempotente grava audit `conversation.transferred|released`
@@ -253,6 +260,8 @@ mensagens para contexto) — não expõe campos de governança novos.
 
 **`crm_list_leads`** (`lib/mcp/tools/leads.ts:82`) e **`crm_get_lead`**
 (`leads.ts:124`). Categoria `read`, `role>=agent`, scope `mcp:read`.
+
+`crm_list_leads` aceita `contact_id` (uuid, opcional): só os negócios daquele contato.
 
 Enriquecimento aditivo (`enrichLeads`, `leads.ts:34-67`):
 

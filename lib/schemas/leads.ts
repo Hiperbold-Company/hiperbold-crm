@@ -310,6 +310,12 @@ export const updateLeadSchema = z.object({
    * depender do que o cliente mandou.
    */
   owner_agent_id: z.string().uuid().nullable().optional(),
+  /**
+   * O responsável que o chamador viu (`null` = sem responsável). É CONFERIDO, nunca
+   * gravado: se o dono atual for outro, 409 `owner_conflict` e nada do corpo entra.
+   * Ausente = não conferir.
+   */
+  expected_owner_user_id: z.string().uuid().nullable().optional(),
   expected_close_date: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)

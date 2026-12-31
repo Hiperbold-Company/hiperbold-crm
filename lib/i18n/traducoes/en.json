@@ -16988,5 +16988,6 @@
   "Este tipo está sem responsável, escolha um ao marcar ou em Configurações > Agenda.": "This type has no owner. Choose one when booking or in Settings > Calendar.",
   "Escolha quem atende": "Choose who attends",
   "não recebe atendimento": "doesn't receive conversations",
-  "Capacidade de {nome}": "Capacity of {nome}"
+  "Capacidade de {nome}": "Capacity of {nome}",
+  "O responsável por este negócio mudou. Nada foi gravado.": "The owner of this deal changed. Nothing was saved."
 }

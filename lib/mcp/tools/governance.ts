@@ -25,6 +25,7 @@ import {
   sugerirEtiquetasDaIa,
 } from "@/lib/tags/aplicar-etiquetas";
 import { getQueueStatus } from "@/lib/routing/queue";
+import { ehUuidDeAterro } from "../uuid-de-aterro";
 import type { McpContext } from "../types";
 import type { McpToolDefinition } from "../types";
 import { PESSOA_NAO_RECEBE, recusouPorNaoReceber } from "@/lib/team/recebe-atendimento";
@@ -53,6 +54,24 @@ const assignInputShape = {
   /** null = release (volta à fila). */
   to_user_id: z.string().uuid().nullable().default(null),
   reason: z.enum(["transfer", "release"]).default("transfer"),
+  /**
+   * O dono que o chamador viu. Ausente = não conferir; `null` = "sem dono".
+   *
+   * O uuid de aterro (todo zeros/efes) é RECUSADO aqui: num campo opcional a
+   * higiene da fronteira (`uuid-de-aterro.ts`) apagaria a chave, e a conferência
+   * pedida viraria "não conferir" em silêncio.
+   */
+  expected_assigned_to_user_id: z
+    .string()
+    .uuid()
+    .refine((v) => !ehUuidDeAterro(v), {
+      message: "omita expected_assigned_to_user_id para não conferir, ou mande null para 'sem dono'.",
+    })
+    .nullable()
+    .optional()
+    .describe(
+      "Opcional. Só grava se o dono atual for este (null = sem dono); senão, erro assignment_conflict. Omita para não conferir.",
+    ),
 };
 
 /** Cross-field: release ⇔ to_user_id null; transfer ⇔ to_user_id preenchido. */
@@ -102,11 +121,20 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
       };
     }
 
+    // O chamador disse quem esperava encontrar, e não é quem está: nada é
+    // gravado. DEPOIS da idempotência de propósito — repetir um pedido que já
+    // valeu encontra o alvo como dono, e isso é sucesso, não conflito.
+    const esperado = parsed.expected_assigned_to_user_id;
+    if (esperado !== undefined && esperado !== currentOwner) {
+      throw new Error("assignment_conflict");
+    }
+
     // fn_conversation_assign: UPDATE + assignment event na MESMA transação; RAISE
     // (guard INB-06a) se destino não é membro ativo da org. p_enforce_expected=
     // true com o dono que ACABAMOS de ler ⇒ optimistic lock: sob CORRIDA (dois
     // assigns idênticos leem o mesmo dono antigo), o 1º vence (1 evento) e o 2º
     // vê o dono já mudado (v_from ≠ expected) ⇒ 0 rows, SEM evento duplicado.
+    // Com o dono ESPERADO pelo chamador, é ele que vai para o lock.
     //
     // `p_source_job_id` (#3926): o turno DIZ que foi ele quem atribuiu, e o
     // gatilho de assumir poupa esse job em vez de revogá-lo. Vem de
@@ -120,7 +148,7 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
       p_conversation_id: parsed.conversation_id,
       p_to_user_id: parsed.to_user_id,
       p_reason: parsed.reason,
-      p_expected_assignee: currentOwner,
+      p_expected_assignee: esperado !== undefined ? esperado : currentOwner,
       p_enforce_expected: true,
       p_source_job_id: ctx.sourceJobId ?? null,
     });

@@ -76,7 +76,11 @@ export const ESCOPO_DAS_ESCRITAS: Readonly<Record<string, Readonly<Record<string
   // (`soDaIntegracao`); o handler ainda recusa com contato do turno.
   crm_create_contact: {},
   crm_create_conversation_draft: { conversation_id: "conversa" },
-  crm_assign_conversation: { conversation_id: "conversa", to_user_id: "configuracao" },
+  crm_assign_conversation: {
+    conversation_id: "conversa",
+    to_user_id: "configuracao",
+    expected_assigned_to_user_id: "configuracao",
+  },
   crm_manage_tags: { target_id: "alvo_de_tag" },
   crm_send_whatsapp_message: { conversation_id: "conversa" },
   // #5836 — o upload que antecede o envio. Traz só a conversa (nome, mime e
