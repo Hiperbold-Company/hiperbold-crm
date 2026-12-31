@@ -53,7 +53,7 @@ function actorAudit(ctx: McpContext): {
 const assignInputShape = {
   conversation_id: z.string().uuid(),
   /** null = release (volta à fila). */
-  to_user_id: z.string().uuid().nullable().default(null),
+  to_user_id: z.string().uuid().toLowerCase().nullable().default(null),
   reason: z.enum(["transfer", "release"]).default("transfer"),
   /** O dono que o chamador viu; `null` = "sem dono", ausente = não conferir. */
   expected_assigned_to_user_id: donoEsperado("expected_assigned_to_user_id", "assignment_conflict"),
@@ -97,7 +97,7 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
     // após o 1º já ter aplicado): a conversa JÁ está no dono alvo ⇒ nada a mudar,
     // retorna sucesso sem novo assignment event.
     if (currentOwner === parsed.to_user_id) {
-      await preencherCarteiraDoDestinatario(ctx, conv.contact_id, parsed.to_user_id);
+      await preencherCarteiraDoDestinatario(ctx, conv, parsed.to_user_id);
       return {
         assigned: true,
         conversation_id: parsed.conversation_id,
@@ -151,7 +151,7 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
         .eq("organization_id", ctx.organizationId)
         .maybeSingle();
       if (recheck && (recheck.assigned_to_user_id ?? null) === parsed.to_user_id) {
-        await preencherCarteiraDoDestinatario(ctx, conv.contact_id, parsed.to_user_id);
+        await preencherCarteiraDoDestinatario(ctx, conv, parsed.to_user_id);
         return {
           assigned: true,
           conversation_id: parsed.conversation_id,
@@ -174,7 +174,7 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
       requestId: ctx.requestId,
       metadata: { ...a.metadataActor, to_user_id: parsed.to_user_id, reason: parsed.reason, via: "mcp" },
     });
-    await preencherCarteiraDoDestinatario(ctx, conv.contact_id, parsed.to_user_id);
+    await preencherCarteiraDoDestinatario(ctx, conv, parsed.to_user_id);
 
     return {
       assigned: true,

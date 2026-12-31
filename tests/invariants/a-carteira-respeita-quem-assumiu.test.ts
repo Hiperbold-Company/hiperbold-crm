@@ -9,7 +9,8 @@
  * contraprova de que o caso mede a corrida.
  *
  * O último bloco cobre a outra metade da entrega: a integração entrega a conversa e o
- * cliente sem carteira passa a ser do destinatário (`fn_assumir_carteira_vazia`).
+ * cliente sem carteira passa a ser do destinatário (`fn_carteira_vazia_ao_destinatario`),
+ * só enquanto a conversa da chamada ainda é dele.
  */
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -24,7 +25,6 @@ const VENDEDOR = "a1324000-1111-4000-8000-000000000002";
 const COLEGA = "a1324000-1111-4000-8000-000000000003";
 const ANTERIOR = "a1324000-1111-4000-8000-000000000004";
 const CONTATO = "a1324000-2222-4000-8000-000000000001";
-const DE_FORA = "a1324000-2222-4000-8000-000000000002";
 const CANAIS = [1, 2, 3].map((n) => `a1324000-3333-4000-8000-00000000000${n}`) as [string, string, string];
 // A função percorre as conversas por id: a disputada vem primeiro, e a outra prova que o laço seguiu.
 const DISPUTADA = "a1324000-4444-4000-8000-000000000001";
@@ -46,8 +46,9 @@ const donoDaConversa = (id: string) =>
 const carteira = (id: string) =>
   um(`select coalesce(carteira_user_id::text, 'NULL') from public.contacts where id = '${id}';`);
 const digital = () =>
-  um(`select md5(pg_get_functiondef(p.oid)) || ' ' || p.proacl::text from pg_proc p
-       where p.pronamespace = 'public'::regnamespace and p.proname = 'fn_definir_carteira_do_cliente';`);
+  um(`select string_agg(md5(pg_get_functiondef(p.oid)) || ' ' || p.proacl::text, ' ; ' order by p.proname) from pg_proc p
+       where p.pronamespace = 'public'::regnamespace
+         and p.proname in ('fn_definir_carteira_do_cliente', 'fn_carteira_vazia_ao_destinatario');`);
 
 beforeAll(() => {
   sql(`
@@ -59,8 +60,7 @@ beforeAll(() => {
     insert into public.user_organizations (user_id, organization_id, role, accepted_at) values
       ('${GESTOR}', '${ORG}', 'manager', now()), ('${VENDEDOR}', '${ORG}', 'agent', now()),
       ('${COLEGA}', '${ORG}', 'agent', now()), ('${ANTERIOR}', '${ORG}', 'agent', now());
-    insert into public.contacts (id, organization_id, display_name) values
-      ('${CONTATO}', '${ORG}', 'Cliente'), ('${DE_FORA}', '${OUTRA_ORG}', 'De fora');
+    insert into public.contacts (id, organization_id, display_name) values ('${CONTATO}', '${ORG}', 'Cliente');
     insert into public.channel_sessions (id, organization_id, waha_session_name, status, webhook_secret_encrypted) values
       ('${CANAIS[0]}', '${ORG}', 'inv-1324-1', 'WORKING', 'x'::bytea),
       ('${CANAIS[1]}', '${ORG}', 'inv-1324-2', 'WORKING', 'x'::bytea),
@@ -94,57 +94,69 @@ function prepara(dono: string | null) {
   ).toBe("2");
 }
 
-/** O colega assume a disputada enquanto o gestor passa a carteira para o vendedor. */
-async function corrida() {
+const abrir = () => {
   const container = process.env.TEST_DB_CONTAINER;
   if (!container) throw new Error("rode via pnpm test:db");
-  const abrir = () => {
-    const p = spawn("docker", [
-      "exec", "-i", container, "psql", "-U", "postgres", "-d", "postgres", "-qAt", "-v", "ON_ERROR_STOP=1", "-f", "-",
-    ]);
-    let saida = "";
-    let erro = "";
-    p.stdout.on("data", (s) => { saida += String(s); });
-    p.stderr.on("data", (s) => { erro += String(s); });
-    const fim = new Promise<void>((resolve, reject) => {
-      p.once("error", reject);
-      p.once("close", (c) => (c === 0 ? resolve() : reject(new Error(`psql ${c}: ${erro}`))));
-    });
-    void fim.catch(() => undefined);
-    return { stdin: p.stdin, fim, saida: () => saida };
-  };
-  const colega = abrir();
-  const gestor = abrir();
+  const p = spawn("docker", [
+    "exec", "-i", container, "psql", "-U", "postgres", "-d", "postgres", "-qAt", "-v", "ON_ERROR_STOP=1", "-f", "-",
+  ]);
+  let saida = "";
+  let erro = "";
+  p.stdout.on("data", (s) => { saida += String(s); });
+  p.stderr.on("data", (s) => { erro += String(s); });
+  const fim = new Promise<void>((resolve, reject) => {
+    p.once("error", reject);
+    p.once("close", (c) => (c === 0 ? resolve() : reject(new Error(`psql ${c}: ${erro}`))));
+  });
+  void fim.catch(() => undefined);
+  return { stdin: p.stdin, fim, saida: () => saida };
+};
+
+/**
+ * Duas conexões: a primeira roda `primeiro` e segura a transação; a segunda roda `segundo` e
+ * tem de PARAR numa trava; a primeira roda `antesDoCommit` e confirma. Erro de qualquer uma
+ * (deadlock inclusive) reprova.
+ */
+async function cruzar(primeiro: string, segundo: string, antesDoCommit = "") {
+  const um = abrir();
+  const dois = abrir();
   try {
-    colega.stdin.write(
-      `begin; select count(*) from public.fn_conversation_assign('${ORG}', '${DISPUTADA}', '${COLEGA}', 'transfer');\n\\echo ASSUMIU\n`,
-    );
-    await expect.poll(colega.saida, { timeout: 10_000, interval: 50 }).toContain("ASSUMIU");
-    gestor.stdin.end(
-      `set application_name = 'inv-1324-carteira'; set role service_role;
-       select public.fn_definir_carteira_do_cliente('${ORG}', '${GESTOR}', '${CONTATO}', '${VENDEDOR}', 'manual');`,
-    );
-    // A carteira já listou a conversa e parou na linha que o colega segura.
+    um.stdin.write(`begin; ${primeiro}\n\\echo SEGURANDO\n`);
+    await expect.poll(um.saida, { timeout: 10_000, interval: 50 }).toContain("SEGURANDO");
+    dois.stdin.end(`set application_name = 'inv-1324-segunda'; ${segundo}\n`);
     await expect
       .poll(
-        () => sql("select count(*) from pg_stat_activity where application_name = 'inv-1324-carteira' and wait_event_type = 'Lock';"),
+        () => sql("select count(*) from pg_stat_activity where application_name = 'inv-1324-segunda' and wait_event_type = 'Lock';"),
         { timeout: 10_000, interval: 50 },
       )
       .toBe("1");
-    colega.stdin.end("commit;\n");
-    await Promise.all([colega.fim, gestor.fim]);
+    um.stdin.end(`${antesDoCommit}\ncommit;\n`);
+    await Promise.all([um.fim, dois.fim]);
   } finally {
-    if (!colega.stdin.writableEnded) colega.stdin.end("rollback;\n");
-    if (!gestor.stdin.writableEnded) gestor.stdin.end();
-    await Promise.allSettled([colega.fim, gestor.fim]);
+    if (!um.stdin.writableEnded) um.stdin.end("rollback;\n");
+    if (!dois.stdin.writableEnded) dois.stdin.end();
+    await Promise.allSettled([um.fim, dois.fim]);
   }
 }
 
+const colegaAssume = (conversa: string) =>
+  `select count(*) from public.fn_conversation_assign('${ORG}', '${conversa}', '${COLEGA}', 'transfer');`;
+
+/** O colega assume a disputada enquanto o gestor passa a carteira para o vendedor. */
+const corrida = () =>
+  cruzar(
+    colegaAssume(DISPUTADA),
+    `set role service_role;
+     select public.fn_definir_carteira_do_cliente('${ORG}', '${GESTOR}', '${CONTATO}', '${VENDEDOR}', 'manual');`,
+  );
+
 describe("1324 — desfazer e reaplicar", () => {
-  it("desfazer volta à definição anterior, e a migration devolve a do baseline", () => {
+  it("desfazer volta à definição anterior e tira a função nova; a migration devolve as do baseline", () => {
     const doBaseline = digital();
+    expect(doBaseline.split(" ; ")).toHaveLength(2);
     sql(DESFAZER);
-    expect(digital()).not.toBe(doBaseline);
+    expect(digital().split(" ; ")).toHaveLength(1);
+    expect(doBaseline).not.toContain(digital());
     sql(MIGRATION);
     expect(digital()).toBe(doBaseline);
   });
@@ -185,46 +197,89 @@ describe("1324 — o colega assume enquanto a carteira é definida", () => {
 });
 
 describe("a integração entrega a conversa: a carteira vazia vai para o destinatário", () => {
-  /** O que a chave de API faz, na ordem: atribui a conversa e preenche a carteira. */
-  const entregar = (org: string, contato: string) =>
-    um(`set role service_role;
-        select coalesce(public.fn_assumir_carteira_vazia('${org}', '${VENDEDOR}', '${contato}')::text, 'NULL');`);
-  const atribuir = () =>
+  const PREENCHER = (org: string, conversa: string, pessoa: string) =>
+    `set role service_role;
+     select coalesce(public.fn_carteira_vazia_ao_destinatario('${org}', '${conversa}', '${pessoa}')::text, 'NULL');`;
+  const preencher = (org = ORG, conversa = DISPUTADA, pessoa = VENDEDOR) => um(PREENCHER(org, conversa, pessoa));
+  const atribuir = (pessoa = VENDEDOR, conversa = DISPUTADA) =>
     sql(`set role service_role;
-         select count(*) from public.fn_conversation_assign('${ORG}', '${DISPUTADA}', '${VENDEDOR}', 'transfer', null, true);`);
+         select count(*) from public.fn_conversation_assign('${ORG}', '${conversa}', '${pessoa}', 'transfer', null, true);`);
 
   beforeEach(() => {
     sql(MIGRATION);
     prepara(null);
-    sql(`insert into public.crm_leads (id, organization_id, pipeline_id, stage_id, title, contact_id)
+    sql(`update public.contacts set kind = 'person' where id = '${CONTATO}';
+         insert into public.crm_leads (id, organization_id, pipeline_id, stage_id, title, contact_id)
          values ('${NEGOCIO}', '${ORG}', '${FUNIL}', '${ETAPA}', 'Negócio', '${CONTATO}');`);
   });
 
   it("sem carteira: o atendente que recebeu vira o dono, com a outra conversa e o negócio sem dono", () => {
     atribuir();
-    expect(entregar(ORG, CONTATO)).toBe(VENDEDOR);
+    expect(preencher()).toBe(VENDEDOR);
     expect(carteira(CONTATO)).toBe(VENDEDOR);
     expect(donoDaConversa(SEM_DISPUTA)).toBe(VENDEDOR);
     expect(um(`select owner_user_id from public.crm_leads where id = '${NEGOCIO}';`)).toBe(VENDEDOR);
     // Repetir não muda nada.
-    expect(entregar(ORG, CONTATO)).toBe("NULL");
+    expect(preencher()).toBe("NULL");
   });
 
   it("carteira de outro: intacta, e a outra conversa não se move", () => {
     atribuir();
     sql(`update public.contacts set carteira_user_id = '${COLEGA}', carteira_origem = 'manual', carteira_definida_em = now()
           where id = '${CONTATO}';`);
-    expect(entregar(ORG, CONTATO)).toBe("NULL");
+    expect(preencher()).toBe("NULL");
     expect(carteira(CONTATO)).toBe(COLEGA);
     expect(donoDaConversa(SEM_DISPUTA)).toBe("NULL");
   });
 
-  it("contato de outra organização: não grava", () => {
-    try {
-      expect(entregar(ORG, DE_FORA)).toBe("NULL");
-    } catch (e) {
-      expect(String((e as { stderr?: unknown }).stderr)).toContain("carteira_");
-    }
-    expect(carteira(DE_FORA)).toBe("NULL");
+  it("outra organização e contato de grupo: não grava", () => {
+    atribuir();
+    expect(preencher(OUTRA_ORG)).toBe("NULL");
+    sql(`update public.contacts set kind = 'whatsapp_group' where id = '${CONTATO}';`);
+    expect(preencher()).toBe("NULL");
+    expect(carteira(CONTATO)).toBe("NULL");
+  });
+
+  it.each([
+    ["atendente", VENDEDOR],
+    ["gerente", GESTOR],
+  ])("%s que não está com a conversa não leva a carteira", (_papel, pessoa) => {
+    // Está com OUTRA conversa do mesmo contato: não basta, vale a da chamada.
+    atribuir(pessoa, SEM_DISPUTA);
+    atribuir(COLEGA);
+    expect(preencher(ORG, DISPUTADA, pessoa)).toBe("NULL");
+    expect(carteira(CONTATO)).toBe("NULL");
+    // Contraprova: a função de "assumir" não olha a conversa e gravaria.
+    expect(um(`set role service_role; select public.fn_assumir_carteira_vazia('${ORG}', '${pessoa}', '${CONTATO}');`)).toBe(pessoa);
+  });
+
+  it("corrida: o colega assume antes de a carteira ser gravada → fica vazia", async () => {
+    atribuir(GESTOR);
+    await cruzar(colegaAssume(DISPUTADA), PREENCHER(ORG, DISPUTADA, GESTOR));
+    expect(donoDaConversa(DISPUTADA)).toBe(COLEGA);
+    expect(carteira(CONTATO)).toBe("NULL");
+  });
+
+  it("corrida inversa: a carteira grava, o colega espera e depois assume a conversa", async () => {
+    atribuir();
+    await cruzar(PREENCHER(ORG, DISPUTADA, VENDEDOR), colegaAssume(DISPUTADA));
+    expect(carteira(CONTATO)).toBe(VENDEDOR);
+    expect(donoDaConversa(DISPUTADA)).toBe(COLEGA);
+  });
+
+  it("sem deadlock: o colega já tem a primeira conversa e pede a segunda, que é a da chamada", async () => {
+    // Travar primeiro a conversa da chamada (id maior) cruzaria com quem trava em ordem de id.
+    atribuir(VENDEDOR, SEM_DISPUTA);
+    await cruzar(colegaAssume(DISPUTADA), PREENCHER(ORG, SEM_DISPUTA, VENDEDOR), colegaAssume(SEM_DISPUTA));
+    expect([DISPUTADA, SEM_DISPUTA].map(donoDaConversa)).toEqual([COLEGA, COLEGA]);
+    expect(carteira(CONTATO)).toBe("NULL");
+  });
+
+  it("só service_role executa", () => {
+    expect(
+      um(`select string_agg(grantee, ',' order by grantee) from information_schema.routine_privileges
+           where routine_schema = 'public' and routine_name = 'fn_carteira_vazia_ao_destinatario'
+             and grantee in ('PUBLIC', 'anon', 'authenticated', 'service_role');`),
+    ).toBe("service_role");
   });
 });

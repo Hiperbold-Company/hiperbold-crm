@@ -116,6 +116,12 @@ export interface McpToolDefinition<TInput extends z.ZodRawShape = z.ZodRawShape>
   name: string;
   description: string;
   inputSchema: TInput;
+  /**
+   * Campos opcionais em que o uuid de aterro (zeros/efes) vindo de uma INTEGRAÇÃO é recusado
+   * em vez de apagado pela higiene (`uuid-de-aterro.ts`): sem o filtro, a resposta seria a da
+   * organização inteira. Só a porta externa lê; no turno do agente a higiene continua valendo.
+   */
+  recusaAterroDeFora?: readonly string[];
   category: McpToolCategory;
   /** Role mínima para invocar. Read default agent; Write default manager. */
   requiresRole: Role;

@@ -1197,7 +1197,7 @@ export async function rateLimitMiddleware(req: Request, orgId: string) {
 | `resource_not_found` | 404 | UUID não encontrado |
 | `idempotency_conflict` | 409 | Mesma key, body diferente |
 | `idempotency_in_progress` | 409 | Mesma key, mesmo body, primeira execução ainda em curso — retentável |
-| `owner_conflict` | 409 | `PATCH /leads/{id}` com `expected_owner_user_id` diferente do dono atual (`null` = sem dono), salvo se o dono atual já é o `owner_user_id` pedido. Nada do corpo é gravado |
+| `owner_conflict` | 409 | `PATCH /leads/{id}` com `expected_owner_user_id` diferente do dono atual (`null` = sem dono nenhum, nem agente de IA), salvo se o dono atual já é o `owner_user_id` pedido. Nada do corpo é gravado |
 | `tenant_already_exists` | 409 | CNPJ duplicado |
 | `cursor_malformed` | 400 | Cursor estrutura inválida |
 | `cursor_invalid_signature` | 400 | HMAC não bate (tampering) |

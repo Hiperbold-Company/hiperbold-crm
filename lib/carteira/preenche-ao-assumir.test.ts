@@ -214,6 +214,7 @@ describe("a integração entrega a conversa: a carteira vai para o destinatário
   const LIGADA = { routing: { integration_assign_fills_empty_carteira: true } };
   const daIntegracao = {
     organizationId: "org-a",
+    conversationId: "conversa-a",
     contactId: "contato-a",
     destinatarioId: "atendente-a",
     requestId: "requisicao",
@@ -231,7 +232,7 @@ describe("a integração entrega a conversa: a carteira vai para o destinatário
   });
 
   it("a auditoria e a nota do número são da chave, nunca do vendedor que recebeu", async () => {
-    bancoComContato(semDono, {
+    const { rpc } = bancoComContato(semDono, {
       settings: LIGADA,
       conversas: {
         antes: [{ id: "conv-1", channel_session_id: "velho", assigned_to_user_name: null }],
@@ -239,6 +240,13 @@ describe("a integração entrega a conversa: a carteira vai para o destinatário
       },
     });
     await preencherCarteiraVaziaPorIntegracao(daIntegracao);
+    // A porta que confere, travada, se a conversa ainda é do destinatário.
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith("fn_carteira_vazia_ao_destinatario", {
+      p_org: "org-a",
+      p_conversation: "conversa-a",
+      p_destinatario: "atendente-a",
+    });
     expect(audit).toHaveBeenCalledWith(
       expect.objectContaining({
         action: "contact.carteira_changed",
@@ -253,6 +261,12 @@ describe("a integração entrega a conversa: a carteira vai para o destinatário
       }),
     );
     expect(registrarTrocaDeComando).toHaveBeenCalledWith(expect.objectContaining({ actor: daIntegracao.ator }));
+  });
+
+  it("a conversa já não é do destinatário (a função devolve null): sem auditoria", async () => {
+    bancoComContato(semDono, { settings: LIGADA, gravado: null });
+    await preencherCarteiraVaziaPorIntegracao(daIntegracao);
+    expect(audit).not.toHaveBeenCalled();
   });
 
   it("recusa do banco não vira erro", async () => {

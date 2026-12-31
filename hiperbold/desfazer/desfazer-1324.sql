@@ -1,8 +1,21 @@
 \set ON_ERROR_STOP on
--- Desfaz a 1324: volta `fn_definir_carteira_do_cliente` à definição da 1322.
--- Pode rodar com qualquer imagem do app (a assinatura não mudou). Não altera dado.
+-- Desfaz a 1324: volta `fn_definir_carteira_do_cliente` à definição da 1322 e tira
+-- `fn_carteira_vazia_ao_destinatario`. Não altera dado.
+-- Ordem: desfazer a 1324 e depois a 1322 (este arquivo para se a 1322 já foi desfeita).
+-- Com a imagem nova ainda no ar, a integração segue atribuindo conversas, mas a carteira
+-- vazia deixa de ser preenchida (o erro vai só para o log).
 begin;
 set local lock_timeout = '3s';
+
+do $confere$
+begin
+  if to_regprocedure('public.fn_pode_receber_atendimento(uuid,uuid)') is null then
+    raise exception 'A 1322 já foi desfeita: a ordem é desfazer-1324.sql e depois desfazer-1322.sql.';
+  end if;
+end
+$confere$;
+
+drop function if exists public.fn_carteira_vazia_ao_destinatario(uuid, uuid, uuid);
 
 create or replace function public.fn_definir_carteira_do_cliente(
   p_org uuid,

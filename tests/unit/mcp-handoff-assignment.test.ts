@@ -315,14 +315,20 @@ describe("crm_request_human_handoff · o contexto para quem assume", () => {
 });
 
 describe("a carteira do cliente na passagem pedida de fora", () => {
-  const deFora = (state: StubState) => ({ ...makeCtx(state), tokenScopes: ["mcp:write"] }) as McpContext;
+  const deFora = (state: StubState) => ({ ...makeCtx(state), role: "manager", tokenScopes: ["mcp:write"] }) as McpContext;
 
   it("chave de API que entrega a uma pessoa: a carteira vazia vai para ela", async () => {
     await crmRequestHumanHandoff.handler(baseInput, deFora(stubState()));
     expect(preencherCarteiraVaziaPorIntegracao).toHaveBeenCalledTimes(1);
     expect(preencherCarteiraVaziaPorIntegracao).toHaveBeenCalledWith(
-      expect.objectContaining({ organizationId: ORG_ID, destinatarioId: AGENT_ID, apiTokenId: "tok" }),
+      expect.objectContaining({ organizationId: ORG_ID, conversationId: CONV_ID, destinatarioId: AGENT_ID, apiTokenId: "tok" }),
     );
+  });
+
+  it("chave sem papel de gerente entrega a conversa, mas não mexe em carteira", async () => {
+    const r = await crmRequestHumanHandoff.handler(baseInput, { ...deFora(stubState()), role: "agent" });
+    expect(r).toMatchObject({ assigned_to: AGENT_ID });
+    expect(preencherCarteiraVaziaPorIntegracao).not.toHaveBeenCalled();
   });
 
   it("turno do agente do CRM, fila e claim perdido não acionam", async () => {

@@ -142,11 +142,16 @@ Cross-field (`governance.ts:48-52`): `release ⇔ to_user_id null`;
 **Carteira do cliente** (opção da empresa `integration_assign_fills_empty_carteira`,
 desligada por padrão, em Configurações › Atendimento): com ela ligada, a atribuição feita por
 chave de API dá ao **destinatário** a carteira do contato que não tem dono.
+- Exige chave com papel de **gerente ou administrador** (`role:manager`, `role:admin`), a mesma
+  regra de passar um negócio para outra pessoa. Chave de papel menor atribui a conversa
+  normalmente, sem mexer na carteira.
+- Só grava se a conversa da chamada ainda for do destinatário no momento da gravação. Se um
+  colega assumiu logo depois da atribuição, a carteira não muda.
 - Vale nas respostas com `idempotent: true` também. Para preencher a carteira de quem já foi
   atribuído, repita a chamada com o responsável atual em `to_user_id` e em
   `expected_assigned_to_user_id`: a conversa não muda, e se outra pessoa assumiu o erro é
   `assignment_conflict`.
-- Contato com carteira de outra pessoa, pessoal ou mesclado não muda. Liberar (`release`)
+- Contato com carteira de outra pessoa, pessoal, mesclado ou de grupo não muda. Liberar (`release`)
   também não mexe na carteira.
 - Com a carteira vão as outras conversas abertas do contato sem responsável (fora as que a IA
   está atendendo) e os negócios abertos sem responsável.
@@ -279,12 +284,15 @@ mensagens para contexto) — não expõe campos de governança novos.
 (`leads.ts:124`). Categoria `read`, `role>=agent`, scope `mcp:read`.
 
 **`crm_update_lead`** e `PATCH /api/v1/leads/{id}` aceitam `expected_owner_user_id` (uuid | null,
-opcional): o responsável que você espera encontrar (`null` = sem responsável; ausente = não
-conferir). Se for outro, nada do pedido é gravado: pelo MCP o erro é `owner_conflict`; pela REST,
+opcional): o responsável que você espera encontrar (`null` = sem responsável nenhum, nem
+agente de IA; ausente = não conferir). Se for outro, nada do pedido é gravado: pelo MCP o erro é `owner_conflict`; pela REST,
 409 com o mesmo código. Exceção: se o responsável atual **já é** o `owner_user_id`
 pedido, não há conflito e os outros campos são gravados (é a repetição do mesmo pedido).
+Negócio que está com um agente de IA sempre dá conflito quando o campo é enviado, tanto para
+atribuir quanto para soltar: para mudá-lo mesmo assim, omita `expected_owner_user_id`.
 
-`crm_list_leads` aceita `contact_id` (uuid, opcional): só os negócios daquele contato.
+`crm_list_leads` aceita `contact_id` (uuid, opcional): só os negócios daquele contato. Id só de zeros ou
+de efes é recusado, em vez de ignorado.
 
 Enriquecimento aditivo (`enrichLeads`, `leads.ts:34-67`):
 

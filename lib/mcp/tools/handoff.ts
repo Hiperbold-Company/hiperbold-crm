@@ -200,7 +200,7 @@ export const crmRequestHumanHandoff: McpToolDefinition<typeof inputShape> = {
           });
         } else {
           assignedUserId = picked;
-          await preencherCarteiraDoDestinatario(ctx, conv.contact_id, picked);
+          await preencherCarteiraDoDestinatario(ctx, conv, picked);
         }
       }
 

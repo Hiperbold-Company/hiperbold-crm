@@ -575,7 +575,7 @@ export function AtendimentoForm({ initial }: { initial: AtendimentoConfig }) {
             </span>
             <span className="block text-xs text-muted-foreground">
               {t(
-                "Quando um sistema ligado por chave de acesso entrega a conversa a alguém da equipe, o cliente sem carteira passa a ser dessa pessoa. As outras conversas e os negócios abertos dele, sem responsável, vão junto. Quem já tem dono não muda.",
+                "Quando um sistema ligado por chave de acesso entrega a conversa a alguém da equipe, o cliente sem carteira passa a ser dessa pessoa. As outras conversas e os negócios abertos dele, sem responsável, vão junto. Quem já tem dono não muda. A chave precisa ter papel de gerente ou administrador.",
               )}
             </span>
           </span>

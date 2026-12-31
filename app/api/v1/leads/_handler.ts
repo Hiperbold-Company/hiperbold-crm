@@ -420,6 +420,23 @@ function recusaDaGuardaDoBanco(
   return null;
 }
 
+/** Falha do banco no PATCH: o detalhe vai só para o log; quem chama recebe a mensagem fixa. */
+function falhaInternaDaEdicao(
+  ctx: HandlerCtx,
+  leadId: string,
+  etapa: string,
+  err: { message: string },
+): ApiError {
+  logger.error("lead.update: falha do banco", {
+    request_id: ctx.requestId,
+    organization_id: ctx.organization_id,
+    lead_id: leadId,
+    etapa,
+    detalhe: err.message,
+  });
+  return new ApiError(500, "internal_error", undefined, ctx.requestId);
+}
+
 /** O dono do negócio não é o que o chamador esperava (`expected_owner_user_id`): nada foi gravado. */
 function conflitoDeDono(ctx: HandlerCtx): ApiError {
   return new ApiError(
@@ -1372,7 +1389,7 @@ export async function updateLeadHandler(
     .maybeSingle();
 
   if (selErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, selErr.message);
+    throw falhaInternaDaEdicao(ctx, leadId, "ler o negócio", selErr);
   }
   if (!existing) {
     throw new ApiError(
@@ -1395,7 +1412,11 @@ export async function updateLeadHandler(
       : input.owner_user_id === undefined || input.owner_agent_id
         ? [donoEsperado]
         : [donoEsperado, input.owner_user_id];
-  if (donosAceitos && !donosAceitos.includes((existing.owner_user_id as string | null) ?? null)) {
+  // Negócio de um agente de IA TEM dono: não vale como "sem dono" nem como de uma pessoa.
+  if (
+    donosAceitos &&
+    (existing.owner_agent_id || !donosAceitos.includes((existing.owner_user_id as string | null) ?? null))
+  ) {
     throw conflitoDeDono(ctx);
   }
 
@@ -1701,7 +1722,7 @@ export async function updateLeadHandler(
   // nem etiqueta, nem atividade, evento ou auditoria acontecem.
   if (donosAceitos) {
     // Só `null` e uuid já validado pelo Zod entram neste filtro.
-    escrita = escrita.or(
+    escrita = escrita.is("owner_agent_id", null).or(
       donosAceitos.map((d) => (d === null ? "owner_user_id.is.null" : `owner_user_id.eq.${d}`)).join(","),
     );
   }
@@ -1710,7 +1731,7 @@ export async function updateLeadHandler(
   const recusaNoUpdate = recusaDaGuardaDoBanco(ctx, updErr);
   if (recusaNoUpdate) throw recusaNoUpdate;
   if (updErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, updErr.message);
+    throw falhaInternaDaEdicao(ctx, leadId, "gravar o negócio", updErr);
   }
   if (!updated && donosAceitos) {
     // 0 linhas com dono esperado: ou o dono mudou no meio, ou o negócio sumiu (404, abaixo).
@@ -1721,7 +1742,7 @@ export async function updateLeadHandler(
       .eq("id", leadId)
       .maybeSingle();
     if (releituraErr) {
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, releituraErr.message);
+      throw falhaInternaDaEdicao(ctx, leadId, "reler o negócio", releituraErr);
     }
     if (aindaExiste) throw conflitoDeDono(ctx);
   }

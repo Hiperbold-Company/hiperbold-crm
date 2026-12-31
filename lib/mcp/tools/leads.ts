@@ -251,6 +251,7 @@ export const crmListLeads: McpToolDefinition<typeof listInputShape> = {
     "Governança por lead: owner_user_id + owner_user_name (só o nome do dono, sem email/telefone), stage ({ id, name } legível além do stage_id) e tags[]." +
     " Em conversa de atendimento, lista apenas os negócios do contato desta conversa.",
   inputSchema: listInputShape,
+  recusaAterroDeFora: ["contact_id"],
   category: "read",
   requiresRole: "agent",
   requiresScope: "mcp:read",

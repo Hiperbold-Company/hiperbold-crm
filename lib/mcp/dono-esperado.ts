@@ -14,6 +14,8 @@ export const donoEsperado = (campo: string, erro: string) =>
   z
     .string()
     .uuid()
+    // O banco devolve uuid em minúsculas, e a conferência compara texto.
+    .toLowerCase()
     .refine((v) => !ehUuidDeAterro(v), {
       message: `omita ${campo} para não conferir, ou mande null para 'sem dono'.`,
     })

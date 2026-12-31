@@ -35,10 +35,15 @@ const MIGRATION_SEGUINTE = readFileSync(
   "supabase/migrations/20261222145100_1324_carteira_respeita_quem_assumiu.sql",
   "utf8",
 );
-const DESFAZER = readFileSync("hiperbold/desfazer/desfazer-1322.sql", "utf8")
-  .replace(/^\\set.*$/m, "")
-  .replace(/^begin;$/m, "")
-  .replace(/^commit;$/m, "");
+const semMoldura = (arquivo: string) =>
+  readFileSync(arquivo, "utf8")
+    .replace(/^\\set.*$/m, "")
+    .replace(/^begin;$/m, "")
+    .replace(/^commit;$/m, "");
+const DESFAZER_1322 = semMoldura("hiperbold/desfazer/desfazer-1322.sql");
+const DESFAZER_1324 = semMoldura("hiperbold/desfazer/desfazer-1324.sql");
+/** A ordem que os dois arquivos cobram: primeiro a 1324, depois a 1322. */
+const DESFAZER = `${DESFAZER_1324}\n${DESFAZER_1322}`;
 
 /** O bloco ANTIGO do baseline que adota tipo sem dono, tirado do arquivo que o cliente aplica. */
 const BASELINE = readFileSync("supabase/baseline.sql", "utf8");
@@ -103,6 +108,16 @@ describe("quem recebe atendimento: a marca", () => {
     expect(de("b")).toEqual(de("a"));
     expect(de("d")[0]).not.toBe(de("a")[0]);
     expect(de("d")[1]).toBe("coluna=0|gatilhos=0|citam=0");
+  });
+
+  it("fora de ordem, cada arquivo para antes de mexer em algo", () => {
+    expect(erro(DESFAZER_1322)).toContain("rode antes o desfazer-1324.sql");
+    // Só o corpo da 1324 em vigor, sem a função nova: ainda é a 1324.
+    expect(
+      erro(`drop function public.fn_carteira_vazia_ao_destinatario(uuid,uuid,uuid); ${DESFAZER_1322}`),
+    ).toContain("rode antes o desfazer-1324.sql");
+    expect(erro(`${DESFAZER} ${DESFAZER_1324}`)).toContain("A 1322 já foi desfeita");
+    expect(erro(`${DESFAZER} ${MIGRATION_SEGUINTE}`)).toContain("aplique a 1322 antes da 1324");
   });
 
   it("o backfill desliga só a agência, e reaplicar não desfaz quem religou à mão", () => {

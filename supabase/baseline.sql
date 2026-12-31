@@ -133042,6 +133042,7 @@ notify pgrst, 'reload schema';
 -- Agora o dono lido segue para `fn_conversation_assign` com a trava de dono esperado.
 -- Conversa que mudou de mão fica com quem a assumiu, e o laço continua.
 -- Nenhum dado muda. O resto da função é a definição da 1322, sem alteração.
+-- (A migration confere se a 1322 já passou; aqui o bloco dela vem sempre antes.)
 
 create or replace function public.fn_definir_carteira_do_cliente(
   p_org uuid,
@@ -133232,6 +133233,78 @@ $$;
 revoke execute on function public.fn_definir_carteira_do_cliente(uuid, uuid, uuid, uuid, text)
   from public, anon, authenticated;
 grant execute on function public.fn_definir_carteira_do_cliente(uuid, uuid, uuid, uuid, text)
+  to service_role;
+
+-- A integração entrega a conversa e o contato sem carteira passa a ser de quem a recebeu.
+-- Uma chave de API atribui numa requisição e preenche a carteira em outra: no meio, um
+-- colega pode assumir a conversa. Aqui a conversa é travada e conferida na MESMA transação
+-- em que a carteira é gravada; se ela já não é do destinatário, nada muda (null).
+--
+-- Ordem das travas: contato, depois as conversas dele por id. É a ordem de
+-- `fn_assumir_carteira_vazia` seguida do laço de `fn_definir_carteira_do_cliente`, então
+-- travar aqui antes não cria uma ordem nova que se cruze com ela.
+create or replace function public.fn_carteira_vazia_ao_destinatario(
+  p_org uuid,
+  p_conversation uuid,
+  p_destinatario uuid
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = pg_temp
+as $$
+declare
+  v_contato uuid;
+  v_tipo text;
+begin
+  if p_org is null or p_conversation is null or p_destinatario is null then
+    raise exception 'carteira_parametro_invalido' using errcode = '22023';
+  end if;
+
+  select cv.contact_id into v_contato
+    from public.conversations cv
+   where cv.id = p_conversation
+     and cv.organization_id = p_org;
+  if v_contato is null then
+    return null;
+  end if;
+
+  select c.kind into v_tipo
+    from public.contacts c
+   where c.id = v_contato
+     and c.organization_id = p_org
+   for update;
+  if not found or v_tipo = 'whatsapp_group' then
+    return null;
+  end if;
+
+  perform 1
+     from public.conversations cv
+    where cv.organization_id = p_org
+      and cv.contact_id = v_contato
+      and (cv.id = p_conversation or cv.status in ('open', 'pending', 'claimed', 'ai_handling'))
+    order by cv.id
+      for no key update;
+
+  -- Relida depois das travas: contato e dono são os de agora, e não mudam até o fim.
+  if not exists (
+       select 1
+         from public.conversations cv
+        where cv.id = p_conversation
+          and cv.organization_id = p_org
+          and cv.contact_id = v_contato
+          and cv.assigned_to_user_id = p_destinatario
+     ) then
+    return null;
+  end if;
+
+  return public.fn_assumir_carteira_vazia(p_org, p_destinatario, v_contato);
+end;
+$$;
+
+revoke execute on function public.fn_carteira_vazia_ao_destinatario(uuid, uuid, uuid)
+  from public, anon, authenticated;
+grant execute on function public.fn_carteira_vazia_ao_destinatario(uuid, uuid, uuid)
   to service_role;
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----

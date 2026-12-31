@@ -302,21 +302,22 @@ export const updateLeadSchema = z.object({
    */
   recurring_months: z.coerce.number().int().min(1).max(600).nullable().optional(),
   currency: z.string().length(3).optional(),
-  owner_user_id: z.string().uuid().nullable().optional(),
+  /** Minúsculas nos três: o banco devolve assim, e a conferência de dono compara texto. */
+  owner_user_id: z.string().uuid().toLowerCase().nullable().optional(),
   /**
    * Dono agente (0070). Exclusivo com owner_user_id — mandar os dois não-nulos
    * é 422. `owner_kind` NÃO entra aqui: é derivado no handler a partir de qual
    * dos dois veio, para a constraint crm_leads_owner_kind_coherence nunca
    * depender do que o cliente mandou.
    */
-  owner_agent_id: z.string().uuid().nullable().optional(),
+  owner_agent_id: z.string().uuid().toLowerCase().nullable().optional(),
   /**
-   * O responsável que o chamador viu (`null` = sem responsável). É CONFERIDO, nunca
+   * O responsável que o chamador viu (`null` = sem responsável nenhum, nem agente de IA). É CONFERIDO, nunca
    * gravado: se o dono atual for outro, 409 `owner_conflict` e nada do corpo entra.
    * Se o dono atual já é o `owner_user_id` pedido, não há conflito.
    * Ausente = não conferir.
    */
-  expected_owner_user_id: z.string().uuid().nullable().optional(),
+  expected_owner_user_id: z.string().uuid().toLowerCase().nullable().optional(),
   expected_close_date: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)

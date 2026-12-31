@@ -1,7 +1,22 @@
 \set ON_ERROR_STOP on
 -- Desfaz a 1322. Rode DEPOIS de voltar a imagem do app: o código da 1322 lê a coluna.
 -- Apaga a escolha de quem recebe atendimento; ninguém perde acesso nem responsável.
+-- Ordem: desfazer a 1324 e depois a 1322 (este arquivo confere e para se a 1324 ainda valer).
 begin;
+do $confere$
+begin
+  -- As duas marcas da 1324: a função dela e o corpo que ela deu à função da carteira.
+  if to_regprocedure('public.fn_carteira_vazia_ao_destinatario(uuid,uuid,uuid)') is not null
+     or exists (
+          select 1 from pg_proc p
+           where p.oid = to_regprocedure('public.fn_definir_carteira_do_cliente(uuid,uuid,uuid,uuid,text)')
+             and p.prosrc like '%v_dono_lido%'
+        ) then
+    raise exception 'A 1324 ainda está aplicada: rode antes o desfazer-1324.sql.';
+  end if;
+end
+$confere$;
+
 drop trigger if exists trg_routing_recebe_atendimento on public.user_organizations;
 drop trigger if exists trg_user_orgs_recebe_atendimento on public.user_organizations;
 

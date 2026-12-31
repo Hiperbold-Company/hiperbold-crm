@@ -67,6 +67,11 @@ interface PreencherCarteiraVaziaParams {
   contactId: string | null | undefined;
   /** Quem passa a ser o dono, se o cliente não tinha. É também quem passa na régua de posse do banco. */
   donoId: string;
+  /** A função do banco que grava "só se ainda sem dono". Devolve o dono gravado, ou `null`. */
+  gravar: (
+    admin: ReturnType<typeof createAdminClient>,
+    contactId: string,
+  ) => PromiseLike<{ data: unknown; error: unknown }>;
   requestId: string;
   /** O interruptor da empresa que libera ESTE caminho. */
   ligado: (settings: unknown) => boolean;
@@ -121,11 +126,7 @@ async function preencherCarteiraVazia(p: PreencherCarteiraVaziaParams): Promise<
     // sobrescrevia o primeiro. `fn_assumir_carteira_vazia` trava a linha do
     // contato, confere de novo e só então chama a porta única
     // (`fn_definir_carteira_do_cliente`). `null` = alguém chegou antes.
-    const { data: gravado, error } = await admin.rpc("fn_assumir_carteira_vazia", {
-      p_org: p.organizationId,
-      p_actor: p.donoId,
-      p_contact: p.contactId,
-    });
+    const { data: gravado, error } = await p.gravar(admin, p.contactId);
     if (error) throw error;
     if (gravado !== p.donoId) return;
 
@@ -172,6 +173,12 @@ export async function preencherCarteiraVaziaAoAssumir(
     organizationId: p.organizationId,
     contactId: p.contactId,
     donoId: p.atorId,
+    gravar: (admin, contactId) =>
+      admin.rpc("fn_assumir_carteira_vazia", {
+        p_org: p.organizationId,
+        p_actor: p.atorId,
+        p_contact: contactId,
+      }),
     requestId: p.requestId,
     ligado: assumirPreencheCarteira,
     ator: { type: "user", id: p.atorId },
@@ -182,6 +189,7 @@ export async function preencherCarteiraVaziaAoAssumir(
 
 export interface PreencherCarteiraPorIntegracaoParams {
   organizationId: string;
+  conversationId: string;
   contactId: string | null | undefined;
   /** A pessoa que recebeu a conversa — e que passa a ser a dona do cliente. */
   destinatarioId: string;
@@ -204,6 +212,14 @@ export async function preencherCarteiraVaziaPorIntegracao(
     organizationId: p.organizationId,
     contactId: p.contactId,
     donoId: p.destinatarioId,
+    // Trava a conversa e confere, na mesma transação, que ela ainda é do destinatário:
+    // a atribuição foi outra requisição, e um colega pode ter assumido desde então.
+    gravar: (admin) =>
+      admin.rpc("fn_carteira_vazia_ao_destinatario", {
+        p_org: p.organizationId,
+        p_conversation: p.conversationId,
+        p_destinatario: p.destinatarioId,
+      }),
     requestId: p.requestId,
     ligado: atribuicaoPorIntegracaoPreencheCarteira,
     ator: p.ator,
