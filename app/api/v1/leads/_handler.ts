@@ -137,7 +137,7 @@ async function ownerPatchOrThrow(
       .maybeSingle();
 
     if (agentErr) {
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, agentErr.message);
+      throw falhaInternaDaEdicao(ctx, null, "conferir o agente", agentErr);
     }
     if (!agent) {
       throw new ApiError(
@@ -174,7 +174,7 @@ async function ownerPatchOrThrow(
       .maybeSingle();
 
     if (membroErr) {
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, membroErr.message);
+      throw falhaInternaDaEdicao(ctx, null, "conferir o responsável", membroErr);
     }
     if (!membro || membro.role === "viewer") {
       throw new ApiError(
@@ -263,7 +263,7 @@ async function comEtiquetasDaEscrita(
     .eq("organization_id", ctx.organization_id)
     .eq("id", contactId)
     .maybeSingle();
-  if (error) throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
+  if (error) throw falhaInternaDaEdicao(ctx, null, "ler as etiquetas para a resposta", error);
   const doContato = Array.isArray((data as { tags?: unknown } | null)?.tags) ? (data as { tags: string[] }).tags : [];
   const doNegocio = Array.isArray(linha.tags) ? (linha.tags as string[]) : [];
   return {
@@ -300,7 +300,7 @@ async function contatoDaOrgOrThrow(supabase: SB, ctx: HandlerCtx, contactId: str
     .maybeSingle();
 
   if (contatoErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, contatoErr.message);
+    throw falhaInternaDaEdicao(ctx, null, "conferir o contato", contatoErr);
   }
   const pessoal = (contato as { is_personal?: boolean } | null)?.is_personal === true;
   if (!contato || (pessoal && atorEhChaveDeIntegracao(ctx.actor))) {
@@ -347,7 +347,7 @@ async function contatoEfetivoEhPessoal(
     .eq("organization_id", ctx.organization_id)
     .maybeSingle();
   if (error) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
+    throw falhaInternaDaEdicao(ctx, null, "conferir se o contato é pessoal", error);
   }
   return (data as { is_personal?: boolean } | null)?.is_personal === true;
 }
@@ -420,14 +420,17 @@ function recusaDaGuardaDoBanco(
   return null;
 }
 
-/** Falha do banco no PATCH: o detalhe vai só para o log; quem chama recebe a mensagem fixa. */
+/**
+ * Falha do banco no PATCH: o detalhe vai só para o log; quem chama recebe a mensagem fixa.
+ * `leadId` é null nos auxiliares que a criação e outras rotas também usam.
+ */
 function falhaInternaDaEdicao(
   ctx: HandlerCtx,
-  leadId: string,
+  leadId: string | null,
   etapa: string,
   err: { message: string },
 ): ApiError {
-  logger.error("lead.update: falha do banco", {
+  logger.error("leads: falha do banco", {
     request_id: ctx.requestId,
     organization_id: ctx.organization_id,
     lead_id: leadId,
@@ -1640,7 +1643,7 @@ export async function updateLeadHandler(
       .eq("id", contatoEfetivo)
       .maybeSingle();
     if (contatoTagsErr) {
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, contatoTagsErr.message);
+      throw falhaInternaDaEdicao(ctx, leadId, "ler as etiquetas do contato", contatoTagsErr);
     }
     const doContato = Array.isArray((contatoDasTags as { tags?: unknown } | null)?.tags)
       ? ((contatoDasTags as { tags: string[] }).tags)
@@ -1766,7 +1769,7 @@ export async function updateLeadHandler(
       { p_org: ctx.organization_id, p_lead: leadId, p_campos: input.custom_fields },
     );
     if (anotarErr) {
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, anotarErr.message);
+      throw falhaInternaDaEdicao(ctx, leadId, "gravar os campos personalizados", anotarErr);
     }
     // A resposta é o que EXISTE no banco, não o que esta requisição mandou: sob
     // concorrência as duas coisas diferem, e é a do banco que vale.
@@ -1817,7 +1820,7 @@ export async function updateLeadHandler(
       if (erro instanceof ContatoDaEtiquetaNaoEncontrado) {
         throw new ApiError(404, "not_found", undefined, ctx.requestId, traduzir("Contato não encontrado.", ctx.idioma ?? "pt-BR"));
       }
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, (erro as Error).message);
+      throw falhaInternaDaEdicao(ctx, leadId, "gravar as etiquetas do contato", erro as Error);
     }
   }
 

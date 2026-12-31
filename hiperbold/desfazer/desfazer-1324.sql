@@ -203,4 +203,6 @@ revoke execute on function public.fn_definir_carteira_do_cliente(uuid, uuid, uui
   from public, anon, authenticated;
 grant execute on function public.fn_definir_carteira_do_cliente(uuid, uuid, uuid, uuid, text)
   to service_role;
+
+notify pgrst, 'reload schema';
 commit;

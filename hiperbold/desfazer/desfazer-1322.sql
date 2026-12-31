@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 -- Desfaz a 1322. Rode DEPOIS de voltar a imagem do app: o código da 1322 lê a coluna.
 -- Apaga a escolha de quem recebe atendimento; ninguém perde acesso nem responsável.
--- Ordem: desfazer a 1324 e depois a 1322 (este arquivo confere e para se a 1324 ainda valer).
+-- Ordem: desfazer a 1326 e a 1324, e depois a 1322 (este arquivo confere e para se uma delas ainda valer).
 begin;
 do $confere$
 begin
@@ -13,6 +13,14 @@ begin
              and p.prosrc like '%v_dono_lido%'
         ) then
     raise exception 'A 1324 ainda está aplicada: rode antes o desfazer-1324.sql.';
+  end if;
+  -- A marca da 1326: o corpo que ela deu à função do negócio que nasce na carteira.
+  if exists (
+       select 1 from pg_proc p
+        where p.oid = to_regprocedure('public.fn_crm_lead_nasce_na_carteira()')
+          and p.prosrc like '%nasce_sem_responsavel%'
+     ) then
+    raise exception 'A 1326 ainda está aplicada: rode antes o desfazer-1326.sql.';
   end if;
 end
 $confere$;

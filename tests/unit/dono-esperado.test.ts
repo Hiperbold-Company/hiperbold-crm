@@ -39,6 +39,12 @@ const banco = vi.hoisted(() => ({
   execucoes: 0,
   /** `fn_carteira_vazia_ao_destinatario` devolve erro. */
   carteiraFalha: false,
+  /** As próximas N chamadas de `fn_carteira_vazia_ao_destinatario` terminam em deadlock. */
+  deadlocks: 0,
+  /** Função do banco que devolve erro com o texto cru do Postgres. */
+  rpcQueFalha: null as null | string,
+  /** Tabela cuja N-ésima leitura de uma linha falha com o texto cru do Postgres. */
+  leituraQueFalha: null as null | { tabela: string; vez: number },
 }));
 
 const cliente = vi.hoisted(() => ({
@@ -63,6 +69,9 @@ const cliente = vi.hoisted(() => ({
     };
     const um = async () => {
       if (tabela === "crm_leads" && ++banco.execucoes === banco.falhaEm) {
+        return { data: null, error: { message: 'column "segredo_interno" does not exist' } };
+      }
+      if (banco.leituraQueFalha?.tabela === tabela && --banco.leituraQueFalha.vez === 0) {
         return { data: null, error: { message: 'column "segredo_interno" does not exist' } };
       }
       return { data: executar()[0] ?? null, error: null };
@@ -97,6 +106,9 @@ const cliente = vi.hoisted(() => ({
   },
   rpc: (fn: string, args: Record<string, unknown>) => {
     banco.rpcs.push({ fn, args });
+    if (fn === banco.rpcQueFalha) {
+      return Promise.resolve({ data: null, error: { message: 'column "segredo_interno" does not exist' } });
+    }
     // `fn_conversation_assign`: a parte do contrato que importa aqui, o lock otimista.
     if (fn === "fn_conversation_assign") {
       const conversa = (banco.tabelas.conversations ?? []).find((c) => c.id === args.p_conversation_id);
@@ -109,6 +121,10 @@ const cliente = vi.hoisted(() => ({
     // `fn_carteira_vazia_ao_destinatario`: a conversa ainda é do destinatário e o contato não tem
     // dono. O Postgres devolve uuid em minúsculas, não o texto que recebeu.
     if (fn === "fn_carteira_vazia_ao_destinatario") {
+      if (banco.deadlocks > 0) {
+        banco.deadlocks--;
+        return Promise.resolve({ data: null, error: { code: "40P01", message: "deadlock detected" } });
+      }
       if (banco.carteiraFalha) return Promise.resolve({ data: null, error: { message: "carteira_fora_da_posse" } });
       const destinatario = String(args.p_destinatario).toLowerCase();
       const conversa = (banco.tabelas.conversations ?? []).find(
@@ -215,6 +231,9 @@ beforeEach(() => {
   banco.rpcs = [];
   banco.antesDoUpdate = null;
   banco.carteiraFalha = false;
+  banco.deadlocks = 0;
+  banco.rpcQueFalha = null;
+  banco.leituraQueFalha = null;
   banco.falhaEm = null;
   banco.execucoes = 0;
 });
@@ -371,6 +390,40 @@ describe("PATCH /api/v1/leads/{id} — expected_owner_user_id", () => {
     expect(r.status).toBe(500);
     expect(r.corpo.error?.code).toBe("internal_error");
     expect(JSON.stringify(r.corpo)).not.toContain("segredo_interno");
+  });
+
+  it.each<[string, { rpc?: string; leitura?: { tabela: string; vez: number } }, Linha]>([
+    ["gravar os campos personalizados", { rpc: "fn_lead_anotar_campos" }, { custom_fields: { origem: "x" } }],
+    ["gravar as etiquetas", { rpc: "fn_contato_adicionar_etiquetas" }, { tags_adicionar: ["nova"] }],
+    ["ler as etiquetas do contato", { leitura: { tabela: "contacts", vez: 2 } }, { tags_adicionar: ["nova"] }],
+    ["conferir o responsável", { leitura: { tabela: "user_organizations", vez: 1 } }, { owner_user_id: VENDEDOR }],
+    ["conferir o agente", { leitura: { tabela: "ai_agents", vez: 1 } }, { owner_agent_id: AGENTE_IA }],
+    ["conferir o contato novo", { leitura: { tabela: "contacts", vez: 1 } }, { contact_id: OUTRO_CONTATO }],
+    ["conferir se é pessoal", { leitura: { tabela: "contacts", vez: 1 } }, { title: "Outro título" }],
+    ["montar a resposta", { leitura: { tabela: "contacts", vez: 2 } }, { title: "Outro título" }],
+  ])("falha do banco ao %s: 500 sem o texto do banco, na API e no MCP", async (_nome, falha, corpo) => {
+    const injetar = () => {
+      banco.rpcQueFalha = falha.rpc ?? null;
+      banco.leituraQueFalha = falha.leitura ? { ...falha.leitura } : null;
+    };
+    const falhou = () => {
+      if (falha.rpc) expect(banco.rpcs.map((r) => r.fn)).toContain(falha.rpc);
+      else expect(banco.leituraQueFalha?.vez).toBe(0);
+    };
+    injetar();
+    const r = await patch(corpo);
+    falhou();
+    expect(r.status).toBe(500);
+    expect(r.corpo.error).toMatchObject({ code: "internal_error", message: "internal_error" });
+
+    // O MCP não edita etiqueta por diferença nem troca o contato: só os corpos que ele aceita.
+    if ("tags_adicionar" in corpo || "contact_id" in corpo) return;
+    injetar();
+    expect(await chamar("crm_update_lead", { lead_id: LEAD, ...corpo })).toEqual({
+      erro: true,
+      texto: "internal_error",
+    });
+    falhou();
   });
 
   it("omitido: troca o dono como sempre, sem conferir (nem na corrida)", async () => {
@@ -641,6 +694,39 @@ describe("crm_assign_conversation — a carteira vazia vai para o destinatário"
     expect(conversa().assigned_to_user_id).toBe(VENDEDOR);
     expect(contato().carteira_user_id).toBeNull();
     expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  const tentativas = () => banco.rpcs.filter((r) => r.fn === "fn_carteira_vazia_ao_destinatario").length;
+
+  it("deadlock na primeira tentativa: tenta de novo uma vez e grava", async () => {
+    ligar();
+    banco.deadlocks = 1;
+    expect((await atribuir()).erro).toBe(false);
+    expect(tentativas()).toBe(2);
+    expect(contato().carteira_user_id).toBe(VENDEDOR);
+    expect(auditadas()).toContain("contact.carteira_changed");
+  });
+
+  it("dois deadlocks: para na segunda, a conversa fica atribuída e a carteira vazia", async () => {
+    ligar();
+    banco.deadlocks = 5;
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const r = await atribuir();
+    expect(JSON.parse(r.texto)).toMatchObject({ assigned: true, idempotent: false });
+    expect(tentativas()).toBe(2);
+    expect(conversa().assigned_to_user_id).toBe(VENDEDOR);
+    expect(contato().carteira_user_id).toBeNull();
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it("outro erro não é repetido", async () => {
+    ligar();
+    banco.carteiraFalha = true;
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect((await atribuir()).erro).toBe(false);
+    expect(tentativas()).toBe(1);
     log.mockRestore();
   });
 

@@ -214,12 +214,19 @@ export async function preencherCarteiraVaziaPorIntegracao(
     donoId: p.destinatarioId,
     // Trava a conversa e confere, na mesma transação, que ela ainda é do destinatário:
     // a atribuição foi outra requisição, e um colega pode ter assumido desde então.
-    gravar: (admin) =>
-      admin.rpc("fn_carteira_vazia_ao_destinatario", {
-        p_org: p.organizationId,
-        p_conversation: p.conversationId,
-        p_destinatario: p.destinatarioId,
-      }),
+    gravar: async (admin) => {
+      const gravar = () =>
+        admin.rpc("fn_carteira_vazia_ao_destinatario", {
+          p_org: p.organizationId,
+          p_conversation: p.conversationId,
+          p_destinatario: p.destinatarioId,
+        });
+      const primeira = await gravar();
+      // 40P01 (deadlock): a função trava as conversas do contato por id, e uma transferência
+      // que leva a segunda conversa trava em outra ordem. O Postgres desfez esta chamada
+      // inteira, e a outra seguiu: uma nova tentativa confere tudo de novo. Só uma.
+      return primeira.error?.code === "40P01" ? gravar() : primeira;
+    },
     requestId: p.requestId,
     ligado: atribuicaoPorIntegracaoPreencheCarteira,
     ator: p.ator,

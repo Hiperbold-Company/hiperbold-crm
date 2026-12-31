@@ -133240,9 +133240,11 @@ grant execute on function public.fn_definir_carteira_do_cliente(uuid, uuid, uuid
 -- colega pode assumir a conversa. Aqui a conversa é travada e conferida na MESMA transação
 -- em que a carteira é gravada; se ela já não é do destinatário, nada muda (null).
 --
--- Ordem das travas: contato, depois as conversas dele por id. É a ordem de
--- `fn_assumir_carteira_vazia` seguida do laço de `fn_definir_carteira_do_cliente`, então
--- travar aqui antes não cria uma ordem nova que se cruze com ela.
+-- Ordem das travas: contato, depois as conversas dele por id, a mesma do laço de
+-- `fn_definir_carteira_do_cliente`. Ela AINDA se cruza com `fn_conversation_assign`, que
+-- trava a conversa pedida e só depois a que continua no número do dono novo, fora da ordem
+-- de id. Aí o Postgres encerra uma das duas com 40P01; quando é esta, quem chama tenta de
+-- novo uma vez (`lib/carteira/preenche-ao-assumir.ts`).
 create or replace function public.fn_carteira_vazia_ao_destinatario(
   p_org uuid,
   p_conversation uuid,
@@ -133304,6 +133306,14 @@ $$;
 
 revoke execute on function public.fn_carteira_vazia_ao_destinatario(uuid, uuid, uuid)
   from public, anon, authenticated;
+-- agent_worker (bypassrls) ganharia execute na função nova por alter default privileges.
+do $agent_worker_1324$
+begin
+if exists (select 1 from pg_roles where rolname = 'agent_worker') then
+  execute 'revoke execute on function public.fn_carteira_vazia_ao_destinatario(uuid, uuid, uuid) from agent_worker';
+end if;
+end
+$agent_worker_1324$;
 grant execute on function public.fn_carteira_vazia_ao_destinatario(uuid, uuid, uuid)
   to service_role;
 

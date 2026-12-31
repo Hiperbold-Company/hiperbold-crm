@@ -40,6 +40,12 @@ const MIGRATION = readFileSync(
 // `gov-helpers` já manda ON_ERROR_STOP; o `\set` do arquivo é para quem o roda à mão.
 const DESFAZER = readFileSync("hiperbold/desfazer/desfazer-1324.sql", "utf8");
 
+const BASELINE = readFileSync("supabase/baseline.sql", "utf8");
+const BLOCO_DO_BASELINE = BASELINE.slice(
+  BASELINE.indexOf("-- ---- a carteira respeita quem assumiu a conversa no meio (migration 1324"),
+  BASELINE.indexOf("-- ---- VARREDURA anon: função nova nasce exposta"),
+);
+
 const um = (consulta: string) => lastLine(sql(consulta));
 const donoDaConversa = (id: string) =>
   um(`select coalesce(assigned_to_user_id::text, 'NULL') from public.conversations where id = '${id}';`);
@@ -159,6 +165,38 @@ describe("1324 — desfazer e reaplicar", () => {
     expect(doBaseline).not.toContain(digital());
     sql(MIGRATION);
     expect(digital()).toBe(doBaseline);
+  });
+
+  it("sem a 1322, a migration não troca nada mesmo com o psql seguindo depois do erro", () => {
+    sql(DESFAZER);
+    const antes = digital();
+    sql(`alter function public.fn_pode_receber_atendimento(uuid, uuid) rename to fn_1322_ausente;
+         \\set ON_ERROR_STOP off
+         ${MIGRATION}
+         \\set ON_ERROR_STOP on
+         alter function public.fn_1322_ausente(uuid, uuid) rename to fn_pode_receber_atendimento;`);
+    expect(digital()).toBe(antes);
+    sql(MIGRATION);
+    expect(digital()).not.toBe(antes);
+  });
+
+  // O papel é opcional na instalação; onde existe, ganha execute em toda função nova.
+  it.each([
+    ["a migration", MIGRATION],
+    ["o bloco do baseline", BLOCO_DO_BASELINE],
+  ])("%s tira a execução de agent_worker, quando o papel existe", (_nome, arquivo) => {
+    const pode = `select has_function_privilege('agent_worker', 'public.fn_carteira_vazia_ao_destinatario(uuid,uuid,uuid)', 'execute')`;
+    const saida = sql(`begin;
+      create role agent_worker;
+      ${DESFAZER.replace(/^\\set.*$/m, "").replace(/^begin;$/m, "").replace(/^commit;$/m, "")}
+      alter default privileges in schema public grant execute on functions to agent_worker;
+      create function public.fn_controle_1324() returns int language sql as 'select 1';
+      select 'controle=' || has_function_privilege('agent_worker', 'public.fn_controle_1324()', 'execute');
+      ${arquivo}
+      select 'nova=' || (${pode});
+      rollback;`);
+    expect(saida).toContain("controle=true");
+    expect(saida).toContain("nova=false");
   });
 });
 

@@ -116,6 +116,11 @@ describe("quem recebe atendimento: a marca", () => {
     expect(
       erro(`drop function public.fn_carteira_vazia_ao_destinatario(uuid,uuid,uuid); ${DESFAZER_1322}`),
     ).toContain("rode antes o desfazer-1324.sql");
+    // A 1326 em vigor (a marca dela no corpo da função) também para o arquivo, mesmo com a 1324 já desfeita.
+    expect(
+      erro(`create or replace function public.fn_crm_lead_nasce_na_carteira() returns trigger language plpgsql as
+              $$ begin /* nasce_sem_responsavel */ return new; end $$; ${DESFAZER}`),
+    ).toContain("rode antes o desfazer-1326.sql");
     expect(erro(`${DESFAZER} ${DESFAZER_1324}`)).toContain("A 1322 já foi desfeita");
     expect(erro(`${DESFAZER} ${MIGRATION_SEGUINTE}`)).toContain("aplique a 1322 antes da 1324");
   });
