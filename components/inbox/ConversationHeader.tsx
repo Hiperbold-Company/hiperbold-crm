@@ -519,7 +519,7 @@ export function ConversationHeader({
       disabled={pausar.isPending}
       data-testid="pausar-o-automatico"
       // Aparece com dono, ou para quem não recebe atendimento: nos dois casos a
-      // rota só cala. Prometer \"você assume\" aqui seria prometer o que ela não faz.
+      // rota só cala. Prometer "você assume" aqui seria prometer o que ela não faz.
       title={t("O atendimento automático para nesta conversa. O dono não muda.")}
       onClick={() => pausar.mutate({ conversation_id: conversation.id })}
     >
