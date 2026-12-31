@@ -45,6 +45,11 @@ export function ListaDeExclusoes({ exclusoes }: { exclusoes: ExclusaoListada[] }
     suspensa: t("Suspensa por falta de pagamento"),
     manual: t("Programada à mão"),
   } as const;
+  const rotuloDoEstado = {
+    programada: t("Programada"),
+    cancelada: t("Cancelada"),
+    executando: t("Em andamento"),
+  } as const;
 
   return (
     <Table>
@@ -70,8 +75,8 @@ export function ListaDeExclusoes({ exclusoes }: { exclusoes: ExclusaoListada[] }
               {[e.aviso30DiasEm ? t("30 dias") : null, e.aviso7DiasEm ? t("7 dias") : null].filter(Boolean).join(", ") || "-"}
             </TableCell>
             <TableCell>
-              <Badge variant={e.estado === "programada" ? "warning" : "neutral"}>
-                {e.estado === "programada" ? t("Programada") : t("Cancelada")}
+              <Badge variant={e.estado === "cancelada" ? "neutral" : "warning"}>
+                {rotuloDoEstado[e.estado]}
               </Badge>
             </TableCell>
             <TableCell>
@@ -203,6 +208,7 @@ export function FormularioDeProgramar({ organizacoes }: { organizacoes: Organiza
   const t = useT();
   const router = useRouter();
   const [pendente, iniciar] = useTransition();
+  const tagDoIdioma = useTagDeIdioma();
   const [org, setOrg] = useState("");
   const [dia, setDia] = useState("");
 
@@ -214,7 +220,14 @@ export function FormularioDeProgramar({ organizacoes }: { organizacoes: Organiza
     iniciar(async () => {
       const r = await programarExclusao({ organizationId: org, data: dia });
       if (!r.ok) return void toast.error(r.error);
-      toast.success(t("Exclusão programada."));
+      toast.success(
+        r.adiadaPeloPrazo
+          ? t("Esta empresa tem prazo extra: a exclusão ficou para {data}.").replace(
+              "{data}",
+              new Date(r.excluirEm).toLocaleDateString(tagDoIdioma, { timeZone: "America/Sao_Paulo" }),
+            )
+          : t("Exclusão programada."),
+      );
       setOrg("");
       setDia("");
       router.refresh();

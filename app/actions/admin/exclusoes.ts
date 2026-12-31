@@ -38,6 +38,7 @@ const MENSAGEM_LEITURA = "Não foi possível carregar as exclusões.";
 const MENSAGEM_SEM_ESCOPO = "Seu acesso de suporte não permite mexer nas exclusões.";
 const CAMINHO_DA_TELA = "/admin/sistema/exclusoes";
 const CAMINHO_DOS_TENANTS = "/admin/tenants";
+const MENSAGEM_JA_COMECOU = "A exclusão desta empresa já começou e não pode mais ser cancelada.";
 const MENSAGEM_SO_SUSPENSA = "Suspenda a organização antes de excluir.";
 const LIMITE_DA_LISTA = 200;
 
@@ -46,7 +47,7 @@ export interface ExclusaoListada {
   empresa: string;
   origem: "automatica" | "manual";
   motivo: "cancelada" | "suspensa" | "manual";
-  estado: "programada" | "cancelada";
+  estado: "programada" | "cancelada" | "executando";
   excluirEm: string;
   fimDaAssinaturaEm: string | null;
   aviso30DiasEm: string | null;
@@ -140,6 +141,10 @@ export interface SituacaoDaExclusaoDaOrganizacao {
   /** Dia civil `aaaa-mm-dd` sugerido: suspensão (ou fim do prazo extra) + dias de guarda, nunca antes de amanhã. */
   dataPadrao: string;
   diasDeGuarda: number;
+  /** De onde `dataPadrao` conta: a suspensão, ou o fim do prazo extra quando ele é mais tarde. */
+  contaDoPrazoExtra: boolean;
+  /** Com prazo extra correndo, o primeiro dia civil em que uma exclusão programada à mão vale; senão `null`. */
+  primeiraDataPeloPrazo: string | null;
 }
 
 /**
@@ -187,7 +192,7 @@ export async function situacaoDaExclusaoDaOrganizacao(input: {
     if (erroContrato) throw new Error(`billing_contracts: ${erroContrato.message}`);
     const contrato = linhaContrato as { status: string; bloqueio_a_partir_de: string | null } | null;
     const fimDoPrazo =
-      contrato?.bloqueio_a_partir_de && (contrato.status === "cancelada" || contrato.status === "suspensa")
+      contrato?.bloqueio_a_partir_de && ["atrasada", "suspensa", "cancelada"].includes(contrato.status)
         ? Date.parse(contrato.bloqueio_a_partir_de)
         : 0;
     const sugerida = diaCivil(new Date(Math.max(inicio.getTime(), fimDoPrazo) + diasDeGuarda * 86_400_000));
@@ -197,6 +202,9 @@ export async function situacaoDaExclusaoDaOrganizacao(input: {
       programada: prog && prog.estado === "programada" ? { excluirEm: prog.excluir_em, origem: prog.origem } : null,
       dataPadrao: sugerida < amanha ? amanha : sugerida,
       diasDeGuarda,
+      contaDoPrazoExtra: fimDoPrazo > inicio.getTime() && sugerida >= amanha,
+      // A mesma conta de `fn_exclusao_data_da_manual` (prazo + 31 dias): só para a tela avisar antes; quem decide é o banco.
+      primeiraDataPeloPrazo: fimDoPrazo > Date.now() ? diaCivil(new Date(fimDoPrazo + 31 * 86_400_000)) : null,
     };
   } catch (err) {
     logger.error("[exclusao] situação da organização falhou", { erro: err instanceof Error ? err.message.slice(0, 200) : "erro" });
@@ -210,10 +218,18 @@ const entradaProgramar = z.object({
   data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
 
+export interface ProgramacaoFeita {
+  ok: true;
+  /** A data EFETIVA, a que o banco gravou. */
+  excluirEm: string;
+  /** O banco levou a data para depois do prazo extra da empresa. */
+  adiadaPeloPrazo: boolean;
+}
+
 export async function programarExclusao(input: {
   organizationId: string;
   data: string;
-}): Promise<{ ok: true } | { ok: false; error: string }> {
+}): Promise<ProgramacaoFeita | { ok: false; error: string }> {
   const gate = await autorizar();
   if (!gate.ok) return gate;
   const parsed = entradaProgramar.safeParse(input);
@@ -230,7 +246,7 @@ export async function programarExclusao(input: {
   // agora". Leitura que falha recusa (lib/tenants/regua-de-cobranca.ts).
   const regua = await reguaDaCobrancaPermiteExcluir(admin, parsed.data.organizationId);
   if (!regua.liberada) return { ok: false, error: regua.mensagem };
-  const { error } = await admin.rpc("fn_exclusao_programar" as never, {
+  const { data: gravada, error } = await admin.rpc("fn_exclusao_programar" as never, {
     p_org: parsed.data.organizationId,
     p_quando: quando.toISOString(),
     p_actor: gate.userId,
@@ -242,6 +258,7 @@ export async function programarExclusao(input: {
     logger.error("[exclusao] programar falhou", { code: (error as { code?: string }).code ?? null });
     return { ok: false, error: MENSAGEM_GENERICA };
   }
+  const efetiva = new Date((gravada as { excluir_em?: string } | null)?.excluir_em ?? quando.toISOString());
 
   const { requestId, ip, userAgent } = await contextoDaRequisicao();
   await audit({
@@ -251,14 +268,14 @@ export async function programarExclusao(input: {
     organizationId: parsed.data.organizationId,
     resourceType: "organization",
     resourceId: parsed.data.organizationId,
-    metadata: { origem: "manual", excluir_em: quando.toISOString() },
+    metadata: { origem: "manual", excluir_em: efetiva.toISOString(), pedida_para: quando.toISOString() },
     requestId,
     ip,
     userAgent,
   });
   revalidatePath(CAMINHO_DA_TELA);
   revalidatePath(CAMINHO_DOS_TENANTS);
-  return { ok: true };
+  return { ok: true, excluirEm: efetiva.toISOString(), adiadaPeloPrazo: efetiva.getTime() > quando.getTime() };
 }
 
 export async function cancelarExclusao(input: {
@@ -278,6 +295,8 @@ export async function cancelarExclusao(input: {
     logger.error("[exclusao] cancelar falhou", { code: (error as { code?: string }).code ?? null });
     return { ok: false, error: MENSAGEM_GENERICA };
   }
+  // A exclusão já começou: nada foi cancelado, então nada se audita.
+  if (data === "em_execucao") return { ok: false, error: MENSAGEM_JA_COMECOU };
   if (data === "inexistente" || data === "ja_cancelada") return { ok: false, error: "Esta exclusão já não está programada." };
 
   const { requestId, ip, userAgent } = await contextoDaRequisicao();

@@ -20,10 +20,12 @@ let contrato: {
 const PERIODO = { cycle: "mensal", current_period_end: "2026-11-01T03:00:00.000Z", billing_plans: null };
 const excluir = vi.fn();
 const rpcs: string[] = [];
+let respostas: Record<string, unknown> = {};
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
+const auditar = vi.fn(async (_a: unknown) => undefined);
+vi.mock("@/lib/audit", () => ({ audit: (a: unknown) => auditar(a) }));
 vi.mock("@/lib/auth/server", () => ({ mfaEmDivida: async () => false }));
 vi.mock("@/lib/auth/requirePlatformAdmin", () => ({
   requirePlatformAdmin: async () => ({ user: { id: "admin-1" }, platformAdmin: { scope: "full" } }),
@@ -52,12 +54,12 @@ vi.mock("@/lib/supabase/admin", () => ({
     }),
     rpc: async (nome: string) => {
       rpcs.push(nome);
-      return { data: null, error: null };
+      return { data: respostas[nome] ?? null, error: null };
     },
   }),
 }));
 
-import { excluirAgora, programarExclusao, situacaoDaExclusaoDaOrganizacao } from "@/app/actions/admin/exclusoes";
+import { cancelarExclusao, excluirAgora, programarExclusao, situacaoDaExclusaoDaOrganizacao } from "@/app/actions/admin/exclusoes";
 
 const ORG = "11111111-2222-4333-8444-555555555555";
 const DIA = 86_400_000;
@@ -68,6 +70,8 @@ beforeEach(() => {
   programacao = null;
   contrato = null;
   rpcs.length = 0;
+  respostas = {};
+  auditar.mockClear();
   diasConfigurados = "";
   org = { display_name: "Acme Ltda", slug: "acme-ltda", status: "suspended", suspended_at: new Date().toISOString() };
 });
@@ -145,8 +149,35 @@ describe("programarExclusao e a régua de cobrança", () => {
   it("contrato cancelado (a régua terminou): programa", async () => {
     contrato = { status: "cancelada", ...PERIODO };
     const r = await programarExclusao({ organizationId: ORG, data: amanha() });
-    expect(r).toEqual({ ok: true });
+    expect(r).toMatchObject({ ok: true, adiadaPeloPrazo: false });
     expect(rpcs).toContain("fn_exclusao_programar");
+  });
+
+  it("prazo extra: devolve e audita a data que o banco gravou, não a pedida", async () => {
+    contrato = { status: "cancelada", ...PERIODO };
+    respostas.fn_exclusao_programar = { excluir_em: "2099-03-04T02:59:59+00:00" };
+    const r = await programarExclusao({ organizationId: ORG, data: amanha() });
+    expect(r).toEqual({ ok: true, excluirEm: "2099-03-04T02:59:59.000Z", adiadaPeloPrazo: true });
+    expect(auditar).toHaveBeenCalledWith(
+      expect.objectContaining({ metadata: expect.objectContaining({ excluir_em: "2099-03-04T02:59:59.000Z" }) }),
+    );
+  });
+});
+
+describe("cancelarExclusao", () => {
+  it("exclusão já começada: diz que não cancelou e não audita cancelamento", async () => {
+    respostas.fn_exclusao_cancelar = "em_execucao";
+    expect(await cancelarExclusao({ organizationId: ORG })).toEqual({
+      ok: false,
+      error: "A exclusão desta empresa já começou e não pode mais ser cancelada.",
+    });
+    expect(auditar).not.toHaveBeenCalled();
+  });
+
+  it("cancelada de verdade: audita", async () => {
+    respostas.fn_exclusao_cancelar = "cancelada";
+    expect(await cancelarExclusao({ organizationId: ORG })).toEqual({ ok: true });
+    expect(auditar).toHaveBeenCalledWith(expect.objectContaining({ action: "org.deletion_cancelled" }));
   });
 });
 
@@ -171,6 +202,7 @@ describe("situacaoDaExclusaoDaOrganizacao", () => {
     contrato = { status: "suspensa", ...PERIODO, bloqueio_a_partir_de: "2099-02-01T02:59:59.000Z" }; // 31/01 23:59:59 em SP
     const r = await situacaoDaExclusaoDaOrganizacao({ organizationId: ORG });
     expect(r.ok && r.dataPadrao).toBe("2099-05-01");
+    expect(r).toMatchObject({ contaDoPrazoExtra: true, primeiraDataPeloPrazo: "2099-03-03" });
   });
 
   it("prazo já vencido antes da suspensão, ou contrato ativo: vale a suspensão", async () => {
@@ -178,9 +210,11 @@ describe("situacaoDaExclusaoDaOrganizacao", () => {
     contrato = { status: "cancelada", ...PERIODO, bloqueio_a_partir_de: "2098-12-01T12:00:00.000Z" };
     let r = await situacaoDaExclusaoDaOrganizacao({ organizationId: ORG });
     expect(r.ok && r.dataPadrao).toBe("2099-04-01");
+    expect(r).toMatchObject({ contaDoPrazoExtra: false });
     contrato = { status: "ativa", ...PERIODO, bloqueio_a_partir_de: "2099-06-01T12:00:00.000Z" };
     r = await situacaoDaExclusaoDaOrganizacao({ organizationId: ORG });
     expect(r.ok && r.dataPadrao).toBe("2099-04-01");
+    expect(r).toMatchObject({ contaDoPrazoExtra: false });
   });
 
   it("respeita os dias de guarda configurados na instalação", async () => {

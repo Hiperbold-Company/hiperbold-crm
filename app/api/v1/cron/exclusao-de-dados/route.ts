@@ -7,7 +7,8 @@
  *
  * Auditoria: SÓ quando houve efeito. Rodada vazia (a quase totalidade dos dias) não escreve nada. Cada
  * exclusão já grava a própria linha `org.data_purged` dentro do banco, na mesma transação; aqui ficam as linhas
- * das programações novas e das canceladas por reativação.
+ * das programações novas e das canceladas por reativação. O que mudou por prazo extra já saiu auditado do banco,
+ * empresa por empresa, com a data antiga e a nova.
  *
  * Auth: Bearer INTERNAL_CRON_SECRET | INTERNAL_SECRET (`lib/auth/cron-auth.ts`), fail-closed. O texto de erro do
  * banco só vai para o log. Agendamento: `docker/scheduler/entrypoint.sh`, 06:00 UTC (03:00 em São Paulo), depois
@@ -67,7 +68,7 @@ async function handle(req: NextRequest): Promise<Response> {
 
   if (resumo.sincronizacaoFalhou || resumo.falhas > 0) {
     logger.warn("[exclusao-de-dados] rodada com pendência", { ...resumo, requestId });
-  } else if (resumo.excluidas > 0 || resumo.programadas > 0 || resumo.avisosEnfileirados > 0) {
+  } else if (resumo.excluidas > 0 || resumo.programadas > 0 || resumo.avisosEnfileirados > 0 || resumo.canceladasPorPrazo > 0 || resumo.manuaisAdiadas > 0) {
     logger.info("[exclusao-de-dados] rodada concluída", { ...resumo, requestId });
   }
 

@@ -1,17 +1,46 @@
--- manifest: a exclusão automática dos dados respeita o prazo extra: com billing_contracts.bloqueio_a_partir_de no futuro a empresa não é candidata, não é avisada nem excluída; vencido, os 90 dias contam do maior entre o fim da assinatura e o fim do prazo, com avisos de novo
+-- manifest: a exclusão dos dados respeita o prazo extra e o pagamento: com billing_contracts.bloqueio_a_partir_de no futuro a empresa não é candidata, avisada nem excluída, e vencido o prazo a contagem recomeça com avisos novos; a exclusão manual programada sai quando a assinatura volta
 --
 -- Antes, fn_exclusao_candidatas contava 90 dias da suspensão ou do cancelamento e ignorava o prazo dado por
--- fn_billing_estender_carencia: a empresa podia ser avisada e excluída ainda com o acesso liberado.
+-- fn_billing_estender_carencia: a empresa podia ser avisada e excluída ainda com o acesso liberado. E a exclusão
+-- programada à mão com a assinatura terminada sobrevivia ao pagamento: apagava quem tinha voltado a pagar.
 --
--- - Prazo no futuro: fora da lista; a guarda da execução recusa (exclusao_em_prazo_extra), também a manual agendada.
+-- - Prazo no futuro: fora da lista; a guarda da execução recusa (exclusao_em_prazo_extra), também a manual.
 --   "Excluir agora" do admin da plataforma (p_forcar) segue passando.
--- - Prazo dado com exclusão já agendada ou começada: a automática sai na hora e volta com data e avisos novos.
+-- - Prazo dado com exclusão agendada: a automática sai na hora e volta com data e avisos novos; a manual vai para
+--   prazo + 31 dias. Com a exclusão já começada, dar prazo é recusado.
+-- - Assinatura que sai de cancelada/suspensa: a manual programada sai na mesma transação. A programada com o contrato
+--   valendo continua (decisão explícita do admin).
 -- - Sem prazo (nulo) ou com prazo anterior ao fim da assinatura: igual a antes.
 --
--- Só recria quatro funções, com a mesma assinatura e as mesmas permissões. Não altera dado nenhum.
+-- Recria seis funções com a mesma assinatura e as mesmas permissões e cria duas. Não altera dado nenhum ao ser aplicada.
 -- fn_exclusao_executar NÃO é recriada de propósito: recriá-la apagaria o statement_timeout posto pela 1270.
 
--- ── 1. fn_exclusao_sincronizar ──
+-- ── 1. A data da exclusão manual, num lugar só ──
+create or replace function public.fn_exclusao_data_da_manual(p_org uuid, p_quando timestamptz)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  -- 31 dias, e não 30: o aviso de 30 dias cai no dia seguinte ao fim do prazo, nunca dentro dele.
+  select greatest(
+    p_quando,
+    (select bc.bloqueio_a_partir_de + interval '31 days'
+       from public.billing_contracts bc
+      where bc.organization_id = p_org
+        and bc.status in ('atrasada', 'suspensa', 'cancelada')
+        and bc.bloqueio_a_partir_de > now())
+  );
+$$;
+
+comment on function public.fn_exclusao_data_da_manual(uuid, timestamptz) is
+  '1325: a data efetiva de uma exclusão MANUAL. Com o contrato em atrasada, suspensa ou cancelada e prazo extra no futuro (billing_contracts.bloqueio_a_partir_de), nunca antes de prazo + 31 dias; senão, a data pedida. Lugar único da regra: usam-na fn_exclusao_programar, fn_exclusao_sincronizar e fn_billing_estender_carencia.';
+
+revoke execute on function public.fn_exclusao_data_da_manual(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.fn_exclusao_data_da_manual(uuid, timestamptz) to service_role;
+
+-- ── 2. fn_exclusao_sincronizar ──
 create or replace function public.fn_exclusao_sincronizar(p_dias integer)
 returns jsonb
 language plpgsql
@@ -23,7 +52,8 @@ declare
   v_novas integer := 0;
   v_atualizadas integer := 0;
   v_apagadas integer := 0;
-  v_interrompidas integer := 0;
+  v_por_prazo integer := 0;
+  v_manuais integer := 0;
 begin
   -- O piso mora no corpo: a Política de Privacidade promete 90 dias, e nenhum chamador (nem um psql na mão)
   -- encurta isso pelo parâmetro.
@@ -33,19 +63,29 @@ begin
 
   perform pg_advisory_xact_lock(hashtextextended('org_exclusoes_sincronizar', 0));
 
-  -- 1325: exclusão que tinha COMEÇADO (executando) antes de um prazo extra não continua: a linha sai e, vencido o
-  -- prazo, a programação nasce de novo com data e avisos novos.
-  with interrompidas as (
-    delete from public.org_exclusoes_programadas x
-     using public.billing_contracts bc
-     where bc.organization_id = x.organization_id
-       and x.origem = 'automatica'
-       and x.estado = 'executando'
-       and bc.status in ('cancelada', 'suspensa')
-       and bc.bloqueio_a_partir_de > x.fim_da_assinatura_em
-    returning 1
+  -- 1325: a manual com data dentro do prazo extra (ou logo depois) vai para prazo + 31 dias, antes dos avisos.
+  with ajustadas as (
+    update public.org_exclusoes_programadas x
+       set excluir_em = n.nova, aviso_30_dias_em = null, aviso_7_dias_em = null
+      from (
+        select y.organization_id, y.excluir_em as antiga,
+               public.fn_exclusao_data_da_manual(y.organization_id, y.excluir_em) as nova
+          from public.org_exclusoes_programadas y
+         where y.origem = 'manual' and y.estado = 'programada'
+      ) n
+     where x.organization_id = n.organization_id
+       and x.origem = 'manual'
+       and x.estado = 'programada'
+       and x.excluir_em = n.antiga
+       and n.nova > n.antiga
+    returning x.organization_id, n.antiga, n.nova
+  ), auditadas as (
+    insert into public.api_audit_log (organization_id, action, resource_type, resource_id, bypassed_rls, metadata)
+    select a.organization_id, 'org.deletion_scheduled', 'organization', a.organization_id, true,
+           jsonb_build_object('origem', 'prazo_extra', 'programacao', 'manual', 'excluir_em_antes', a.antiga, 'excluir_em', a.nova)
+      from ajustadas a
   )
-  select count(*) into v_interrompidas from interrompidas;
+  select count(*) into v_manuais from ajustadas;
 
   with novas as (
     insert into public.org_exclusoes_programadas
@@ -67,7 +107,7 @@ begin
   -- reaberto e acabado antes) não pode trazer a exclusão para hoje sem aviso. A data nova só vale se for mais
   -- tarde que a de hoje, ou se ainda deixar 30 dias; senão a data atual fica como está.
   with alvo as (
-    select x.organization_id, c.motivo, c.fim_em,
+    select x.organization_id, x.excluir_em as antiga, c.motivo, c.fim_em,
            case
              when greatest(c.fim_em + make_interval(days => p_dias), x.created_at + interval '30 days') >= x.excluir_em
                then greatest(c.fim_em + make_interval(days => p_dias), x.created_at + interval '30 days')
@@ -91,7 +131,15 @@ begin
        and (x.motivo is distinct from a.motivo
             or x.fim_da_assinatura_em is distinct from a.fim_em
             or x.excluir_em is distinct from a.nova_data)
-    returning 1
+    returning x.organization_id, a.antiga, a.nova_data, a.fim_em
+  ), auditadas as (
+    -- 1325: a data mudou por causa do prazo extra (o fim que vale é o do prazo).
+    insert into public.api_audit_log (organization_id, action, resource_type, resource_id, bypassed_rls, metadata)
+    select m.organization_id, 'org.deletion_scheduled', 'organization', m.organization_id, true,
+           jsonb_build_object('origem', 'prazo_extra', 'programacao', 'automatica', 'excluir_em_antes', m.antiga, 'excluir_em', m.nova_data)
+      from mudou m
+      join public.billing_contracts bc on bc.organization_id = m.organization_id and bc.bloqueio_a_partir_de = m.fim_em
+     where m.antiga is distinct from m.nova_data
   )
   select count(*) into v_atualizadas from mudou;
 
@@ -115,21 +163,35 @@ begin
               and bc.bloqueio_a_partir_de > now()
          )
        )
-    returning 1
+    returning x.organization_id, x.excluir_em, exists (
+      select 1 from public.billing_contracts bc
+       where bc.organization_id = x.organization_id
+         and bc.status in ('cancelada', 'suspensa')
+         and bc.bloqueio_a_partir_de > now()
+    ) as por_prazo
+  ), auditadas as (
+    insert into public.api_audit_log (organization_id, action, resource_type, resource_id, bypassed_rls, metadata)
+    select a.organization_id, 'org.deletion_cancelled', 'organization', a.organization_id, true,
+           jsonb_build_object('origem', 'prazo_extra', 'programacao', 'automatica', 'excluir_em_antes', a.excluir_em)
+      from apagadas a
+     where a.por_prazo
   )
-  select count(*) into v_apagadas from apagadas;
+  select count(*) filter (where not por_prazo), count(*) filter (where por_prazo)
+    into v_apagadas, v_por_prazo
+    from apagadas;
 
-  return jsonb_build_object('programadas', v_novas, 'atualizadas', v_atualizadas, 'canceladas_por_reativacao', v_apagadas + v_interrompidas);
+  return jsonb_build_object('programadas', v_novas, 'atualizadas', v_atualizadas, 'canceladas_por_reativacao', v_apagadas,
+                            'canceladas_por_prazo', v_por_prazo, 'manuais_adiadas', v_manuais);
 end;
 $$;
 
 comment on function public.fn_exclusao_sincronizar(integer) is
-  '0959: cria, atualiza e apaga as programações AUTOMÁTICAS de exclusão conforme os contratos de hoje (fn_exclusao_candidatas). p_dias é a guarda após o fim da assinatura (90 a 365; piso e teto moram aqui, os mesmos da configuração). Não toca em programação manual nem na que está executando (0964). 1325: prazo extra no futuro tira a programação (menos a que o admin cancelou à mão) e interrompe a que estava executando. Devolve as contagens programadas, atualizadas e canceladas_por_reativacao (inclui as que saíram por prazo extra).';
+  '0959: cria, atualiza e apaga as programações AUTOMÁTICAS de exclusão conforme os contratos de hoje (fn_exclusao_candidatas). p_dias é a guarda após o fim da assinatura (90 a 365; piso e teto moram aqui, os mesmos da configuração). Não toca em programação manual nem na que está executando (0964). Devolve as contagens programadas, atualizadas e canceladas_por_reativacao. 1325: prazo extra no futuro tira a automática (canceladas_por_prazo; a que o admin cancelou à mão fica) e leva a manual programada para prazo + 31 dias, com avisos zerados (manuais_adiadas); cada efeito do prazo grava uma linha na auditoria.';
 
 revoke execute on function public.fn_exclusao_sincronizar(integer) from public, anon, authenticated;
 grant execute on function public.fn_exclusao_sincronizar(integer) to service_role;
 
--- ── 2. fn_exclusao_pode_executar (a guarda; iniciar e executar perguntam a ela com o contrato travado) ──
+-- ── 3. fn_exclusao_pode_executar (a guarda; iniciar e executar perguntam a ela com o contrato travado) ──
 create or replace function public.fn_exclusao_pode_executar(p_org uuid, p_forcar boolean default false)
 returns text
 language plpgsql
@@ -162,7 +224,7 @@ begin
   if exists (
     select 1 from public.billing_contracts bc
      where bc.organization_id = p_org
-       and bc.status in ('cancelada', 'suspensa')
+       and bc.status in ('atrasada', 'suspensa', 'cancelada')
        and bc.bloqueio_a_partir_de > now()
   ) then
     return 'exclusao_em_prazo_extra';
@@ -177,8 +239,8 @@ begin
       return 'exclusao_org_reativada';
     end if;
     -- 1325: o prazo extra veio depois desta programação e a sincronização ainda não refez a data: a data gravada
-    -- é a antiga e os avisos também. Espera a sincronização.
-    if exists (
+    -- é a antiga e os avisos também. Espera a sincronização. A que já está executando não é redatada: ela retoma.
+    if v_prog.estado = 'programada' and exists (
       select 1 from public.billing_contracts bc
        where bc.organization_id = p_org
          and bc.bloqueio_a_partir_de > v_prog.fim_da_assinatura_em
@@ -189,6 +251,14 @@ begin
       return 'exclusao_sem_aviso_de_7_dias';
     end if;
   end if;
+  -- 1325: reforço do trigger de reativação. A manual programada com a assinatura já terminada guarda o fim dela; se o
+  -- contrato voltou, o cliente voltou a pagar. A programada com o contrato ativo tem o campo nulo e segue valendo.
+  if v_prog.origem = 'manual' and v_prog.fim_da_assinatura_em is not null and not exists (
+    select 1 from public.billing_contracts bc
+     where bc.organization_id = p_org and bc.status in ('cancelada', 'suspensa')
+  ) then
+    return 'exclusao_org_reativada';
+  end if;
   if not exists (select 1 from public.organizations where id = p_org) then
     return 'exclusao_org_inexistente';
   end if;
@@ -197,12 +267,121 @@ end;
 $$;
 
 comment on function public.fn_exclusao_pode_executar(uuid, boolean) is
-  '0959: a guarda da exclusão, só de leitura. Devolve ok ou o código da recusa: exclusao_nao_programada, exclusao_cancelada, exclusao_em_prazo_extra (1325: contrato cancelada ou suspensa com bloqueio_a_partir_de no futuro, inclusive na programação manual), exclusao_ainda_nao_venceu (ou a data ainda não foi refeita depois de um prazo extra), exclusao_org_reativada (a automática não é mais elegível), exclusao_sem_aviso_de_7_dias (a automática sem o aviso de 7 dias enfileirado), exclusao_org_inexistente. p_forcar (exclusão pedida à mão pelo admin da plataforma) só exige que a organização exista.';
+  '0959: a guarda da exclusão, só de leitura. Devolve ok ou o código da recusa: exclusao_nao_programada, exclusao_cancelada, exclusao_ainda_nao_venceu, exclusao_org_reativada (a automática não é mais elegível), exclusao_sem_aviso_de_7_dias (a automática sem o aviso de 7 dias enfileirado), exclusao_org_inexistente. p_forcar (exclusão pedida à mão pelo admin da plataforma) só exige que a organização exista. 1325: exclusao_em_prazo_extra = contrato em atrasada, suspensa ou cancelada com bloqueio_a_partir_de no futuro (vale também para a manual); exclusao_ainda_nao_venceu também quando a data ainda não foi refeita depois de um prazo extra; exclusao_org_reativada também para a manual programada com a assinatura terminada cujo contrato voltou.';
 
 revoke execute on function public.fn_exclusao_pode_executar(uuid, boolean) from public, anon, authenticated;
 grant execute on function public.fn_exclusao_pode_executar(uuid, boolean) to service_role;
 
--- ── 3. fn_billing_estender_carencia (dar prazo tira a exclusão agendada na hora) ──
+-- ── 4. fn_exclusao_programar ──
+create or replace function public.fn_exclusao_programar(p_org uuid, p_quando timestamptz, p_actor uuid)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_quando timestamptz;
+  v_fim timestamptz;
+begin
+  if p_org is null or p_quando is null or p_actor is null then
+    raise exception 'exclusao_dados_invalidos' using errcode = '22023';
+  end if;
+  if p_quando > now() + interval '10 years' then
+    raise exception 'exclusao_data_invalida' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.organizations where id = p_org) then
+    raise exception 'exclusao_org_inexistente' using errcode = 'P0002';
+  end if;
+
+  -- 1325: o contrato é travado antes da linha (a mesma ordem de fn_exclusao_iniciar): um pagamento que está
+  -- reativando agora termina antes e é visto aqui, ou espera e então remove esta programação.
+  perform 1 from public.billing_contracts where organization_id = p_org for update;
+  v_quando := public.fn_exclusao_data_da_manual(p_org, p_quando);
+  -- Com a assinatura já terminada, guarda o fim dela: é o que diz à guarda que esta manual não sobrevive à reativação.
+  select coalesce(
+           (select max(e.criado_em)
+              from public.billing_contract_eventos e
+             where e.contract_id = bc.id
+               and e.tipo in ('estado', 'conferidor')
+               and e.para = bc.status),
+           bc.updated_at
+         )
+    into v_fim
+    from public.billing_contracts bc
+   where bc.organization_id = p_org and bc.status in ('cancelada', 'suspensa');
+
+  insert into public.org_exclusoes_programadas
+    (organization_id, origem, motivo, estado, fim_da_assinatura_em, excluir_em, programada_por)
+  values (p_org, 'manual', 'manual', 'programada', v_fim, v_quando, p_actor)
+  on conflict (organization_id) do update
+    set origem = 'manual',
+        motivo = 'manual',
+        estado = 'programada',
+        fim_da_assinatura_em = excluded.fim_da_assinatura_em,
+        excluir_em = excluded.excluir_em,
+        aviso_30_dias_em = null,
+        aviso_7_dias_em = null,
+        programada_por = excluded.programada_por,
+        cancelada_por = null,
+        cancelada_em = null
+    where public.org_exclusoes_programadas.estado <> 'executando';
+
+  if exists (select 1 from public.org_exclusoes_programadas where organization_id = p_org and estado = 'executando') then
+    raise exception 'exclusao_em_execucao' using errcode = '22023';
+  end if;
+
+  return jsonb_build_object('organization_id', p_org, 'excluir_em', v_quando);
+end;
+$$;
+
+comment on function public.fn_exclusao_programar(uuid, timestamptz, uuid) is
+  '0959: o admin da plataforma programa (ou reprograma) a exclusão de QUALQUER organização para p_quando. Vira programação manual: a sincronização automática não a toca. "Excluir agora" é programar para agora e executar em seguida. 1325: devolve em excluir_em a data EFETIVA (fn_exclusao_data_da_manual: com prazo extra correndo, nunca antes de prazo + 31 dias).';
+
+revoke execute on function public.fn_exclusao_programar(uuid, timestamptz, uuid) from public, anon, authenticated;
+grant execute on function public.fn_exclusao_programar(uuid, timestamptz, uuid) to service_role;
+
+-- ── 5. Reativar tira a exclusão manual programada ──
+create or replace function public.fn_billing_contracts_barra_reativacao_em_exclusao()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if old.status in ('cancelada', 'suspensa')
+     and new.status not in ('cancelada', 'suspensa')
+     and exists (
+       select 1 from public.org_exclusoes_programadas x
+        where x.organization_id = new.organization_id and x.estado = 'executando'
+     )
+  then
+    raise exception 'billing_org_em_exclusao' using errcode = '55000';
+  end if;
+  -- 1325: voltou a pagar (ou foi reativada): a exclusão MANUAL programada sai junto, na mesma transação. A automática
+  -- sai pela sincronização, e a guarda já a recusa. A manual programada com o contrato ativo não passa por aqui.
+  if old.status in ('cancelada', 'suspensa') and new.status not in ('cancelada', 'suspensa') then
+    with removida as (
+      delete from public.org_exclusoes_programadas
+       where organization_id = new.organization_id and origem = 'manual' and estado = 'programada'
+      returning organization_id, excluir_em
+    )
+    insert into public.api_audit_log (organization_id, action, resource_type, resource_id, bypassed_rls, metadata)
+    select r.organization_id, 'org.deletion_cancelled', 'organization', r.organization_id, true,
+           jsonb_build_object('origem', 'reativacao', 'programacao', 'manual', 'excluir_em_antes', r.excluir_em,
+                              'contrato_de', old.status, 'contrato_para', new.status)
+      from removida r;
+  end if;
+  return new;
+end;
+$$;
+
+comment on function public.fn_billing_contracts_barra_reativacao_em_exclusao() is
+  '0964: recusa tirar o contrato de cancelada/suspensa quando a exclusão dos dados da organização já está executando (billing_org_em_exclusao). Só olha a troca de estado; as transições entre cancelada e suspensa do conferidor diário passam. 1325: fora desse caso, a saída de cancelada/suspensa remove a exclusão MANUAL programada, com linha org.deletion_cancelled na auditoria.';
+
+revoke execute on function public.fn_billing_contracts_barra_reativacao_em_exclusao() from public, anon, authenticated;
+
+-- ── 6. fn_billing_estender_carencia (dar prazo muda a exclusão agendada na hora) ──
 create or replace function public.fn_billing_estender_carencia(p_org uuid, p_ate timestamptz, p_actor uuid)
 returns timestamptz
 language plpgsql
@@ -215,6 +394,10 @@ begin
   if p_ate is null then
     raise exception 'billing_carencia_data_obrigatoria' using errcode = '22023';
   end if;
+
+  -- 1325: a trava da sincronização ANTES do contrato. Ninguém que segura um contrato espera por ela, e a
+  -- sincronização não trava contrato: a ordem é sempre trava, contrato, linha da exclusão.
+  perform pg_advisory_xact_lock(hashtextextended('org_exclusoes_sincronizar', 0));
 
   select * into v_contract
     from public.billing_contracts
@@ -233,6 +416,15 @@ begin
     raise exception 'billing_carencia_data_nao_posterior' using errcode = '22023';
   end if;
 
+  -- 1325: a exclusão já começou (arquivos e conexões podem já ter saído): não há mais acesso para prorrogar.
+  -- fn_exclusao_iniciar marca com o contrato travado, então aqui a resposta não muda até o fim da transação.
+  if exists (
+    select 1 from public.org_exclusoes_programadas
+     where organization_id = p_org and estado = 'executando'
+  ) then
+    raise exception 'billing_carencia_exclusao_em_andamento' using errcode = '55000';
+  end if;
+
   update public.billing_contracts
     set bloqueio_a_partir_de = p_ate
     where id = v_contract.id;
@@ -244,23 +436,40 @@ begin
     'carencia_extra', p_actor
   );
 
-  -- 1325: quem ganha prazo tem acesso de novo, então a exclusão já agendada (ou começada) não vale mais. A automática
-  -- sai na hora (a tela e a faixa param de mostrar a data velha) e volta pela sincronização, com 90 dias e avisos
-  -- novos, quando o prazo vencer. A que o admin cancelou à mão fica. A manual é escolha do admin: não some, só vai
-  -- para 31 dias depois do prazo (o aviso de 30 dias cai já fora dele), com os avisos zerados.
-  if p_ate > now() and v_contract.status in ('cancelada', 'suspensa') then
-    delete from public.org_exclusoes_programadas
-     where organization_id = p_org and origem = 'automatica' and estado in ('programada', 'executando');
-    update public.org_exclusoes_programadas
-       set estado = 'programada',
-           executando_desde = null,
-           excluir_em = p_ate + interval '31 days',
-           aviso_30_dias_em = null,
-           aviso_7_dias_em = null
-     where organization_id = p_org
-       and origem = 'manual'
-       and estado in ('programada', 'executando')
-       and excluir_em < p_ate + interval '31 days';
+  -- 1325: quem ganha prazo tem acesso de novo, então a exclusão agendada muda na hora (a faixa e as telas param de
+  -- mostrar a data velha). A automática sai e volta pela sincronização, com data e avisos novos, quando o prazo
+  -- vencer; a que o admin cancelou à mão fica. A manual vai para a data de fn_exclusao_data_da_manual.
+  if p_ate > now() and v_contract.status in ('atrasada', 'suspensa', 'cancelada') then
+    with removida as (
+      delete from public.org_exclusoes_programadas
+       where organization_id = p_org and origem = 'automatica' and estado = 'programada'
+      returning excluir_em
+    )
+    insert into public.api_audit_log
+      (organization_id, actor_user_id, acting_as_platform_admin, action, resource_type, resource_id, bypassed_rls, metadata)
+    select p_org, p_actor, p_actor is not null, 'org.deletion_cancelled', 'organization', p_org, true,
+           jsonb_build_object('origem', 'prazo_extra', 'programacao', 'automatica', 'excluir_em_antes', r.excluir_em, 'prazo_ate', p_ate)
+      from removida r;
+
+    with adiada as (
+      update public.org_exclusoes_programadas x
+         set excluir_em = n.nova, aviso_30_dias_em = null, aviso_7_dias_em = null
+        from (
+          select y.organization_id, y.excluir_em as antiga, public.fn_exclusao_data_da_manual(p_org, y.excluir_em) as nova
+            from public.org_exclusoes_programadas y
+           where y.organization_id = p_org
+        ) n
+       where x.organization_id = n.organization_id
+         and x.origem = 'manual'
+         and x.estado = 'programada'
+         and n.nova > n.antiga
+      returning n.antiga, n.nova
+    )
+    insert into public.api_audit_log
+      (organization_id, actor_user_id, acting_as_platform_admin, action, resource_type, resource_id, bypassed_rls, metadata)
+    select p_org, p_actor, p_actor is not null, 'org.deletion_scheduled', 'organization', p_org, true,
+           jsonb_build_object('origem', 'prazo_extra', 'programacao', 'manual', 'excluir_em_antes', a.antiga, 'excluir_em', a.nova, 'prazo_ate', p_ate)
+      from adiada a;
   end if;
 
   return v_contract.bloqueio_a_partir_de;
@@ -268,7 +477,7 @@ end;
 $$;
 
 comment on function public.fn_billing_estender_carencia(uuid, timestamptz, uuid) is
-  '0910, fase F7, lote 1b, D-069: adia billing_contracts.bloqueio_a_partir_de de UMA organização para p_ate, trocando a escrita direta que app/actions/admin/planoDaOrganizacao.ts (darCarenciaExtra) fazia com o cliente de serviço. Lê e escreve na MESMA transação sob select ... for update: sem janela entre leitura e escrita. Recusa (P0002) organização sem contrato ou sem bloqueio_a_partir_de programado; recusa (22023) data que não é posterior à carência atual (só ADIA). Grava um evento em billing_contract_eventos (tipo=carencia, motivo=carencia_extra, actor=p_actor) na MESMA transação. Devolve o bloqueio_a_partir_de ANTERIOR ao update. 1325: com o contrato em cancelada ou suspensa e data futura, tira a exclusão automática agendada e empurra a manual para 31 dias depois do prazo.';
+  '0910, fase F7, lote 1b, D-069: adia billing_contracts.bloqueio_a_partir_de de UMA organização para p_ate, trocando a escrita direta que app/actions/admin/planoDaOrganizacao.ts (darCarenciaExtra) fazia com o cliente de serviço. Lê e escreve na MESMA transação sob select ... for update: sem janela entre leitura e escrita. Recusa (P0002) organização sem contrato ou sem bloqueio_a_partir_de programado; recusa (22023) data que não é posterior à carência atual (só ADIA). Grava um evento em billing_contract_eventos (tipo=carencia, motivo=carencia_extra, actor=p_actor) na MESMA transação. Devolve o bloqueio_a_partir_de ANTERIOR ao update. 1325: recusa (55000, billing_carencia_exclusao_em_andamento) quando a exclusão dos dados já começou. Com o contrato em atrasada, suspensa ou cancelada e data futura, tira a exclusão automática programada e leva a manual para prazo + 31 dias, com linha na auditoria.';
 
 revoke execute on function public.fn_billing_estender_carencia(uuid, timestamptz, uuid) from public, anon, authenticated;
 grant execute on function public.fn_billing_estender_carencia(uuid, timestamptz, uuid) to service_role;
@@ -281,7 +490,45 @@ begin
 end
 $$;
 
--- ── 4. fn_exclusao_candidatas (a regra) ──
+-- ── 7. Prazo por outro caminho com a exclusão já começada: aviso ao admin ──
+create or replace function public.fn_billing_contracts_prazo_com_exclusao_em_andamento()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.bloqueio_a_partir_de is distinct from old.bloqueio_a_partir_de
+     and new.bloqueio_a_partir_de > now()
+     and exists (
+       select 1 from public.org_exclusoes_programadas x
+        where x.organization_id = new.organization_id and x.estado = 'executando'
+     )
+  then
+    insert into public.billing_trigger_alarmes (organization_id, gatilho, falha)
+    values (
+      new.organization_id,
+      'fn_billing_contracts_prazo_com_exclusao_em_andamento',
+      'A exclusão dos dados desta empresa já tinha começado quando ela ganhou prazo até '
+        || to_char(new.bloqueio_a_partir_de at time zone 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI')
+        || '. O banco não será apagado até lá; arquivos e conexões podem já ter saído. Depois do prazo, a exclusão continua.'
+    );
+  end if;
+  return new;
+end;
+$$;
+
+comment on function public.fn_billing_contracts_prazo_com_exclusao_em_andamento() is
+  '1325: a empresa ganhou prazo por outro caminho (fn_billing_estender_carencia recusa) com a exclusão dos dados já executando. A guarda segura o banco até o prazo vencer; esta linha em billing_trigger_alarmes avisa o admin da plataforma (/admin/sistema/falhas-do-plano).';
+
+revoke execute on function public.fn_billing_contracts_prazo_com_exclusao_em_andamento() from public, anon, authenticated;
+
+drop trigger if exists trg_billing_contracts_prazo_com_exclusao_em_andamento on public.billing_contracts;
+create trigger trg_billing_contracts_prazo_com_exclusao_em_andamento
+  after update of bloqueio_a_partir_de on public.billing_contracts
+  for each row execute function public.fn_billing_contracts_prazo_com_exclusao_em_andamento();
+
+-- ── 8. fn_exclusao_candidatas (a regra) ──
 create or replace function public.fn_exclusao_candidatas()
 returns table (organization_id uuid, motivo text, fim_em timestamptz)
 language sql
@@ -333,6 +580,6 @@ revoke execute on function public.fn_exclusao_candidatas() from public, anon, au
 grant execute on function public.fn_exclusao_candidatas() to service_role;
 
 comment on column public.org_exclusoes_programadas.fim_da_assinatura_em is
-  '0959: o instante em que o contrato entrou em cancelada/suspensa (último evento de estado em billing_contract_eventos; sem evento, updated_at do contrato). Nulo na programação manual. 1325: quando houve prazo extra depois disso, é o fim do prazo.';
+  '0959: o instante em que o contrato entrou em cancelada/suspensa (último evento de estado em billing_contract_eventos; sem evento, updated_at do contrato). 1325: na automática, quando houve prazo extra depois disso, é o fim do prazo; na manual, vem preenchido se ela foi programada com a assinatura já terminada (e então não sobrevive à reativação) e nulo se o contrato estava valendo.';
 
 notify pgrst, 'reload schema';

@@ -104,15 +104,15 @@ function Conteudo({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- lê a situação uma vez por abertura
   }, [organizacao.id]);
 
-  async function executar(
-    acao: () => Promise<{ ok: true } | { ok: false; error: string }>,
-    sucesso: () => void,
+  async function executar<R extends { ok: true }>(
+    acao: () => Promise<R | { ok: false; error: string }>,
+    sucesso: (r: R) => void,
   ) {
     setPendente(true);
     try {
       const r = await acao();
       if (!r.ok) return void toast.error(r.error);
-      sucesso();
+      sucesso(r);
     } finally {
       setPendente(false);
     }
@@ -121,8 +121,12 @@ function Conteudo({
   function programar() {
     void executar(
       () => programarExclusao({ organizationId: organizacao.id, data: dia }),
-      () => {
-        toast.success(t("Exclusão programada."));
+      (r) => {
+        toast.success(
+          r.adiadaPeloPrazo
+            ? t("Esta empresa tem prazo extra: a exclusão ficou para {data}.").replace("{data}", dataBr(new Date(r.excluirEm)))
+            : t("Exclusão programada."),
+        );
         carregar();
       },
     );
@@ -153,6 +157,8 @@ function Conteudo({
 
   const confere = slug === organizacao.slug;
   const programada = situacao?.programada ?? null;
+  // Prazo extra correndo: antes desta data nenhuma exclusão programada vale (o banco adia).
+  const adiadaPara = situacao?.primeiraDataPeloPrazo && dia < situacao.primeiraDataPeloPrazo ? situacao.primeiraDataPeloPrazo : null;
 
   return (
     <>
@@ -229,13 +235,15 @@ function Conteudo({
         </div>
         {situacao && dia && (
           <p className="text-xs text-muted-foreground" data-testid="data-que-vai-valer">
-            {t("Vai valer")}: <strong>{dataDoDia(dia)}</strong>.{" "}
-            {dia === situacao.dataPadrao
-              ? t("Esta é a data da regra padrão: suspensão mais {n} dias de guarda.").replace(
-                  "{n}",
-                  String(situacao.diasDeGuarda),
-                )
-              : t("Data escolhida por você.")}
+            {t("Vai valer")}: <strong>{dataDoDia(adiadaPara ?? dia)}</strong>.{" "}
+            {adiadaPara
+              ? t("Esta empresa tem prazo extra: a exclusão só vale 31 dias depois que ele acabar.")
+              : dia === situacao.dataPadrao
+                ? (situacao.contaDoPrazoExtra
+                    ? t("Esta é a data da regra padrão: fim do prazo extra mais {n} dias de guarda.")
+                    : t("Esta é a data da regra padrão: suspensão mais {n} dias de guarda.")
+                  ).replace("{n}", String(situacao.diasDeGuarda))
+                : t("Data escolhida por você.")}
           </p>
         )}
       </section>

@@ -19394,6 +19394,7 @@ export type Database = {
           organization_id: string;
         }[];
       };
+      fn_exclusao_data_da_manual: { Args: { p_org: string; p_quando: string }; Returns: string };
       fn_exclusao_executar: {
         Args: { p_actor?: string; p_forcar?: boolean; p_org: string };
         Returns: Json;

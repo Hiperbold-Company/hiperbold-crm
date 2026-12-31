@@ -1,8 +1,13 @@
--- Desfaz a 1325: a exclusão automática volta a ignorar o prazo extra. Não apaga nem altera dado.
+-- Desfaz a 1325: a exclusão automática volta a ignorar o prazo extra, e a manual volta a sobreviver ao pagamento.
+-- Não apaga nem altera dado. O que a 1325 já fez FICA: não recria as programações removidas (por prazo extra ou
+-- por reativação) e não devolve as datas antigas das que foram adiadas. O que saiu e mudou está em api_audit_log
+-- (org.deletion_cancelled e org.deletion_scheduled, metadata.origem = 'prazo_extra' ou 'reativacao').
 -- CUIDADO: antes de rodar, veja quem está com prazo extra correndo, porque volta a poder ser avisado e excluído:
 --   select organization_id, status, bloqueio_a_partir_de from public.billing_contracts
 --    where status in ('cancelada', 'suspensa') and bloqueio_a_partir_de > now();
--- O código novo funciona com as funções antigas: só não vê o código de recusa exclusao_em_prazo_extra.
+-- e quem tem exclusão manual programada com o contrato valendo:
+--   select x.* from public.org_exclusoes_programadas x join public.billing_contracts bc using (organization_id)
+--    where x.origem = 'manual' and bc.status not in ('cancelada', 'suspensa');
 
 create or replace function public.fn_exclusao_candidatas()
 returns table (organization_id uuid, motivo text, fim_em timestamptz)
@@ -106,6 +111,79 @@ begin
   end if;
 end
 $$;
+
+create or replace function public.fn_billing_contracts_barra_reativacao_em_exclusao()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if old.status in ('cancelada', 'suspensa')
+     and new.status not in ('cancelada', 'suspensa')
+     and exists (
+       select 1 from public.org_exclusoes_programadas x
+        where x.organization_id = new.organization_id and x.estado = 'executando'
+     )
+  then
+    raise exception 'billing_org_em_exclusao' using errcode = '55000';
+  end if;
+  return new;
+end;
+$$;
+
+comment on function public.fn_billing_contracts_barra_reativacao_em_exclusao() is
+  '0964: recusa tirar o contrato de cancelada/suspensa quando a exclusão dos dados da organização já está executando (billing_org_em_exclusao). Só olha a troca de estado; as transições entre cancelada e suspensa do conferidor diário passam.';
+
+revoke execute on function public.fn_billing_contracts_barra_reativacao_em_exclusao() from public, anon, authenticated;
+
+create or replace function public.fn_exclusao_programar(p_org uuid, p_quando timestamptz, p_actor uuid)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if p_org is null or p_quando is null or p_actor is null then
+    raise exception 'exclusao_dados_invalidos' using errcode = '22023';
+  end if;
+  if p_quando > now() + interval '10 years' then
+    raise exception 'exclusao_data_invalida' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.organizations where id = p_org) then
+    raise exception 'exclusao_org_inexistente' using errcode = 'P0002';
+  end if;
+
+  insert into public.org_exclusoes_programadas
+    (organization_id, origem, motivo, estado, fim_da_assinatura_em, excluir_em, programada_por)
+  values (p_org, 'manual', 'manual', 'programada', null, p_quando, p_actor)
+  on conflict (organization_id) do update
+    set origem = 'manual',
+        motivo = 'manual',
+        estado = 'programada',
+        fim_da_assinatura_em = null,
+        excluir_em = excluded.excluir_em,
+        aviso_30_dias_em = null,
+        aviso_7_dias_em = null,
+        programada_por = excluded.programada_por,
+        cancelada_por = null,
+        cancelada_em = null
+    where public.org_exclusoes_programadas.estado <> 'executando';
+
+  if exists (select 1 from public.org_exclusoes_programadas where organization_id = p_org and estado = 'executando') then
+    raise exception 'exclusao_em_execucao' using errcode = '22023';
+  end if;
+
+  return jsonb_build_object('organization_id', p_org, 'excluir_em', p_quando);
+end;
+$$;
+
+comment on function public.fn_exclusao_programar(uuid, timestamptz, uuid) is
+  '0959: o admin da plataforma programa (ou reprograma) a exclusão de QUALQUER organização para p_quando. Vira programação manual: a sincronização automática não a toca. "Excluir agora" é programar para agora e executar em seguida.';
+
+revoke execute on function public.fn_exclusao_programar(uuid, timestamptz, uuid) from public, anon, authenticated;
+grant execute on function public.fn_exclusao_programar(uuid, timestamptz, uuid) to service_role;
 
 create or replace function public.fn_exclusao_pode_executar(p_org uuid, p_forcar boolean default false)
 returns text
@@ -251,6 +329,10 @@ comment on function public.fn_exclusao_sincronizar(integer) is
 
 revoke execute on function public.fn_exclusao_sincronizar(integer) from public, anon, authenticated;
 grant execute on function public.fn_exclusao_sincronizar(integer) to service_role;
+
+drop trigger if exists trg_billing_contracts_prazo_com_exclusao_em_andamento on public.billing_contracts;
+drop function if exists public.fn_billing_contracts_prazo_com_exclusao_em_andamento();
+drop function if exists public.fn_exclusao_data_da_manual(uuid, timestamptz);
 
 comment on column public.org_exclusoes_programadas.fim_da_assinatura_em is
   '0959: o instante em que o contrato entrou em cancelada/suspensa (último evento de estado em billing_contract_eventos; sem evento, updated_at do contrato). Nulo na programação manual.';

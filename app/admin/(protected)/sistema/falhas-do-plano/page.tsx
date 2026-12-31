@@ -33,6 +33,7 @@ const PaginaSchema = z.coerce.number().int().min(1).max(10_000).catch(1);
 /** Nome em português do gatilho que falhou; o nome técnico aparece se não houver tradução. */
 const NOME_DO_GATILHO: Record<string, string> = {
   fn_billing_trava_crm_leads: "Contagem de leads abertos",
+  fn_billing_contracts_prazo_com_exclusao_em_andamento: "Prazo extra com a exclusão dos dados já começada",
 };
 
 interface FalhasDoPlanoPageProps {

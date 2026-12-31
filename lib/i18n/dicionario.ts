@@ -28693,6 +28693,22 @@ export const DICIONARIO: Traducoes = {
   "Esta é a data da regra padrão: suspensão mais {n} dias de guarda.": {
     es: "Esta es la fecha de la regla estándar: suspensión más {n} días de custodia.",
   },
+  "Esta é a data da regra padrão: fim do prazo extra mais {n} dias de guarda.": {
+    es: "Esta es la fecha de la regla estándar: fin del plazo extra más {n} días de custodia.",
+    en: "This is the default rule's date: end of the extra time plus {n} days of retention.",
+  },
+  "Esta empresa tem prazo extra: a exclusão ficou para {data}.": {
+    es: "Esta empresa tiene un plazo extra: la eliminación quedó para el {data}.",
+    en: "This company has extra time: the deletion was moved to {data}.",
+  },
+  "Esta empresa tem prazo extra: a exclusão só vale 31 dias depois que ele acabar.": {
+    es: "Esta empresa tiene un plazo extra: la eliminación solo vale 31 días después de que termine.",
+    en: "This company has extra time: the deletion only takes effect 31 days after it ends.",
+  },
+  "Prazo extra com a exclusão dos dados já começada": {
+    es: "Plazo extra con la eliminación de los datos ya iniciada",
+    en: "Extra time granted after data deletion had already started",
+  },
   "Data escolhida por você.": { es: "Fecha elegida por ti." },
   "Apaga na hora os contatos, negócios, conversas, mídias, conexões e as contas de usuário que pertencem só a esta organização. Os registros fiscais ficam arquivados por 5 anos e a auditoria é mantida. Não tem volta.":
     {
