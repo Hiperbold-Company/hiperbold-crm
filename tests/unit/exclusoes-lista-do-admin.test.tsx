@@ -33,14 +33,15 @@ describe("lista de exclusões do admin", () => {
 describe("programar pela tela de Exclusões", () => {
   it("assinatura em dia: abre a confirmação própria, e só ela programa", async () => {
     const programar = vi.mocked(programarExclusao);
-    programar.mockResolvedValueOnce({ ok: false, error: "em dia", assinatura: "valendo" });
+    programar.mockResolvedValueOnce({ ok: false, error: "em dia", assinatura: "avaliacao" });
     programar.mockResolvedValueOnce({ ok: true, excluirEm: "2027-03-10T05:00:00.000Z", adiadaPeloPrazo: false });
     render(<FormularioDeProgramar organizacoes={[{ id: "a", empresa: "Empresa a" }]} />);
     fireEvent.change(screen.getByTestId("programar-exclusao-organizacao"), { target: { value: "a" } });
     fireEvent.change(screen.getByTestId("programar-exclusao-data"), { target: { value: "2027-03-10" } });
     fireEvent.click(screen.getByTestId("programar-exclusao"));
     const confirmar = await screen.findByTestId("confirmar-programar-com-assinatura-valendo");
-    expect(screen.getByText("A assinatura desta empresa está em dia.")).toBeInTheDocument();
+    expect(screen.getByText("Esta empresa está no período de avaliação.")).toBeInTheDocument();
+    expect(screen.getByText("Os dados de Empresa a serão excluídos em 10/03/2027. Quer programar a exclusão mesmo assim?")).toBeInTheDocument();
     expect(programar).toHaveBeenLastCalledWith({ organizationId: "a", data: "2027-03-10", confirmarAssinaturaValendo: false });
     await waitFor(() => expect(confirmar).toBeEnabled());
     fireEvent.click(confirmar);

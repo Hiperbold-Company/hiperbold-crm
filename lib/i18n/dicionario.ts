@@ -28721,9 +28721,17 @@ export const DICIONARIO: Traducoes = {
     es: "La suscripción de esta empresa está al día.",
     en: "This company's subscription is up to date.",
   },
-  "A assinatura desta empresa está em dia. Confirme que quer programar a exclusão mesmo assim.": {
-    es: "La suscripción de esta empresa está al día. Confirma que quieres programar la eliminación de todos modos.",
-    en: "This company's subscription is up to date. Confirm that you want to schedule the deletion anyway.",
+  "Esta empresa está no período de avaliação.": {
+    es: "Esta empresa está en el período de prueba.",
+    en: "This company is in its trial period.",
+  },
+  "Esta empresa está com o pagamento atrasado, mas a assinatura ainda vale.": {
+    es: "Esta empresa tiene el pago atrasado, pero la suscripción sigue vigente.",
+    en: "This company's payment is overdue, but its subscription is still active.",
+  },
+  "A assinatura desta empresa ainda vale. Confirme que quer programar a exclusão mesmo assim.": {
+    es: "La suscripción de esta empresa sigue vigente. Confirma que quieres programar la eliminación de todos modos.",
+    en: "This company's subscription is still active. Confirm that you want to schedule the deletion anyway.",
   },
   "A situação da assinatura desta empresa mudou. Confira antes de programar a exclusão.": {
     es: "La situación de la suscripción de esta empresa cambió. Revísala antes de programar la eliminación.",
@@ -28734,9 +28742,9 @@ export const DICIONARIO: Traducoes = {
     en: "I want to schedule the deletion anyway.",
   },
   "Programar mesmo assim": { es: "Programar de todos modos", en: "Schedule anyway" },
-  "Os dados dela serão excluídos na data escolhida, mesmo com a assinatura em dia. Quer programar a exclusão?": {
-    es: "Sus datos se eliminarán en la fecha elegida, aunque la suscripción esté al día. ¿Quieres programar la eliminación?",
-    en: "Its data will be deleted on the chosen date even though the subscription is up to date. Do you want to schedule the deletion?",
+  "Os dados de {empresa} serão excluídos em {data}. Quer programar a exclusão mesmo assim?": {
+    es: "Los datos de {empresa} se eliminarán el {data}. ¿Quieres programar la eliminación de todos modos?",
+    en: "The data of {empresa} will be deleted on {data}. Do you want to schedule the deletion anyway?",
   },
   "Data escolhida por você.": { es: "Fecha elegida por ti." },
   "Apaga na hora os contatos, negócios, conversas, mídias, conexões e as contas de usuário que pertencem só a esta organização. Os registros fiscais ficam arquivados por 5 anos e a auditoria é mantida. Não tem volta.":

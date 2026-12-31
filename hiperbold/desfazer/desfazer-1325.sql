@@ -1,3 +1,6 @@
+-- ORDEM: volte o CÓDIGO primeiro, depois rode este arquivo. O código novo chama fn_exclusao_programar com um
+-- parâmetro que deixa de existir aqui.
+--
 -- Desfaz a 1325: a exclusão automática volta a ignorar o prazo extra, e a manual volta a sobreviver ao pagamento.
 -- Não apaga nem altera dado. O que a 1325 já fez FICA: não recria as programações removidas (por prazo extra ou
 -- por reativação) e não devolve as datas antigas das que foram adiadas. O que saiu e mudou está em api_audit_log
@@ -185,6 +188,14 @@ comment on function public.fn_exclusao_programar(uuid, timestamptz, uuid) is
 
 revoke execute on function public.fn_exclusao_programar(uuid, timestamptz, uuid) from public, anon, authenticated;
 grant execute on function public.fn_exclusao_programar(uuid, timestamptz, uuid) to service_role;
+
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'agent_worker') then
+    execute 'revoke execute on function public.fn_exclusao_programar(uuid, timestamptz, uuid) from agent_worker';
+  end if;
+end
+$$;
 
 create or replace function public.fn_exclusao_pode_executar(p_org uuid, p_forcar boolean default false)
 returns text

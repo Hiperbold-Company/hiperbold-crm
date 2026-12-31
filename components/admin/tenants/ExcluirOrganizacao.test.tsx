@@ -47,7 +47,7 @@ function comProvider(ui: ReactNode) {
   return <QueryClientProvider client={client}>{ui}</QueryClientProvider>;
 }
 
-const SEM_PROGRAMACAO = { ok: true, programada: null, dataPadrao: "2027-01-18", diasDeGuarda: 90, contaDoPrazoExtra: false, assinaturaValendo: false, primeiraDataPeloPrazo: null };
+const SEM_PROGRAMACAO = { ok: true, programada: null, dataPadrao: "2027-01-18", diasDeGuarda: 90, contaDoPrazoExtra: false, assinaturaValendo: null, primeiraDataPeloPrazo: null };
 const NA_REGUA = "Esta empresa está na régua de cobrança; a exclusão só é liberada quando a régua termina.";
 const REGUA_EM_CURSO = {
   data: { liberada: false, codigo: "exclusao_na_regua_de_cobranca", mensagem: NA_REGUA, estado: "suspensa" },
@@ -283,7 +283,7 @@ describe("ExcluirOrganizacaoDialog com a assinatura em dia", () => {
   const abrir = () => render(comProvider(<ExcluirOrganizacaoDialog open onClose={vi.fn()} organizacao={organizacao} />));
 
   it("avisa e só programa depois da confirmação própria", async () => {
-    acoes.situacao.mockResolvedValue({ ...SEM_PROGRAMACAO, assinaturaValendo: true });
+    acoes.situacao.mockResolvedValue({ ...SEM_PROGRAMACAO, assinaturaValendo: "ativa" });
     abrir();
     expect(await screen.findByText("A assinatura desta empresa está em dia.")).toBeInTheDocument();
     const botao = screen.getByTestId("programar-exclusao-da-organizacao");
@@ -295,16 +295,35 @@ describe("ExcluirOrganizacaoDialog com a assinatura em dia", () => {
   });
 
   it("a empresa pagou entre abrir e confirmar: mostra a recusa e a situação nova, sem confirmação marcada", async () => {
-    acoes.programar.mockResolvedValue({ ok: false, error: "mudou", assinatura: "valendo" });
+    acoes.programar.mockResolvedValue({ ok: false, error: "mudou", assinatura: "ativa" });
     abrir();
     const botao = await screen.findByTestId("programar-exclusao-da-organizacao");
     await waitFor(() => expect(botao).toBeEnabled());
     expect(screen.queryByTestId("assinatura-valendo")).toBeNull();
-    acoes.situacao.mockResolvedValue({ ...SEM_PROGRAMACAO, assinaturaValendo: true });
+    acoes.situacao.mockResolvedValue({ ...SEM_PROGRAMACAO, assinaturaValendo: "ativa" });
     await userEvent.click(botao);
     expect(await screen.findByTestId("assinatura-valendo")).toBeInTheDocument();
     expect(toast.error).toHaveBeenCalledWith("mudou");
     expect(screen.getByTestId("confirmar-assinatura-valendo")).not.toBeChecked();
     expect(botao).toBeDisabled();
+  });
+
+  it.each([
+    ["avaliacao", "Esta empresa está no período de avaliação."],
+    ["atrasada", "Esta empresa está com o pagamento atrasado, mas a assinatura ainda vale."],
+  ])("situação %s: o texto é o dela, nunca 'em dia'", async (situacao, texto) => {
+    acoes.situacao.mockResolvedValue({ ...SEM_PROGRAMACAO, assinaturaValendo: situacao });
+    abrir();
+    expect(await screen.findByText(texto)).toBeInTheDocument();
+    expect(screen.queryByText("A assinatura desta empresa está em dia.")).toBeNull();
+  });
+
+  it("a régua já bloqueia: o quadro da confirmação some e fica só o motivo", async () => {
+    regua = REGUA_EM_CURSO;
+    acoes.situacao.mockResolvedValue({ ...SEM_PROGRAMACAO, assinaturaValendo: "atrasada" });
+    abrir();
+    expect(await screen.findByText(NA_REGUA)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("excluir-organizacao-data")).toHaveValue("2027-01-18"));
+    expect(screen.queryByTestId("assinatura-valendo")).toBeNull();
   });
 });

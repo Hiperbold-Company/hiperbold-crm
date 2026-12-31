@@ -267,8 +267,20 @@ describe("exclusão que já tinha começado", () => {
     );
     // não fica presa: a rodada seguinte retoma e termina
     sincronizar();
+    // pagou no meio: a linha que lib/billing/alarme-pagamento-em-exclusao.ts grava sobrevive à empresa; o aviso não
+    sql(`set role service_role;
+         insert into public.api_audit_log (organization_id, action, resource_type, resource_id, bypassed_rls, metadata)
+         values ('${ORG.executando}', 'org.payment_refused_during_deletion', 'organization', '${ORG.executando}', true,
+                 jsonb_build_object('organization_id', '${ORG.executando}', 'evento_id', 'evt_1'));
+         insert into public.billing_trigger_alarmes (organization_id, gatilho, falha)
+         values ('${ORG.executando}', 'pagamento_com_exclusao_em_andamento', 'x');`);
     expect(iniciar(ORG.executando)).toBe("ok");
     expect(executar(ORG.executando)).toBeNull();
+    expect(
+      um(`select (organization_id is null and metadata->>'organization_id' = '${ORG.executando}')::text from public.api_audit_log
+           where action = 'org.payment_refused_during_deletion' and resource_id = '${ORG.executando}';`),
+    ).toBe("true");
+    expect(um(`select count(*) from public.billing_trigger_alarmes where organization_id = '${ORG.executando}';`)).toBe("0");
     expect(existe(ORG.executando)).toBe(false);
   });
 

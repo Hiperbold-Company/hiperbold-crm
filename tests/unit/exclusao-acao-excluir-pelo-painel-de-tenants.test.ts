@@ -255,7 +255,7 @@ describe("programarExclusao com a assinatura valendo (migration 1325)", () => {
     contrato = { status: "ativa", ...PERIODO };
     erroDaRpc = { message: "exclusao_assinatura_valendo" };
     const r = await programarExclusao({ organizationId: ORG, data: amanha() });
-    expect(r).toMatchObject({ ok: false, assinatura: "valendo" });
+    expect(r).toMatchObject({ ok: false, assinatura: "ativa" });
     expect(argumentos.at(-1)).toMatchObject({ p_confirmar_assinatura_valendo: false });
     expect(auditar).not.toHaveBeenCalled();
   });
@@ -281,11 +281,11 @@ describe("programarExclusao com a assinatura valendo (migration 1325)", () => {
   });
 
   it("a situação diz se a assinatura está valendo", async () => {
-    for (const [status, esperado] of [["ativa", true], ["cancelada", false], ["suspensa", false]] as const) {
+    for (const [status, esperado] of [["ativa", "ativa"], ["avaliacao", "avaliacao"], ["atrasada", "atrasada"], ["cancelada", null], ["suspensa", null]] as const) {
       contrato = { status, ...PERIODO };
       expect(await situacaoDaExclusaoDaOrganizacao({ organizationId: ORG }), status).toMatchObject({ assinaturaValendo: esperado });
     }
     contrato = null;
-    expect(await situacaoDaExclusaoDaOrganizacao({ organizationId: ORG })).toMatchObject({ assinaturaValendo: false });
+    expect(await situacaoDaExclusaoDaOrganizacao({ organizationId: ORG })).toMatchObject({ assinaturaValendo: null });
   });
 });

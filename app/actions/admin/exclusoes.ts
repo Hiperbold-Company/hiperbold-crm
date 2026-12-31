@@ -29,6 +29,7 @@ import {
 } from "@/lib/retencao/exclusao-de-organizacao/datas";
 import { excluirOrganizacao } from "@/lib/retencao/exclusao-de-organizacao/rodada";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { assinaturaValendo, type AssinaturaValendo } from "@/lib/tenants/assinatura-valendo";
 import { reguaDaCobrancaPermiteExcluir } from "@/lib/tenants/regua-de-cobranca";
 
 const MENSAGEM_MFA = "Confirme a verificação em duas etapas.";
@@ -39,7 +40,7 @@ const MENSAGEM_SEM_ESCOPO = "Seu acesso de suporte não permite mexer nas exclus
 const CAMINHO_DA_TELA = "/admin/sistema/exclusoes";
 const CAMINHO_DOS_TENANTS = "/admin/tenants";
 const MENSAGEM_JA_COMECOU = "A exclusão desta empresa já começou e não pode mais ser cancelada.";
-const MENSAGEM_ASSINATURA_VALENDO = "A assinatura desta empresa está em dia. Confirme que quer programar a exclusão mesmo assim.";
+const MENSAGEM_ASSINATURA_VALENDO = "A assinatura desta empresa ainda vale. Confirme que quer programar a exclusão mesmo assim.";
 const MENSAGEM_SITUACAO_MUDOU = "A situação da assinatura desta empresa mudou. Confira antes de programar a exclusão.";
 const MENSAGEM_SO_SUSPENSA = "Suspenda a organização antes de excluir.";
 const LIMITE_DA_LISTA = 200;
@@ -145,8 +146,8 @@ export interface SituacaoDaExclusaoDaOrganizacao {
   diasDeGuarda: number;
   /** De onde `dataPadrao` conta: a suspensão, ou o fim do prazo extra quando ele é mais tarde. */
   contaDoPrazoExtra: boolean;
-  /** A assinatura não terminou (nem cancelada nem suspensa): programar pede confirmação própria. */
-  assinaturaValendo: boolean;
+  /** A situação da assinatura que não terminou: programar pede confirmação própria. `null` = terminou ou não há. */
+  assinaturaValendo: AssinaturaValendo | null;
   /** Com prazo extra correndo, o primeiro dia civil em que uma exclusão programada à mão vale; senão `null`. */
   primeiraDataPeloPrazo: string | null;
 }
@@ -217,11 +218,6 @@ export async function situacaoDaExclusaoDaOrganizacao(input: {
   }
 }
 
-/** O mesmo critério de `fn_exclusao_programar` (migration 1325). Sem contrato não há assinatura valendo. */
-function assinaturaValendo(status: string | null | undefined): boolean {
-  return !!status && status !== "cancelada" && status !== "suspensa";
-}
-
 const entradaProgramar = z.object({
   organizationId: z.string().uuid(),
   /** Dia civil `aaaa-mm-dd`, de amanhã em diante (fuso de São Paulo). */
@@ -241,8 +237,8 @@ export interface ProgramacaoFeita {
 export interface ProgramacaoRecusada {
   ok: false;
   error: string;
-  /** A assinatura não é a que a tela mostrou: `valendo` pede a confirmação, `terminada` pede conferir de novo. */
-  assinatura?: "valendo" | "terminada";
+  /** A assinatura não é a que a tela mostrou: a situação dela pede a confirmação, `terminada` pede conferir de novo. */
+  assinatura?: AssinaturaValendo | "terminada";
 }
 
 export async function programarExclusao(input: {
@@ -289,7 +285,15 @@ export async function programarExclusao(input: {
     if (motivo.includes("exclusao_em_execucao")) return { ok: false, error: MENSAGEM_JA_COMECOU };
     // Quem decide é o banco, com o contrato travado: pega também quem pagou depois de a tela abrir.
     if (motivo.includes("exclusao_assinatura_valendo")) {
-      return { ok: false, error: MENSAGEM_ASSINATURA_VALENDO, assinatura: "valendo" };
+      const { data: contrato } = await admin
+        .from("billing_contracts")
+        .select("status")
+        .eq("organization_id", parsed.data.organizationId)
+        .maybeSingle();
+      // Terminou logo depois da recusa (ou a leitura falhou): o admin confere de novo.
+      const agora = assinaturaValendo(contrato?.status);
+      if (!agora) return { ok: false, error: MENSAGEM_SITUACAO_MUDOU, assinatura: "terminada" };
+      return { ok: false, error: MENSAGEM_ASSINATURA_VALENDO, assinatura: agora };
     }
     logger.error("[exclusao] programar falhou", { code: (error as { code?: string }).code ?? null });
     return { ok: false, error: MENSAGEM_GENERICA };

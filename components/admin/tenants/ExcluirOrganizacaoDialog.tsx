@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/hooks/i18n/useT";
 import { dataBr } from "@/lib/retencao/exclusao-de-organizacao/datas";
+import { TEXTO_DA_ASSINATURA_VALENDO } from "@/lib/tenants/assinatura-valendo";
 
 import { useReguaDaExclusao } from "./useReguaDaExclusao";
 
@@ -126,7 +127,7 @@ function Conteudo({
   }
 
   const programada = situacao?.programada ?? null;
-  const assinaturaValendo = situacao?.assinaturaValendo ?? false;
+  const assinaturaValendo = situacao?.assinaturaValendo ?? null;
 
   function programar() {
     void executar(
@@ -134,7 +135,7 @@ function Conteudo({
         programarExclusao({
           organizationId: organizacao.id,
           data: dia,
-          confirmarAssinaturaValendo: assinaturaValendo && confirmaValendo,
+          confirmarAssinaturaValendo: assinaturaValendo !== null && confirmaValendo,
         }),
       (r) => {
         toast.success(
@@ -231,12 +232,13 @@ function Conteudo({
             "Os dados ficam guardados até a data escolhida e a organização é excluída sozinha nesse dia. Você pode cancelar antes.",
           )}
         </p>
-        {assinaturaValendo && (
+        {/* Com a régua bloqueando, o motivo dela já está acima e não há o que confirmar. */}
+        {assinaturaValendo && !bloqueadaPelaRegua && (
           <div
             className="space-y-2 rounded-md border border-warning bg-warning-bg px-3 py-2 text-sm text-warning-fg"
             data-testid="assinatura-valendo"
           >
-            <p>{t("A assinatura desta empresa está em dia.")}</p>
+            <p>{t(TEXTO_DA_ASSINATURA_VALENDO[assinaturaValendo])}</p>
             <label className="flex items-start gap-2">
               <Checkbox
                 className="mt-0.5"
@@ -261,7 +263,7 @@ function Conteudo({
           </div>
           <Button
             variant="outline"
-            disabled={pendente || !situacao || !dia || bloqueadaPelaRegua || (assinaturaValendo && !confirmaValendo)}
+            disabled={pendente || !situacao || !dia || bloqueadaPelaRegua || (assinaturaValendo !== null && !confirmaValendo)}
             onClick={programar}
             data-testid="programar-exclusao-da-organizacao"
           >

@@ -133304,7 +133304,10 @@ revoke execute on function public.fn_exclusao_pode_executar(uuid, boolean) from 
 grant execute on function public.fn_exclusao_pode_executar(uuid, boolean) to service_role;
 
 -- ── 4. fn_exclusao_programar ──
--- Assinatura nova: a de três argumentos sai, senão as duas ficariam ambíguas para quem chama.
+-- Assinatura nova: a de três argumentos sai, senão as duas ficariam ambíguas para quem chama. Num bloco só, que é um
+-- comando só: nem sem transação existe um instante sem a função ou com ela exposta.
+do $troca$
+begin
 drop function if exists public.fn_exclusao_programar(uuid, timestamptz, uuid);
 create or replace function public.fn_exclusao_programar(
   p_org uuid,
@@ -133386,14 +133389,11 @@ comment on function public.fn_exclusao_programar(uuid, timestamptz, uuid, boolea
 
 revoke execute on function public.fn_exclusao_programar(uuid, timestamptz, uuid, boolean) from public, anon, authenticated;
 grant execute on function public.fn_exclusao_programar(uuid, timestamptz, uuid, boolean) to service_role;
-
-do $$
-begin
   if exists (select 1 from pg_roles where rolname = 'agent_worker') then
     execute 'revoke execute on function public.fn_exclusao_programar(uuid, timestamptz, uuid, boolean) from agent_worker';
   end if;
 end
-$$;
+$troca$;
 
 -- ── 5. Reativar tira a exclusão manual programada ──
 create or replace function public.fn_billing_contracts_barra_reativacao_em_exclusao()
@@ -133551,52 +133551,7 @@ begin
 end
 $$;
 
--- ── 7. Prazo por outro caminho com a exclusão já começada: aviso ao admin ──
-create or replace function public.fn_billing_contracts_prazo_com_exclusao_em_andamento()
-returns trigger
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-begin
-  if new.bloqueio_a_partir_de is distinct from old.bloqueio_a_partir_de
-     and new.bloqueio_a_partir_de > now()
-     and exists (
-       select 1 from public.org_exclusoes_programadas x
-        where x.organization_id = new.organization_id and x.estado = 'executando'
-     )
-  then
-    -- O aviso nunca derruba quem deu o prazo.
-    begin
-      insert into public.billing_trigger_alarmes (organization_id, gatilho, falha)
-      values (
-        new.organization_id,
-        'fn_billing_contracts_prazo_com_exclusao_em_andamento',
-        'A exclusão dos dados desta empresa já tinha começado quando ela ganhou prazo até '
-          || to_char(new.bloqueio_a_partir_de at time zone 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI')
-          || '. O banco não será apagado até lá; arquivos e conexões podem já ter saído. Depois do prazo, a exclusão continua.'
-      );
-    exception when others then
-      raise warning 'exclusao_prazo_alarme_falhou: organizacao=%, sqlerrm=%', new.organization_id, sqlerrm;
-    end;
-  end if;
-  return new;
-end;
-$$;
-
-comment on function public.fn_billing_contracts_prazo_com_exclusao_em_andamento() is
-  '1325: a empresa ganhou prazo por outro caminho (fn_billing_estender_carencia recusa) com a exclusão dos dados já executando. A guarda segura o banco até o prazo vencer; esta linha em billing_trigger_alarmes avisa o admin da plataforma (/admin/sistema/falhas-do-plano).';
-
-revoke execute on function public.fn_billing_contracts_prazo_com_exclusao_em_andamento() from public, anon, authenticated;
-
--- create or replace, e não drop + create: se a trava não vier a tempo, o gatilho que já existe fica como estava.
-set lock_timeout = '3s';
-create or replace trigger trg_billing_contracts_prazo_com_exclusao_em_andamento
-  after update of bloqueio_a_partir_de on public.billing_contracts
-  for each row execute function public.fn_billing_contracts_prazo_com_exclusao_em_andamento();
-reset lock_timeout;
-
--- ── 8. fn_exclusao_candidatas (a regra) ──
+-- ── 7. fn_exclusao_candidatas (a regra) ──
 create or replace function public.fn_exclusao_candidatas()
 returns table (organization_id uuid, motivo text, fim_em timestamptz)
 language sql
@@ -133649,6 +133604,51 @@ grant execute on function public.fn_exclusao_candidatas() to service_role;
 
 comment on column public.org_exclusoes_programadas.fim_da_assinatura_em is
   '0959: o instante em que o contrato entrou em cancelada/suspensa (último evento de estado em billing_contract_eventos; sem evento, updated_at do contrato). 1325: na automática, quando houve prazo extra depois disso, é o fim do prazo; na manual, vem preenchido se ela foi programada com a assinatura já terminada (e então não sobrevive à reativação) e nulo se a assinatura estava valendo (se a empresa cancelar e depois voltar a pagar, essa também sai).';
+
+-- ── 8. Prazo por outro caminho com a exclusão já começada: aviso ao admin ──
+create or replace function public.fn_billing_contracts_prazo_com_exclusao_em_andamento()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.bloqueio_a_partir_de is distinct from old.bloqueio_a_partir_de
+     and new.bloqueio_a_partir_de > now()
+     and exists (
+       select 1 from public.org_exclusoes_programadas x
+        where x.organization_id = new.organization_id and x.estado = 'executando'
+     )
+  then
+    -- O aviso nunca derruba quem deu o prazo.
+    begin
+      insert into public.billing_trigger_alarmes (organization_id, gatilho, falha)
+      values (
+        new.organization_id,
+        'fn_billing_contracts_prazo_com_exclusao_em_andamento',
+        'A exclusão dos dados desta empresa já tinha começado quando ela ganhou prazo até '
+          || to_char(new.bloqueio_a_partir_de at time zone 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI')
+          || '. O banco não será apagado até lá; arquivos e conexões podem já ter saído. Depois do prazo, a exclusão continua.'
+      );
+    exception when others then
+      raise warning 'exclusao_prazo_alarme_falhou: organizacao=%, sqlerrm=%', new.organization_id, sqlerrm;
+    end;
+  end if;
+  return new;
+end;
+$$;
+
+comment on function public.fn_billing_contracts_prazo_com_exclusao_em_andamento() is
+  '1325: a empresa ganhou prazo por outro caminho (fn_billing_estender_carencia recusa) com a exclusão dos dados já executando. A guarda segura o banco até o prazo vencer; esta linha em billing_trigger_alarmes avisa o admin da plataforma (/admin/sistema/falhas-do-plano).';
+
+revoke execute on function public.fn_billing_contracts_prazo_com_exclusao_em_andamento() from public, anon, authenticated;
+
+-- create or replace, e não drop + create: se a trava não vier a tempo, o gatilho que já existe fica como estava.
+set lock_timeout = '3s';
+create or replace trigger trg_billing_contracts_prazo_com_exclusao_em_andamento
+  after update of bloqueio_a_partir_de on public.billing_contracts
+  for each row execute function public.fn_billing_contracts_prazo_com_exclusao_em_andamento();
+reset lock_timeout;
 
 notify pgrst, 'reload schema';
 

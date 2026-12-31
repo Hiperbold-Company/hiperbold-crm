@@ -1499,6 +1499,10 @@ export const AUDIT_ACTIONS = [
   "org.data_purged",
   "org.deletion_scheduled",
   "org.deletion_cancelled",
+  // O cliente pagou com a exclusão dos dados já começada e o banco recusou o pagamento. Gravado fora da transação
+  // desfeita (lib/billing/alarme-pagamento-em-exclusao.ts). O id da empresa também vai em resource_id e na metadata,
+  // porque organization_id vira nulo quando ela é apagada. Metadata: gateway e evento; nunca dado do pagador.
+  "org.payment_refused_during_deletion",
   // "Trocar forma de pagamento" no passo Plano do onboarding: o admin da organização cancelou o pedido aberto
   // (ainda sem pagamento) para escolher de novo. Metadata: só o tipo do pedido; nunca dado do pagador.
   "billing.order_payment_method_reset",
