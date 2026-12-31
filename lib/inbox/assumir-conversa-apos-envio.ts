@@ -40,7 +40,7 @@ import { preencherCarteiraVaziaAoAssumir } from "@/lib/carteira/preenche-ao-assu
 import { registrarTrocaDeComando } from "@/lib/inbox/atividade-de-comando";
 import { pausarIaSemAssumir } from "@/lib/inbox/pausar-ia-sem-assumir";
 import { conversaFicaComQuemAtendeu } from "@/lib/schemas/routing";
-import { recusouPorNaoReceber } from "@/lib/team/recebe-atendimento";
+import { naoRecebeAtendimento, recusouPorNaoReceber } from "@/lib/team/recebe-atendimento";
 
 export interface AssumirConversaAposEnvioParams {
   supabase: SupabaseClient;
@@ -69,11 +69,26 @@ export async function assumirConversaAposEnvio(
   try {
     const { data: org, error: orgError } = await p.supabase
       .from("organizations")
-      .select("settings")
+      .select("settings, interface_settings")
       .eq("id", p.organizationId)
       .maybeSingle();
     if (orgError) throw orgError;
-    if (!conversaFicaComQuemAtendeu(org?.settings)) return;
+    const pausar = () =>
+      pausarIaSemAssumir({
+        supabase: p.supabase,
+        organizationId: p.organizationId,
+        conversationId: p.conversationId!,
+        actor: p.actor,
+        requestId: p.requestId,
+      });
+    if (!conversaFicaComQuemAtendeu(org?.settings)) {
+      // Com a caixa travada até assumir, só responde a uma conversa sem dono quem não pode assumir: para os
+      // outros, a IA já teria parado no clique em "Assumir".
+      const travada =
+        (org?.interface_settings as { bloquearAteAssumir?: unknown } | null | undefined)?.bloquearAteAssumir === true;
+      if (travada && (await naoRecebeAtendimento(p.supabase, p.organizationId, p.actor.id))) await pausar();
+      return;
+    }
 
     const { data: claimed, error: claimError } = await p.supabase.rpc("fn_conversation_assign", {
       p_organization_id: p.organizationId,
@@ -84,13 +99,7 @@ export async function assumirConversaAposEnvio(
     });
     // Quem não recebe atendimento responde sem virar dono (migration 1322), e a IA para como pararia se assumisse.
     if (recusouPorNaoReceber(claimError)) {
-      await pausarIaSemAssumir({
-        supabase: p.supabase,
-        organizationId: p.organizationId,
-        conversationId: p.conversationId,
-        actor: p.actor,
-        requestId: p.requestId,
-      });
+      await pausar();
       return;
     }
     if (claimError) throw claimError;

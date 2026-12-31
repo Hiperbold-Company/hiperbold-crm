@@ -403,6 +403,7 @@
   "A conta que paga a assinatura recusou o login. Reconecte em IA › Credenciais; este aviso se resolve sozinho quando o login voltar.": "The account that pays for the subscription refused the login. Reconnect in AI › Credentials; this notice resolves itself when the login is back.",
   "A conta usa só as": "The calculation uses only the",
   "A continuação de um negócio ganho só nasce em OUTRO funil. Aponte esta ação para o funil de pós-venda — nada foi movido.": "A won deal's continuation is only born in ANOTHER pipeline. Point this action at the post-sale pipeline — nothing was moved.",
+  "A conversa abre sem responsável. Se você escrever uma mensagem, a IA para neste atendimento.": "The conversation opens with no owner. If you write a message, the AI stops in this conversation.",
   "A conversa abre atribuída a você: a IA não assume este atendimento.": "The conversation opens assigned to you: the AI does not take over this service.",
   "A conversa abre quando a pessoa responde: ponha antes deste bloco um “Aguardar” em “Esperar o contato responder”.": "The conversation opens when the person replies: put a \"Wait\" block set to \"Wait for the contact to reply\" before this block.",
   "A conversa abriu, mas a primeira mensagem não pôde ser enviada.": "The conversation opened, but the first message could not be sent.",
