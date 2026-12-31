@@ -94,6 +94,7 @@ function CorpoDoPainel({
   aoCancelar: () => void;
 }) {
   const t = useT();
+  const recebeAtendimento = useAuth().activeOrg?.recebe_atendimento !== false;
   const [termo, setTermo] = useState("");
   const [termoBuscado, setTermoBuscado] = useState("");
   const [nome, setNome] = useState("");
@@ -264,7 +265,9 @@ function CorpoDoPainel({
             onChange={(evento) => setMensagem(evento.target.value)}
           />
           <p className="text-xs text-muted-foreground">
-            {t("A conversa abre atribuída a você: a IA não assume este atendimento.")}
+            {recebeAtendimento
+              ? t("A conversa abre atribuída a você: a IA não assume este atendimento.")
+              : t("A conversa abre sem responsável. Se você escrever uma mensagem, a IA para neste atendimento.")}
           </p>
         </div>
       </div>
@@ -322,6 +325,7 @@ export function IniciarConversaDialog({
       const assumiu = await assumirConversaAoAbrir(conversationId, { userId: user.id, t, recebeAtendimento: activeOrg?.recebe_atendimento });
 
       const texto = primeiraMensagem.current.trim();
+      if (texto && !assumiu) toast.error(t("A conversa abriu, mas a primeira mensagem não pôde ser enviada."));
       if (texto && assumiu) {
         if (activeOrg?.recebe_atendimento === false) await pausarIaAntesDeFalar(conversationId);
         try {

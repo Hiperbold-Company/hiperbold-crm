@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import type { ConversationWithContact } from "@/hooks/inbox/useConversationsRealtime";
 import { apiClient } from "@/lib/api/client";
+import { assumirConversaAoAbrir, pausarIaAntesDeFalar } from "@/lib/inbox/assumir-conversa-ao-abrir";
 import { ApiError } from "@/lib/api/types";
 
 interface Args {
@@ -50,7 +51,11 @@ export function useContinuarPorOutroNumero() {
       const id = aberta.data.conversation_id;
       // Quem não recebe atendimento continua pelo outro número sem ficar com a conversa (migration 1322).
       if (activeOrg?.recebe_atendimento === false) {
-        toast.success(t("Atendimento continua pelo outro número."));
+        // Assumir calaria a IA neste número; sem assumir, ela é pausada. Conversa de colega fica como está.
+        if (await assumirConversaAoAbrir(id, { userId: user.id, t, recebeAtendimento: false })) {
+          await pausarIaAntesDeFalar(id);
+          toast.success(t("Atendimento continua pelo outro número."));
+        }
         return id;
       }
       try {

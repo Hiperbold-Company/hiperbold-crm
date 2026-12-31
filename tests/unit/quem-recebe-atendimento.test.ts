@@ -249,6 +249,17 @@ describe("responder e assumir", () => {
     expect(audit).not.toHaveBeenCalled();
   });
 
+  it("caixa travada até assumir: a resposta de quem não recebe para a IA; a de quem recebe, não", async () => {
+    for (const recebe of [false, true]) {
+      const c = cenario(false);
+      c.tabelas.organizations![0]!.interface_settings = { bloquearAteAssumir: true };
+      c.tabelas.user_organizations = [{ organization_id: ORG, user_id: FILIPE, recebe_atendimento: recebe }];
+      await envio(c.cliente);
+      expect(c.linha.bot_silenced_until).toBe(recebe ? "2026-12-30T12:05:00Z" : "infinity");
+      expect(c.linha.assigned_to_user_id).toBeNull();
+    }
+  });
+
   it("transferir para quem não recebe é 422 com frase, não 500; outra falha do banco continua 500", async () => {
     sessao("admin");
     const { POST } = await import("@/app/api/v1/conversations/[id]/transfer/route");

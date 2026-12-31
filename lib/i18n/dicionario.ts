@@ -24749,6 +24749,7 @@ export const DICIONARIO: Traducoes = {
   "Como o contato aparece no CRM": { es: "Cómo aparece el contacto en el CRM" },
   "O que dizer ao contato (opcional)": { es: "Qué decirle al contacto (opcional)" },
   "Usar modelo de mensagem": { es: "Usar plantilla de mensaje" },
+  "A conversa abre sem responsável. Se você escrever uma mensagem, a IA para neste atendimento.": { es: "La conversación se abre sin responsable. Si escribes un mensaje, la IA se detiene en esta atención." },
   "A conversa abre atribuída a você: a IA não assume este atendimento.": {
     es: "La conversación se abre asignada a ti: la IA no asume esta atención.",
   },
