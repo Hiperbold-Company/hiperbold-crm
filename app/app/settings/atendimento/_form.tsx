@@ -530,11 +530,11 @@ export function AtendimentoForm({ initial }: { initial: AtendimentoConfig }) {
       <Card data-rd-ajustes={rd("secao")} className="space-y-4 p-4" data-testid="assumir-preenche-carteira">
         <div>
           <h2 className="text-sm font-semibold">
-            {t("Quem assume a conversa vira o dono do cliente?")}
+            {t("Quem fica com a carteira do cliente sem dono?")}
           </h2>
           <p className="text-xs text-muted-foreground">
             {t(
-              "Desligado, assumir só define quem responde a conversa. A carteira do cliente continua sendo decisão de quem gerencia.",
+              "Desligadas, assumir ou atribuir a conversa só define quem responde. A carteira do cliente continua sendo decisão de quem gerencia.",
             )}
           </p>
         </div>
