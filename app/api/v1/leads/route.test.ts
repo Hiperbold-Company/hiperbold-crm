@@ -363,15 +363,16 @@ describe("POST /api/v1/leads — responsável padrão do Atendente no modo 'own'
     expect(createAdminClient).not.toHaveBeenCalled();
   });
 
-  it("leitura da org falha → segue sem o padrão (a RLS decide) e registra no log", async () => {
+  it("leitura da org falha → recusa com 500, sem criar, e registra no log", async () => {
     papel("agent");
     orgCom(null, { message: "boom" });
     const erro = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    await POST(req(criarBody()));
+    const res = await POST(req(criarBody()));
 
-    expect(createLeadHandler).toHaveBeenCalledTimes(1);
-    expect(donoEnviado()).toBeUndefined();
+    expect(res.status).toBe(500);
+    expect(await res.text()).not.toContain("boom");
+    expect(createLeadHandler).not.toHaveBeenCalled();
     expect(erro.mock.calls.flat().join(" ")).toContain("leitura do modo de visibilidade falhou");
     erro.mockRestore();
   });

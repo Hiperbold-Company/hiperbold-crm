@@ -79,23 +79,23 @@ export async function POST(req: NextRequest): Promise<Response> {
   ) {
     // A regra inteira (modo, carteira de colega, quem não recebe) é a mesma da importação e da
     // retomada: `lib/leads/dono-no-modo-own.ts`.
-    const criador = await criadorNoModoOwn(createAdminClient(), {
-      organizationId: authz.organizationId,
-      userId: authz.actor.id,
-      papel: authz.actor.role,
-      requestId,
-      idioma: authz.idioma,
-    });
-    // `null` explícito continua sendo pedido de criar sem dono, que a visibilidade recusa (403).
-    const semMencionarDono = input.owner_user_id === undefined && input.owner_agent_id === undefined;
-    // Pedir a si mesmo de responsável é o mesmo pedido que não dizer ninguém: confere a carteira também.
-    if (criador && (semMencionarDono || input.owner_user_id != null || criador.naoRecebe)) {
-      try {
+    try {
+      const criador = await criadorNoModoOwn(createAdminClient(), {
+        organizationId: authz.organizationId,
+        userId: authz.actor.id,
+        papel: authz.actor.role,
+        requestId,
+        idioma: authz.idioma,
+      });
+      // `null` explícito continua sendo pedido de criar sem dono, que a visibilidade recusa (403).
+      const semMencionarDono = input.owner_user_id === undefined && input.owner_agent_id === undefined;
+      // Pedir a si mesmo de responsável é o mesmo pedido que não dizer ninguém: confere a carteira também.
+      if (criador && (semMencionarDono || input.owner_user_id != null || criador.naoRecebe)) {
         input = { ...input, owner_user_id: await criador.donoPara(input.contact_id) };
-      } catch (err) {
-        if (err instanceof ApiError) return fail(err.code, err.message, err.status, { requestId });
-        throw err;
       }
+    } catch (err) {
+      if (err instanceof ApiError) return fail(err.code, err.message, err.status, { requestId });
+      throw err;
     }
   }
 

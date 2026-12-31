@@ -55,6 +55,7 @@ import {
   type OrigemParaClonar,
 } from "@/lib/leads/clonar-para-funil";
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
+import { criadorNoModoOwn } from "@/lib/leads/dono-no-modo-own";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
 import { encerraDemanda } from "@/lib/leads/encerramento";
 import {
@@ -533,6 +534,19 @@ async function levarParaOutroFunil({
           { requestId },
         );
       }
+    }
+
+    // Da origem ENCERRADA nasce uma nova tentativa, como na retomada: no "Só os seus", o cliente que passou à
+    // carteira de um colega é recusado aqui também. Origem aberta é a mesma negociação trocando de funil.
+    if (origemJaEncerrada && (origem as OrigemParaClonar).owner_user_id === authz.user.id) {
+      const criador = await criadorNoModoOwn(admin, {
+        organizationId: handlerCtx.organization_id,
+        userId: authz.user.id,
+        papel: authz.org.role,
+        requestId,
+        idioma: authz.user.idioma,
+      });
+      await criador?.donoPara((origem as OrigemParaClonar).contact_id);
     }
 
     const clone = await createLeadHandler(

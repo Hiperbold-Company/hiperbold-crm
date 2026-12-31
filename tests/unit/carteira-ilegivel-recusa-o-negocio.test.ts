@@ -13,13 +13,14 @@ const ANA = "11111111-1111-4111-8111-111111111111";
 const BRUNO = "22222222-2222-4222-8222-222222222222";
 const FALHA = { data: null, error: { message: "canceling statement due to statement timeout" } };
 
-function admin(falha: "contacts" | "vinculo" | null) {
+function admin(falha: "contacts" | "vinculo" | "organizations" | null) {
   const from = (tabela: string) => {
     const filtros: Record<string, unknown> = {};
     const q = {
       select: () => q,
       eq: (coluna: string, valor: unknown) => ((filtros[coluna] = valor), q),
       maybeSingle: async () => {
+        if (tabela === "organizations" && falha === "organizations") return FALHA;
         if (tabela === "organizations") return { data: { settings: { visibility_mode: "own" } }, error: null };
         if (tabela === "contacts") return falha === "contacts" ? FALHA : { data: { carteira_user_id: BRUNO }, error: null };
         if (filtros.user_id === ANA) return { data: { recebe_atendimento: true }, error: null };
@@ -31,11 +32,11 @@ function admin(falha: "contacts" | "vinculo" | null) {
   return { from } as never;
 }
 
-const donoPara = async (falha: "contacts" | "vinculo" | null) =>
+const donoPara = async (falha: Parameters<typeof admin>[0]) =>
   (await criadorNoModoOwn(admin(falha), { organizationId: "org", userId: ANA, papel: "agent", requestId: "r" }))!.donoPara("c1");
 
 describe("carteira ilegível no «Só os seus»", () => {
-  it.each(["contacts", "vinculo"] as const)("falha ao ler (%s): erro interno, sem o texto do banco", async (falha) => {
+  it.each(["contacts", "vinculo", "organizations"] as const)("falha ao ler (%s): erro interno, sem o texto do banco", async (falha) => {
     await expect(donoPara(falha)).rejects.toMatchObject({
       status: 500,
       code: "internal_error",

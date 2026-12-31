@@ -41,7 +41,7 @@ import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-vari
 import { CSV_MAX_BYTES, CSV_MAX_DATA_ROWS, decodificarCsv } from "@/lib/contacts/csv";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { EU_NAO_RECEBO_NEGOCIO } from "@/lib/team/recebe-atendimento";
-import { criadorNoModoOwn } from "@/lib/leads/dono-no-modo-own";
+import { criadorNoModoOwn, type CriadorNoModoOwn } from "@/lib/leads/dono-no-modo-own";
 import { lerPlanilhaDeLeads, type ErroDaLinha } from "@/lib/leads/planilha";
 import { fichaPrincipal } from "@/lib/lgpd/ficha-principal";
 import { createLeadHandler } from "@/app/api/v1/leads/_handler";
@@ -243,13 +243,19 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   // No "Só os seus", o negócio que o atendente importa é dele, como na criação pela tela. O modo é lido uma
   // vez; a carteira, por linha. Cliente de colega recusa só a linha dele.
-  const criador = await criadorNoModoOwn(admin, {
-    organizationId: orgId,
-    userId: authz.user.id,
-    papel: authz.org.role,
-    requestId,
-    idioma: authz.user.idioma,
-  });
+  let criador: CriadorNoModoOwn | null;
+  try {
+    criador = await criadorNoModoOwn(admin, {
+      organizationId: orgId,
+      userId: authz.user.id,
+      papel: authz.org.role,
+      requestId,
+      idioma: authz.user.idioma,
+    });
+  } catch (err) {
+    if (err instanceof ApiError) return fail(err.code, err.message, err.status, { requestId });
+    throw err;
+  }
   // Vale para a planilha inteira: recusa antes de criar contato.
   if (criador?.naoRecebe) {
     return fail("validation_failed", t(EU_NAO_RECEBO_NEGOCIO), 422, { requestId });

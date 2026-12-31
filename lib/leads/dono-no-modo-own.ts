@@ -28,11 +28,21 @@ export interface CriadorNoModoOwn {
   donoPara(contactId: string | null | undefined): Promise<string>;
 }
 
+function carteiraIlegivel(p: { requestId: string; idioma?: Idioma }): ApiError {
+  return new ApiError(
+    500,
+    "internal_error",
+    undefined,
+    p.requestId,
+    traduzir("Não foi possível conferir a carteira do cliente. Tente de novo.", p.idioma ?? "pt-BR"),
+  );
+}
+
 /**
  * `null` = a regra não vale (outro papel ou outro modo): crie como sempre.
  *
- * `admin` é service-role: a organização vai em todo filtro. Leitura do modo que falha segue SEM a
- * regra e registra: não amplia acesso (a RLS lê o mesmo modo e decide).
+ * `admin` é service-role: a organização vai em todo filtro. Leitura do modo que falha RECUSA
+ * (500): a RLS confere o dono do negócio, não a carteira, e seguir sem a regra abriria o cliente de um colega.
  */
 export async function criadorNoModoOwn(
   admin: SupabaseClient,
@@ -45,11 +55,12 @@ export async function criadorNoModoOwn(
     .eq("id", p.organizationId)
     .maybeSingle();
   if (error) {
-    logger.error("leads.create: leitura do modo de visibilidade falhou; segue sem responsável padrão", {
+    logger.error("leads.create: leitura do modo de visibilidade falhou; negócio recusado", {
       requestId: p.requestId,
       orgId: p.organizationId,
       error: error.message,
     });
+    throw carteiraIlegivel(p);
   }
   const modo = (data?.settings as { visibility_mode?: VisibilityMode } | null | undefined)?.visibility_mode;
   if (!somenteOProprio(modo)) return null;
@@ -66,13 +77,7 @@ export async function criadorNoModoOwn(
           orgId: p.organizationId,
           error: err instanceof Error ? err.message : "erro",
         });
-        throw new ApiError(
-          500,
-          "internal_error",
-          undefined,
-          p.requestId,
-          traduzir("Não foi possível conferir a carteira do cliente. Tente de novo.", idioma),
-        );
+        throw carteiraIlegivel(p);
       });
       if (
         recusaNegocioNaCarteiraDeOutro({

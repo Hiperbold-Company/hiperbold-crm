@@ -43,6 +43,7 @@ import { observeServiceOrigin } from "@/lib/atendimento/origem";
 import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import { normalizarTags } from "@/lib/contacts/tag-normalizada";
 import { logger } from "@/lib/logger";
+import { FalhaInternaError } from "@/lib/mcp/falha-interna";
 
 /** O teto de etiquetas de um contato (o mesmo de `conversationTagsSchema`). */
 export const TETO_DE_ETIQUETAS_DO_CONTATO = 20;
@@ -82,10 +83,13 @@ export class ContatoDaEtiquetaNaoEncontrado extends Error {
   }
 }
 
-/** O detalhe do banco fica no log: quem chama (inclusive o MCP) devolve a mensagem do erro a quem pediu. */
+/**
+ * O detalhe do banco fica no log: quem chama (inclusive o MCP) devolve a mensagem do erro a quem pediu.
+ * A CLASSE é o que diz ao agente de IA que isto é falha interna, e não recusa (`falhaInternaParaOModelo`).
+ */
 function falhaNasEtiquetas(organizationId: string, etapa: string, erro: { message: string }): Error {
   logger.error("[etiquetas-do-contato] falha do banco", { organization_id: organizationId, etapa, error: erro.message });
-  return new Error("Não foi possível ler ou gravar as etiquetas agora. Tente de novo.");
+  return new FalhaInternaError("Não foi possível ler ou gravar as etiquetas agora. Tente de novo.");
 }
 
 async function lerContatoDaEtiqueta(

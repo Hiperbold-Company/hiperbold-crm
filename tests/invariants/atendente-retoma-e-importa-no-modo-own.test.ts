@@ -16,6 +16,7 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 
 import { createLeadHandler, retomarLeadHandler } from "@/app/api/v1/leads/_handler";
+import { POST as levarParaOutroFunil } from "@/app/api/v1/leads/[id]/clone/route";
 import { POST as retomar } from "@/app/api/v1/leads/[id]/retomar/route";
 import { POST as criar } from "@/app/api/v1/leads/route";
 import { POST as importar } from "@/app/api/v1/leads/import/route";
@@ -181,6 +182,35 @@ describe("atendente em 'Só os seus', com a RLS de verdade", () => {
       expect(await donosDosNovos()).toEqual([[ANA, DA_ANA]]);
     } finally {
       await q(`update crm_pipelines set settings = settings - 'reabertura_campos' where id='${FUNIL}'`);
+    }
+  });
+
+  it("levar negócio encerrado para outro funil abre nova tentativa: o cliente de um colega é recusado, o dela entra", async () => {
+    const outro = "a1326001-0000-4000-8000-000000000004";
+    await q(`insert into crm_pipelines(id,organization_id,name,slug,settings)
+             values ('${outro}','${ORG}','Outro','outro-own-1326','{"reabertura":"novo_negocio"}')`);
+    await q(`insert into crm_stages(organization_id,pipeline_id,name,slug,position)
+             values ('${ORG}','${outro}','Entrada','entrada',1000)`);
+    await q(`update crm_pipelines set settings = settings || '{"reabertura":"novo_negocio"}' where id='${FUNIL}'`);
+    const levar = (id: string) =>
+      levarParaOutroFunil(
+        new NextRequest(`http://x/api/v1/leads/${id}/clone`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ pipeline_id: outro }),
+        }),
+        { params: Promise.resolve({ id }) },
+      );
+    try {
+      const res = await levar(await perdido(DO_BRUNO));
+      expect([res.status, (await res.json()).error.code]).toEqual([403, "carteira_de_outro_vendedor"]);
+      expect(await donosDosNovos()).toEqual([]);
+      expect((await levar(await perdido(DA_ANA))).status).toBe(201);
+      expect(await donosDosNovos()).toEqual([[ANA, DA_ANA]]);
+    } finally {
+      await q(`update crm_pipelines set settings = settings - 'reabertura' where id='${FUNIL}'`);
+      await q(`delete from crm_leads where pipeline_id='${outro}'`);
+      await q(`delete from crm_pipelines where id='${outro}'`);
     }
   });
 
