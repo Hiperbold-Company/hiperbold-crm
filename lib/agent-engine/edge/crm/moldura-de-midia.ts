@@ -108,7 +108,7 @@ export function frameMidiaEnviada(type: string, caption: string | null, derived:
 
 /** Uma linha só, terminada em extensão de arquivo: é nome de arquivo, não fala. */
 const NOME_DE_ARQUIVO =
-  /^[^\n]{1,200}\.(pdf|docx?|docm|dotx?|xlsx?|xlsm|xlsb|pptx?|ppsx?|od[tsp]|rtf|csv|tsv|txt|md|html?|xml|json|pages|numbers|key|epub|zip|rar|7z|p7s|ofx|log|eml|msg|dwg|dxf|psd|cdr)$/i;
+  /^[^\n]{1,200}\.(pdf|docx?|docm|dotx?|xlsx?|xlsm|xlsb|pptx?|ppsx?|od[tsp]|rtf|csv|tsv|txt|md|html?|xml|json|pages|numbers|key|epub|zip|rar|7z|p7s|ofx|log|eml|msg|dwg|dxf|psd|cdr|jpe?g|png|gif|webp|heic|mp4|mov|mp3|m4a|ogg|opus)$/i;
 
 /**
  * Num DOCUMENTO, uma palavra só terminada em `.algo` também é nome de arquivo, qualquer que seja a
@@ -210,6 +210,11 @@ export function textoDoClienteParaRegras(texto: string): string {
     .map((p) => p.trim())
     .filter((p) => p !== '')
     .join('\n');
+}
+
+/** O histórico com a mesma leitura das regras: quem procura nele uma fala já sem moldura precisa achá-la. */
+export function historicoParaRegras<M extends { body: string }>(historico: readonly M[]): M[] {
+  return historico.map((m) => ({ ...m, body: textoDoClienteParaRegras(m.body) }));
 }
 
 /** Legenda e conteúdo de uma mídia enquadrada, ou `null` quando o texto não é moldura nossa. */

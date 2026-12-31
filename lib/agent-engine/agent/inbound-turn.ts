@@ -64,7 +64,7 @@ import {
   type LeadContextMessage,
   type LeadContextResult,
 } from '../edge/crm/get-lead-context';
-import { textoDoClienteParaRegras } from '../edge/crm/moldura-de-midia';
+import { historicoParaRegras, textoDoClienteParaRegras } from '../edge/crm/moldura-de-midia';
 import { documentosSemAgente } from '../edge/crm/leitura-de-documentos';
 // #4880 (ponto 2) — o desfecho da citação pedida pelo modelo.
 import { decidirCitacaoDoEnvio, resolverCitacaoDoEnvio, semRefDeCitacao } from './citacao-do-envio';
@@ -2368,7 +2368,7 @@ export async function deteccoesDeterministicasDoAssistido(
     falasPendentes.some(
       (texto) =>
         (detectHumanHandoffRequest(texto) || matchesHandoffKeyword(texto, agent.handoffKeywords)) &&
-        !ehRespostaDeRobo(texto, historicoDoTurno),
+        !ehRespostaDeRobo(texto, historicoParaRegras(historicoDoTurno)),
     )
   ) {
     const briefing = montarBriefingDaPassagem({
@@ -3681,7 +3681,7 @@ async function executarTurnoDoAgente(
       (texto) =>
         (detectHumanHandoffRequest(texto) ||
           (agentConfig !== null && matchesHandoffKeyword(texto, agentConfig.handoffKeywords))) &&
-        !ehRespostaDeRobo(texto, openingContext.context.messages),
+        !ehRespostaDeRobo(texto, historicoParaRegras(openingContext.context.messages)),
     )
   ) {
     const aviso = await avisarLeadDaEscalacao(pool, avisoDaEscalacao().ids, {

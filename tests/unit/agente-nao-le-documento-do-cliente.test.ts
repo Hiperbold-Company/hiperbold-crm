@@ -242,7 +242,7 @@ describe("o que as regras determinísticas leem", () => {
 });
 
 describe("quem manda o corpo cru a um modelo não leva o nome do arquivo", () => {
-  it.each(["contrato do joao.pdf", "pagina.html", "nota.xml", "fotos.rar", "texto.pages", "leia.md", "a.csv", "b.txt", "arquivo.qualquer"])(
+  it.each(["contrato do joao.pdf", "pagina.html", "nota.xml", "fotos.rar", "texto.pages", "leia.md", "a.csv", "b.txt", "arquivo.qualquer", "WhatsApp Image 2026-12-30 at 10.10.10.jpeg", "video da obra.mp4"])(
     "documento recebido, sem o nome no metadata: %s cai",
     (body) => expect(corpoDigitado({ type: "document", direction: "inbound", body, metadata: {} })).toBeNull(),
   );
