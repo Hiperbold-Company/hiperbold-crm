@@ -1071,6 +1071,7 @@ export type Database = {
           created_at: string;
           created_by: string | null;
           credential_id: string | null;
+          document_reading_enabled: boolean;
           followup: NonNullable<Json>;
           handoff_keywords: string[];
           handoff_legal_enabled: boolean;
@@ -1115,6 +1116,7 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           credential_id?: string | null;
+          document_reading_enabled?: boolean;
           followup?: NonNullable<Json>;
           handoff_keywords?: string[];
           handoff_legal_enabled?: boolean;
@@ -1158,6 +1160,7 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           credential_id?: string | null;
+          document_reading_enabled?: boolean;
           followup?: NonNullable<Json>;
           handoff_keywords?: string[];
           handoff_legal_enabled?: boolean;
@@ -19667,6 +19670,10 @@ export type Database = {
       fn_lead_anotar_campos: {
         Args: { p_campos: Json; p_lead: string; p_org: string };
         Returns: Json;
+      };
+      fn_leitura_de_documentos_da_conversa: {
+        Args: { p_conversation_id: string; p_organization_id: string };
+        Returns: string;
       };
       fn_lgpd_anonymize_contact: {
         Args: { p_contact_id: string; p_organization_id: string };

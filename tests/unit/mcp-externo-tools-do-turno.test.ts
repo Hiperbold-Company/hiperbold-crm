@@ -66,7 +66,7 @@ function agentConfig(toolIds: string[]): PublishedAgentConfig {
     handoffToolEnabled: false,
     splitMessages: false,
     splitMaxChars: 1_000,
-    multimodalInput: false,
+    multimodalInput: false, lerDocumentos: true,
     casesEnabled: false,
     toolIds,
     knowledgeSourceIds: [],

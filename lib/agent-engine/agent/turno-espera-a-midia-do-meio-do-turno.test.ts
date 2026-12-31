@@ -302,9 +302,9 @@ describe("#3836 — áudio que chega DURANTE o turno", () => {
     // É ESTE o material que fazia o modelo responder "não consegui ouvir": sem
     // derivado, `corpoDaMensagem` compõe o marcador, e o prompt não tem o texto.
     const semDerivado: Linha = { ...audio(30_000, "audio-1") };
-    expect(corpoDaMensagem(semDerivado)).toBe("[audio]");
+    expect(corpoDaMensagem(semDerivado, true)).toBe("[audio]");
     const comDerivado: Linha = { ...semDerivado, media_derived_text: TRANSCRICAO_1 };
-    expect(corpoDaMensagem(comDerivado)).toContain(TRANSCRICAO_1);
+    expect(corpoDaMensagem(comDerivado, true)).toContain(TRANSCRICAO_1);
   });
 
   it("o turno espera a derivação e o prompt leva a TRANSCRIÇÃO, nunca [audio]", async () => {

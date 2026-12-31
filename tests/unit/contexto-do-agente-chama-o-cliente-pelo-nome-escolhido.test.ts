@@ -23,7 +23,7 @@ import { getLeadContext } from "@/lib/agent-engine/edge/crm/get-lead-context";
  */
 
 const KNOBS = { historyLimit: 20, maxTokens: 1_000 };
-const ENTRADA = { tenantId: "org-1", leadId: "contato-1", fuso: "America/Sao_Paulo" };
+const ENTRADA = { tenantId: "org-1", leadId: "contato-1", fuso: "America/Sao_Paulo", lerDocumentos: true };
 
 /** O banco como `getLeadContext` o lê: uma linha de `contacts`, nada mais. */
 function bancoCom(perfil: { name: string | null; display_name: string | null }) {

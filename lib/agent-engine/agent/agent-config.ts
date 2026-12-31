@@ -63,6 +63,12 @@ export interface PublishedAgentConfig {
   replyMinIntervalMs: number | null;
   /** input multimodal (imagem/áudio/pdf) habilitado no turno (Onda 3). */
   multimodalInput: boolean;
+  /**
+   * Lê os documentos (PDF, Word, planilha) que o CLIENTE envia? Coluna
+   * `ai_agent_versions.document_reading_enabled`, padrão `true`. `false`: nem
+   * texto, nem arquivo, nem nome chegam ao modelo.
+   */
+  lerDocumentos: boolean;
   /** tools open_human_case/provide_case_update habilitadas no turno (spec 15). */
   casesEnabled: boolean;
   /** JSON versionado com `followup.callback_enabled` e os fluxos normais. */
@@ -191,6 +197,7 @@ interface Row {
   inbound_debounce_ms: number | null;
   reply_min_interval_ms: number | null;
   multimodal_input: boolean;
+  document_reading_enabled: boolean;
   cases_enabled: boolean;
   followup: unknown;
   tool_ids: string[] | null;
@@ -227,6 +234,7 @@ const SELECT_AGENT_CONFIG_COLUMNS = `a.operation_mode,a.paused_at,a.operation_re
             v.inbound_debounce_ms,
             v.reply_min_interval_ms,
             v.multimodal_input,
+            v.document_reading_enabled,
             v.cases_enabled,
             v.followup,
             v.tool_ids,
@@ -300,6 +308,9 @@ function mapAgentConfigRow(r: Row): PublishedAgentConfig {
     inboundDebounceMs: r.inbound_debounce_ms ?? null,
     replyMinIntervalMs: r.reply_min_interval_ms ?? null,
     multimodalInput: r.multimodal_input,
+    // `=== true`: valor ausente é NÃO LER. A coluna é NOT NULL, então isto só vale
+    // para leitura torta, e entregar o arquivo de quem mandou não ler é o lado pior.
+    lerDocumentos: r.document_reading_enabled === true,
     casesEnabled: r.cases_enabled,
     followup: r.followup,
     toolIds: r.tool_ids ?? [],

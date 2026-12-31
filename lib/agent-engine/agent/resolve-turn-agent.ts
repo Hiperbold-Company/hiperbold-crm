@@ -79,7 +79,11 @@ import {
   type RastroDoPublico,
 } from './agent-config';
 import { classifyIntent, type ClassifierContextMessage, type IntentVerdict } from './intent-classifier';
+import { ehDocumentoDoCliente } from '@/lib/messaging/media/corpo-digitado';
 import { corpoDaMensagem, type CorpoDaMensagemRow } from '../edge/crm/get-lead-context';
+import { documentosSemAgente } from '../edge/crm/leitura-de-documentos';
+import { legendaDigitada } from '../edge/crm/moldura-de-midia';
+import { nomeOriginalDaMensagem } from '@/lib/messaging/media/nome-de-arquivo';
 
 
 export interface TurnAgentResolution {
@@ -607,7 +611,7 @@ export async function resolveConversationTurn(
   );
   const signalRow = input.inbound
     ? (await db.query<{ id: string } & CorpoDaMensagemRow>(
-        "select id,body,type,media_url,media_storage_path,media_derived_text from messages where organization_id=$1 and conversation_id=$2 and direction='inbound' order by sent_at desc,created_at desc,id desc limit 1",
+        "select id,body,type,media_url,media_storage_path,media_mime,media_derived_text,metadata from messages where organization_id=$1 and conversation_id=$2 and direction='inbound' order by sent_at desc,created_at desc,id desc limit 1",
         [input.tenantId, input.conversationId],
       )).rows[0] ?? null
     : null;
@@ -615,12 +619,27 @@ export async function resolveConversationTurn(
   // (#617): o que o cliente digitou OU a transcrição do áudio já pronta
   // (media_derived_status = ready ⇒ media_derived_text preenchido). Áudio SEM
   // transcrição (sem texto digitado nem derivado) segue como `null` → regra 6.
+  //
+  // O classificador roda ANTES de haver agente: basta um dos que podem atender ter
+  // desligado a leitura de documentos para o conteúdo não ir ao modelo dele. A
+  // política só é lida quando há documento do cliente.
+  let politica: Promise<boolean> | null = null;
+  const podeLer = async (r: CorpoDaMensagemRow): Promise<boolean> =>
+    !ehDocumentoDoCliente(r) ||
+    (await (politica ??= documentosSemAgente(db, input.tenantId)(input.conversationId)));
+  const leOSinal = signalRow === null || (await podeLer(signalRow));
+  const comTexto =
+    signalRow !== null && (signalRow.body !== null || (signalRow.media_derived_text ?? '').trim() !== '');
+  // Documento que não é lido vale só pela legenda que o cliente digitou; sem ela não
+  // há texto a classificar, como o áudio sem transcrição.
+  const legendaDoDocumento =
+    signalRow === null ? null : legendaDigitada(signalRow.body, nomeOriginalDaMensagem(signalRow.metadata));
   const signal =
-    signalRow !== null && (signalRow.body !== null || (signalRow.media_derived_text ?? '').trim() !== '')
-      ? corpoDaMensagem(signalRow)
+    signalRow !== null && (leOSinal ? comTexto : legendaDoDocumento !== null)
+      ? corpoDaMensagem(signalRow, leOSinal)
       : null;
   // O que o cliente DIGITOU, cru — o Jev recebe só isso (R4), nunca a transcrição.
-  const signalBody = signalRow?.body ?? null;
+  const signalBody = leOSinal ? (signalRow?.body ?? null) : legendaDoDocumento;
 
   // Contexto curto pro CLASSIFICADOR (regra 2 abaixo desambigua resposta
   // curta em meio a fluxo) — nunca o histórico completo. Só busca quando há
@@ -629,14 +648,16 @@ export async function resolveConversationTurn(
   let recentMessages: ClassifierContextMessage[] = [];
   if (signalRow !== null && signal !== null) {
     const { rows: contextRows } = await db.query<{ direction: 'inbound' | 'outbound' } & CorpoDaMensagemRow>(
-      `select direction,body,type,media_url,media_storage_path,media_derived_text from messages
+      `select direction,body,type,media_url,media_storage_path,media_mime,media_derived_text,metadata from messages
        where organization_id=$1 and conversation_id=$2 and (body is not null or media_derived_text is not null) and id<>$3
        order by sent_at desc,created_at desc,id desc limit $4`,
       [input.tenantId, input.conversationId, signalRow.id, MAX_CLASSIFIER_CONTEXT_MESSAGES],
     );
-    recentMessages = contextRows
-      .map((r) => ({ direction: r.direction, body: corpoDaMensagem(r) }))
-      .reverse();
+    recentMessages = (
+      await Promise.all(
+        contextRows.map(async (r) => ({ direction: r.direction, body: corpoDaMensagem(r, await podeLer(r)) })),
+      )
+    ).reverse();
   }
 
   return resolveTurnAgent(db, llmCfg, {

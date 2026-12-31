@@ -79,7 +79,7 @@ async function contexto(c: { contato: string; conversa: string }, historyLimit =
   const r = await getLeadContext(
     pool,
     {} as never,
-    { tenantId: GOV_ORG, leadId: c.contato, conversationId: c.conversa, fuso: "America/Sao_Paulo" },
+    { tenantId: GOV_ORG, leadId: c.contato, conversationId: c.conversa, fuso: "America/Sao_Paulo", lerDocumentos: true },
     { historyLimit, maxTokens: 4000 },
   );
   if (!r.ok) throw new Error("contexto não montou");

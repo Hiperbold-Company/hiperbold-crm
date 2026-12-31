@@ -272,6 +272,7 @@ describe("transição real de atendimento", () => {
           leadId: contact,
           conversationId: conversation,
           fuso: "America/Sao_Paulo",
+          lerDocumentos: true,
         },
         { historyLimit: 20, maxTokens: 4000 },
       );
@@ -343,6 +344,7 @@ describe("transição real de atendimento", () => {
         leadId: ct,
         conversationId: first.conversation_id,
         fuso: "America/Sao_Paulo",
+        lerDocumentos: true,
       },
       { historyLimit: 20, maxTokens: 4000 },
     );
@@ -516,6 +518,7 @@ describe("transição real de atendimento", () => {
         leadId: contact,
         conversationId: conversation,
         fuso: "America/Sao_Paulo",
+        lerDocumentos: true,
       },
       { historyLimit: 50, maxTokens: 4000 },
     );

@@ -64,6 +64,8 @@ import {
   type LeadContextMessage,
   type LeadContextResult,
 } from '../edge/crm/get-lead-context';
+import { textoDoClienteParaRegras } from '../edge/crm/moldura-de-midia';
+import { documentosSemAgente } from '../edge/crm/leitura-de-documentos';
 // #4880 (ponto 2) — o desfecho da citação pedida pelo modelo.
 import { decidirCitacaoDoEnvio, resolverCitacaoDoEnvio, semRefDeCitacao } from './citacao-do-envio';
 import { esperarMidiaDerivavel } from './espera-da-midia';
@@ -820,7 +822,7 @@ const inboundTurnPayloadSchema = z
  */
 export async function loadInboundBodyForJob(
   db: Queryable,
-  input: { tenantId: string; conversationId: string; inboundMessageId: string },
+  input: { tenantId: string; conversationId: string; inboundMessageId: string; lerDocumentos: boolean },
 ): Promise<string | null> {
   const linha = await loadInboundForJob(db, input);
   return linha === null ? null : linha.body;
@@ -838,10 +840,10 @@ export async function loadInboundBodyForJob(
  */
 export async function loadInboundForJob(
   db: Queryable,
-  input: { tenantId: string; conversationId: string; inboundMessageId: string },
+  input: { tenantId: string; conversationId: string; inboundMessageId: string; lerDocumentos: boolean },
 ): Promise<{ body: string; sender: RemetenteDeGrupo | null } | null> {
   const result = await db.query<CorpoDaMensagemRow & { metadata: unknown }>(
-    `select type, body, media_url, media_storage_path, media_derived_text, metadata
+    `select type, body, media_url, media_storage_path, media_mime, media_derived_text, metadata
        from messages
       where organization_id = $1
         and conversation_id = $2
@@ -852,7 +854,7 @@ export async function loadInboundForJob(
   );
   const row = result.rows[0];
   if (row === undefined) return null;
-  return { body: corpoDaMensagem(row), sender: lerRemetenteDeGrupo(row.metadata) };
+  return { body: corpoDaMensagem(row, input.lerDocumentos), sender: lerRemetenteDeGrupo(row.metadata) };
 }
 
 /**
@@ -882,6 +884,7 @@ export async function loadOutrasMensagensDoTurno(
     conversationId: string;
     inboundMessageId: string;
     jobId: string;
+    lerDocumentos: boolean;
   },
 ): Promise<OutraMensagemDoTurno[]> {
   const result = await db.query<CorpoDaMensagemRow & { metadata: unknown; antes: boolean }>(
@@ -912,7 +915,7 @@ export async function loadOutrasMensagensDoTurno(
           and d.payload->>'motivo_do_descarte' = $6
           and (o.em is null or a.created_at > o.em)
      )
-     select m.type, m.body, m.media_url, m.media_storage_path, m.media_derived_text, m.metadata,
+     select m.type, m.body, m.media_url, m.media_storage_path, m.media_mime, m.media_derived_text, m.metadata,
             m.created_at < g.created_at as antes
        from messages m
       cross join do_job g
@@ -936,7 +939,7 @@ export async function loadOutrasMensagensDoTurno(
     ],
   );
   return result.rows.map((row) => ({
-    body: corpoDaMensagem(row),
+    body: corpoDaMensagem(row, input.lerDocumentos),
     sender: lerRemetenteDeGrupo(row.metadata),
     antes: row.antes,
   }));
@@ -2270,6 +2273,7 @@ export async function deteccoesDeterministicasDoAssistido(
         leadId,
         conversationId,
         fuso: await fusoDaOrganizacao(pool, tenantId, log),
+        lerDocumentos: agent.lerDocumentos,
       },
       { historyLimit: agent.historyMessageWindow, maxTokens: agent.historyTokenWindow },
     );
@@ -2297,6 +2301,7 @@ export async function deteccoesDeterministicasDoAssistido(
         tenantId,
         conversationId,
         inboundMessageId: args.inboundMessageId,
+        lerDocumentos: agent.lerDocumentos,
       });
       if (fixada !== null && fixada.trim() !== '') inboundsPendentes = [fixada];
     } catch (err) {
@@ -2357,8 +2362,10 @@ export async function deteccoesDeterministicasDoAssistido(
   // é o desenho do autor da issue: quem lê a mensagem é o modelo, e ele sabe
   // reconhecer robô. A palavra-chave CONFIGURADA na tela passa pela MESMA guarda:
   // fora dela, "desconto" no menu do robô calava a conversa.
+  // As regras leem só o que veio do cliente, nunca a moldura que o sistema põe em volta da mídia.
+  const falasPendentes = inboundsPendentes.map(textoDoClienteParaRegras);
   if (
-    inboundsPendentes.some(
+    falasPendentes.some(
       (texto) =>
         (detectHumanHandoffRequest(texto) || matchesHandoffKeyword(texto, agent.handoffKeywords)) &&
         !ehRespostaDeRobo(texto, historicoDoTurno),
@@ -2396,7 +2403,7 @@ export async function deteccoesDeterministicasDoAssistido(
 
   // STOP AMBÍGUO — o rascunho pendente NÃO segura este ramo: o pedido de parar
   // vale por si, e é ele que cancela os follow-ups agendados (LGPD #1648).
-  if (inboundsPendentes.some((texto) => detectAmbiguousOptOut(texto))) {
+  if (falasPendentes.some((texto) => detectAmbiguousOptOut(texto))) {
     const briefing = montarBriefingDaPassagem({
       checkpoint: await latestCheckpoint(pool, tenantId, leadId),
       pendentesDoCliente: inboundsPendentes,
@@ -3002,7 +3009,9 @@ async function executarTurnoDoAgente(
   if (
     preview &&
     restricaoComercial &&
-    inboundsNaoRespondidos(preview.context.context.messages).some(contemAssuntoComercialRestrito)
+    inboundsNaoRespondidos(preview.context.context.messages)
+      .map(textoDoClienteParaRegras)
+      .some(contemAssuntoComercialRestrito)
   ) {
     preview.result.proposals.push({ tool: 'crm_request_human_handoff', arguments: {
       reason: 'Valores e negociação: atendimento exclusivamente humano.',
@@ -3022,6 +3031,12 @@ async function executarTurnoDoAgente(
         inbound: liveJob().kind === 'inbound_turn',
       }, { log: runLog, jev: deps.jev });
   const agentConfig = routed.config;
+  // A opção é a do agente que responde. Sem agente resolvido vale a da conversa, e
+  // conversa sem agente nenhum segue lendo, como sempre.
+  const lerDocumentos =
+    agentConfig === null
+      ? await documentosSemAgente(pool, tenantId)(input.conversationId)
+      : agentConfig.lerDocumentos;
   // O traço grava o agente que o turno RESOLVEU: follow-up e resposta de caso
   // não passam `resolvedAgent`, e sem isto a linha ficaria sem agente nem fontes.
   if (input.tracoDoTurno !== undefined) input.tracoDoTurno.desfecho.config = agentConfig;
@@ -3375,7 +3390,7 @@ async function executarTurnoDoAgente(
     const lido = await getLeadContext(
       pool,
       deps.crmCfg,
-      { tenantId, leadId, conversationId: input.conversationId, fuso: fusoDaOrg },
+      { tenantId, leadId, conversationId: input.conversationId, fuso: fusoDaOrg, lerDocumentos },
       turnContextKnobs,
     );
     if (!lido.ok) return lido;
@@ -3421,6 +3436,7 @@ async function executarTurnoDoAgente(
                 tenantId,
                 conversationId: input.conversationId,
                 inboundMessageId: input.inboundMessageId,
+                lerDocumentos,
               }),
         ] as const)(),
       // Fase 1 (harness): memória geral da org — prefixo estável, resolvida a cada
@@ -3647,6 +3663,9 @@ async function executarTurnoDoAgente(
   const mensagemDoJob =
     currentInboundText ?? latestInboundSignal(openingContext.context.messages);
   const inboundsPendentes = inboundsNaoRespondidos(openingContext.context.messages);
+  // As regras determinísticas leem só o que veio do cliente, nunca a moldura que o sistema põe em
+  // volta da mídia (`textoDoClienteParaRegras`). O briefing segue com o corpo composto.
+  const falasPendentes = inboundsPendentes.map(textoDoClienteParaRegras);
   // A GUARDA DO MENU DE ROBÔ (issue 3106): o casamento determinístico segue
   // existindo, mas NÃO passa a conversa quando o que casou é fala de automação do
   // outro lado — menu de opções numeradas ("4 - Falar com um atendente"), mensagem
@@ -3658,7 +3677,7 @@ async function executarTurnoDoAgente(
   // CONFIGURADA na tela: "desconto" no menu do robô calava a conversa.
   if (
     !preview &&
-    inboundsPendentes.some(
+    falasPendentes.some(
       (texto) =>
         (detectHumanHandoffRequest(texto) ||
           (agentConfig !== null && matchesHandoffKeyword(texto, agentConfig.handoffKeywords))) &&
@@ -3701,7 +3720,7 @@ async function executarTurnoDoAgente(
   // (bot_silenced_until='infinity', que SOBREVIVE à leitura do CRM que sobrescreve o cache
   // is_opted_out) e escala à inbox para o humano confirmar o opt-out real (is_blocked) no
   // CRM. Cancela os follow-ups agendados de tabela. Nada disso reverte (regra dura nº 2).
-  if (!preview && inboundsPendentes.some((texto) => detectAmbiguousOptOut(texto))) {
+  if (!preview && falasPendentes.some((texto) => detectAmbiguousOptOut(texto))) {
     // O aviso daqui NÃO fala em atendente — quem pediu para parar não quer ouvir
     // sobre atendimento (`textoDoAviso`, motivo `suspeita_de_opt_out`). Ele
     // CONFIRMA a parada, que é o padrão de mensageria para um opt-out, e diz que
@@ -4009,6 +4028,7 @@ async function executarTurnoDoAgente(
             conversationId: input.conversationId,
             texto: currentInboundText,
             messageId: input.inboundMessageId ?? null,
+            lerDocumentos,
             flowPointerDoRoteador: 'flowPointerId' in routed ? (routed.flowPointerId ?? null) : null,
             mensagens: openingContext.context.messages.slice(-6).map((m) => ({
               de: m.direction === 'inbound' ? ('cliente' as const) : ('loja' as const),
@@ -6827,6 +6847,7 @@ async function executarTurnoDoAgente(
             conversationId: input.conversationId,
             inboundMessageId: input.inboundMessageId,
             jobId: liveJob().id,
+            lerDocumentos,
           }).catch((err: unknown) => {
             // É só destaque na abertura: as mensagens seguem no histórico. Derrubar o
             // turno por ela deixaria o cliente sem resposta nenhuma.
@@ -6979,6 +7000,7 @@ async function executarTurnoDoAgente(
             provider: escolhaDoFollowup?.provider ?? agentConfig?.provider ?? 'anthropic',
             model: escolhaDoFollowup?.model_id ?? agentConfig?.model ?? '',
             multimodalInput: agentConfig?.multimodalInput ?? false,
+            lerDocumentos,
             admin: deps.crmCfg.supabase,
           });
     const openingTextOnly: ModelMessage[] = [{ role: 'user', content: openingText }];
@@ -7898,7 +7920,7 @@ async function executarTurnoDoAgente(
       // A REGRA continua decidindo (#2232): ela decide; onde não, o Jev só OPINA (R3),
       // nasce em observação e, com "Avisar a equipe", abre o MESMO alerta
       // `kind='handoff'`, sem a frase do cliente (#1747).
-      if (inboundsPendentes.some((texto) => detectUrgencySignal(texto))) {
+      if (falasPendentes.some((texto) => detectUrgencySignal(texto))) {
         await insertInboxItem(
           pool,
           tenantId,

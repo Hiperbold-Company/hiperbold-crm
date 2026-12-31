@@ -9,6 +9,7 @@ import type pg from 'pg';
 import { extrairJsonDoTexto } from '@/lib/agent-engine/texto/extrair-json-do-texto';
 
 import { runModelCall, type LlmEdgeConfig } from '../edge/llm/run-model-call';
+import { corpoDigitado } from '@/lib/messaging/media/corpo-digitado';
 import type { Logger } from '../obs/logger';
 import { aggregateFollowupOutcomes, type FlowOutcomeStat } from '../../followup/outcome-stats';
 
@@ -72,14 +73,17 @@ async function collectRecentTurns(pool: pg.Pool, limit: number, janelaMs: number
 }
 
 async function buildMaterial(pool: pg.Pool, turn: TurnRow): Promise<TraceMaterial> {
-  const { rows: msgs } = await pool.query<{ direction: string; body: string | null }>(
-    `select direction, body from messages
+  const { rows: msgs } = await pool.query<{ direction: string; type: string; media_mime: string | null; metadata: unknown; body: string | null }>(
+    `select direction, type, media_mime, metadata, body from messages
      where organization_id = $1 and contact_id = $2 and body is not null
      order by sent_at desc limit 12`,
     [turn.organization_id, turn.contact_id],
   );
   const transcript = msgs
     .reverse()
+    // O nome do arquivo de um documento não é fala do cliente.
+    .map((m) => ({ ...m, body: corpoDigitado(m) }))
+    .filter((m) => m.body !== null)
     .map((m) => `${m.direction === 'inbound' ? 'LEAD' : 'AGENTE'}: ${m.body}`)
     .join('\n');
 

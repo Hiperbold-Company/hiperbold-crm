@@ -105,6 +105,7 @@ describe("contexto do agente sinaliza pessoal", () => {
         leadId: "22222222-2222-4222-8222-222222222222",
         conversationId: "33333333-3333-4333-8333-333333333333",
         fuso: "America/Sao_Paulo",
+        lerDocumentos: true,
       },
       { historyLimit: 20, maxTokens: 1000 },
     );

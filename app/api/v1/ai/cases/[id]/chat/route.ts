@@ -73,6 +73,7 @@ import type { Citation } from "@/lib/ai/citations/types";
 import { getRequestPool } from "@/lib/agent-engine/db/request-pool";
 import { parseServiceBoundary, assertCurrentServiceBoundary } from "@/lib/atendimento/fronteira";
 import { readCurrentServiceBoundary } from "@/lib/atendimento/fronteira-server";
+import { documentosSemAgente } from "@/lib/agent-engine/edge/crm/leitura-de-documentos";
 import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { motivoDaConversaDoCaso } from "@/lib/ai/conversa-do-caso/motivo";
 import { ok, fail } from "@/lib/api/wrappers";
@@ -532,6 +533,12 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
   const janela =
     persona.fonte === "agente_do_caso" ? persona.agente.historyMessageWindow : 20;
 
+  // Sem agente do caso, responde uma voz sem opção própria: vale a da conversa.
+  const lerDocumentos =
+    persona.fonte === "agente_do_caso"
+      ? persona.agente.lerDocumentos
+      : await documentosSemAgente(pool, c.orgId)(caso.conversation_id);
+
   const [eventos, conversa, memoria, decisoes, orgMemory, historicoBruto] = await Promise.all([
     lerEventosDoCaso(pool, c.orgId, c.caseId),
     lerConversaDoCaso(pool, c.orgId, {
@@ -539,6 +546,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
       serviceRevision: fronteira?.service_revision ?? null,
       abertoEm: caso.opened_at,
       limite: janela,
+      lerDocumentos,
     }),
     lerMemoriaDoAtendimento(pool, c.orgId, contactId, caso.conversation_id),
     lerDecisoesDaEquipe(createAdminClient(), c.orgId, caso.conversation_id),
@@ -587,7 +595,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
     eventos,
     decisoesDaEquipe: decisoes,
     memoria,
-    origemDoCaso: falasDoSnapshot(caso.context_snapshot, caso.opened_at),
+    origemDoCaso: falasDoSnapshot(caso.context_snapshot, caso.opened_at, lerDocumentos),
     depoisDaAbertura: conversa.depois,
   });
   const system = montarSystem({

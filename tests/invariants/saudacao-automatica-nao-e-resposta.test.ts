@@ -62,7 +62,7 @@ async function leituras() {
   const contexto = await getLeadContext(
     pool,
     {} as never,
-    { tenantId: ORG, leadId: CONTATO, conversationId: CONVERSA, fuso: "America/Sao_Paulo" },
+    { tenantId: ORG, leadId: CONTATO, conversationId: CONVERSA, fuso: "America/Sao_Paulo", lerDocumentos: true },
     { historyLimit: 20, maxTokens: 100_000 },
   );
   if (!contexto.ok) throw new Error(`contexto não lido: ${contexto.error.code}`);

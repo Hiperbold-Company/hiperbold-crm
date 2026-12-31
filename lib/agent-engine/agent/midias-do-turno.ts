@@ -79,6 +79,7 @@ export const TETO_DE_MIDIAS_NO_TURNO = 2;
 export function midiasDoTurnoNativo<T extends MensagemComMidia>(
   mensagens: readonly T[],
   maxItems?: number,
+  lerPdf = true,
 ): T[] {
   const pedido = maxItems === undefined ? TETO_DE_MIDIAS_NO_TURNO : maxItems;
   const teto = Math.min(
@@ -93,6 +94,8 @@ export function midiasDoTurnoNativo<T extends MensagemComMidia>(
     // Áudio/vídeo/figurinha no meio da sequência não ocupa vaga nem encerra o lote: só
     // texto (sem arquivo) e resposta do agente encerram.
     if (!viajaNativo(m)) continue;
+    // PDF que o agente não lê também não ocupa vaga: a foto que veio antes dele segue indo.
+    if (!lerPdf && m.type !== "image") continue;
     lote.unshift(m);
   }
   return lote;

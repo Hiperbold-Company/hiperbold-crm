@@ -48,7 +48,7 @@ function montarDb(opts: MundoOpts = {}) {
   return { db, consultas };
 }
 
-const INPUT = { tenantId: TENANT_ID, leadId: CONTACT_ID, conversationId: "conv-1", fuso: "America/Sao_Paulo" };
+const INPUT = { tenantId: TENANT_ID, leadId: CONTACT_ID, conversationId: "conv-1", fuso: "America/Sao_Paulo", lerDocumentos: true };
 const KNOBS = { historyLimit: 20, maxTokens: 1000 };
 
 describe("getLeadContext — last_proposal (N7)", () => {

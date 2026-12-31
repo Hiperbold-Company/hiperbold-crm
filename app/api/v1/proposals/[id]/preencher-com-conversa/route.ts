@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { corpoDigitado } from "@/lib/messaging/media/corpo-digitado";
 import { type NextRequest } from "next/server";
 
 import { ok, fail } from "@/lib/api/wrappers";
@@ -62,13 +63,13 @@ export async function POST(_req: NextRequest, ctx: Ctx): Promise<Response> {
 
   const { data: mensagens } = await admin
     .from("messages")
-    .select("direction, body")
+    .select("direction, type, media_mime, metadata, body")
     .eq("organization_id", authz.org.orgId)
     .eq("conversation_id", p.conversation_id)
     .in("direction", ["inbound", "outbound"])
     .order("sent_at", { ascending: false })
     .limit(LIMITE_DE_MENSAGENS);
-  const transcricao = montarTranscricao(((mensagens ?? []) as Array<{ direction: string; body: string | null }>).slice().reverse());
+  const transcricao = montarTranscricao(((mensagens ?? []) as Array<{ direction: string; type: string; media_mime: string | null; metadata: unknown; body: string | null }>).slice().reverse().map((m) => ({ direction: m.direction, body: corpoDigitado(m) })));
 
   try {
     const sugestoes = await sugerirValoresDaConversa({

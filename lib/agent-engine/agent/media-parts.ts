@@ -5,6 +5,7 @@
  * Usa signed URL curta do bucket privado — o provider baixa, nunca base64.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { ehConteudoDePdf } from "@/lib/messaging/media/corpo-digitado";
 
 import { midiasDoTurnoNativo } from "@/lib/agent-engine/agent/midias-do-turno";
 import type { LeadContextMessage } from "@/lib/agent-engine/edge/crm/get-lead-context";
@@ -35,6 +36,8 @@ export interface BuildNativeMediaPartsArgs {
   provider: string;
   model: string;
   multimodalInput: boolean;
+  /** O agente lê documento do cliente? `false`: o arquivo nem é baixado. */
+  lerDocumentos: boolean;
   admin: SupabaseClient;
   /** Teto de mídias anexadas. Ausente = `TETO_DE_MIDIAS_NO_TURNO` (2: frente e verso). */
   maxItems?: number;
@@ -103,7 +106,7 @@ export async function buildNativeMediaParts(args: BuildNativeMediaPartsArgs): Pr
         marcaDaOrganizacao,
       })
     ).enxerga,
-    pdf: modelCapabilities(args.provider, args.model).pdf,
+    pdf: args.lerDocumentos && modelCapabilities(args.provider, args.model).pdf,
   };
   if (!caps.image && !caps.pdf) return [];
 
@@ -111,7 +114,7 @@ export async function buildNativeMediaParts(args: BuildNativeMediaPartsArgs): Pr
   // teto —, e não só a última mensagem: frente e verso chegam juntos. Um texto ou a
   // resposta do agente encerram o lote, senão a foto antiga seria re-anexada (e
   // re-cobrada da visão) em todo turno de texto seguinte (`midias-do-turno.ts`).
-  const candidates = midiasDoTurnoNativo(args.messages, args.maxItems);
+  const candidates = midiasDoTurnoNativo(args.messages, args.maxItems, args.lerDocumentos);
   // A retenção (migration 0557, #1534) anula `media_storage_path` E `media_url`
   // ao expirar, então quem expirou nem entra em `candidates` — o download abaixo
   // é inalcançável para mídia podada. O comentário fica porque a guarda é
@@ -136,6 +139,8 @@ export async function buildNativeMediaParts(args: BuildNativeMediaPartsArgs): Pr
         // Buffer do Node (não Uint8Array cru) — mesmo shape que o derive worker usa
         // com sucesso; alguns adapters do AI SDK tratam Buffer e Uint8Array diferente.
         const bytes = Buffer.from(await dl.data.arrayBuffer());
+        // PDF rotulado como imagem segue a opção dos documentos.
+        if (isImage && !args.lerDocumentos && ehConteudoDePdf(bytes)) continue;
         // file part com mediaType p/ imagem e pdf; bytes inline (sem URL p/ o provider baixar).
         parts.push({ type: "file", data: bytes, mediaType: isImage ? mime : "application/pdf" });
       } catch {

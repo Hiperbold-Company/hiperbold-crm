@@ -86,7 +86,8 @@ const versaoLivre = z
   .describe(
     "Conteúdo da versão: system_prompt, provider, model, credential_id (null = chave da instalação), tool_ids, " +
       "pipeline_ids, knowledge_source_ids, channel_session_id, max_steps, token_budget, cost_budget_cents, " +
-      "history_message_window, history_token_window, handoff_keywords, handoff_tool_enabled, cases_enabled, " +
+      "history_message_window, history_token_window, handoff_keywords, handoff_tool_enabled, document_reading_enabled (false = o agente não lê PDF nem documento do cliente; " +
+      "sem o campo, a versão nova mantém a leitura desligada se já estava), cases_enabled, " +
       "split_messages, split_max_chars, followup, operator_*. Validado pelo MESMO schema da tela.",
   );
 
@@ -150,6 +151,7 @@ export const crmPublishAiAgentVersion: McpToolDefinition<typeof publishShape> = 
   description:
     "PUBLICA uma versão de agente: a partir daí o agente responde clientes de verdade com ela (a versão anterior vira " +
     "superseded). Valida credencial, canal, modelo e capacidades antes e devolve o motivo estável da recusa. " +
+    "Se o retorno trouxer `aviso`, a versão religou a leitura de documentos do cliente: conte ao responsável. " +
     "Confirme com um humano antes de publicar. Exige papel admin.",
   inputSchema: publishShape,
   category: "write",

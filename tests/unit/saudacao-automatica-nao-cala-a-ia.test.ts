@@ -265,7 +265,7 @@ describe("depois da pausa: a saudação não conta como resposta", () => {
       ...m,
       sent_at: new Date(String(m.sent_at)),
     }));
-    const contexto = __test_fitToBudget({} as never, historico as never, 10_000, "America/Sao_Paulo");
+    const contexto = __test_fitToBudget({} as never, historico as never, 10_000, "America/Sao_Paulo", true);
     return inboundsNaoRespondidos(contexto.messages);
   };
 

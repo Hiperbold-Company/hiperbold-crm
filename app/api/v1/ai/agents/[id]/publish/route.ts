@@ -89,7 +89,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
       parsed.data.version_id,
       { impressao: parsed.data.impressao, versaoNoAr: parsed.data.versao_no_ar },
     );
-    return ok(publicada, { requestId });
+    return ok(publicada.aviso ? { ...publicada, aviso: t(publicada.aviso) } : publicada, { requestId });
   } catch (err) {
     return respostaDeRecusa(err, requestId);
   }

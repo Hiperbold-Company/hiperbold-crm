@@ -65,6 +65,7 @@ async function textoDoJob(rows: unknown[]): Promise<string | null> {
     tenantId: "11111111-1111-4111-8111-111111111111",
     conversationId: "22222222-2222-4222-8222-222222222222",
     inboundMessageId: INBOUND_MESSAGE_ID,
+    lerDocumentos: true,
   });
 }
 
@@ -168,8 +169,8 @@ describe("fiação — histórico e linha do job compõem o corpo pela MESMA fun
   })();
 
   it("os dois leitores chamam `corpoDaMensagem`", () => {
-    expect(FONTE).toMatch(/corpoDaMensagem\(row\)/);
-    expect(corpoDoHistorico).toMatch(/const body = corpoDaMensagem\(m\)/);
+    expect(FONTE).toMatch(/corpoDaMensagem\(row, input\.lerDocumentos\)/);
+    expect(corpoDoHistorico).toMatch(/const body = corpoDaMensagem\(m, lerDocumentos\)/);
   });
 
   it("a linha do job não volta a ler a coluna crua", () => {

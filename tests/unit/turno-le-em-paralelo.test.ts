@@ -181,7 +181,7 @@ describe("turno inbound — leituras da abertura", () => {
 });
 
 describe("getLeadContext — sem a conversa do job", () => {
-  const INPUT = { tenantId: ORG, leadId: CONTATO, conversationId: null, fuso: "America/Sao_Paulo" };
+  const INPUT = { tenantId: ORG, leadId: CONTATO, conversationId: null, fuso: "America/Sao_Paulo", lerDocumentos: true };
   const KNOBS = { historyLimit: 20, maxTokens: 1000 };
 
   it("histórico e desfechos esperam a conversa resolvida; decisão e proposta não", async () => {

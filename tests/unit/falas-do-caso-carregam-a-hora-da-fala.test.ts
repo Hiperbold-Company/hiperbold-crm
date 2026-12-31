@@ -51,7 +51,7 @@ describe("as falas congeladas no caso humano carregam a hora de cada fala", () =
 
   it("ida e volta: o que o turno grava é o que a tela mostra", () => {
     const snapshot = snapshotDoCaso("Ana", HISTORICO);
-    expect(quando(falasDoSnapshot(snapshot, ABERTO_EM))).toEqual([
+    expect(quando(falasDoSnapshot(snapshot, ABERTO_EM, true))).toEqual([
       "2026-11-04T12:10:00.000Z",
       "2026-11-04T12:11:30.000Z",
       "2026-11-04T13:42:00.000Z",
@@ -69,18 +69,19 @@ describe("as falas congeladas no caso humano carregam a hora de cada fala", () =
         },
       ],
     };
-    expect(quando(falasDoSnapshot(snapshot, ABERTO_EM))).toEqual(["2026-11-04T12:10:00.000Z"]);
+    expect(quando(falasDoSnapshot(snapshot, ABERTO_EM, true))).toEqual(["2026-11-04T12:10:00.000Z"]);
   });
 
   it("snapshot ANTIGO (sem carimbo) e hora ilegível caem no `abertoEm`, nunca em `NaN`", () => {
     expect(
-      quando(falasDoSnapshot({ last_messages: [{ direction: "inbound", body: "oi" }] }, ABERTO_EM)),
+      quando(falasDoSnapshot({ last_messages: [{ direction: "inbound", body: "oi" }] }, ABERTO_EM, true)),
     ).toEqual([ABERTO_EM]);
     expect(
       quando(
         falasDoSnapshot(
           { last_messages: [{ direction: "inbound", body: "oi", sent_at: "nem data" }] },
           ABERTO_EM,
+          true,
         ),
       ),
     ).toEqual([ABERTO_EM]);

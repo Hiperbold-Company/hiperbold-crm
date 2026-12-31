@@ -46,6 +46,7 @@ export async function generateDraftReply(
       leadId: input.leadId,
       conversationId: input.conversationId,
       fuso: await fusoDaOrganizacao(db, input.tenantId),
+      lerDocumentos: agent.lerDocumentos,
     },
     // knobs reais da versão publicada — mesmos usados pelo turno completo
     // (inbound-turn.ts), sem número mágico: historyMessageWindow/historyTokenWindow

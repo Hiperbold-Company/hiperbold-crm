@@ -88,6 +88,8 @@
  * de aprovação tiraria de lá mensagens que o operador talvez quisesse
  * responder.
  */
+import { textoDoClienteParaRegras } from '../edge/crm/moldura-de-midia';
+
 
 /**
  * Extrai o filtro de `trigger_config` (jsonb livre da versão publicada).
@@ -134,7 +136,8 @@ const MARCADOR_DE_MIDIA = /^\[[a-z_]+\]$/i;
  */
 export function corpoTemTexto(corpo: string | null): boolean {
   if (corpo === null) return false;
-  const texto = corpo.trim();
+  // Só o que veio do cliente: a moldura e o aviso de documento não lido são texto do SISTEMA.
+  const texto = textoDoClienteParaRegras(corpo).trim();
   if (texto === '') return false;
   return !MARCADOR_DE_MIDIA.test(texto);
 }
@@ -152,7 +155,7 @@ export function turnoDisparaNaPalavraChave(filtro: RegExp | null, corpo: string 
   if (!corpoTemTexto(corpo)) return true;
   // Depois da guarda acima o corpo é string de gente: `corpoTemTexto` já
   // recusou `null` e vazio, e o TS não estreita por função.
-  return filtro.test(corpo as string);
+  return filtro.test(textoDoClienteParaRegras(corpo as string));
 }
 
 /**
