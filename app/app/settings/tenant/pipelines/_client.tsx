@@ -270,6 +270,7 @@ export function PipelinesClient({
   podeDuplicar = false,
   bloqueioPorFunil,
   comandaDisponivel = false,
+  donoAoMover = false,
 }: {
   pipelines: PipelineRow[];
   /**
@@ -290,6 +291,8 @@ export function PipelinesClient({
    * fechada); a página sempre manda.
    */
   comandaDisponivel?: boolean;
+  /** A empresa ligou "quem move um lead sem responsável assume"? Decide a ajuda da opção sem responsável. */
+  donoAoMover?: boolean;
 }) {
   const t = useT();
   const redesign = useRedesign();
@@ -320,6 +323,7 @@ export function PipelinesClient({
       etapas={etapas[p.id] ?? []}
       podeEditarConfig={podeEditarConfig}
       comandaDisponivel={comandaDisponivel}
+      donoAoMover={donoAoMover}
       bloqueio={bloqueioPorFunil?.[p.id]}
       ehFunilPadrao={p.id === (pipelines.find((x) => x.is_default) ?? pipelines[0])?.id}
     />
@@ -374,6 +378,7 @@ function CardDoFunil({
   etapas,
   podeEditarConfig,
   comandaDisponivel,
+  donoAoMover,
   ehFunilPadrao,
   bloqueio,
 }: {
@@ -381,6 +386,7 @@ function CardDoFunil({
   etapas: EtapaDoFunil[];
   podeEditarConfig: boolean;
   comandaDisponivel: boolean;
+  donoAoMover: boolean;
   ehFunilPadrao: boolean;
   /** Fase F3, tarefa 9: o `BloqueioDoBotao` de "etapas_por_funil" deste funil. */
   bloqueio?: BloqueioDoBotao;
@@ -410,6 +416,7 @@ function CardDoFunil({
             pipeline={pipeline}
             etapas={etapas}
             comandaDisponivel={comandaDisponivel}
+            donoAoMover={donoAoMover}
             ehFunilPadrao={ehFunilPadrao}
           />
         )}
@@ -466,6 +473,7 @@ function CardDoFunil({
                 pipeline={pipeline}
                 etapas={etapas}
                 comandaDisponivel={comandaDisponivel}
+                donoAoMover={donoAoMover}
                 ehFunilPadrao={ehFunilPadrao}
               />
             </div>
@@ -726,11 +734,13 @@ function PipelineEditor({
   pipeline,
   etapas,
   comandaDisponivel,
+  donoAoMover,
   ehFunilPadrao: _ehFunilPadrao,
 }: {
   pipeline: PipelineRow;
   etapas: EtapaDoFunil[];
   comandaDisponivel: boolean;
+  donoAoMover: boolean;
   /**
    * A ficha do contato lê as definições SÓ do funil padrão — a mesma régua de
    * `/api/v1/pipelines/default`: `is_default`, senão o primeiro não arquivado por
@@ -755,6 +765,10 @@ function PipelineEditor({
   // que o consumidor de `lead.won` lê no banco.
   const [comandaNoGanho, setComandaNoGanho] = useState(
     (pipeline.settings as { comanda_no_ganho?: unknown } | null)?.comanda_no_ganho === true,
+  );
+  // Só o `true` explícito liga, a mesma régua do gatilho do banco (1326).
+  const [semResponsavel, setSemResponsavel] = useState(
+    (pipeline.settings as { nasce_sem_responsavel?: unknown } | null)?.nasce_sem_responsavel === true,
   );
   const [retomaComoNovo, setRetomaComoNovo] = useState(
     modoDeReabertura(pipeline.settings) === "novo_negocio",
@@ -880,6 +894,7 @@ function PipelineEditor({
       won_reasons: wonReasons,
       won_reason_required: wonRequired,
       comanda_no_ganho: comandaNoGanho,
+      nasce_sem_responsavel: semResponsavel,
       reabertura: retomaComoNovo ? "novo_negocio" : "mesmo_registro",
       // A ENTRADA DAS CONVERSAS DO INBOX (#3011) vai no MESMO patch, pela
       // MESMA porta de escrita do settings — a gravação no banco já existe
@@ -978,6 +993,37 @@ function PipelineEditor({
         <p className="text-xs text-muted-foreground">
           {t(
             "Desligado, arrastar um negócio perdido ou ganho para uma etapa aberta reabre o mesmo negócio. Ligado, o encerrado fica como está e o quadro oferece criar uma nova tentativa com o mesmo contato.",
+          )}
+        </p>
+      </div>
+
+      <div className="space-y-1">
+        <label className="flex items-center gap-2 text-xs">
+          <Checkbox
+            checked={semResponsavel}
+            onChange={(e) => setSemResponsavel(e.target.checked)}
+          />
+          {t("Negócio novo entra sem responsável")}
+        </label>
+        <p className="text-xs text-muted-foreground">
+          {t(
+            "Mesmo que o cliente já tenha um responsável, o negócio novo deste funil entra sem responsável. O responsável do cliente não muda.",
+          )}{" "}
+          {donoAoMover ? (
+            t("Quem mudar o negócio de etapa vira o responsável.")
+          ) : (
+            <>
+              {t(
+                "Para quem mover o negócio virar o responsável, ligue «Quem move um lead sem responsável passa a ser o responsável» em",
+              )}{" "}
+              <Link
+                href="/app/settings/atendimento"
+                className="font-medium text-foreground underline underline-offset-2"
+              >
+                {t("Configurações › Distribuição de atendimento")}
+              </Link>
+              .
+            </>
           )}
         </p>
       </div>

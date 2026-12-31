@@ -1713,6 +1713,21 @@ export const DICIONARIO: Traducoes = {
   "Exigir motivo de ganho ao fechar como ganho": {
     es: "Exigir motivo al cerrar como ganado",
   },
+  "Negócio novo entra sem responsável": {
+    es: "El negocio nuevo entra sin responsable",
+  },
+  "Mesmo que o cliente já tenha um responsável, o negócio novo deste funil entra sem responsável. O responsável do cliente não muda.": {
+    es: "Aunque el cliente ya tenga un responsable, el negocio nuevo de este embudo entra sin responsable. El responsable del cliente no cambia.",
+  },
+  "Quem mudar o negócio de etapa vira o responsável.": {
+    es: "Quien cambie el negocio de etapa pasa a ser el responsable.",
+  },
+  "Para quem mover o negócio virar o responsável, ligue «Quem move um lead sem responsável passa a ser o responsável» em": {
+    es: "Para que quien mueva el negocio pase a ser el responsable, activa «Quien mueve un lead sin responsable pasa a ser el responsable» en",
+  },
+  "Configurações › Distribuição de atendimento": {
+    es: "Configuración › Distribución de atención",
+  },
   "Negócio encerrado que volta abre um negócio novo": {
     es: "Un negocio cerrado que vuelve abre un negocio nuevo",
   },

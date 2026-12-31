@@ -390,3 +390,28 @@ describe("updatePipelineConfig — atalhos do card (#3487)", () => {
     expect(h.gravou).toBeNull();
   });
 });
+
+describe("updatePipelineConfig — negócio novo entra sem responsável (1326)", () => {
+  it.each([true, false])("grava %s preservando as outras chaves do funil", async (valor) => {
+    h.settings = { fields: [NASCIMENTO_NEGOCIO], ocultar_encerrados_dias: 45, chave_de_outra_tela: { a: 1 } };
+
+    expect(await updatePipelineConfig(FUNIL, { nasce_sem_responsavel: valor })).toEqual({ ok: true });
+
+    expect((h.gravou as { settings: unknown }).settings).toEqual({ ...h.settings, nasce_sem_responsavel: valor });
+  });
+
+  it("patch de outra opção não mexe na chave", async () => {
+    h.settings = { nasce_sem_responsavel: true };
+
+    expect(await updatePipelineConfig(FUNIL, { ocultar_encerrados_dias: 15 })).toEqual({ ok: true });
+
+    expect(h.gravou).toMatchObject({ settings: { nasce_sem_responsavel: true, ocultar_encerrados_dias: 15 } });
+  });
+
+  it("valor que não é booleano é recusado sem gravar", async () => {
+    expect(await updatePipelineConfig(FUNIL, { nasce_sem_responsavel: "true" as never })).toMatchObject({
+      ok: false,
+      error: "validation_failed",
+    });
+  });
+});

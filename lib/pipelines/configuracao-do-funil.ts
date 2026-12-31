@@ -57,6 +57,8 @@ export interface ConfiguracaoDoFunil {
     reabertura_campos: string[] | null;
     /** Só o `true` explícito liga (a régua do handler da comanda). */
     comanda_no_ganho: boolean;
+    /** Negócio novo não herda a carteira do cliente (1326). Só o `true` explícito liga, como no banco. */
+    nasce_sem_responsavel: boolean;
     /** A etapa de entrada do Inbox (#3011), lida pela régua de `lib/leads/entrada-do-inbox.ts`. */
     entrada_do_inbox: EntradaDoInboxDeclarada;
     /** Recorte de encerrados (#2995). `0` = desligado, o mesmo valor que a gravação aceita para desligar. */
@@ -109,6 +111,7 @@ function paraConfiguracao(row: Linha, motivosDaOrganizacao: unknown[] | null = n
         ? (settings.reabertura_campos as string[])
         : null,
       comanda_no_ganho: settings.comanda_no_ganho === true,
+      nasce_sem_responsavel: settings.nasce_sem_responsavel === true,
       entrada_do_inbox: entradaDoInboxDeclarada(settings),
       ocultar_encerrados_dias: diasDeRecorte(settings) ?? 0,
       atalhos: Array.isArray(settings.atalhos) ? settings.atalhos : [],
@@ -293,6 +296,9 @@ export async function aplicarConfiguracaoDoFunil(
     if (parsed.data.comanda_no_ganho !== undefined) {
       nextSettings.comanda_no_ganho = parsed.data.comanda_no_ganho;
     }
+    if (parsed.data.nasce_sem_responsavel !== undefined) {
+      nextSettings.nasce_sem_responsavel = parsed.data.nasce_sem_responsavel;
+    }
     if (parsed.data.reabertura !== undefined) nextSettings.reabertura = parsed.data.reabertura;
     if (parsed.data.reabertura_campos !== undefined) {
       nextSettings.reabertura_campos = parsed.data.reabertura_campos;
@@ -397,6 +403,7 @@ export async function aplicarConfiguracaoDoFunil(
       won_reasons_count: parsed.data.won_reasons?.length ?? null,
       won_reason_required: parsed.data.won_reason_required ?? null,
       reabertura: parsed.data.reabertura ?? null,
+      nasce_sem_responsavel: parsed.data.nasce_sem_responsavel ?? null,
       entrada_do_inbox_ativa: parsed.data.entrada_do_inbox?.ativa ?? null,
       // #2995: quantos cards o quadro deixa de mostrar é decisão de quem opera.
       ocultar_encerrados_dias: parsed.data.ocultar_encerrados_dias ?? null,

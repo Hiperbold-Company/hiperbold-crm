@@ -145,6 +145,7 @@ describe("crm_get_pipeline_config — lê o que a gravação aceita", () => {
           vocabulary: {},
           settings: {
             comanda_no_ganho: true,
+            nasce_sem_responsavel: true,
             entrada_do_inbox: { ativa: true, stage_id: ETAPA },
             ocultar_encerrados_dias: 30,
             atalhos: [ATALHO],
@@ -157,6 +158,7 @@ describe("crm_get_pipeline_config — lê o que a gravação aceita", () => {
     };
     expect(lida.settings).toMatchObject({
       comanda_no_ganho: true,
+      nasce_sem_responsavel: true,
       entrada_do_inbox: { ativa: true, stage_id: ETAPA },
       ocultar_encerrados_dias: 30,
       atalhos: [ATALHO],
@@ -170,6 +172,7 @@ describe("crm_get_pipeline_config — lê o que a gravação aceita", () => {
     };
     expect(lida.settings).toMatchObject({
       comanda_no_ganho: false,
+      nasce_sem_responsavel: false,
       entrada_do_inbox: { ativa: false, stage_id: null },
       ocultar_encerrados_dias: 0,
       atalhos: [],

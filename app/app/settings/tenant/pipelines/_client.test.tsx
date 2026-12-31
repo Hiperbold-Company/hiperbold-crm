@@ -14,7 +14,8 @@
  * e mostra as opções para TODO tipo de lista fechada — não só para `select`.
  */
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { customFieldSchema } from "@/lib/schemas/settings";
@@ -48,6 +49,7 @@ globalThis.ResizeObserver = class {
 
 import { updatePipelineConfig } from "@/app/actions/settings/updatePipelineConfig";
 import { ROTULOS_DO_TIPO } from "@/lib/schemas/rotulos-do-campo";
+import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
 import { NAV_DESTINATIONS } from "@/lib/navigation/registry";
 import {
   PipelinesClient,
@@ -322,6 +324,67 @@ describe("comanda do ganho (#1477)", () => {
     salvar();
 
     expect(vi.mocked(updatePipelineConfig).mock.calls.at(-1)![1].comanda_no_ganho).toBe(true);
+  });
+});
+
+describe("negócio novo entra sem responsável (1326)", () => {
+  beforeEach(() => vi.mocked(updatePipelineConfig).mockClear());
+  const ROTULO = "Negócio novo entra sem responsável";
+  const LIGADO: PipelineRow = { ...FUNIL, settings: { ...FUNIL.settings, nasce_sem_responsavel: true } };
+  const salvar = () =>
+    fireEvent.click(screen.getAllByRole("button", { name: "Salvar vocabulário e campos" })[0]!);
+  const gravado = () => vi.mocked(updatePipelineConfig).mock.calls.at(-1)![1].nasce_sem_responsavel;
+  /** No redesign a opção mora em «Mais opções do funil»; no desenho antigo, no editor do funil. */
+  const abrir = (funil: PipelineRow, redesign: boolean, donoAoMover?: boolean) => {
+    render(
+      // A lista de funis do redesign lê as etapas pela API; sem resposta, ela mostra o número do servidor.
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } })}>
+        <ProvedorDoRedesign ligado={redesign}>
+          <PipelinesClient pipelines={[funil]} etapas={{}} podeEditarConfig donoAoMover={donoAoMover} />
+        </ProvedorDoRedesign>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByTestId(`abrir-editor-${funil.id}`));
+  };
+
+  describe.each([
+    ["desenho antigo", false],
+    ["redesign", true],
+  ])("%s", (_nome, redesign) => {
+    it("nasce desligada, e ligar grava `true`", () => {
+      abrir(FUNIL, redesign);
+      const caixa = screen.getByLabelText(ROTULO);
+      expect(caixa).not.toBeChecked();
+      fireEvent.click(caixa);
+      salvar();
+      expect(gravado()).toBe(true);
+    });
+
+    it("funil já ligado abre marcado, e desligar grava `false`", () => {
+      abrir(LIGADO, redesign);
+      const caixa = screen.getByLabelText(ROTULO);
+      expect(caixa).toBeChecked();
+      fireEvent.click(caixa);
+      salvar();
+      expect(gravado()).toBe(false);
+    });
+
+    it("sem o «quem move assume», a ajuda diz onde ligar; com ele, diz quem assume", () => {
+      abrir(FUNIL, redesign);
+      expect(screen.getByRole("link", { name: "Configurações › Distribuição de atendimento" })).toHaveAttribute(
+        "href",
+        "/app/settings/atendimento",
+      );
+      cleanup();
+      abrir(FUNIL, redesign, true);
+      expect(screen.queryByRole("link", { name: "Configurações › Distribuição de atendimento" })).toBeNull();
+      expect(screen.getByText(/Quem mudar o negócio de etapa vira o responsável\./)).toBeInTheDocument();
+    });
+  });
+
+  it("valor gravado que não é o booleano `true` abre desligado, como o banco lê", () => {
+    abrir({ ...FUNIL, settings: { ...FUNIL.settings, nasce_sem_responsavel: "true" } }, false);
+    expect(screen.getByLabelText(ROTULO)).not.toBeChecked();
   });
 });
 

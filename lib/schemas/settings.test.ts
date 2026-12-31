@@ -139,6 +139,14 @@ describe("pipelineConfigPatchSchema", () => {
     expect(pipelineConfigPatchSchema.safeParse({ comanda_no_ganho: "true" }).success).toBe(false);
   });
 
+  it("mantém `nasce_sem_responsavel` booleano e recusa qualquer outra forma (1326)", () => {
+    const r = pipelineConfigPatchSchema.safeParse({ nasce_sem_responsavel: true });
+    expect(r.success && r.data.nasce_sem_responsavel).toBe(true);
+    for (const ruim of ["true", 1, null]) {
+      expect(pipelineConfigPatchSchema.safeParse({ nasce_sem_responsavel: ruim }).success).toBe(false);
+    }
+  });
+
   it("accepts partial vocabulary patch", () => {
     const r = pipelineConfigPatchSchema.safeParse({
       vocabulary: { lead: "Cliente", won: "Pago" },
