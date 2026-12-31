@@ -171,7 +171,7 @@ export function historicoDeDemonstracao(managerId: string): ExecucaoDeDemonstrac
     {
       regra: REGRA_ORCAMENTO,
       status: "failed",
-      actions_result: [{ type: "add_tag", status: "failed", error: "TypeError: fetch failed" }],
+      actions_result: [{ type: "add_tag", status: "failed", error: "Não foi possível ler ou gravar as etiquetas agora. Tente de novo." }],
       horasAtras: 24,
       mundo: {
         mensagem: "Boa tarde! Queria um orçamento para um evento de 20 pessoas",
