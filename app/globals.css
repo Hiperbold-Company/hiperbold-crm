@@ -11350,6 +11350,11 @@ body:has([data-modo-tv]) [data-sonner-toaster] {
   flex: none;
   width: 104px;
 }
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-linha"] [data-col="status"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
 [data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] [data-col="capacidade"] {
   flex: none;
   width: 186px;
@@ -11530,13 +11535,26 @@ body:has([data-modo-tv]) [data-sonner-toaster] {
   font-weight: 600;
   color: var(--color-text);
 }
-@media (max-width: 767px) {
+@media (max-width: 1179px) {
   [data-redesign="ligado"] [data-rd-ajustes="pessoas-cabeca"] {
     display: none;
   }
   [data-redesign="ligado"] [data-rd-ajustes="pessoas-linha"] {
     flex-wrap: wrap;
   }
+  /* A pessoa (nome, e-mail e a chave "Recebe atendimento") ocupa a primeira linha, com o menu ao lado. */
+  [data-redesign="ligado"] [data-rd-ajustes="pessoas-linha"] > * {
+    order: 2;
+  }
+  [data-redesign="ligado"] [data-rd-ajustes="pessoas-linha"] > [data-col="pessoa"] {
+    order: 0;
+    flex: 1 1 calc(100% - 64px);
+  }
+  [data-redesign="ligado"] [data-rd-ajustes="pessoas-linha"] > [data-col="menu"] {
+    order: 1;
+  }
+}
+@media (max-width: 767px) {
   [data-redesign="ligado"] [data-rd-ajustes="papeis-grade"] {
     grid-template-columns: minmax(0, 1fr);
   }
