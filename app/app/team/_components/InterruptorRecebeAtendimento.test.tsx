@@ -24,7 +24,10 @@ globalThis.ResizeObserver = class {
 };
 
 const ANA = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-const IMPACTO = { conversas_abertas: 2, negocios_abertos: 1, ultima_pessoa: true, canais_sem_ninguem: ["Vendas"] };
+const IMPACTO = {
+  conversas_abertas: 2, negocios_abertos: 1, ultima_pessoa: true, canais_sem_ninguem: ["Vendas"],
+  canais_de_destino: ["Suporte"], tipos_de_agenda: ["Consulta", "Reunião"],
+};
 
 function servidor(recebe: boolean, agencia = false) {
   vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
@@ -76,6 +79,8 @@ describe.each(Object.entries(TELAS))("%s", (_nome, tela) => {
     expect(aviso).toHaveTextContent("Eles continuam como estão");
     expect(aviso).toHaveTextContent("última pessoa que recebe atendimento");
     expect(aviso).toHaveTextContent("Vendas");
+    expect(aviso).toHaveTextContent("destino padrão das conversas de: Suporte");
+    expect(aviso).toHaveTextContent("Atende na agenda: Consulta, Reunião");
     expect(apiClient.patch).not.toHaveBeenCalled();
     await userEvent.click(screen.getByTestId("confirmar-desligar-atendimento"));
     await waitFor(() =>

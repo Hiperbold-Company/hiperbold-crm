@@ -95,7 +95,7 @@ import { ehCorrecaoDeMovimentoDaIa } from "@/lib/leads/correcao-humana";
 import { ocultarProvaMetaNaResposta, removerProvaMetaLeadSubmitted } from "@/lib/leads/prova-meta-lead-submitted";
 import { ehRecusaDaVisibilidadeDoFunil } from "@/lib/leads/recusa-da-visibilidade";
 import { posicaoDeEntradaNaEtapa } from "@/lib/kanban/entrada-na-etapa";
-import { PESSOA_NAO_RECEBE } from "@/lib/team/recebe-atendimento";
+import { AVISO_RESPONSAVEL_NAO_RECEBE, DETALHE_NAO_RECEBE, PESSOA_NAO_RECEBE } from "@/lib/team/recebe-atendimento";
 
 type SB = SupabaseClient;
 
@@ -186,7 +186,7 @@ async function ownerPatchOrThrow(
       );
     }
     if (membro.recebe_atendimento === false) {
-      throw new ApiError(422, "validation_failed", undefined, ctx.requestId, traduzir(PESSOA_NAO_RECEBE, ctx.idioma ?? "pt-BR"));
+      throw new ApiError(422, "validation_failed", { motivo: DETALHE_NAO_RECEBE }, ctx.requestId, traduzir(PESSOA_NAO_RECEBE, ctx.idioma ?? "pt-BR"));
     }
   }
 
@@ -1067,9 +1067,16 @@ export async function createLeadHandler(
   try {
     ownerPatch = (await ownerPatchOrThrow(supabase, ctx, input)) ?? semDono;
   } catch (erro) {
-    if (!(input.dono_herdado && erro instanceof ApiError && erro.status === 422)) throw erro;
+    if (!(erro instanceof ApiError && erro.status === 422)) throw erro;
+    if (input.dono_herdado) {
+      donoHerdadoDescartado = true;
+    } else if (ctx.actor.type === "api_token" && erro.details?.motivo === DETALHE_NAO_RECEBE) {
+      // Integração não perde o negócio por causa do responsável (migration 1322): nasce sem dono e avisa.
+      ctx.avisos?.push(AVISO_RESPONSAVEL_NAO_RECEBE);
+    } else {
+      throw erro;
+    }
     ownerPatch = semDono;
-    donoHerdadoDescartado = true;
   }
 
   // A moeda de um lead novo é a que a ORGANIZAÇÃO declarou, não um literal.

@@ -16969,6 +16969,17 @@
   "O responsável deste tipo de agendamento não recebe atendimento. Escolha outro em Configurações > Agenda.": "The person assigned to this appointment type doesn't receive conversations. Choose someone else in Settings > Calendar.",
   "Recebe atendimento": "Receives conversations",
   "Você está marcado para não receber atendimento nesta empresa. Você pode responder, mas não ficar como responsável.": "You are set to not receive conversations in this company. You can reply, but not be the owner.",
+  "Respondeu sem assumir e pausou o atendimento automático": "Replied without taking over and paused the automation",
+  "Você não recebe atendimento. Peça a um gerente para criar o negócio.": "You don't receive conversations. Ask a manager to create the deal.",
+  "É o destino padrão das conversas de:": "Default destination for conversations from:",
+  "As conversas novas deixam de ir para ela.": "New conversations will no longer go to this person.",
+  "Atende na agenda:": "Takes appointments for:",
+  "Escolha outra pessoa em Configurações > Agenda, senão não haverá horário para marcar.": "Choose someone else in Settings > Calendar, otherwise there will be no times to book.",
+  "Sem responsável, escolha um": "No owner, choose one",
+  "sem responsável, escolha um": "no owner, choose one",
+  "Este tipo está sem responsável, escolha um para ver os horários. Para não escolher toda vez, defina em Configurações > Agenda.": "This type has no owner. Choose one to see the times. To avoid choosing every time, set it in Settings > Calendar.",
+  "Este tipo está sem responsável, escolha um ao marcar ou em Configurações > Agenda.": "This type has no owner. Choose one when booking or in Settings > Calendar.",
+  "Escolha quem atende": "Choose who attends",
   "não recebe atendimento": "doesn't receive conversations",
   "Capacidade de {nome}": "Capacity of {nome}"
 }

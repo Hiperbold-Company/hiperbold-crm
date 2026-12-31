@@ -33089,6 +33089,17 @@ export const DICIONARIO: Traducoes = {
   "Recebe atendimento": { es: "Recibe atención" },
   "Você está marcado para não receber atendimento nesta empresa. Você pode responder, mas não ficar como responsável.": { es: "Estás marcado para no recibir atención en esta empresa. Puedes responder, pero no quedar como responsable." },
   "não recebe atendimento": { es: "no recibe atención" },
+  "Respondeu sem assumir e pausou o atendimento automático": { es: "Respondió sin asumir y pausó la atención automática" },
+  "Você não recebe atendimento. Peça a um gerente para criar o negócio.": { es: "No recibes atención. Pide a un gerente que cree el negocio." },
+  "É o destino padrão das conversas de:": { es: "Es el destino predeterminado de las conversaciones de:" },
+  "As conversas novas deixam de ir para ela.": { es: "Las conversaciones nuevas dejan de ir a esta persona." },
+  "Atende na agenda:": { es: "Atiende en la agenda:" },
+  "Escolha outra pessoa em Configurações > Agenda, senão não haverá horário para marcar.": { es: "Elige a otra persona en Configuración > Agenda; si no, no habrá horarios para agendar." },
+  "Sem responsável, escolha um": { es: "Sin responsable, elige uno" },
+  "sem responsável, escolha um": { es: "sin responsable, elige uno" },
+  "Este tipo está sem responsável, escolha um para ver os horários. Para não escolher toda vez, defina em Configurações > Agenda.": { es: "Este tipo no tiene responsable; elige uno para ver los horarios. Para no elegir cada vez, defínelo en Configuración > Agenda." },
+  "Este tipo está sem responsável, escolha um ao marcar ou em Configurações > Agenda.": { es: "Este tipo no tiene responsable; elige uno al agendar o en Configuración > Agenda." },
+  "Escolha quem atende": { es: "Elige quién atiende" },
 };
 
 /**

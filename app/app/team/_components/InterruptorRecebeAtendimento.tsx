@@ -92,6 +92,18 @@ export function InterruptorRecebeAtendimento({
                     {t("Escolha outra pessoa em Configurações > Atendimento.")}
                   </p>
                 ) : null}
+                {i.canais_de_destino.length > 0 ? (
+                  <p className="wrap-anywhere">
+                    {`${t("É o destino padrão das conversas de:")} ${i.canais_de_destino.join(", ")}. `}
+                    {t("As conversas novas deixam de ir para ela.")}
+                  </p>
+                ) : null}
+                {i.tipos_de_agenda.length > 0 ? (
+                  <p className="wrap-anywhere">
+                    {`${t("Atende na agenda:")} ${i.tipos_de_agenda.join(", ")}. `}
+                    {t("Escolha outra pessoa em Configurações > Agenda, senão não haverá horário para marcar.")}
+                  </p>
+                ) : null}
               </>
             )}
           </div>

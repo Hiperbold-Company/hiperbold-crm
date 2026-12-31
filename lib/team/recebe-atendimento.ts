@@ -16,6 +16,12 @@ export const DETALHE_NAO_RECEBE = "recebe_atendimento_desligado";
 export const EU_NAO_RECEBO =
   "Você está marcado para não receber atendimento nesta empresa. Você pode responder, mas não ficar como responsável.";
 
+/** Quem só enxerga os próprios negócios tentou criar um sem dizer de quem é. */
+export const EU_NAO_RECEBO_NEGOCIO = "Você não recebe atendimento. Peça a um gerente para criar o negócio.";
+
+/** `meta.avisos`: a chave de integração pediu um responsável que não recebe, e o negócio nasceu sem dono. */
+export const AVISO_RESPONSAVEL_NAO_RECEBE = "responsavel_nao_recebe_atendimento";
+
 /** Tentaram deixar com outra pessoa. */
 export const PESSOA_NAO_RECEBE =
   "Esta pessoa não recebe atendimento. Escolha outra, ou ligue “Recebe atendimento” em Configurações > Equipe.";

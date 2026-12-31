@@ -31,6 +31,7 @@ const getMock = vi.hoisted(() => vi.fn());
 const postMock = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
 const toastError = vi.hoisted(() => vi.fn());
+const empresa = vi.hoisted(() => ({ atual: undefined as { recebe_atendimento: boolean } | undefined }));
 const podeMock = vi.hoisted(() => vi.fn(() => true));
 const toastInfo = vi.hoisted(() => vi.fn());
 const showApiErrorMock = vi.hoisted(() => vi.fn());
@@ -52,7 +53,7 @@ vi.mock("@/components/feedback/ApiErrorToast", () => ({ showApiError: showApiErr
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (texto: string) => texto }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   usePermission: () => podeMock(),
-  useAuth: () => ({ user: { id: "eu" } }),
+  useAuth: () => ({ user: { id: "eu" }, activeOrg: empresa.atual }),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: pushMock, replace: vi.fn(), refresh: vi.fn() }),
@@ -141,6 +142,7 @@ beforeEach(() => {
   toastInfo.mockReset();
   showApiErrorMock.mockReset();
   podeMock.mockReset();
+  empresa.atual = undefined;
   podeMock.mockReturnValue(true);
   fetchMock.mockReset();
   postMock.mockResolvedValue({ data: {} });
@@ -271,6 +273,21 @@ describe("Painel Iniciar conversa no Inbox (#2813)", () => {
     expect(cliquesDoPost()).toHaveLength(2);
     expect(pushMock).toHaveBeenCalledWith("/app/inbox?id=conv-9");
   });
+
+  it.each([["com texto", "Bom dia!"], ["sem texto", ""]])(
+    "quem não recebe atendimento, %s: não assume, e a IA só para se houver mensagem, antes dela",
+    async (_nome, texto) => {
+      empresa.atual = { recebe_atendimento: false };
+      lerCanaisE([canal({ id: "canal-numero", display_name: "Peças", phone_number: "+5511999990001" })], []);
+      await abrirComTelefone("(11) 99999-0001");
+      if (texto) fireEvent.change(screen.getByLabelText("Primeira mensagem"), { target: { value: texto } });
+      fireEvent.click(screen.getByRole("button", { name: "Criar conversa" }));
+      await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/app/inbox?id=conv-9"));
+      expect(cliquesDoPost().map(([url]) => url)).toEqual(
+        texto ? ["/api/v1/conversations/conv-9/pause-ai", "/api/v1/messages"] : [],
+      );
+    },
+  );
 
   it("claim recusado por outro motivo que não 409: a primeira mensagem NÃO sai e o erro aparece", async () => {
     lerCanaisE([canal({ id: "canal-numero", display_name: "Peças", phone_number: "+5511999990001" })], []);

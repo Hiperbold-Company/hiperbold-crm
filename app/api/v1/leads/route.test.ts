@@ -232,7 +232,7 @@ describe("POST /api/v1/leads — responsável padrão do Atendente no modo 'own'
   }
 
   /** Org com o `settings` dado; registra os filtros para provar a fonte do modo. */
-  function orgCom(settings: Record<string, unknown> | null, erro: { message: string } | null = null) {
+  function orgCom(settings: Record<string, unknown> | null, erro: { message: string } | null = null, recebe = true) {
     const filtros: Array<{ tabela: string; coluna: string; valor: unknown }> = [];
     const admin = {
       from(tabela: string) {
@@ -242,7 +242,7 @@ describe("POST /api/v1/leads — responsável padrão do Atendente no modo 'own'
             filtros.push({ tabela, coluna, valor });
             return q;
           },
-          maybeSingle: async () => ({ data: erro ? null : { settings }, error: erro }),
+          maybeSingle: async () => ({ data: erro ? null : { settings, recebe_atendimento: recebe }, error: erro }),
         };
         return q;
       },
@@ -274,12 +274,47 @@ describe("POST /api/v1/leads — responsável padrão do Atendente no modo 'own'
     // service-role e não tem RLS atrás.
     expect(filtros).toEqual([
       { tabela: "organizations", coluna: "id", valor: ORG },
-      { tabela: "contacts", coluna: "id", valor: CONTATO },
-      { tabela: "contacts", coluna: "organization_id", valor: ORG },
       // Quem não recebe atendimento não vira o responsável (migration 1322).
       { tabela: "user_organizations", coluna: "organization_id", valor: ORG },
       { tabela: "user_organizations", coluna: "user_id", valor: USER },
+      { tabela: "contacts", coluna: "id", valor: CONTATO },
+      { tabela: "contacts", coluna: "organization_id", valor: ORG },
     ]);
+  });
+
+  it.each([{}, { owner_user_id: null }])("Atendente em 'own' que não recebe atendimento, com %j → 422 que diz o que fazer", async (dono) => {
+    papel("agent");
+    orgCom({ visibility_mode: "own" }, null, false);
+
+    const res = await POST(req(criarBody(dono)));
+
+    expect(res.status).toBe(422);
+    expect((await res.json()).error.message).toBe(
+      "Você não recebe atendimento. Peça a um gerente para criar o negócio.",
+    );
+    expect(createLeadHandler).not.toHaveBeenCalled();
+  });
+
+  it("Atendente em 'own' que não recebe, escolhendo um responsável → o pedido segue como veio (a regra do banco decide)", async () => {
+    papel("agent");
+    orgCom({ visibility_mode: "own" }, null, false);
+
+    const res = await POST(req(criarBody({ owner_user_id: COLEGA })));
+
+    expect(res.status).toBe(201);
+    expect(donoEnviado()).toBe(COLEGA);
+  });
+
+  it("aviso do handler (responsável que não recebe) sai em meta.avisos", async () => {
+    papel("manager");
+    vi.mocked(createLeadHandler).mockImplementationOnce(async (_sb, ctx) => {
+      ctx.avisos?.push("responsavel_nao_recebe_atendimento");
+      return { id: "lead-novo-0000" } as never;
+    });
+
+    const res = await POST(req(criarBody({ contact_id: undefined })));
+
+    expect((await res.json()).meta).toEqual({ avisos: ["responsavel_nao_recebe_atendimento"] });
   });
 
   it("Atendente em 'own' pedindo um COLEGA de responsável → o pedido segue como veio (a regra recusa)", async () => {

@@ -385,7 +385,7 @@ export function AgendaClient({
   // É por isso que a frase foi reescrita em vez de apagada: quem lê o código
   // para entender o 403 do Atendente precisa saber que ele JÁ não existe, e um
   // comentário que afirma o contrário é o defeito de novo.
-  const { data: pessoas = [] } = usePessoasDaAgenda();
+  const { data: pessoas = [], isLoading: carregandoPessoas } = usePessoasDaAgenda();
 
   // A JANELA ACOMPANHA O MÊS QUE O PAINEL MOSTRA.
   //
@@ -509,6 +509,19 @@ export function AgendaClient({
     return duracaoEscolhidaValida(minutos) ? minutos : null;
   }, [remarcandoId, agendamentos]);
 
+  // TIPO SEM QUEM ATENDA: sem responsável padrão, ou com um que não recebe atendimento (migration 1322). A pessoa é
+  // escolhida aqui e viaja na consulta E na marcação, para as duas falarem da mesma agenda. No serviço quem atende
+  // é a configuração dele; remarcando, é o dono do compromisso.
+  const tipoSemResponsavel =
+    !!tipo &&
+    !tipo.servico &&
+    (!tipo.donoId || pessoas.find((p) => p.id === tipo.donoId)?.recebeAtendimento === false);
+  const [responsavelEscolhido, setResponsavelEscolhido] = React.useState("");
+  const responsavelDaMarcacao = !tipoSemResponsavel
+    ? undefined
+    : (remarcandoId ? agendamentos.find((a) => a.id === remarcandoId)?.responsavelId : responsavelEscolhido) || undefined;
+  const faltaResponsavel = tipoSemResponsavel && !remarcandoId && !responsavelDaMarcacao;
+
   // Os horários vêm da rota real — a mesma que a IA usa, então tela e agente
   // oferecem exatamente os mesmos horários. Só consulta quando o painel abre.
   // `isError` junto, e não só `data`: sem ele a tela MENTE por default. O
@@ -517,9 +530,10 @@ export function AgendaClient({
   // nenhum. (Instalação fresca não cai aqui: sem linha em `attendant_availability`
   // a rota responde 200 com `publicou_horarios: false`.)
   const { data: horarios, isError: horariosFalharam } = useHorariosLivres(
-    marcando && tipo
+    marcando && tipo && !faltaResponsavel && !carregandoPessoas
       ? {
           event_type_id: tipo.id,
+          owner_user_id: responsavelDaMarcacao,
           de: janelaDeBusca.de,
           ate: janelaDeBusca.ate,
           // A DURAÇÃO ENTRA NA CONSULTA (#3709): quem decide o que está livre é
@@ -1018,6 +1032,7 @@ export function AgendaClient({
                       aria-pressed={opcao.id === tipo?.id}
                       onClick={() => {
                         escolherTipo(opcao.id);
+                        setResponsavelEscolhido("");
                         // Tipo novo, local novo — senão a Sala 2 do tipo anterior
                         // viaja para um atendimento online que não tem sala.
                         setEnderecoEditado(null);
@@ -1036,6 +1051,33 @@ export function AgendaClient({
                 </div>
               </div>
             )}
+            {tipoSemResponsavel && !remarcandoId ? (
+              <div className="lg:col-span-2" data-testid="tipo-sem-responsavel">
+                <label className="block text-sm font-medium" htmlFor="responsavel-da-marcacao">
+                  {t("Quem atende")}
+                </label>
+                <p id="ajuda-do-responsavel" role="status" className="mt-1 text-xs text-warning-fg">
+                  {t("Este tipo está sem responsável, escolha um para ver os horários. Para não escolher toda vez, defina em Configurações > Agenda.")}
+                </p>
+                <select
+                  id="responsavel-da-marcacao"
+                  data-testid="responsavel-da-marcacao"
+                  aria-describedby="ajuda-do-responsavel"
+                  value={responsavelEscolhido}
+                  onChange={(e) => setResponsavelEscolhido(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-border bg-surface p-2 text-sm text-text max-md:min-h-11"
+                >
+                  <option value="">{t("Escolha quem atende")}</option>
+                  {pessoas
+                    .filter((p) => p.recebeAtendimento !== false)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nome}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            ) : null}
             {!remarcandoId ? (
               /*
                 O TÍTULO LIVRE (#3766) — opcional, e por isso vem ANTES dos
@@ -1139,7 +1181,7 @@ export function AgendaClient({
               </>
             ) : null}
           </div>
-          {tipo && (
+          {tipo && !faltaResponsavel && (
             <div className="mt-4 shrink-0">
               <PainelDeMarcacao
                 // O mês que abre é o da organização, como a grade ao lado.
@@ -1154,7 +1196,7 @@ export function AgendaClient({
                   // regra está em `lib/agenda/responsavel-do-painel.ts`: com a
                   // lista da equipe vazia (o 403 do item 1 da issue 896) este
                   // fallback dizia "Você" para a jornada de OUTRA pessoa.
-                  resolverResponsavelDoPainel({ pessoas, donoId: tipo.donoId, usuarioId })
+                  resolverResponsavelDoPainel({ pessoas, donoId: responsavelDaMarcacao ?? tipo.donoId, usuarioId })
                 }
                 tipo={tipo.nome}
                 tipoId={tipo.id}
@@ -1204,7 +1246,7 @@ export function AgendaClient({
                 // ESTE é o fio que faltava. Sem ele o "Marcado ✓" era estado
                 // local do React e nenhuma linha nascia no banco.
                 onConfirmar={(instante, duracaoDoAtendimento) => {
-                  // ⚠️ SEM `owner_user_id`, e é isto que conserta o 422.
+                  // ⚠️ SEM `owner_user_id` quando o tipo tem quem atenda, e é isto que conserta o 422.
                   //
                   // Isto mandava `pessoas[0]?.id` — a PRIMEIRA pessoa da lista.
                   // Os horários oferecidos vêm de `useHorariosLivres`, que NÃO
@@ -1260,6 +1302,8 @@ export function AgendaClient({
                   return marcar
                     .mutateAsync({
                       event_type_id: tipo.id,
+                      // Só no tipo sem quem atenda: a MESMA pessoa da consulta de horários acima.
+                      owner_user_id: responsavelDaMarcacao,
                       contact_id: contactId || undefined,
                       conversation_id: conversationId || undefined,
                       starts_at: instante,
@@ -1513,6 +1557,7 @@ export function AgendaClient({
         recorte={recorteDaGrade}
         tipos={tiposIniciais.map((t) => ({ id: t.id, nome: t.nome, duracaoMin: t.duracaoMin }))}
         tipo={tipo ? { id: tipo.id, duracaoMin: tipo.duracaoMin } : null}
+        tipoSemResponsavel={tipoSemResponsavel}
         onEscolherTipo={escolherTipo}
         // SEGUNDA PORTA: o clique num bloco livre da grade. Sem `onMarcarEm`, a
         // `AgendaInterativa` não monta a interação, e a grade volta a ser o que

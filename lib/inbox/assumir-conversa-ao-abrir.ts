@@ -62,6 +62,24 @@ interface ConversaRelida {
   assigned_to_user_name?: string | null;
 }
 
+function avisarDeQuemE(conversa: ConversaRelida | null, t: (texto: string) => string) {
+  toast.info(
+    `${t("A conversa neste número está com")} ${conversa?.assigned_to_user_name ?? t("outro atendente")}.`,
+  );
+}
+
+/**
+ * Quem não recebe atendimento vai mandar a primeira mensagem: a IA para, como pararia no claim que ele não pede.
+ * Falhar não segura a mensagem: resta a janela curta que todo envio abre.
+ */
+export async function pausarIaAntesDeFalar(conversationId: string): Promise<void> {
+  try {
+    await apiClient.post(`/api/v1/conversations/${conversationId}/pause-ai`, {});
+  } catch (err) {
+    showApiError(err);
+  }
+}
+
 /**
  * Assume a conversa recém-aberta SE ela estiver livre. Devolve `true` quando o
  * dono é (ou passou a ser) quem chamou, ou quando quem chamou não recebe
@@ -71,8 +89,18 @@ export async function assumirConversaAoAbrir(
   conversationId: string,
   { userId, t, recebeAtendimento }: ContextoDoClaim,
 ): Promise<boolean> {
-  // Pedir o claim seria um erro garantido, e o `false` seguraria a primeira mensagem.
-  if (recebeAtendimento === false) return true;
+  // Pedir o claim seria um erro garantido, e o `false` seguraria a primeira mensagem. Abrir não cala a IA: quem a
+  // cala é a primeira mensagem (`pausarIaAntesDeFalar`). Conversa de colega continua protegida, como no 409.
+  if (recebeAtendimento === false) {
+    try {
+      const { data } = await apiClient.get<{ data: ConversaRelida }>(`/api/v1/conversations/${conversationId}`);
+      if (!data.assigned_to_user_id || data.assigned_to_user_id === userId) return true;
+      avisarDeQuemE(data, t);
+    } catch (err) {
+      showApiError(err);
+    }
+    return false;
+  }
   try {
     await apiClient.post(`/api/v1/conversations/${conversationId}/claim`, {
       expected_assignee: null,
@@ -92,11 +120,7 @@ export async function assumirConversaAoAbrir(
       .catch(() => null);
     const assumiu = conversa?.assigned_to_user_id === userId;
     if (!assumiu) {
-      toast.info(
-        `${t("A conversa neste número está com")} ${
-          conversa?.assigned_to_user_name ?? t("outro atendente")
-        }.`,
-      );
+      avisarDeQuemE(conversa, t);
     }
     return assumiu;
   }

@@ -58,6 +58,13 @@ function banco(tabelas: Record<string, Linha[]>, rpc: (nome: string, args: Linha
       update: (p: Linha) => ((patch = p), q),
       eq: (c: string, v: unknown) => (filtros.push((l) => l[c] === v), q),
       is: (c: string, v: unknown) => (filtros.push((l) => (l[c] ?? null) === v), q),
+      // O único `or` destes caminhos: "ainda não calada sem prazo".
+      or: (e: string) => {
+        if (e !== "bot_silenced_until.is.null,bot_silenced_until.lt.infinity") throw new Error(`or desconhecido: ${e}`);
+        filtros.push((l) => l.bot_silenced_until !== "infinity");
+        return q;
+      },
+      insert: (l: Linha) => ((tabelas[tabela] ??= []).push(l), q),
       in: (c: string, vs: unknown[]) => (filtros.push((l) => vs.includes(l[c])), q),
       maybeSingle: async () => ({ data: linhas()[0] ?? null, error: null }),
       single: async () => ({ data: linhas()[0] ?? null, error: null }),
@@ -165,7 +172,15 @@ describe("a rota que liga e desliga", () => {
         { id: "c1", organization_id: ORG, archived_at: null, display_name: "Vendas", provider: "waha" },
         { id: "c2", organization_id: ORG, archived_at: null, display_name: "Livre", provider: "waha" },
       ],
-      channel_routing_policies: [{ id: "p1", organization_id: ORG, channel_session_id: "c1" }],
+      calendar_event_types: [
+        { id: "t1", organization_id: ORG, name: "Consulta", is_active: true, service_enabled: false, default_owner_user_id: ANA },
+        { id: "t2", organization_id: ORG, name: "Corte", is_active: true, service_enabled: true, default_owner_user_id: null },
+        { id: "t3", organization_id: ORG, name: "De outro", is_active: true, service_enabled: false, default_owner_user_id: FILIPE },
+        { id: "t4", organization_id: ORG, name: "Inativo", is_active: false, service_enabled: false, default_owner_user_id: ANA },
+        { id: "t5", organization_id: OUTRA, name: "Alheio", is_active: true, service_enabled: false, default_owner_user_id: ANA },
+      ],
+      calendar_service_professionals: [{ organization_id: ORG, event_type_id: "t2", user_id: ANA }],
+      channel_routing_policies: [{ id: "p1", organization_id: ORG, channel_session_id: "c1", default_assignee_user_id: ANA }],
       channel_routing_responsibles: [
         { organization_id: ORG, policy_id: "p1", user_id: ANA },
         { organization_id: ORG, policy_id: "p1", user_id: FILIPE },
@@ -180,6 +195,8 @@ describe("a rota que liga e desliga", () => {
       negocios_abertos: 2,
       ultima_pessoa: true,
       canais_sem_ninguem: ["Vendas"],
+      canais_de_destino: ["Vendas"],
+      tipos_de_agenda: ["Consulta", "Corte"],
     });
   });
 });
@@ -196,17 +213,40 @@ describe("responder e assumir", () => {
       requestId: "r",
     } as never);
 
-  it("quem não recebe responde: a recusa do banco não vira erro, nem registro de que assumiu", async () => {
-    const erroNoConsole = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { cliente, chamadas } = banco(
-      { organizations: [{ id: ORG, settings: { crm: { conversa_fica_com_quem_atendeu: true }, conversa_fica_com_quem_atendeu: true } }] },
-      () => ({ data: null, error: RECUSA }),
-    );
+  const cenario = (fica: boolean, conversa: Linha = {}) => {
+    const linha: Linha = {
+      id: CONVERSA, organization_id: ORG, contact_id: "c", assigned_to_user_id: null, bot_silenced_until: "2026-12-30T12:05:00Z", ...conversa,
+    };
+    const tabelas: Record<string, Linha[]> = {
+      organizations: [{ id: ORG, settings: { routing: { conversation_stays_with_attendant: fica } } }],
+      conversations: [linha, { ...linha, id: "outra" }],
+    };
+    return { linha, tabelas, ...banco(tabelas, () => ({ data: null, error: RECUSA })) };
+  };
+
+  it("quem não recebe responde onde responder assumiria: a IA para sem prazo, a conversa segue sem dono e fica registrado", async () => {
+    const { cliente, linha, tabelas, chamadas } = cenario(true);
     await expect(envio(cliente)).resolves.toBeUndefined();
-    expect(chamadas.filter((c) => c.nome !== "fn_conversation_assign")).toEqual([]);
+    expect(chamadas.map((c) => c.nome)).toContain("fn_conversation_assign");
+    expect(linha).toMatchObject({ bot_silenced_until: "infinity", assigned_to_user_id: null });
+    expect(linha.bot_paused_at).toBeTruthy();
+    expect(tabelas.conversations![1]!.bot_silenced_until).not.toBe("infinity");
+    expect(vi.mocked(audit).mock.calls.map((c) => c[0].action)).toEqual(["conversation.ai_paused"]);
+
+    // A segunda resposta encontra a conversa já calada: não registra outra pausa.
+    await envio(cliente);
+    expect(audit).toHaveBeenCalledTimes(1);
+  });
+
+  it("onde responder não assume, só vale a janela curta; e quem assumiu no meio não é calado", async () => {
+    const desligado = cenario(false);
+    await envio(desligado.cliente);
+    expect(desligado.linha.bot_silenced_until).toBe("2026-12-30T12:05:00Z");
+
+    const comDono = cenario(true, { assigned_to_user_id: ANA });
+    await envio(comDono.cliente);
+    expect(comDono.linha).toMatchObject({ assigned_to_user_id: ANA, bot_silenced_until: "2026-12-30T12:05:00Z" });
     expect(audit).not.toHaveBeenCalled();
-    expect(erroNoConsole).not.toHaveBeenCalled();
-    erroNoConsole.mockRestore();
   });
 
   it("transferir para quem não recebe é 422 com frase, não 500; outra falha do banco continua 500", async () => {

@@ -103,8 +103,17 @@ describe("Tipos de agendamento — onda 7", () => {
     expect(screen.getAllByText("1 h").length).toBe(2);
     expect(screen.getByText("20 min")).toBeTruthy();
     expect(screen.getAllByText("Dra. Helena Rocha").length).toBe(2);
-    expect(screen.getByText("Sem responsável")).toBeTruthy();
+    expect(screen.getByText("Sem responsável, escolha um")).toBeTruthy();
     expect(document.querySelector('[data-rd-faixa="lista"]')).toBeTruthy();
+  });
+
+  it.each([true, false])("redesign=%s: responsável que não recebe atendimento conta como sem responsável", (ligado) => {
+    montar(ligado, { pessoas: [{ id: "u1", papel: "admin", nome: "Dra. Helena Rocha", recebeAtendimento: false }] });
+    if (ligado) expect(screen.getAllByText("Sem responsável, escolha um")).toHaveLength(3);
+    else {
+      expect(screen.getByTestId(`sem-dono-${base.id}`).textContent).toContain("sem responsável, escolha um");
+      expect(screen.getAllByTestId(/^sem-dono-/)).toHaveLength(3);
+    }
   });
 
   it("ligado: a pílula Inativo e a busca filtram, e o contador acompanha", () => {

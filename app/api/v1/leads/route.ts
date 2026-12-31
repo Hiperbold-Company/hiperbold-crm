@@ -27,7 +27,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { logger } from "@/lib/logger";
 
 import { createLeadHandler } from "./_handler";
-import { naoRecebeAtendimento } from "@/lib/team/recebe-atendimento";
+import { EU_NAO_RECEBO_NEGOCIO, naoRecebeAtendimento } from "@/lib/team/recebe-atendimento";
 
 export const dynamic = "force-dynamic";
 
@@ -79,8 +79,8 @@ export async function POST(req: NextRequest): Promise<Response> {
     authz.via === "session" &&
     authz.actor.type === "user" &&
     authz.actor.role === "agent" &&
-    input.owner_user_id === undefined &&
-    input.owner_agent_id === undefined
+    input.owner_user_id == null &&
+    input.owner_agent_id == null
   ) {
     // Um client só para as duas leituras do modo/carteira (service-role: RLS
     // não segura nada aqui, então `organization_id` junto em todo `.eq`).
@@ -106,7 +106,10 @@ export async function POST(req: NextRequest): Promise<Response> {
     // de recursos — três cópias da MESMA pergunta. Agora ela é um predicado só
     // (`somenteOProprio`), e a #3479 é o que acontece quando uma das cópias fica
     // para trás: no negócio o criador vira responsável, na conversa não.
-    if (somenteOProprio(modo)) {
+    const naoRecebe = somenteOProprio(modo) && (await naoRecebeAtendimento(admin, authz.organizationId, authz.actor.id));
+    // `null` explícito continua sendo pedido de criar sem dono, que a visibilidade recusa (403).
+    const semMencionarDono = input.owner_user_id === undefined && input.owner_agent_id === undefined;
+    if (somenteOProprio(modo) && (semMencionarDono || naoRecebe)) {
       // ─── CARTEIRA DE OUTRO VENDEDOR (issue #2591, regra 4) ─────────────────
       //
       // O padrão do #2547 acima dá o negócio a quem o criou — mas isso só é
@@ -130,10 +133,11 @@ export async function POST(req: NextRequest): Promise<Response> {
           requestId,
         });
       }
-      // Quem não recebe atendimento cria o negócio sem responsável (migration 1322).
-      if (!(await naoRecebeAtendimento(admin, authz.organizationId, authz.actor.id))) {
-        input = { ...input, owner_user_id: authz.actor.id };
+      // Quem não recebe atendimento não vira o dono, e sem dono ele não enxergaria o negócio (migration 1322).
+      if (naoRecebe) {
+        return fail("validation_failed", traduzir(EU_NAO_RECEBO_NEGOCIO, authz.idioma ?? "pt-BR"), 422, { requestId });
       }
+      input = { ...input, owner_user_id: authz.actor.id };
     }
   }
 
@@ -157,6 +161,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       })
     : null;
 
+  const avisos: string[] = negocioExistente ? [AVISO_NEGOCIO_ABERTO_EXISTENTE] : [];
   try {
     const lead = await createLeadHandler(
       supabase,
@@ -165,6 +170,7 @@ export async function POST(req: NextRequest): Promise<Response> {
         actor: authz.actor,
         requestId,
         idioma: authz.idioma,
+        avisos,
       },
       {
         ...(input as CreateLeadInput),
@@ -186,11 +192,11 @@ export async function POST(req: NextRequest): Promise<Response> {
       status: 201,
       // `meta` só quando há aviso: uma resposta sem `meta` continua sem
       // `meta`, e o que muda é acrescentar, nunca esconder.
-      ...(negocioExistente
+      ...(avisos.length > 0
         ? {
             meta: {
-              avisos: [AVISO_NEGOCIO_ABERTO_EXISTENTE],
-              negocio_aberto_existente: negocioExistente,
+              avisos,
+              ...(negocioExistente ? { negocio_aberto_existente: negocioExistente } : {}),
             },
           }
         : {}),

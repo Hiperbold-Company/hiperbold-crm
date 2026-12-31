@@ -35,6 +35,11 @@ const DESFAZER = readFileSync("hiperbold/desfazer/desfazer-1322.sql", "utf8")
   .replace(/^begin;$/m, "")
   .replace(/^commit;$/m, "");
 
+/** O bloco ANTIGO do baseline que adota tipo sem dono, tirado do arquivo que o cliente aplica. */
+const BASELINE = readFileSync("supabase/baseline.sql", "utf8");
+const inicioDaAdocao = BASELINE.indexOf("update public.calendar_event_types t\n   set default_owner_user_id");
+const ADOCAO = BASELINE.slice(inicioDaAdocao, BASELINE.indexOf(";", BASELINE.indexOf("and exists", inicioDaAdocao)) + 1);
+
 const SEMENTE = `
   begin;
   insert into auth.users(id,email) values ('${ADM}','adm-1322@invariant.test'),('${ATE}','ate-1322@invariant.test');
@@ -79,6 +84,22 @@ function erro(corpo: string): string {
 }
 
 describe("quem recebe atendimento: a marca", () => {
+  it("desfazer tira tudo o que a migration pôs, e reaplicar devolve o mesmo banco", () => {
+    // A impressão digital é o texto de cada função que a migration define, mais a coluna e os gatilhos dela.
+    const nomes = [...new Set([...MIGRATION.matchAll(/create or replace function public\.(\w+)/gi)].map((m) => `'${m[1]}'`))].join(",");
+    const foto = (rotulo: string) => `
+      select 'SONDA|${rotulo}|' || string_agg(p.oid::regprocedure::text || ' ' || md5(pg_get_functiondef(p.oid)) || ' ' || coalesce(p.proacl::text,'') , ' ; ' order by p.oid::regprocedure::text)
+        from pg_proc p where p.pronamespace='public'::regnamespace and p.proname in (${nomes});
+      select 'SONDA|${rotulo}|coluna=' || (select count(*) from information_schema.columns where table_schema='public' and column_name='recebe_atendimento')
+        || '|gatilhos=' || (select count(*) from pg_trigger where tgname in ('trg_routing_recebe_atendimento','trg_user_orgs_recebe_atendimento'))
+        || '|citam=' || (select count(*) from pg_proc p where p.pronamespace='public'::regnamespace and p.prosrc ~ 'recebe_atendimento|fn_pode_receber_atendimento');`;
+    const l = prova(`${foto("a")} ${DESFAZER} ${foto("d")} ${MIGRATION} ${foto("b")}`);
+    const de = (r: string) => l.filter((x) => x.startsWith(`${r}|`)).map((x) => x.slice(2));
+    expect(de("b")).toEqual(de("a"));
+    expect(de("d")[0]).not.toBe(de("a")[0]);
+    expect(de("d")[1]).toBe("coluna=0|gatilhos=0|citam=0");
+  });
+
   it("o backfill desliga só a agência, e reaplicar não desfaz quem religou à mão", () => {
     const l = prova(`
       ${DESFAZER}
@@ -147,6 +168,38 @@ describe("quem recebe atendimento: conversa", () => {
       ${assume(ATE)}
       select 'SONDA|' || (assigned_to_user_id='${ATE}') from public.conversations where id='${CONVERSA}';`);
     expect(l).toEqual(["true", "true"]);
+  });
+
+  it("reatribuir a ela o que já é dela não falha por causa da conversa do outro número, que fica onde está", () => {
+    const CANAL2 = "a1322000-0000-4000-8000-0000000000d2";
+    const CONVERSA2 = "a1322000-0000-4000-8000-0000000000b2";
+    const corpo = (desliga: string) => `
+      insert into public.channel_sessions(id,organization_id,waha_session_name,status,webhook_secret_encrypted)
+        values ('${CANAL2}','${ORG}','inv2-1322','WORKING','x'::bytea);
+      insert into public.conversations(id,organization_id,contact_id,channel_session_id,status,bot_silenced_until)
+        values ('${CONVERSA2}','${ORG}','${CONTATO}','${CANAL2}','open','infinity');
+      ${assume(ADM)}
+      ${COMO(ADM)}
+      select public.fn_set_channel_routing('${ORG}','${CANAL}',array['${ATE}']::uuid[],false,null,null);
+      select public.fn_set_channel_routing('${ORG}','${CANAL2}',array['${ADM}']::uuid[],false,null,null);
+      reset role;
+      ${desliga} ${assume(ADM)}
+      select 'SONDA|' || string_agg(coalesce(assigned_to_user_id::text,'fila'), '|' order by id)
+        from public.conversations where organization_id='${ORG}';`;
+    expect(prova(corpo(""))).toEqual([`${ADM}|${ADM}`]);
+    expect(prova(corpo(DESLIGA))).toEqual([`${ADM}|fila`]);
+  });
+
+  it("respondeu sem assumir: a conversa sem dono e calada fica na fila, e a equipe a enxerga", () => {
+    const l = prova(`${DESLIGA}
+      ${COMO(ADM)}
+      update public.conversations set bot_silenced_until='infinity', last_handoff_reason='Automático pausado pelo atendente',
+        bot_paused_at=now() where id='${CONVERSA}' and assigned_to_user_id is null;
+      reset role;
+      ${COMO(ATE)}
+      select 'SONDA|' || public.comando_da_conversa(c) || '|' || coalesce(c.assigned_to_user_id::text,'sem dono')
+        from public.conversations c where c.id='${CONVERSA}';`);
+    expect(l).toEqual(["aguardando|sem dono"]);
   });
 
   it("a distribuição automática passa para o próximo, sem erro", () => {
@@ -265,6 +318,47 @@ describe("quem recebe atendimento: conexão, canal e agenda", () => {
       insert into public.user_organizations(user_id,organization_id,role,accepted_at) values ('${ATE}','${ORG2}','admin',now());
       select 'SONDA|cliente=' || (default_owner_user_id='${ATE}') from public.calendar_event_types where id='${TIPO}';`);
     expect(l).toEqual(["calendly=sem", "padrao=true", "agencia=sem", "cliente=true"]);
+  });
+
+  it("tipo sem responsável: o bloco antigo do baseline adota só para quem recebe e não troca quem já está", () => {
+    expect(ADOCAO).toContain("membro_da_agencia");
+    const TIPO2 = "a1322000-0000-4000-8000-0000000000b8";
+    const zera = `update public.calendar_event_types set default_owner_user_id=null where id='${TIPO}';`;
+    const dono = (r: string) =>
+      `select 'SONDA|${r}=' || coalesce(default_owner_user_id::text,'sem') from public.calendar_event_types where id='${TIPO}';`;
+    const l = prova(`
+      update public.user_organizations set created_at=now()-interval '1 day' where user_id='${ADM}' and organization_id='${ORG}';
+      insert into public.calendar_event_types(id,organization_id,name,slug,duration_minutes,default_owner_user_id) values
+        ('${TIPO}','${ORG}','Visita','visita-1322',30,null),('${TIPO2}','${ORG}','Antigo','antigo-1322',30,'${ADM}');
+      ${zera} ${ADOCAO} ${dono("todos recebem")}
+      ${DESLIGA} ${zera} ${ADOCAO} ${dono("adm desligado")}
+      select 'SONDA|já tinha=' || default_owner_user_id from public.calendar_event_types where id='${TIPO2}';
+      update public.user_organizations set recebe_atendimento=false where organization_id='${ORG}';
+      ${zera} ${ADOCAO} ${dono("ninguém recebe")}
+      ${DESFAZER}
+      update public.user_organizations set membro_da_agencia=true where user_id='${ADM}' and organization_id='${ORG}';
+      ${zera} ${ADOCAO} ${dono("antes da coluna")}`);
+    expect(l).toEqual([
+      `todos recebem=${ADM}`,
+      `adm desligado=${ATE}`,
+      `já tinha=${ADM}`,
+      "ninguém recebe=sem",
+      `antes da coluna=${ATE}`,
+    ]);
+  });
+
+  it("serviço da agenda: profissional desligado não entra, e quem já estava continua ao salvar", () => {
+    const configura = (pessoas: string[]) => `
+      select public.fn_calendar_service_configure('${ORG}','{"type":"user","id":"${ADM}"}'::jsonb, jsonb_build_object(
+        'event_type_id','${TIPO}','expected_revision',(select service_revision from public.calendar_event_types where id='${TIPO}'),
+        'service_enabled',true,'is_active',true,'booking_mode','individual','service_timezone','America/Sao_Paulo',
+        'service_publication_mode','none','professionals','${JSON.stringify(pessoas)}'::jsonb,'resources','[]'::jsonb,'calendar_sources','[]'::jsonb,
+        'schedule','[{"weekday":2,"timing_kind":"fixed","start_minute":840,"capacity_rule":"inherit"}]'::jsonb));`;
+    const tipo = `insert into public.calendar_event_types(id,organization_id,name,slug,duration_minutes) values ('${TIPO}','${ORG}','Serviço','servico-1322',30);`;
+    expect(erro(`${tipo} ${DESLIGA} ${configura([ATE, ADM])}`)).toContain("service_professional_unavailable");
+    const l = prova(`${tipo} ${configura([ADM])} ${DESLIGA} ${configura([ADM, ATE])}
+      select 'SONDA|' || string_agg(user_id::text,',' order by position) from public.calendar_service_professionals where event_type_id='${TIPO}';`);
+    expect(l).toEqual([`${ADM},${ATE}`]);
   });
 
   it("serviço da agenda: sem vaga nova para ela, mas o compromisso antigo pode ser remarcado", () => {

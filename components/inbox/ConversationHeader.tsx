@@ -286,9 +286,11 @@ export function ConversationHeader({
    * distribui sem calar, de propósito, senão uma org em round_robin ficaria sem
    * automático nenhum.
    */
-  // Sem o "Assumir" (quem não recebe atendimento), pausar é o único jeito de calar o automático.
-  const podePausar =
-    automaticoAtivo && !encerrada && (conversation.assigned_to_user_id !== null || !recebeAtendimento);
+  // Sem o "Assumir" (quem não recebe atendimento), pausar é o único jeito de calar o automático, e vale também
+  // durante o silêncio com prazo: ele volta sozinho em minutos.
+  const podePausar = recebeAtendimento
+    ? automaticoAtivo && !encerrada && conversation.assigned_to_user_id !== null
+    : !encerrada && (automaticoAtivo || motivo === "resposta_humana_recente");
 
   if (user.support?.access_mode === "support_readonly") return <header className="flex items-center justify-between border-b p-4">
     <strong>{displayName}</strong><span className="text-sm text-muted-foreground">{STATUS_LABEL[status] ?? status} · {t("Somente leitura")}</span>
@@ -541,9 +543,8 @@ export function ConversationHeader({
                 variant="outline"
                 disabled={pausar.isPending}
                 data-testid="pausar-o-automatico"
-                // `podePausar` já exige dono != null, então este botão NUNCA aparece
-                // sem dono — prometer "você assume" aqui seria prometer o que a rota
-                // não faz: com dono, ela só cala, nunca rouba a conversa de quem a tem.
+                // Aparece com dono, ou para quem não recebe atendimento: nos dois casos a
+                // rota só cala. Prometer "você assume" aqui seria prometer o que ela não faz.
                 title={t("O atendimento automático para nesta conversa. O dono não muda.")}
                 onClick={() => pausar.mutate({ conversation_id: conversation.id })}
               >
@@ -880,9 +881,8 @@ export function ConversationHeader({
                 variant="outline"
                 disabled={pausar.isPending}
                 data-testid="pausar-o-automatico"
-                // `podePausar` já exige dono != null, então este botão NUNCA aparece
-                // sem dono — prometer "você assume" aqui seria prometer o que a rota
-                // não faz: com dono, ela só cala, nunca rouba a conversa de quem a tem.
+                // Aparece com dono, ou para quem não recebe atendimento: nos dois casos a
+                // rota só cala. Prometer "você assume" aqui seria prometer o que ela não faz.
                 title={t("O atendimento automático para nesta conversa. O dono não muda.")}
                 onClick={() => pausar.mutate({ conversation_id: conversation.id })}
               >

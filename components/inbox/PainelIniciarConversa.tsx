@@ -66,7 +66,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api/client";
 import { normalizePhoneBR, phoneForDisplay, samePhone } from "@/lib/channels/phone-variants";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
-import { assumirConversaAoAbrir } from "@/lib/inbox/assumir-conversa-ao-abrir";
+import { assumirConversaAoAbrir, pausarIaAntesDeFalar } from "@/lib/inbox/assumir-conversa-ao-abrir";
 import { ChatCircle, Plus, UserCircle, Users } from "@/lib/ui/icons";
 import { useAuth, usePermission } from "@/hooks/auth/AuthProvider";
 import { useContactList } from "@/hooks/contacts/useContactList";
@@ -323,6 +323,7 @@ export function IniciarConversaDialog({
 
       const texto = primeiraMensagem.current.trim();
       if (texto && assumiu) {
+        if (activeOrg?.recebe_atendimento === false) await pausarIaAntesDeFalar(conversationId);
         try {
           await apiClient.post("/api/v1/messages", { conversation_id: conversationId, body: texto });
         } catch {
