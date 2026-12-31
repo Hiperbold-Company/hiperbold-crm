@@ -28,7 +28,11 @@ vi.mock("@/lib/permissoes/servidor", () => ({
   })),
 }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
-vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn(() => ({})) }));
+vi.mock("@/lib/supabase/admin", () => {
+  // Só o modo de visibilidade da empresa é lido por aqui: o padrão, sem a regra do "Só os seus".
+  const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: { settings: {} }, error: null }) };
+  return { createAdminClient: vi.fn(() => ({ from: () => q })) };
+});
 vi.mock("@/app/api/v1/leads/_handler", () => ({ createLeadHandler: vi.fn(async () => ({ id: "lead" })) }));
 
 type Linha = Record<string, unknown>;

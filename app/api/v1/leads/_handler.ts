@@ -79,6 +79,7 @@ import {
   validaCamposExigidos,
 } from "@/lib/leads/campos-exigidos";
 import { ORIGEM_DA_PLANILHA } from "@/lib/leads/planilha";
+import { criadorNoModoOwn } from "@/lib/leads/dono-no-modo-own";
 import { viaDoNascimento } from "@/lib/leads/origem-da-tela";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
 import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
@@ -2736,6 +2737,8 @@ export async function retomarLeadHandler(
   ctx: HandlerCtx,
   leadId: string,
   input: RetomarLeadInput = {},
+  /** Só a rota com SESSÃO manda o papel: no "Só os seus", o atendente que retoma vira o dono. */
+  interno: { papelDaSessao?: string } = {},
 ): Promise<Record<string, unknown>> {
   const idioma = ctx.idioma ?? "pt-BR";
 
@@ -2930,6 +2933,18 @@ export async function retomarLeadHandler(
       ? { dono_herdado: true }
       : {}),
   };
+
+  // Sem dono copiado, a linha chegaria sem dono à RLS do modo "Só os seus" e o atendente levaria 403.
+  if (interno.papelDaSessao && ctx.actor.type === "user" && !payload.owner_user_id && !payload.owner_agent_id) {
+    const criador = await criadorNoModoOwn(createAdminClient(), {
+      organizationId: ctx.organization_id,
+      userId: ctx.actor.id,
+      papel: interno.papelDaSessao,
+      requestId: ctx.requestId,
+      idioma,
+    });
+    if (criador) payload.owner_user_id = await criador.donoPara(payload.contact_id);
+  }
 
   // A RÉGUA DE CAMPOS OBRIGATÓRIOS (issue #1536): a retomada ENTRA numa etapa,
   // e a etapa exigente vale para ela como vale para o arrasto. Só conta o que o

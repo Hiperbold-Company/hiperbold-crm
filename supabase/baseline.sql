@@ -133040,6 +133040,7 @@ notify pgrst, 'reload schema';
 -- Redefine função: fica ANTES da VARREDURA anon, e depois do bloco da 1322, de onde o corpo parte.
 -- Mesmo corpo da migration.
 
+-- A guarda e a função num comando só: sem a 1322 nada muda, mesmo com o psql seguindo depois do erro.
 do $hb_1326$
 begin
   if to_regprocedure('public.fn_pode_receber_atendimento(uuid,uuid)') is null
@@ -133051,8 +133052,6 @@ begin
   then
     raise exception 'A migration 1326 depende da 1322 (recebe_atendimento): aplique a 1322 antes.';
   end if;
-end
-$hb_1326$;
 
 create or replace function public.fn_crm_lead_nasce_na_carteira()
 returns trigger
@@ -133111,6 +133110,8 @@ begin
 end;
 $$;
 revoke execute on function public.fn_crm_lead_nasce_na_carteira() from public, anon, authenticated;
+end
+$hb_1326$;
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --

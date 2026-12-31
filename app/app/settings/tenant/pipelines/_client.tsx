@@ -44,6 +44,7 @@ import {
   OPERADORES_DE_MOSTRA,
   type OperadorDeMostra,
 } from "@/lib/schemas/mostrar-quando";
+import { somenteOProprio, type VisibilityMode } from "@/lib/auth/types";
 import { irAoDesafioDeMfa } from "@/lib/auth/ir-ao-desafio-de-mfa";
 import { CaretDown } from "@/lib/ui/icons";
 import { entradaDoInboxDeclarada } from "@/lib/leads/entrada-do-inbox";
@@ -271,6 +272,7 @@ export function PipelinesClient({
   bloqueioPorFunil,
   comandaDisponivel = false,
   donoAoMover = false,
+  visibilidade = "own_and_unassigned",
 }: {
   pipelines: PipelineRow[];
   /**
@@ -293,6 +295,8 @@ export function PipelinesClient({
   comandaDisponivel?: boolean;
   /** A empresa ligou "quem move um lead sem responsável assume"? Decide a ajuda da opção sem responsável. */
   donoAoMover?: boolean;
+  /** O que o atendente enxerga (`visibility_mode`): decide a ajuda e o alerta da mesma opção. */
+  visibilidade?: VisibilityMode;
 }) {
   const t = useT();
   const redesign = useRedesign();
@@ -324,6 +328,7 @@ export function PipelinesClient({
       podeEditarConfig={podeEditarConfig}
       comandaDisponivel={comandaDisponivel}
       donoAoMover={donoAoMover}
+      visibilidade={visibilidade}
       bloqueio={bloqueioPorFunil?.[p.id]}
       ehFunilPadrao={p.id === (pipelines.find((x) => x.is_default) ?? pipelines[0])?.id}
     />
@@ -379,6 +384,7 @@ function CardDoFunil({
   podeEditarConfig,
   comandaDisponivel,
   donoAoMover,
+  visibilidade,
   ehFunilPadrao,
   bloqueio,
 }: {
@@ -387,6 +393,7 @@ function CardDoFunil({
   podeEditarConfig: boolean;
   comandaDisponivel: boolean;
   donoAoMover: boolean;
+  visibilidade: VisibilityMode;
   ehFunilPadrao: boolean;
   /** Fase F3, tarefa 9: o `BloqueioDoBotao` de "etapas_por_funil" deste funil. */
   bloqueio?: BloqueioDoBotao;
@@ -417,6 +424,7 @@ function CardDoFunil({
             etapas={etapas}
             comandaDisponivel={comandaDisponivel}
             donoAoMover={donoAoMover}
+            visibilidade={visibilidade}
             ehFunilPadrao={ehFunilPadrao}
           />
         )}
@@ -474,6 +482,7 @@ function CardDoFunil({
                 etapas={etapas}
                 comandaDisponivel={comandaDisponivel}
                 donoAoMover={donoAoMover}
+                visibilidade={visibilidade}
                 ehFunilPadrao={ehFunilPadrao}
               />
             </div>
@@ -735,12 +744,14 @@ function PipelineEditor({
   etapas,
   comandaDisponivel,
   donoAoMover,
+  visibilidade,
   ehFunilPadrao: _ehFunilPadrao,
 }: {
   pipeline: PipelineRow;
   etapas: EtapaDoFunil[];
   comandaDisponivel: boolean;
   donoAoMover: boolean;
+  visibilidade: VisibilityMode;
   /**
    * A ficha do contato lê as definições SÓ do funil padrão — a mesma régua de
    * `/api/v1/pipelines/default`: `is_default`, senão o primeiro não arquivado por
@@ -770,6 +781,7 @@ function PipelineEditor({
   const [semResponsavel, setSemResponsavel] = useState(
     (pipeline.settings as { nasce_sem_responsavel?: unknown } | null)?.nasce_sem_responsavel === true,
   );
+  const soOProprio = somenteOProprio(visibilidade);
   const [retomaComoNovo, setRetomaComoNovo] = useState(
     modoDeReabertura(pipeline.settings) === "novo_negocio",
   );
@@ -1008,24 +1020,47 @@ function PipelineEditor({
         <p className="text-xs text-muted-foreground">
           {t(
             "Mesmo que o cliente já tenha um responsável, o negócio novo deste funil entra sem responsável. O responsável do cliente não muda.",
-          )}{" "}
-          {donoAoMover ? (
-            t("Quem mudar o negócio de etapa vira o responsável.")
-          ) : (
+          )}
+          {/* No "Só os seus" quem move não enxerga o negócio sem dono: prometer que assume seria falso. */}
+          {!soOProprio && (
             <>
-              {t(
-                "Para quem mover o negócio virar o responsável, ligue «Quem move um lead sem responsável passa a ser o responsável» em",
-              )}{" "}
-              <Link
-                href="/app/settings/atendimento"
-                className="font-medium text-foreground underline underline-offset-2"
-              >
-                {t("Configurações › Distribuição de atendimento")}
-              </Link>
-              .
+              {" "}
+              {donoAoMover ? (
+                t("Quem mudar o negócio de etapa vira o responsável.")
+              ) : (
+                <>
+                  {t(
+                    "Para quem mover o negócio virar o responsável, ligue «Quem move um lead sem responsável passa a ser o responsável» em",
+                  )}{" "}
+                  <Link
+                    href="/app/settings/atendimento"
+                    className="font-medium text-foreground underline underline-offset-2"
+                  >
+                    {t("Configurações › Distribuição de atendimento")}
+                  </Link>
+                  .
+                </>
+              )}
             </>
           )}
         </p>
+        <p className="text-xs text-text-subtle">
+          {visibilidade === "own_and_unassigned" && (
+            <>{t("Até alguém assumir, todos os atendentes veem o negócio.")} </>
+          )}
+          {t("Sem responsável, avisos e tarefas para ele não têm destinatário: escolha pessoas.")}{" "}
+          {t("Negócio clonado para este funil mantém o responsável da origem.")}
+        </p>
+        {semResponsavel && soOProprio && (
+          <p
+            data-testid="aviso-sem-responsavel-so-os-seus"
+            className="rounded-md border border-warning/30 bg-warning-bg p-3 text-xs"
+          >
+            {t(
+              "Na visibilidade «Só os seus», negócio sem responsável só aparece para gerentes e administradores: nenhum atendente consegue assumir.",
+            )}
+          </p>
+        )}
       </div>
 
       {/* ─── A ENTRADA DAS CONVERSAS DO INBOX (#3011) ─────────────────────

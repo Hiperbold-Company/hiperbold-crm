@@ -3,6 +3,18 @@
 -- Se também for desfazer a 1322, rode este ANTES do desfazer-1322.sql.
 begin;
 
+do $hb_1326$
+begin
+  if to_regprocedure('public.fn_pode_receber_atendimento(uuid,uuid)') is null
+     or not exists (
+       select 1 from information_schema.columns
+        where table_schema = 'public' and table_name = 'user_organizations'
+          and column_name = 'recebe_atendimento'
+     )
+  then
+    raise exception 'A função que volta depende da 1322 (recebe_atendimento): rode este arquivo antes do desfazer-1322.sql.';
+  end if;
+
 create or replace function public.fn_crm_lead_nasce_na_carteira()
 returns trigger
 language plpgsql
@@ -49,5 +61,7 @@ begin
 end;
 $$;
 revoke execute on function public.fn_crm_lead_nasce_na_carteira() from public, anon, authenticated;
+end
+$hb_1326$;
 
 commit;

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
-import { ROLE_RANK } from "@/lib/auth/types";
+import { ROLE_RANK, type VisibilityMode } from "@/lib/auth/types";
 import {
   bloqueioDoBotao,
   estadoDoBloqueio,
@@ -86,7 +86,10 @@ export default async function PipelinesSettingsPage() {
   const { data: empresa } = podeEditarConfig
     ? await createAdminClient().from("organizations").select("settings").eq("id", activeOrg.orgId).maybeSingle()
     : { data: null };
-  const donoAoMover = donoAoMoverLigado((empresa as { settings?: unknown } | null)?.settings);
+  const ajustesDaEmpresa = (empresa as { settings?: Record<string, unknown> | null } | null)?.settings;
+  const donoAoMover = donoAoMoverLigado(ajustesDaEmpresa);
+  // Ausente é o padrão do banco: o atendente vê os seus e os sem responsável.
+  const visibilidade = (ajustesDaEmpresa?.visibility_mode as VisibilityMode | undefined) ?? "own_and_unassigned";
 
   // Fase F3, tarefa 9: "etapas_por_funil" é o único item POR FUNIL da matriz
   // (ver o comentário de `estado-do-bloqueio.ts`) — só entram os funis que
@@ -125,6 +128,7 @@ export default async function PipelinesSettingsPage() {
       bloqueioPorFunil={bloqueioPorFunil}
       comandaDisponivel={comandaDisponivel}
       donoAoMover={donoAoMover}
+      visibilidade={visibilidade}
     />
   );
 

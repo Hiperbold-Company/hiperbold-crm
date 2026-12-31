@@ -85,6 +85,11 @@ function adminStub(opts: { modo?: string | null; bloqueioAPartirDe?: string | nu
           }),
         };
       }
+      // Visibilidade padrão: a regra do "Só os seus" é provada com RLS em
+      // tests/invariants/atendente-retoma-e-importa-no-modo-own.test.ts.
+      if (tabela === "organizations") {
+        return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { settings: {} }, error: null }) }) }) };
+      }
       throw new Error(`tabela inesperada no dublê admin: ${tabela}`);
     },
   };

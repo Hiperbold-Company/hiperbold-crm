@@ -335,12 +335,23 @@ describe("negócio novo entra sem responsável (1326)", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Salvar vocabulário e campos" })[0]!);
   const gravado = () => vi.mocked(updatePipelineConfig).mock.calls.at(-1)![1].nasce_sem_responsavel;
   /** No redesign a opção mora em «Mais opções do funil»; no desenho antigo, no editor do funil. */
-  const abrir = (funil: PipelineRow, redesign: boolean, donoAoMover?: boolean) => {
+  const abrir = (
+    funil: PipelineRow,
+    redesign: boolean,
+    donoAoMover?: boolean,
+    visibilidade?: "own" | "own_and_unassigned" | "all",
+  ) => {
     render(
       // A lista de funis do redesign lê as etapas pela API; sem resposta, ela mostra o número do servidor.
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } })}>
         <ProvedorDoRedesign ligado={redesign}>
-          <PipelinesClient pipelines={[funil]} etapas={{}} podeEditarConfig donoAoMover={donoAoMover} />
+          <PipelinesClient
+            pipelines={[funil]}
+            etapas={{}}
+            podeEditarConfig
+            donoAoMover={donoAoMover}
+            visibilidade={visibilidade}
+          />
         </ProvedorDoRedesign>
       </QueryClientProvider>,
     );
@@ -379,6 +390,22 @@ describe("negócio novo entra sem responsável (1326)", () => {
       abrir(FUNIL, redesign, true);
       expect(screen.queryByRole("link", { name: "Configurações › Distribuição de atendimento" })).toBeNull();
       expect(screen.getByText(/Quem mudar o negócio de etapa vira o responsável\./)).toBeInTheDocument();
+      expect(screen.getByText(/todos os atendentes veem o negócio/)).toBeInTheDocument();
+      expect(screen.queryByTestId("aviso-sem-responsavel-so-os-seus")).toBeNull();
+    });
+
+    it("em «Só os seus», ligada alerta que nenhum atendente assume, e a ajuda não promete o contrário", () => {
+      abrir(FUNIL, redesign, true, "own");
+      expect(screen.queryByTestId("aviso-sem-responsavel-so-os-seus")).toBeNull();
+      fireEvent.click(screen.getByLabelText(ROTULO));
+      expect(screen.getByTestId("aviso-sem-responsavel-so-os-seus")).toHaveTextContent(
+        "nenhum atendente consegue assumir",
+      );
+      expect(screen.queryByText(/vira o responsável\./)).toBeNull();
+      expect(screen.queryByText(/todos os atendentes veem o negócio/)).toBeNull();
+      cleanup();
+      abrir(LIGADO, redesign, false, "own");
+      expect(screen.queryByRole("link", { name: "Configurações › Distribuição de atendimento" })).toBeNull();
     });
   });
 

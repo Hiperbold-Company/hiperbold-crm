@@ -172,4 +172,28 @@ describe("funil: negócio novo entra sem responsável (1326)", () => {
       sql(`${SEMENTE}\nalter function public.fn_pode_receber_atendimento(uuid,uuid) rename to fn_1322_ausente;\n${MIGRATION}\nrollback;`),
     ).toThrow(/depende da 1322/);
   });
+
+  // O update.sh aplica o baseline sem ON_ERROR_STOP e sem transação: a recusa não pode deixar a troca passar depois.
+  it.each([
+    ["a migration", DESFAZER, MIGRATION],
+    ["o desfazer", MIGRATION, DESFAZER],
+  ])("sem a 1322, %s não troca a função mesmo com o psql seguindo depois do erro", (_nome, partida, arquivo) => {
+    const foto = `select 'SONDA|' || md5(pg_get_functiondef('public.fn_crm_lead_nasce_na_carteira()'::regprocedure));`;
+    const [antes, recusada, aplicada] = sql(`
+      ${partida}
+      ${foto}
+      alter function public.fn_pode_receber_atendimento(uuid,uuid) rename to fn_1322_ausente;
+      \\set ON_ERROR_STOP off
+      ${arquivo}
+      \\set ON_ERROR_STOP on
+      ${foto}
+      alter function public.fn_1322_ausente(uuid,uuid) rename to fn_pode_receber_atendimento;
+      ${arquivo}
+      ${foto}
+      ${MIGRATION}`)
+      .split("\n")
+      .filter((l) => l.startsWith(MARCA));
+    expect(recusada).toBe(antes);
+    expect(aplicada).not.toBe(antes);
+  });
 });
