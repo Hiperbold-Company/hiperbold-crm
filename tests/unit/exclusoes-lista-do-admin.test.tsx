@@ -40,8 +40,10 @@ describe("programar pela tela de Exclusões", () => {
     fireEvent.change(screen.getByTestId("programar-exclusao-data"), { target: { value: "2027-03-10" } });
     fireEvent.click(screen.getByTestId("programar-exclusao"));
     const confirmar = await screen.findByTestId("confirmar-programar-com-assinatura-valendo");
-    expect(screen.getByText("Esta empresa está no período de avaliação.")).toBeInTheDocument();
-    expect(screen.getByText("Os dados de Empresa a serão excluídos em 10/03/2027. Quer programar a exclusão mesmo assim?")).toBeInTheDocument();
+    expect(screen.getByText("Programar a exclusão de Empresa a?")).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(
+      "Esta empresa está no período de avaliação. Os dados serão excluídos em 10/03/2027.",
+    );
     expect(programar).toHaveBeenLastCalledWith({ organizationId: "a", data: "2027-03-10", confirmarAssinaturaValendo: false });
     await waitFor(() => expect(confirmar).toBeEnabled());
     fireEvent.click(confirmar);

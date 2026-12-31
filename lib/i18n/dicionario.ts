@@ -10499,8 +10499,8 @@ export const DICIONARIO: Traducoes = {
       es: "Si está desactivado, rige la regla de siempre: responder desde la pantalla silencia a la IA por algunos minutos, y la conversación cerrada que recibe un mensaje nuevo vuelve a la fila.",
     },
   "A conversa fica com quem atendeu": { es: "La conversación se queda con quien la atendió" },
-  "Quem assume a conversa vira o dono do cliente?": { es: "¿Quien asume la conversación pasa a ser el responsable del cliente?" },
-  "Desligado, assumir só define quem responde a conversa. A carteira do cliente continua sendo decisão de quem gerencia.": { es: "Si está desactivado, asumir solo define quién responde la conversación. La cartera del cliente sigue siendo decisión de quien gestiona." },
+  "Quem fica com a carteira do cliente sem dono?": { es: "¿Quién se queda con la cartera del cliente sin responsable?" },
+  "Desligadas, assumir ou atribuir a conversa só define quem responde. A carteira do cliente continua sendo decisão de quem gerencia.": { es: "Si están desactivadas, asumir o asignar la conversación solo define quién responde. La cartera del cliente sigue siendo decisión de quien gestiona." },
   "Assumir a conversa dá a carteira ao cliente sem dono": { es: "Asumir la conversación asigna la cartera al cliente sin responsable" },
   "Quem assume a conversa de um cliente sem carteira passa a ser o dono dele.": { es: "Quien asume la conversación de un cliente sin cartera pasa a ser su responsable." },
   "Quem assume a conversa de um cliente sem carteira passa a ser o dono dele, e as outras conversas abertas dele, sem responsável, vão junto. Quem já tem dono não muda. Depois disso, só gerente ou admin tira o cliente da carteira, e a dona da carteira recebe a tarefa quando o cliente fala com outra pessoa da equipe. Indicado para quem vende por carteira.": { es: "Quien asume la conversación de un cliente sin cartera pasa a ser su responsable, y las demás conversaciones abiertas del cliente, sin responsable, van junto. Quien ya tiene responsable no cambia. Después de eso, solo un gerente o administrador quita al cliente de la cartera, y la responsable de la cartera recibe la tarea cuando el cliente habla con otra persona del equipo. Recomendado para quien vende por cartera." },
@@ -28785,9 +28785,13 @@ export const DICIONARIO: Traducoes = {
     en: "I want to schedule the deletion anyway.",
   },
   "Programar mesmo assim": { es: "Programar de todos modos", en: "Schedule anyway" },
-  "Os dados de {empresa} serão excluídos em {data}. Quer programar a exclusão mesmo assim?": {
-    es: "Los datos de {empresa} se eliminarán el {data}. ¿Quieres programar la eliminación de todos modos?",
-    en: "The data of {empresa} will be deleted on {data}. Do you want to schedule the deletion anyway?",
+  "Programar a exclusão de {empresa}?": {
+    es: "¿Programar la eliminación de {empresa}?",
+    en: "Schedule the deletion of {empresa}?",
+  },
+  "Os dados serão excluídos em {data}.": {
+    es: "Los datos se eliminarán el {data}.",
+    en: "The data will be deleted on {data}.",
   },
   "Data escolhida por você.": { es: "Fecha elegida por ti." },
   "Apaga na hora os contatos, negócios, conversas, mídias, conexões e as contas de usuário que pertencem só a esta organização. Os registros fiscais ficam arquivados por 5 anos e a auditoria é mantida. Não tem volta.":

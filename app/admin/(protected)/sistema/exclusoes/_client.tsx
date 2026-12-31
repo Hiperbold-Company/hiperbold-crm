@@ -280,11 +280,17 @@ export function FormularioDeProgramar({ organizacoes }: { organizacoes: Organiza
       <AlertDialog open={confirmando !== null} onOpenChange={(aberto) => !aberto && setConfirmando(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{confirmando && t(TEXTO_DA_ASSINATURA_VALENDO[confirmando.assinatura])}</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t("Programar a exclusão de {empresa}?").replace(
+                "{empresa}",
+                () => organizacoes.find((o) => o.id === org)?.empresa ?? "",
+              )}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              {t("Os dados de {empresa} serão excluídos em {data}. Quer programar a exclusão mesmo assim?")
-                .replace("{data}", () => (adiadaPara ?? dia).split("-").reverse().join("/"))
-                .replace("{empresa}", () => organizacoes.find((o) => o.id === org)?.empresa ?? "")}
+              {confirmando && `${t(TEXTO_DA_ASSINATURA_VALENDO[confirmando.assinatura])} `}
+              {t("Os dados serão excluídos em {data}.").replace("{data}", () =>
+                (adiadaPara ?? dia).split("-").reverse().join("/"),
+              )}
               {adiadaPara && ` ${t("Esta empresa tem prazo extra: a exclusão só vale 31 dias depois que ele acabar.")}`}
             </AlertDialogDescription>
           </AlertDialogHeader>
