@@ -70,6 +70,12 @@ describe("ehCaptacaoRepetida — reconhece a recusa como createLeadHandler a rep
     expect(ehCaptacaoRepetida(erro)).toBe(true);
   });
 
+  it("a mensagem do banco guardada em `cause` também é", () => {
+    const erro = new ApiError(500, "internal_error", undefined, "req", "Falha ao criar lead.");
+    erro.cause = { message: MENSAGEM_DA_CAPTACAO_REPETIDA };
+    expect(ehCaptacaoRepetida(erro)).toBe(true);
+  });
+
   it("outra recusa (índice do external_id, teto do plano) não é", () => {
     expect(
       ehCaptacaoRepetida(new ApiError(500, "internal_error", undefined, "req", "uniq_crm_leads_org_source_external")),

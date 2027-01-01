@@ -20,6 +20,7 @@ import type { NextRequest } from "next/server";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { avisarPagamentoEmExclusao, recusadoPorExclusao } from "@/lib/billing/alarme-pagamento-em-exclusao";
 import { criarClienteStripePlanos } from "@/lib/billing/stripe/cliente";
 import { modoDaStripePlanos } from "@/lib/billing/stripe/config";
 import {
@@ -85,7 +86,13 @@ export async function POST(req: NextRequest): Promise<Response> {
             p_modo: m,
             p_dados: dados,
           });
-          if (error) throw new Error(`fn_billing_stripe_aplicar_evento: ${error.code ?? ""}`);
+          if (error) {
+            // A recusa desfez o recibo junto: o aviso ao admin é gravado aqui, e a Stripe reentrega como em qualquer erro.
+            if (recusadoPorExclusao(error.message)) {
+              await avisarPagamentoEmExclusao(admin, { gateway: "stripe", modo: m, cliente: dados.customer ?? null, pagamentoId: dados.invoice_id ?? null }, eventId);
+            }
+            throw new Error(`fn_billing_stripe_aplicar_evento: ${error.code ?? ""}`);
+          }
           return data as DesfechoDoEvento;
         },
       },

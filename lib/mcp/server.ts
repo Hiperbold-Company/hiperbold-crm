@@ -28,7 +28,7 @@ import { tamanhoDoResultado } from "./resultado-bytes";
 import { FERRAMENTAS_COM_DONO, exigirVisibilidadeDoToken } from "./visibilidade-do-token";
 import { allTools } from "./tools";
 import { deCapacidadeDesligada, deModuloDesligado, eSoDoTurnoDoAgente, eToolDeAdministracao } from "./tools/catalog";
-import { higienizarUuidsDeAterro } from "./uuid-de-aterro";
+import { ehUuidDeAterro, higienizarUuidsDeAterro } from "./uuid-de-aterro";
 import { higienizarEmailsDeAterro } from "./email-de-aterro";
 import type { McpContext } from "./types";
 
@@ -125,6 +125,11 @@ export function createMcpServer(
           }
           ensureScope(auth.scopes, tool.requiresScope);
           ensureRole(auth.role, tool.requiresRole);
+          for (const campo of tool.recusaAterroDeFora ?? []) {
+            if (ehUuidDeAterro((rawArgs as Record<string, unknown> | undefined)?.[campo])) {
+              throw new Error(`${campo} não é um id válido: mande o id real ou omita o campo para não filtrar.`);
+            }
+          }
           // Administração é de pessoa: chave de agente de IA não alcança tool de
           // administração (as mesmas rotas recusam o agente). Antes do handler.
           ensureNaoAgenteParaAdministracao(

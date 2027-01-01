@@ -79,6 +79,7 @@ import {
   validaCamposExigidos,
 } from "@/lib/leads/campos-exigidos";
 import { ORIGEM_DA_PLANILHA } from "@/lib/leads/planilha";
+import { criadorNoModoOwn } from "@/lib/leads/dono-no-modo-own";
 import { viaDoNascimento } from "@/lib/leads/origem-da-tela";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
 import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
@@ -137,7 +138,7 @@ async function ownerPatchOrThrow(
       .maybeSingle();
 
     if (agentErr) {
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, agentErr.message);
+      throw falhaInternaDaEdicao(ctx, null, "conferir o agente", agentErr);
     }
     if (!agent) {
       throw new ApiError(
@@ -174,7 +175,7 @@ async function ownerPatchOrThrow(
       .maybeSingle();
 
     if (membroErr) {
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, membroErr.message);
+      throw falhaInternaDaEdicao(ctx, null, "conferir o responsável", membroErr);
     }
     if (!membro || membro.role === "viewer") {
       throw new ApiError(
@@ -263,7 +264,7 @@ async function comEtiquetasDaEscrita(
     .eq("organization_id", ctx.organization_id)
     .eq("id", contactId)
     .maybeSingle();
-  if (error) throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
+  if (error) throw falhaInternaDaEdicao(ctx, null, "ler as etiquetas para a resposta", error);
   const doContato = Array.isArray((data as { tags?: unknown } | null)?.tags) ? (data as { tags: string[] }).tags : [];
   const doNegocio = Array.isArray(linha.tags) ? (linha.tags as string[]) : [];
   return {
@@ -300,7 +301,7 @@ async function contatoDaOrgOrThrow(supabase: SB, ctx: HandlerCtx, contactId: str
     .maybeSingle();
 
   if (contatoErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, contatoErr.message);
+    throw falhaInternaDaEdicao(ctx, null, "conferir o contato", contatoErr);
   }
   const pessoal = (contato as { is_personal?: boolean } | null)?.is_personal === true;
   if (!contato || (pessoal && atorEhChaveDeIntegracao(ctx.actor))) {
@@ -347,7 +348,7 @@ async function contatoEfetivoEhPessoal(
     .eq("organization_id", ctx.organization_id)
     .maybeSingle();
   if (error) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
+    throw falhaInternaDaEdicao(ctx, null, "conferir se o contato é pessoal", error);
   }
   return (data as { is_personal?: boolean } | null)?.is_personal === true;
 }
@@ -418,6 +419,37 @@ function recusaDaGuardaDoBanco(
     );
   }
   return null;
+}
+
+/**
+ * Falha do banco no PATCH: o detalhe vai só para o log; quem chama recebe a mensagem fixa.
+ * `leadId` é null nos auxiliares que a criação e outras rotas também usam.
+ */
+function falhaInternaDaEdicao(
+  ctx: HandlerCtx,
+  leadId: string | null,
+  etapa: string,
+  err: { message: string },
+): ApiError {
+  logger.error("leads: falha do banco", {
+    request_id: ctx.requestId,
+    organization_id: ctx.organization_id,
+    lead_id: leadId,
+    etapa,
+    detalhe: err.message,
+  });
+  return new ApiError(500, "internal_error", undefined, ctx.requestId);
+}
+
+/** O dono do negócio não é o que o chamador esperava (`expected_owner_user_id`): nada foi gravado. */
+function conflitoDeDono(ctx: HandlerCtx): ApiError {
+  return new ApiError(
+    409,
+    "owner_conflict",
+    undefined,
+    ctx.requestId,
+    traduzir("O responsável por este negócio mudou. Nada foi gravado.", ctx.idioma ?? "pt-BR"),
+  );
 }
 
 function actorAuditPayload(actor: Actor): {
@@ -892,7 +924,7 @@ export async function createLeadHandler(
     .maybeSingle();
 
   if (stageErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, stageErr.message);
+    throw falhaInternaDaEdicao(ctx, null, "ler a etapa do negócio novo", stageErr);
   }
   if (!stage || stage.organization_id !== ctx.organization_id) {
     throw new ApiError(
@@ -1053,7 +1085,7 @@ export async function createLeadHandler(
     .maybeSingle();
 
   if (primeiraErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, primeiraErr.message);
+    throw falhaInternaDaEdicao(ctx, null, "ler a posição na etapa", primeiraErr);
   }
   const nextPos = posicaoDeEntradaNaEtapa(
     primeiraRow?.position_in_stage == null ? null : Number(primeiraRow.position_in_stage),
@@ -1177,13 +1209,17 @@ export async function createLeadHandler(
     if (recusa) {
       throw new ApiError(STATUS_RECUSA_DO_PLANO, "plano_limite_atingido", undefined, ctx.requestId, recusa.mensagem);
     }
-    throw new ApiError(
+    if (insErr) falhaInternaDaEdicao(ctx, null, "criar o negócio", insErr);
+    const falha = new ApiError(
       500,
       "internal_error",
       undefined,
       ctx.requestId,
-      insErr?.message ?? traduzir("Falha ao criar lead.", ctx.idioma ?? "pt-BR"),
+      traduzir("Falha ao criar lead.", ctx.idioma ?? "pt-BR"),
     );
+    // O texto do banco nunca vai na resposta; a captação o lê daqui para reconhecer o envio repetido.
+    falha.cause = insErr;
+    throw falha;
   }
 
   if (donoHerdadoDescartado) {
@@ -1361,7 +1397,7 @@ export async function updateLeadHandler(
     .maybeSingle();
 
   if (selErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, selErr.message);
+    throw falhaInternaDaEdicao(ctx, leadId, "ler o negócio", selErr);
   }
   if (!existing) {
     throw new ApiError(
@@ -1371,6 +1407,25 @@ export async function updateLeadHandler(
       ctx.requestId,
       traduzir("Lead não encontrado.", ctx.idioma ?? "pt-BR"),
     );
+  }
+
+  // Recusa cedo, para o caso comum. Quem GARANTE é o filtro no próprio UPDATE,
+  // mais abaixo: entre esta leitura e a escrita alguém pode assumir o negócio.
+  // Quem já é o responsável PEDIDO também passa: é a repetição de um pedido que
+  // valeu, ou o mesmo pedido chegando por outro lado.
+  const donoEsperado = input.expected_owner_user_id;
+  const donosAceitos: (string | null)[] | null =
+    donoEsperado === undefined
+      ? null
+      : input.owner_user_id === undefined || input.owner_agent_id
+        ? [donoEsperado]
+        : [donoEsperado, input.owner_user_id];
+  // Negócio de um agente de IA TEM dono: não vale como "sem dono" nem como de uma pessoa.
+  if (
+    donosAceitos &&
+    (existing.owner_agent_id || !donosAceitos.includes((existing.owner_user_id as string | null) ?? null))
+  ) {
+    throw conflitoDeDono(ctx);
   }
 
   // ── O PADRÃO (#2730) — a MESMA régua da criação, na EDIÇÃO ───────────────
@@ -1593,7 +1648,7 @@ export async function updateLeadHandler(
       .eq("id", contatoEfetivo)
       .maybeSingle();
     if (contatoTagsErr) {
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, contatoTagsErr.message);
+      throw falhaInternaDaEdicao(ctx, leadId, "ler as etiquetas do contato", contatoTagsErr);
     }
     const doContato = Array.isArray((contatoDasTags as { tags?: unknown } | null)?.tags)
       ? ((contatoDasTags as { tags: string[] }).tags)
@@ -1666,18 +1721,38 @@ export async function updateLeadHandler(
     ? ctx.serviceOrigin ?? await observeServiceOrigin(createAdminClient(), ctx.organization_id, contatoEfetivo)
     : null;
   await guardServiceEffect();
-  const { data: updated, error: updErr } = await supabase
+  let escrita = supabase
     .from("crm_leads")
     .update(patch)
     .eq("organization_id", ctx.organization_id)
-    .eq("id", leadId)
-    .select(LEAD_COLS)
-    .maybeSingle();
+    .eq("id", leadId);
+  // Primeira escrita desta requisição: com 0 linhas aqui, nem campo personalizado,
+  // nem etiqueta, nem atividade, evento ou auditoria acontecem.
+  if (donosAceitos) {
+    // Só `null` e uuid já validado pelo Zod entram neste filtro.
+    escrita = escrita.is("owner_agent_id", null).or(
+      donosAceitos.map((d) => (d === null ? "owner_user_id.is.null" : `owner_user_id.eq.${d}`)).join(","),
+    );
+  }
+  const { data: updated, error: updErr } = await escrita.select(LEAD_COLS).maybeSingle();
 
   const recusaNoUpdate = recusaDaGuardaDoBanco(ctx, updErr);
   if (recusaNoUpdate) throw recusaNoUpdate;
   if (updErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, updErr.message);
+    throw falhaInternaDaEdicao(ctx, leadId, "gravar o negócio", updErr);
+  }
+  if (!updated && donosAceitos) {
+    // 0 linhas com dono esperado: ou o dono mudou no meio, ou o negócio sumiu (404, abaixo).
+    const { data: aindaExiste, error: releituraErr } = await supabase
+      .from("crm_leads")
+      .select("id")
+      .eq("organization_id", ctx.organization_id)
+      .eq("id", leadId)
+      .maybeSingle();
+    if (releituraErr) {
+      throw falhaInternaDaEdicao(ctx, leadId, "reler o negócio", releituraErr);
+    }
+    if (aindaExiste) throw conflitoDeDono(ctx);
   }
   if (!updated) {
     throw new ApiError(
@@ -1699,7 +1774,7 @@ export async function updateLeadHandler(
       { p_org: ctx.organization_id, p_lead: leadId, p_campos: input.custom_fields },
     );
     if (anotarErr) {
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, anotarErr.message);
+      throw falhaInternaDaEdicao(ctx, leadId, "gravar os campos personalizados", anotarErr);
     }
     // A resposta é o que EXISTE no banco, não o que esta requisição mandou: sob
     // concorrência as duas coisas diferem, e é a do banco que vale.
@@ -1750,7 +1825,7 @@ export async function updateLeadHandler(
       if (erro instanceof ContatoDaEtiquetaNaoEncontrado) {
         throw new ApiError(404, "not_found", undefined, ctx.requestId, traduzir("Contato não encontrado.", ctx.idioma ?? "pt-BR"));
       }
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, (erro as Error).message);
+      throw falhaInternaDaEdicao(ctx, leadId, "gravar as etiquetas do contato", erro as Error);
     }
   }
 
@@ -2736,6 +2811,8 @@ export async function retomarLeadHandler(
   ctx: HandlerCtx,
   leadId: string,
   input: RetomarLeadInput = {},
+  /** Só a rota com SESSÃO manda o papel: no "Só os seus", o atendente que retoma vira o dono. */
+  interno: { papelDaSessao?: string } = {},
 ): Promise<Record<string, unknown>> {
   const idioma = ctx.idioma ?? "pt-BR";
 
@@ -2745,7 +2822,7 @@ export async function retomarLeadHandler(
     .eq("id", leadId)
     .maybeSingle();
   if (selErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, selErr.message);
+    throw falhaInternaDaEdicao(ctx, leadId, "ler o negócio da retomada", selErr);
   }
   if (!origem || origem.organization_id !== ctx.organization_id) {
     throw new ApiError(404, "not_found", undefined, ctx.requestId, traduzir("Lead não encontrado.", idioma));
@@ -2800,9 +2877,30 @@ export async function retomarLeadHandler(
     .limit(1)
     .maybeSingle();
   if (jaErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, jaErr.message);
+    throw falhaInternaDaEdicao(ctx, leadId, "procurar a retomada aberta", jaErr);
   }
   if (jaRetomado) return ocultarProvaMetaNaResposta(jaRetomado as Record<string, unknown>);
+
+  // A leitura acima passa pela RLS: no "Só os seus" ela não vê a retomada que está com um colega. A
+  // empresa inteira é conferida pelo client de serviço, e a recusa não diz nada sobre o negócio dele.
+  const { data: deColega, error: deColegaErr } = await createAdminClient()
+    .from("crm_leads")
+    .select("id")
+    .eq("organization_id", ctx.organization_id)
+    .eq("retomado_de_lead_id", origemTipada.id)
+    .eq("status", "open")
+    .limit(1)
+    .maybeSingle();
+  if (deColegaErr) throw falhaInternaDaEdicao(ctx, leadId, "procurar a retomada aberta de um colega", deColegaErr);
+  if (deColega) {
+    throw new ApiError(
+      409,
+      "state_conflict",
+      undefined,
+      ctx.requestId,
+      traduzir("Este negócio já foi retomado e está com outra pessoa da equipe. Fale com um gerente.", idioma),
+    );
+  }
 
   const { data: funil, error: funilErr } = await supabase
     .from("crm_pipelines")
@@ -2810,7 +2908,7 @@ export async function retomarLeadHandler(
     .eq("id", origemTipada.pipeline_id)
     .maybeSingle();
   if (funilErr) {
-    throw new ApiError(500, "internal_error", undefined, ctx.requestId, funilErr.message);
+    throw falhaInternaDaEdicao(ctx, leadId, "ler o funil da retomada", funilErr);
   }
   const settings = (funil as { settings?: unknown } | null)?.settings;
 
@@ -2828,7 +2926,7 @@ export async function retomarLeadHandler(
       .eq("id", input.stage_id)
       .maybeSingle();
     if (error) {
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
+      throw falhaInternaDaEdicao(ctx, leadId, "ler a etapa da retomada", error);
     }
     if (
       !data ||
@@ -2855,7 +2953,7 @@ export async function retomarLeadHandler(
       .eq("is_archived", false)
       .order("position", { ascending: true });
     if (error) {
-      throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
+      throw falhaInternaDaEdicao(ctx, leadId, "ler as etapas da retomada", error);
     }
     const aberta = (data ?? []).find((e) => !e.is_won && !e.is_lost);
     if (!aberta) {
@@ -2930,6 +3028,24 @@ export async function retomarLeadHandler(
       ? { dono_herdado: true }
       : {}),
   };
+
+  // Sem dono copiado, a linha chegaria sem dono à RLS do modo "Só os seus" e o atendente levaria 403.
+  // Com ele mesmo copiado, vale a mesma conferência: a carteira pode ter passado a um colega.
+  if (
+    interno.papelDaSessao &&
+    ctx.actor.type === "user" &&
+    !payload.owner_agent_id &&
+    (!payload.owner_user_id || payload.owner_user_id === ctx.actor.id)
+  ) {
+    const criador = await criadorNoModoOwn(createAdminClient(), {
+      organizationId: ctx.organization_id,
+      userId: ctx.actor.id,
+      papel: interno.papelDaSessao,
+      requestId: ctx.requestId,
+      idioma,
+    });
+    if (criador) payload.owner_user_id = await criador.donoPara(payload.contact_id);
+  }
 
   // A RÉGUA DE CAMPOS OBRIGATÓRIOS (issue #1536): a retomada ENTRA numa etapa,
   // e a etapa exigente vale para ela como vale para o arrasto. Só conta o que o

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
-import { ROLE_RANK } from "@/lib/auth/types";
+import { ROLE_RANK, type VisibilityMode } from "@/lib/auth/types";
 import {
   bloqueioDoBotao,
   estadoDoBloqueio,
@@ -12,6 +12,7 @@ import { moduloLigado } from "@/lib/instalacao/modulos";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logger } from "@/lib/logger";
+import { donoAoMoverLigado } from "@/lib/schemas/routing";
 import { papelPode } from "@/lib/permissoes/resolver";
 import { PipelinesClient, type EtapaDoFunil, type PipelineRow } from "./_client";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -80,6 +81,16 @@ export default async function PipelinesSettingsPage() {
   // #1907: sem o módulo `financeiro` não há comanda, e o interruptor do ganho some.
   const comandaDisponivel = podeEditarConfig && (await moduloLigado(createAdminClient(), "financeiro"));
 
+  // A ajuda de "Negócio novo entra sem responsável" diz onde ligar o "quem move assume" quando a
+  // empresa ainda não ligou. Service role com o filtro da organização da SESSÃO.
+  const { data: empresa } = podeEditarConfig
+    ? await createAdminClient().from("organizations").select("settings").eq("id", activeOrg.orgId).maybeSingle()
+    : { data: null };
+  const ajustesDaEmpresa = (empresa as { settings?: Record<string, unknown> | null } | null)?.settings;
+  const donoAoMover = donoAoMoverLigado(ajustesDaEmpresa);
+  // Ausente é o padrão do banco: o atendente vê os seus e os sem responsável.
+  const visibilidade = (ajustesDaEmpresa?.visibility_mode as VisibilityMode | undefined) ?? "own_and_unassigned";
+
   // Fase F3, tarefa 9: "etapas_por_funil" é o único item POR FUNIL da matriz
   // (ver o comentário de `estado-do-bloqueio.ts`) — só entram os funis que
   // esta tela desenha, nunca todo `pipelineIds` da organização.
@@ -116,6 +127,8 @@ export default async function PipelinesSettingsPage() {
       podeDuplicar={podeDuplicar}
       bloqueioPorFunil={bloqueioPorFunil}
       comandaDisponivel={comandaDisponivel}
+      donoAoMover={donoAoMover}
+      visibilidade={visibilidade}
     />
   );
 

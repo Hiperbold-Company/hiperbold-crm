@@ -40,6 +40,8 @@ import { contatosDonosDosExtras } from "@/lib/channels/contato-por-telefone";
 import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-variants";
 import { CSV_MAX_BYTES, CSV_MAX_DATA_ROWS, decodificarCsv } from "@/lib/contacts/csv";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { EU_NAO_RECEBO_NEGOCIO } from "@/lib/team/recebe-atendimento";
+import { criadorNoModoOwn, type CriadorNoModoOwn } from "@/lib/leads/dono-no-modo-own";
 import { lerPlanilhaDeLeads, type ErroDaLinha } from "@/lib/leads/planilha";
 import { fichaPrincipal } from "@/lib/lgpd/ficha-principal";
 import { createLeadHandler } from "@/app/api/v1/leads/_handler";
@@ -239,6 +241,26 @@ export async function POST(req: NextRequest): Promise<Response> {
     }
   }
 
+  // No "Só os seus", o negócio que o atendente importa é dele, como na criação pela tela. O modo é lido uma
+  // vez; a carteira, por linha. Cliente de colega recusa só a linha dele.
+  let criador: CriadorNoModoOwn | null;
+  try {
+    criador = await criadorNoModoOwn(admin, {
+      organizationId: orgId,
+      userId: authz.user.id,
+      papel: authz.org.role,
+      requestId,
+      idioma: authz.user.idioma,
+    });
+  } catch (err) {
+    if (err instanceof ApiError) return fail(err.code, err.message, err.status, { requestId });
+    throw err;
+  }
+  // Vale para a planilha inteira: recusa antes de criar contato.
+  if (criador?.naoRecebe) {
+    return fail("validation_failed", t(EU_NAO_RECEBO_NEGOCIO), 422, { requestId });
+  }
+
   const resumo: ResumoDaImportacao = {
     total_linhas: lido.leads.length + lido.erros.length,
     criados: 0,
@@ -324,6 +346,7 @@ export async function POST(req: NextRequest): Promise<Response> {
         }
       }
 
+      const dono = criador ? await criador.donoPara(contactId) : undefined;
       await createLeadHandler(
         supabase,
         { organization_id: orgId, actor: { type: "user", id: authz.user.id }, requestId },
@@ -336,6 +359,7 @@ export async function POST(req: NextRequest): Promise<Response> {
           value_cents: linha.value_cents,
           tags: linha.tags,
           source: linha.source,
+          ...(dono ? { owner_user_id: dono } : {}),
           via_planilha: true,
         },
       );
@@ -392,7 +416,11 @@ export async function POST(req: NextRequest): Promise<Response> {
       }
       resumo.erros.push({
         linha: linha.linha,
-        motivo: err instanceof Error ? err.message : t("linha recusada pelo banco"),
+        // Falha interna sem frase própria traz só o código: a tela diz que a linha não entrou.
+        motivo:
+          err instanceof Error && !(err instanceof ApiError && err.message === err.code)
+            ? err.message
+            : t("linha recusada pelo banco"),
       });
     }
   }

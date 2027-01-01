@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { audit } from "@/lib/audit";
 import { registrarTrocaDeComando } from "@/lib/inbox/atividade-de-comando";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { preencherCarteiraVaziaAoAssumir } from "./preenche-ao-assumir";
+import { preencherCarteiraVaziaAoAssumir, preencherCarteiraVaziaPorIntegracao } from "./preenche-ao-assumir";
 
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
@@ -207,5 +207,71 @@ describe("assumir dá carteira ao cliente que não tinha", () => {
 
     bancoComContato(semDono, { erroDeLeitura: true });
     await expect(preencherCarteiraVaziaAoAssumir(entrada)).resolves.toBeUndefined();
+  });
+});
+
+describe("a integração entrega a conversa: a carteira vai para o destinatário", () => {
+  const LIGADA = { routing: { integration_assign_fills_empty_carteira: true } };
+  const daIntegracao = {
+    organizationId: "org-a",
+    conversationId: "conversa-a",
+    contactId: "contato-a",
+    destinatarioId: "atendente-a",
+    requestId: "requisicao",
+    ator: { type: "api_token", id: "chave-1", role: "manager" } as const,
+    apiTokenId: "chave-1",
+  };
+
+  it("cada caminho tem o seu interruptor: um ligado não aciona o outro", async () => {
+    const soAssumir = bancoComContato(semDono, { settings: { routing: { claim_fills_empty_carteira: true } } });
+    await preencherCarteiraVaziaPorIntegracao(daIntegracao);
+    expect(soAssumir.rpc).not.toHaveBeenCalled();
+    const soIntegracao = bancoComContato(semDono, { settings: LIGADA });
+    await preencherCarteiraVaziaAoAssumir(entrada);
+    expect(soIntegracao.rpc).not.toHaveBeenCalled();
+  });
+
+  it("a auditoria e a nota do número são da chave, nunca do vendedor que recebeu", async () => {
+    const { rpc } = bancoComContato(semDono, {
+      settings: LIGADA,
+      conversas: {
+        antes: [{ id: "conv-1", channel_session_id: "velho", assigned_to_user_name: null }],
+        depois: [{ id: "conv-1", channel_session_id: "da-ana", assigned_to_user_name: "Ana" }],
+      },
+    });
+    await preencherCarteiraVaziaPorIntegracao(daIntegracao);
+    // A porta que confere, travada, se a conversa ainda é do destinatário.
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith("fn_carteira_vazia_ao_destinatario", {
+      p_org: "org-a",
+      p_conversation: "conversa-a",
+      p_destinatario: "atendente-a",
+    });
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "contact.carteira_changed",
+        actorUserId: null,
+        actorApiTokenId: "chave-1",
+        metadata: expect.objectContaining({
+          antes: null,
+          depois: "atendente-a",
+          motivo: "integracao_atribuiu_a_conversa",
+          actor_type: "api_token",
+        }),
+      }),
+    );
+    expect(registrarTrocaDeComando).toHaveBeenCalledWith(expect.objectContaining({ actor: daIntegracao.ator }));
+  });
+
+  it("a conversa já não é do destinatário (a função devolve null): sem auditoria", async () => {
+    bancoComContato(semDono, { settings: LIGADA, gravado: null });
+    await preencherCarteiraVaziaPorIntegracao(daIntegracao);
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("recusa do banco não vira erro", async () => {
+    bancoComContato(semDono, { settings: LIGADA, erroDaFuncao: true });
+    await expect(preencherCarteiraVaziaPorIntegracao(daIntegracao)).resolves.toBeUndefined();
+    expect(audit).not.toHaveBeenCalled();
   });
 });

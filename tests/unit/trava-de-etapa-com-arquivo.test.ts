@@ -29,10 +29,15 @@ import { retomarLeadHandler } from "@/app/api/v1/leads/_handler";
 import { ApiError } from "@/lib/api/types";
 import { requireRole } from "@/lib/auth/require-role";
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("@/lib/supabase/admin", async (original) => {
+  const real = await original<{ createAdminClient: () => unknown }>();
+  return { ...real, createAdminClient: vi.fn(real.createAdminClient) };
+});
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("@/lib/leads/activity-emitter", () => ({
@@ -426,6 +431,12 @@ describe("a retomada entra na etapa que exige arquivo (criação, #3433)", () =>
     actor: { type: "user" as const, id: USER_ID },
     requestId: "r-2829-f2",
   };
+
+  beforeEach(() => {
+    // A retomada aberta de um colega, procurada pelo client de serviço: nenhuma.
+    const q = { select: () => q, eq: () => q, limit: () => q, maybeSingle: async () => ({ data: null, error: null }) };
+    vi.mocked(createAdminClient).mockReturnValue({ from: () => q } as never);
+  });
 
   it("o arquivo exigido NÃO recusa a retomada; ela chega ao caminho de criação", async () => {
     const supabase = bancoDaRetomada({

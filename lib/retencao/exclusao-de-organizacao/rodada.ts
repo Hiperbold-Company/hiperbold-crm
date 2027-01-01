@@ -15,7 +15,7 @@
  *   arquivos do Storage -> conexões no provedor (melhor esforço) -> `fn_exclusao_executar` (a guarda de verdade,
  *   no banco, numa transação) -> recibo ao operador. Se o Storage falha, a organização NÃO é excluída nessa
  *   rodada. Nunca apaga nada que não seja da organização devida: o banco recusa organização não programada,
- *   cancelada, ainda no prazo ou (a automática) reativada.
+ *   cancelada, ainda no prazo, com prazo extra correndo (migration 1325) ou (a automática) reativada.
  *
  * Nada aqui lança; falha vira item no resumo e log. O texto do banco nunca vai para a resposta HTTP.
  */
@@ -52,17 +52,25 @@ function motivoCurto(erro: unknown): string {
 export async function sincronizarProgramacoes(
   admin: SupabaseClient,
   diasDeGuarda: number,
-): Promise<{ programadas: number; atualizadas: number; canceladas_por_reativacao: number } | null> {
+): Promise<{
+  programadas: number;
+  atualizadas: number;
+  canceladas_por_reativacao: number;
+  canceladas_por_prazo: number;
+  manuais_adiadas: number;
+} | null> {
   const { data, error } = await admin.rpc("fn_exclusao_sincronizar" as never, { p_dias: diasDeGuarda } as never);
   if (error) {
     logger.error("[exclusao] sincronizar falhou", { codigo: (error as { code?: string }).code ?? null });
     return null;
   }
-  const d = data as { programadas?: number; atualizadas?: number; canceladas_por_reativacao?: number } | null;
+  const d = data as Partial<Record<string, number>> | null;
   return {
     programadas: Number(d?.programadas ?? 0),
     atualizadas: Number(d?.atualizadas ?? 0),
     canceladas_por_reativacao: Number(d?.canceladas_por_reativacao ?? 0),
+    canceladas_por_prazo: Number(d?.canceladas_por_prazo ?? 0),
+    manuais_adiadas: Number(d?.manuais_adiadas ?? 0),
   };
 }
 
@@ -118,7 +126,9 @@ export async function enfileirarAvisosDevidos(
     const { error: erroMarca } = await admin
       .from("org_exclusoes_programadas" as never)
       .update({ [coluna]: agora.toISOString() } as never)
-      .eq("organization_id", p.organization_id);
+      .eq("organization_id", p.organization_id)
+      // A data pode ter mudado entre a leitura e aqui (prazo extra): o aviso foi da data antiga, não marca a nova.
+      .eq("excluir_em", p.excluir_em);
     if (erroMarca) {
       logger.warn("[exclusao] marcador do aviso não gravou (a fila de e-mail já é idempotente)", {
         organization_id: p.organization_id,
@@ -196,7 +206,7 @@ export async function excluirOrganizacao(
   } as never);
   if (error) {
     const msg = (error as { message?: string }).message ?? "";
-    const guarda = /exclusao_(nao_programada|cancelada|ainda_nao_venceu|org_reativada|sem_aviso_de_7_dias|org_inexistente)/.exec(msg);
+    const guarda = /exclusao_(nao_programada|cancelada|em_prazo_extra|ainda_nao_venceu|org_reativada|sem_aviso_de_7_dias|org_inexistente)/.exec(msg);
     if (guarda) return { ok: false, etapa: "guarda", motivo: `exclusao_${guarda[1]}` };
     logger.error("[exclusao] fn_exclusao_executar falhou", {
       organization_id: organizationId,
@@ -240,6 +250,10 @@ export interface ResumoDaRodada {
   programadas: number;
   atualizadas: number;
   canceladasPorReativacao: number;
+  /** Programações automáticas que saíram porque a empresa ganhou prazo extra (cada uma auditada no banco). */
+  canceladasPorPrazo: number;
+  /** Exclusões manuais levadas para depois do prazo extra (idem). */
+  manuaisAdiadas: number;
   adiadasParaAvisar: number;
   avisosEnfileirados: number;
   vencidas: number;
@@ -264,6 +278,8 @@ export async function rodarExclusaoDeDados(admin: SupabaseClient, opcoes: Opcoes
     programadas: 0,
     atualizadas: 0,
     canceladasPorReativacao: 0,
+    canceladasPorPrazo: 0,
+    manuaisAdiadas: 0,
     adiadasParaAvisar: 0,
     avisosEnfileirados: 0,
     vencidas: 0,
@@ -278,6 +294,8 @@ export async function rodarExclusaoDeDados(admin: SupabaseClient, opcoes: Opcoes
     resumo.programadas = sinc.programadas;
     resumo.atualizadas = sinc.atualizadas;
     resumo.canceladasPorReativacao = sinc.canceladas_por_reativacao;
+    resumo.canceladasPorPrazo = sinc.canceladas_por_prazo;
+    resumo.manuaisAdiadas = sinc.manuais_adiadas;
   }
 
   // Vencida sem o aviso de D-7: espera 7 dias e é avisada nesta mesma rodada (nunca se apaga sem aviso).

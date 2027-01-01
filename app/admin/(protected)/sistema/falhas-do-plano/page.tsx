@@ -33,6 +33,8 @@ const PaginaSchema = z.coerce.number().int().min(1).max(10_000).catch(1);
 /** Nome em português do gatilho que falhou; o nome técnico aparece se não houver tradução. */
 const NOME_DO_GATILHO: Record<string, string> = {
   fn_billing_trava_crm_leads: "Contagem de leads abertos",
+  fn_billing_contracts_prazo_com_exclusao_em_andamento: "Prazo extra com a exclusão dos dados já começada",
+  pagamento_com_exclusao_em_andamento: "Pagou com a exclusão dos dados em andamento",
 };
 
 interface FalhasDoPlanoPageProps {
@@ -62,7 +64,8 @@ export default async function FalhasDoPlanoPage({ searchParams }: FalhasDoPlanoP
         <p className="text-sm text-muted-foreground">
           {t(
             "Quando o sistema não consegue somar um lead novo ao limite do plano de uma empresa, o lead entra normalmente e a falha fica anotada aqui. A conferência diária corrige a conta no dia seguinte. As anotações com mais de 90 dias são apagadas sozinhas.",
-          )}
+          )}{" "}
+          {t("Aqui também aparecem os avisos de empresas que ganharam prazo ou pagaram com a exclusão dos dados já começada.")}
         </p>
       </div>
 

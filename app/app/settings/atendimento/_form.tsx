@@ -49,6 +49,8 @@ export interface AtendimentoConfig {
   assign_owner_on_move: boolean;
   /** "Assumir preenche a carteira do cliente sem dono" — desligado é o padrão do produto. */
   claim_fills_empty_carteira: boolean;
+  /** "A integração que atribui a conversa preenche a carteira" — desligado é o padrão. */
+  integration_assign_fills_empty_carteira: boolean;
   /** Minutos de silêncio da IA após resposta pelo celular. `null` = o padrão de 60. */
   manual_reply_silence_minutes: number | null;
   /** Por qual conexão o atendente abre a conversa no funil. `choose` é o padrão. */
@@ -528,11 +530,11 @@ export function AtendimentoForm({ initial }: { initial: AtendimentoConfig }) {
       <Card data-rd-ajustes={rd("secao")} className="space-y-4 p-4" data-testid="assumir-preenche-carteira">
         <div>
           <h2 className="text-sm font-semibold">
-            {t("Quem assume a conversa vira o dono do cliente?")}
+            {t("Quem fica com a carteira do cliente sem dono?")}
           </h2>
           <p className="text-xs text-muted-foreground">
             {t(
-              "Desligado, assumir só define quem responde a conversa. A carteira do cliente continua sendo decisão de quem gerencia.",
+              "Desligadas, assumir ou atribuir a conversa só define quem responde. A carteira do cliente continua sendo decisão de quem gerencia.",
             )}
           </p>
         </div>
@@ -553,6 +555,27 @@ export function AtendimentoForm({ initial }: { initial: AtendimentoConfig }) {
             <span className="block text-xs text-muted-foreground">
               {t(
                 "Quem assume a conversa de um cliente sem carteira passa a ser o dono dele, e as outras conversas abertas dele, sem responsável, vão junto. Quem já tem dono não muda. Depois disso, só gerente ou admin tira o cliente da carteira, e a dona da carteira recebe a tarefa quando o cliente fala com outra pessoa da equipe. Indicado para quem vende por carteira.",
+              )}
+            </span>
+          </span>
+        </label>
+        <label className="flex cursor-pointer items-start gap-3">
+          <Checkbox
+            data-testid="integracao-preenche-carteira-chave"
+            checked={form.integration_assign_fills_empty_carteira}
+            disabled={isPending}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, integration_assign_fills_empty_carteira: e.target.checked }))
+            }
+            className="mt-1 shrink-0"
+          />
+          <span className="space-y-1">
+            <span className="block text-sm font-medium">
+              {t("Integração que atribui a conversa dá a carteira ao cliente sem dono")}
+            </span>
+            <span className="block text-xs text-muted-foreground">
+              {t(
+                "Quando um sistema ligado por chave de acesso entrega a conversa a alguém da equipe, o cliente sem carteira passa a ser dessa pessoa. As outras conversas e os negócios abertos dele, sem responsável, vão junto. Quem já tem dono não muda. A chave precisa ter papel de gerente ou administrador.",
               )}
             </span>
           </span>

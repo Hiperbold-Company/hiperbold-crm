@@ -32,6 +32,7 @@ import { selectRoundRobin } from "@/lib/routing/decide";
 import { getQueuePosition } from "@/lib/routing/queue";
 import { logger } from "@/lib/logger";
 import { moduloLigado } from "@/lib/instalacao/modulos";
+import { preencherCarteiraDoDestinatario } from "../carteira-do-destinatario";
 import type { McpToolDefinition } from "../types";
 
 const inputShape = {
@@ -199,6 +200,7 @@ export const crmRequestHumanHandoff: McpToolDefinition<typeof inputShape> = {
           });
         } else {
           assignedUserId = picked;
+          await preencherCarteiraDoDestinatario(ctx, conv, picked);
         }
       }
 

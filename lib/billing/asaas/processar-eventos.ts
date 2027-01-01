@@ -116,6 +116,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { audit } from "@/lib/audit";
+import { avisarPagamentoEmExclusao, recusadoPorExclusao } from "@/lib/billing/alarme-pagamento-em-exclusao";
 
 import type { ClienteAsaasHttp, LoggerAsaas } from "./cliente";
 import type { ConfigAsaas } from "./config";
@@ -1174,6 +1175,26 @@ export async function processarEventosAsaas(
 
 // ─── A implementação real sobre o Supabase ─────────────────────────────────
 
+/** O pagamento recusado porque a exclusão dos dados já começou vira aviso ao admin. Nunca muda o desfecho do evento. */
+async function avisarSeRecusadoPorExclusao(
+  admin: SupabaseClient,
+  eventoId: string,
+  confirmacao: Record<string, unknown> | null,
+): Promise<void> {
+  try {
+    const { data } = await admin.from("asaas_webhook_events").select("erro_codigo, ambiente").eq("id", eventoId).maybeSingle();
+    const evento = data as { erro_codigo: string | null; ambiente: string } | null;
+    if (!evento || !recusadoPorExclusao(evento.erro_codigo)) return;
+    // O cliente é o do objeto CONFIRMADO pelo GET, nunca o do corpo do webhook.
+    const cliente = typeof confirmacao?.customer === "string" ? confirmacao.customer : null;
+    // `customer` só vem na confirmação de cobrança, então o `id` dela é o do pagamento.
+    const pagamentoId = cliente && typeof confirmacao?.id === "string" ? confirmacao.id : null;
+    await avisarPagamentoEmExclusao(admin, { gateway: "asaas", ambiente: evento.ambiente, cliente, pagamentoId }, eventoId);
+  } catch {
+    // Só o aviso se perde: o erro do evento já está gravado na linha dele.
+  }
+}
+
 /**
  * Monta o `DbEventosAsaas` sobre um `SupabaseClient` de verdade (o admin,
  * `service_role`). As três tabelas novas (`billing_customers`,
@@ -1245,6 +1266,8 @@ export function criarDbEventosAsaasSobre(admin: SupabaseClient): DbEventosAsaas 
       } as never);
       if (error) return { data: null, error: { code: error.code, message: error.message } };
       const linha = data as { resultado: string; organization_id: string | null; alarme: string | null };
+      // A função engole a recusa e fecha o evento como `erro`; o motivo só fica na linha do evento.
+      if (linha.resultado === "erro") await avisarSeRecusadoPorExclusao(admin, eventoId, confirmacao);
       return { data: { resultado: linha.resultado, organizationId: linha.organization_id, alarme: linha.alarme }, error: null };
     },
 

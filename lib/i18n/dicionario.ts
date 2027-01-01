@@ -1713,6 +1713,42 @@ export const DICIONARIO: Traducoes = {
   "Exigir motivo de ganho ao fechar como ganho": {
     es: "Exigir motivo al cerrar como ganado",
   },
+  "Na visibilidade «Só os seus», negócio sem responsável só aparece para gerentes e administradores: nenhum atendente consegue assumir.": {
+    es: "En la visibilidad «Solo los tuyos», un negocio sin responsable solo aparece para gerentes y administradores: ningún agente puede asumirlo.",
+  },
+  "Até alguém assumir, todos os atendentes veem o negócio.": {
+    es: "Hasta que alguien lo asuma, todos los agentes ven el negocio.",
+  },
+  "Sem responsável, avisos e tarefas para ele não têm destinatário: escolha pessoas.": {
+    es: "Sin responsable, los avisos y tareas para él no tienen destinatario: elige personas.",
+  },
+  "Negócio clonado para este funil mantém o responsável da origem.": {
+    es: "Un negocio clonado a este embudo mantiene el responsable de origen.",
+  },
+  "Definir a carteira do cliente, à mão ou pela integração, dá responsável aos negócios abertos dele, inclusive os deste funil.": {
+    es: "Definir la cartera del cliente, a mano o por la integración, asigna responsable a sus negocios abiertos, incluidos los de este embudo.",
+  },
+  "Este negócio já foi retomado e está com outra pessoa da equipe. Fale com um gerente.": {
+    es: "Este negocio ya fue retomado y está con otra persona del equipo. Habla con un gerente.",
+  },
+  "Não foi possível conferir a carteira do cliente. Tente de novo.": {
+    es: "No fue posible verificar la cartera del cliente. Inténtalo de nuevo.",
+  },
+  "Negócio novo entra sem responsável": {
+    es: "El negocio nuevo entra sin responsable",
+  },
+  "Mesmo que o cliente já tenha um responsável, o negócio novo deste funil entra sem responsável. O responsável do cliente não muda.": {
+    es: "Aunque el cliente ya tenga un responsable, el negocio nuevo de este embudo entra sin responsable. El responsable del cliente no cambia.",
+  },
+  "Quem mudar o negócio de etapa vira o responsável.": {
+    es: "Quien cambie el negocio de etapa pasa a ser el responsable.",
+  },
+  "Para quem mover o negócio virar o responsável, ligue «Quem move um lead sem responsável passa a ser o responsável» em": {
+    es: "Para que quien mueva el negocio pase a ser el responsable, activa «Quien mueve un lead sin responsable pasa a ser el responsable» en",
+  },
+  "Configurações › Distribuição de atendimento": {
+    es: "Configuración › Distribución de atención",
+  },
   "Negócio encerrado que volta abre um negócio novo": {
     es: "Un negocio cerrado que vuelve abre un negocio nuevo",
   },
@@ -9223,9 +9259,9 @@ export const DICIONARIO: Traducoes = {
   },
   // Motivo do 403 quando o negócio novo cairia no cliente de outro vendedor
   // (rota de criação, modo "Só os seus").
-  "Este cliente pertence à carteira de outro vendedor. O negócio novo nasce com o dono da carteira.":
+  "Este cliente pertence à carteira de outro vendedor. Só ele ou um gerente pode criar o negócio.":
     {
-      es: "Este cliente pertenece a la cartera de otro vendedor. El negocio nuevo nace con el dueño de la cartera.",
+      es: "Este cliente pertenece a la cartera de otro vendedor. Solo él o un gerente puede crear el negocio.",
     },
   // Respostas da porta dedicada `PATCH /contacts/[id]/carteira`.
   // #3746: a régua deixou de ser "só gerente". O Atendente dono do cliente muda
@@ -10463,11 +10499,14 @@ export const DICIONARIO: Traducoes = {
       es: "Si está desactivado, rige la regla de siempre: responder desde la pantalla silencia a la IA por algunos minutos, y la conversación cerrada que recibe un mensaje nuevo vuelve a la fila.",
     },
   "A conversa fica com quem atendeu": { es: "La conversación se queda con quien la atendió" },
-  "Quem assume a conversa vira o dono do cliente?": { es: "¿Quien asume la conversación pasa a ser el responsable del cliente?" },
-  "Desligado, assumir só define quem responde a conversa. A carteira do cliente continua sendo decisão de quem gerencia.": { es: "Si está desactivado, asumir solo define quién responde la conversación. La cartera del cliente sigue siendo decisión de quien gestiona." },
+  "Quem fica com a carteira do cliente sem dono?": { es: "¿Quién se queda con la cartera del cliente sin responsable?" },
+  "Desligadas, assumir ou atribuir a conversa só define quem responde. A carteira do cliente continua sendo decisão de quem gerencia.": { es: "Si están desactivadas, asumir o asignar la conversación solo define quién responde. La cartera del cliente sigue siendo decisión de quien gestiona." },
   "Assumir a conversa dá a carteira ao cliente sem dono": { es: "Asumir la conversación asigna la cartera al cliente sin responsable" },
   "Quem assume a conversa de um cliente sem carteira passa a ser o dono dele.": { es: "Quien asume la conversación de un cliente sin cartera pasa a ser su responsable." },
   "Quem assume a conversa de um cliente sem carteira passa a ser o dono dele, e as outras conversas abertas dele, sem responsável, vão junto. Quem já tem dono não muda. Depois disso, só gerente ou admin tira o cliente da carteira, e a dona da carteira recebe a tarefa quando o cliente fala com outra pessoa da equipe. Indicado para quem vende por carteira.": { es: "Quien asume la conversación de un cliente sin cartera pasa a ser su responsable, y las demás conversaciones abiertas del cliente, sin responsable, van junto. Quien ya tiene responsable no cambia. Después de eso, solo un gerente o administrador quita al cliente de la cartera, y la responsable de la cartera recibe la tarea cuando el cliente habla con otra persona del equipo. Recomendado para quien vende por cartera." },
+  "Integração que atribui a conversa dá a carteira ao cliente sem dono": { es: "La integración que asigna la conversación da la cartera al cliente sin responsable" },
+  "Quando um sistema ligado por chave de acesso entrega a conversa a alguém da equipe, o cliente sem carteira passa a ser dessa pessoa.": { es: "Cuando un sistema conectado con clave de acceso entrega la conversación a alguien del equipo, el cliente sin cartera pasa a ser de esa persona." },
+  "Quando um sistema ligado por chave de acesso entrega a conversa a alguém da equipe, o cliente sem carteira passa a ser dessa pessoa. As outras conversas e os negócios abertos dele, sem responsável, vão junto. Quem já tem dono não muda. A chave precisa ter papel de gerente ou administrador.": { es: "Cuando un sistema conectado con clave de acceso entrega la conversación a alguien del equipo, el cliente sin cartera pasa a ser de esa persona. Sus otras conversaciones y sus negocios abiertos, sin responsable, van junto. Quien ya tiene responsable no cambia. La clave necesita el rol de gerente o administrador." },
   "Responder pelo Inbox numa conversa sem dono passa a assumi-la, e a IA fica calada até alguém devolver. Quando o cliente escreve numa conversa encerrada, ela volta direto para o último atendente, sem passar pela distribuição, se ele ainda faz parte da equipe.":
     {
       es: "Responder desde el Inbox en una conversación sin responsable la asigna a quien responde, y la IA queda en silencio hasta que alguien la devuelva. Cuando el cliente escribe en una conversación cerrada, vuelve directo al último asesor, sin pasar por la distribución, si todavía forma parte del equipo.",
@@ -26678,6 +26717,10 @@ export const DICIONARIO: Traducoes = {
   "Passar o negócio para outra pessoa exige papel de gerente.": {
     es: "Pasar el negocio a otra persona requiere rol de gerente.",
   },
+  // PATCH do negócio com `expected_owner_user_id` (409 owner_conflict).
+  "O responsável por este negócio mudou. Nada foi gravado.": {
+    es: "El responsable de este negocio cambió. No se guardó nada.",
+  },
   // D-154: portão de escrita do modo leitura nas importações e no financeiro
   // (lib/billing/assinatura/recusa-de-escrita.ts).
   "A conta está suspensa por falta de pagamento: importações e lançamentos financeiros ficam parados até a assinatura ser regularizada. Fale com o suporte.":
@@ -28692,6 +28735,63 @@ export const DICIONARIO: Traducoes = {
   "Vai valer": { es: "Valdrá" },
   "Esta é a data da regra padrão: suspensão mais {n} dias de guarda.": {
     es: "Esta es la fecha de la regla estándar: suspensión más {n} días de custodia.",
+  },
+  "Esta é a data da regra padrão: fim do prazo extra mais {n} dias de guarda.": {
+    es: "Esta es la fecha de la regla estándar: fin del plazo extra más {n} días de custodia.",
+    en: "This is the default rule's date: end of the extra time plus {n} days of retention.",
+  },
+  "Esta empresa tem prazo extra: a exclusão ficou para {data}.": {
+    es: "Esta empresa tiene un plazo extra: la eliminación quedó para el {data}.",
+    en: "This company has extra time: the deletion was moved to {data}.",
+  },
+  "Esta empresa tem prazo extra: a exclusão só vale 31 dias depois que ele acabar.": {
+    es: "Esta empresa tiene un plazo extra: la eliminación solo vale 31 días después de que termine.",
+    en: "This company has extra time: the deletion only takes effect 31 days after it ends.",
+  },
+  "Prazo extra com a exclusão dos dados já começada": {
+    es: "Plazo extra con la eliminación de los datos ya iniciada",
+    en: "Extra time granted after data deletion had already started",
+  },
+  "Pagou com a exclusão dos dados em andamento": {
+    es: "Pagó con la eliminación de los datos en curso",
+    en: "Paid while the data deletion was in progress",
+  },
+  "Aqui também aparecem os avisos de empresas que ganharam prazo ou pagaram com a exclusão dos dados já começada.": {
+    es: "Aquí también aparecen los avisos de empresas que recibieron un plazo o pagaron con la eliminación de los datos ya iniciada.",
+    en: "This page also lists companies that were given extra time or paid after their data deletion had already started.",
+  },
+  "A assinatura desta empresa está em dia.": {
+    es: "La suscripción de esta empresa está al día.",
+    en: "This company's subscription is up to date.",
+  },
+  "Esta empresa está no período de avaliação.": {
+    es: "Esta empresa está en el período de prueba.",
+    en: "This company is in its trial period.",
+  },
+  "Esta empresa está com o pagamento atrasado, mas a assinatura ainda vale.": {
+    es: "Esta empresa tiene el pago atrasado, pero la suscripción sigue vigente.",
+    en: "This company's payment is overdue, but its subscription is still active.",
+  },
+  "A assinatura desta empresa ainda vale. Confirme que quer programar a exclusão mesmo assim.": {
+    es: "La suscripción de esta empresa sigue vigente. Confirma que quieres programar la eliminación de todos modos.",
+    en: "This company's subscription is still active. Confirm that you want to schedule the deletion anyway.",
+  },
+  "A situação da assinatura desta empresa mudou. Confira antes de programar a exclusão.": {
+    es: "La situación de la suscripción de esta empresa cambió. Revísala antes de programar la eliminación.",
+    en: "This company's subscription status has changed. Check it before scheduling the deletion.",
+  },
+  "Quero programar a exclusão mesmo assim.": {
+    es: "Quiero programar la eliminación de todos modos.",
+    en: "I want to schedule the deletion anyway.",
+  },
+  "Programar mesmo assim": { es: "Programar de todos modos", en: "Schedule anyway" },
+  "Programar a exclusão de {empresa}?": {
+    es: "¿Programar la eliminación de {empresa}?",
+    en: "Schedule the deletion of {empresa}?",
+  },
+  "Os dados serão excluídos em {data}.": {
+    es: "Los datos se eliminarán el {data}.",
+    en: "The data will be deleted on {data}.",
   },
   "Data escolhida por você.": { es: "Fecha elegida por ti." },
   "Apaga na hora os contatos, negócios, conversas, mídias, conexões e as contas de usuário que pertencem só a esta organização. Os registros fiscais ficam arquivados por 5 anos e a auditoria é mantida. Não tem volta.":

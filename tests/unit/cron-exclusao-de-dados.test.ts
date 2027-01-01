@@ -22,7 +22,7 @@ vi.mock("@/lib/retencao/exclusao-de-organizacao/rodada", () => ({ rodarExclusaoD
 import { GET, POST } from "@/app/api/v1/cron/exclusao-de-dados/route";
 
 const VAZIO = {
-  sincronizacaoFalhou: false, programadas: 0, atualizadas: 0, canceladasPorReativacao: 0, adiadasParaAvisar: 0,
+  sincronizacaoFalhou: false, programadas: 0, atualizadas: 0, canceladasPorReativacao: 0, canceladasPorPrazo: 0, manuaisAdiadas: 0, adiadasParaAvisar: 0,
   avisosEnfileirados: 0, vencidas: 0, excluidas: 0, falhas: 0, fiscaisExpurgados: 0,
 };
 const chamar = (segredo = SEGREDO, metodo: typeof GET = GET) =>
@@ -71,6 +71,12 @@ describe("GET/POST /api/v1/cron/exclusao-de-dados", () => {
 
   it("rodada vazia não audita", async () => {
     rodar.mockResolvedValue({ ...VAZIO, avisosEnfileirados: 2 });
+    await chamar();
+    expect(auditar).not.toHaveBeenCalled();
+  });
+
+  it("saiu ou foi adiada por prazo extra: não conta como reativação (o banco já auditou cada uma)", async () => {
+    rodar.mockResolvedValue({ ...VAZIO, canceladasPorPrazo: 2, manuaisAdiadas: 1 });
     await chamar();
     expect(auditar).not.toHaveBeenCalled();
   });

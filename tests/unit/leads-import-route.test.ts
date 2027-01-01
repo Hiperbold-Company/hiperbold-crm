@@ -85,6 +85,11 @@ function adminStub(opts: { modo?: string | null; bloqueioAPartirDe?: string | nu
           }),
         };
       }
+      // Visibilidade padrão: a regra do "Só os seus" é provada com RLS em
+      // tests/invariants/atendente-retoma-e-importa-no-modo-own.test.ts.
+      if (tabela === "organizations") {
+        return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { settings: {} }, error: null }) }) }) };
+      }
       throw new Error(`tabela inesperada no dublê admin: ${tabela}`);
     },
   };
@@ -563,6 +568,33 @@ describe("POST /api/v1/leads/import: pré-checagem de quantidade (F3, Tarefa 7)"
 
     expect(vi.mocked(podeCriar)).not.toHaveBeenCalled();
     expect(res.status).toBe(200);
+  });
+});
+
+describe("atendente que não recebe atendimento, em «Só os seus»", () => {
+  it("a planilha é recusada antes do laço: nenhum contato é criado", async () => {
+    const { inseridos } = fazerSupabase(null);
+    const stub = adminStub();
+    const linha = (data: unknown) => {
+      const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data, error: null }) };
+      return q;
+    };
+    vi.mocked(createAdminClient).mockReturnValue({
+      from: (tabela: string) =>
+        tabela === "organizations"
+          ? linha({ settings: { visibility_mode: "own" } })
+          : tabela === "user_organizations"
+            ? linha({ recebe_atendimento: false })
+            : stub.from(tabela),
+    } as never);
+    const { POST } = await import("@/app/api/v1/leads/import/route");
+
+    const res = await POST(pedido("nome,telefone\nAna,11999998888"));
+
+    expect(res.status).toBe(422);
+    expect((await res.json()).error.message).toMatch(/não recebe atendimento/);
+    expect(inseridos).toEqual([]);
+    expect(createLeadHandler).not.toHaveBeenCalled();
   });
 });
 

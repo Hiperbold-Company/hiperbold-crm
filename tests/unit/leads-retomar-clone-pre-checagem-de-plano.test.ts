@@ -65,6 +65,11 @@ function adminStub() {
           }),
         };
       }
+      // A retomada aberta de um colega, procurada pelo client de serviço: nenhuma.
+      if (tabela === "crm_leads") {
+        const q = { select: () => q, eq: () => q, limit: () => q, maybeSingle: async () => ({ data: null, error: null }) };
+        return q;
+      }
       throw new Error(`adminStub: tabela inesperada ${tabela}`);
     },
   };

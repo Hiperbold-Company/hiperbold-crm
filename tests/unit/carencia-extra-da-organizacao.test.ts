@@ -196,6 +196,19 @@ describe("darCarenciaExtra", () => {
     expect(h.audit).not.toHaveBeenCalled();
   });
 
+  it("exclusão dos dados já começada: recusa com frase clara e não audita", async () => {
+    h.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: "55000", message: "billing_carencia_exclusao_em_andamento" },
+    });
+    const { darCarenciaExtra } = await acoes();
+
+    const r = await darCarenciaExtra({ organizationId: ORG, novaData: "2026-10-01" });
+
+    expect(r).toEqual({ ok: false, error: "A exclusão desta empresa já começou, então não dá mais para dar prazo extra." });
+    expect(h.audit).not.toHaveBeenCalled();
+  });
+
   it("🔒 erro do banco na RPC não aparece na resposta", async () => {
     const MENSAGEM_MARCADA = 'relation "segredo_interno" does not exist';
     h.rpc.mockResolvedValueOnce({

@@ -10,6 +10,7 @@ import {
   crmManageTags,
   crmGetQueueStatus,
 } from "@/lib/mcp/tools/governance";
+import { audit } from "@/lib/audit";
 import { getQueueStatus } from "@/lib/routing/queue";
 import type { McpContext } from "@/lib/mcp/types";
 
@@ -193,6 +194,24 @@ describe("crm_assign_conversation", () => {
     };
     expect(second.idempotent).toBe(true); // recheck: dono já = alvo ⇒ sem evento novo
     expect(second.assigned_to_user_id).toBe(USER_A);
+  });
+
+  it("dono esperado: é ele que vai ao lock, e perder a corrida é conflito, sem auditar", async () => {
+    // A leitura vê o dono esperado; na hora do UPDATE a USER_B já assumiu (0 linhas).
+    const assumidaNoMeio: Resolver = (q) => ({
+      data: { id: CONV, organization_id: ORG, assigned_to_user_id: q.select === "assigned_to_user_id" ? USER_B : null },
+      error: null,
+    });
+    const cap = makeCap({ rpcResult: { data: [], error: null } });
+    vi.mocked(audit).mockClear();
+    await expect(
+      crmAssignConversation.handler(
+        { conversation_id: CONV, to_user_id: USER_A, reason: "transfer", expected_assigned_to_user_id: null },
+        makeCtx(assumidaNoMeio, cap),
+      ),
+    ).rejects.toThrow("assignment_conflict");
+    expect(cap.rpc[0]!.args).toMatchObject({ p_expected_assignee: null, p_enforce_expected: true });
+    expect(audit).not.toHaveBeenCalled();
   });
 
   it("idempotente: já está com o dono alvo ⇒ não duplica evento (sem rpc)", async () => {

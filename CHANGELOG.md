@@ -8,6 +8,36 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.40.0] — 2026-12-31
+
+### Adicionado
+
+- **Integração muda o responsável sem passar por cima de quem já assumiu** Um sistema ligado ao CRM por chave de acesso agora pode dizer quem ele espera encontrar como responsável antes de trocar o responsável de uma conversa ou de um negócio. Se outra pessoa assumiu nesse meio-tempo, o CRM recusa o pedido e não grava nada. Na conversa o campo é `expected_assigned_to_user_id` (ferramenta `crm_assign_conversation`); no negócio, `expected_owner_user_id` (`PATCH /api/v1/leads/{id}` e ferramenta `crm_update_lead`).
+
+  A listagem de negócios para integrações (`crm_list_leads`) também ganhou o filtro por contato (`contact_id`). Os campos são opcionais: quem não os envia continua com o comportamento de antes, e não é preciso mudar nada para atualizar.
+
+- **Escolha se o negócio novo de um funil entra sem responsável** Em Configurações > Etapas do funil, cada funil ganhou a opção "Negócio novo entra sem responsável". Ligada, o negócio criado nesse funil entra sem responsável mesmo quando o cliente já tem um. Serve para equipes em plantão: com "Quem move um lead sem responsável passa a ser o responsável" ligado em Distribuição de atendimento, fica com o negócio quem o mover de etapa.
+
+  A opção começa desligada, e nada muda para quem não ligar. O responsável do cliente continua o mesmo. Atribuir à mão, assumir a conversa, a distribuição automática de conversas e as automações continuam dando responsável ao negócio. Se a empresa usa a visibilidade "Só os seus", só gerentes e administradores veem negócio sem responsável, e a tela avisa.
+
+  Também em "Só os seus", o atendente que retoma um negócio perdido ou importa uma planilha passa a ser o responsável pelo que criou. Antes ele recebia uma recusa. Cliente da carteira de um colega continua recusado.
+
+- **Integração que entrega a conversa pode dar a carteira do cliente a quem recebeu** Quem usa um sistema de fora para distribuir as conversas ganhou uma opção em Configurações › Atendimento. Com ela ligada, quando esse sistema entrega a conversa a alguém da equipe, o cliente que não tem carteira passa a ser dessa pessoa. As outras conversas e os negócios abertos dele, sem responsável, vão junto. Cliente que já tem dono não muda. A chave de acesso do sistema precisa ter papel de gerente ou administrador.
+
+  A opção vem desligada: quem não a ligar continua com o comportamento de antes, e não é preciso mudar nada para atualizar.
+
+### Corrigido
+
+- **Definir a carteira do cliente não tira mais a conversa de quem acabou de assumi-la** Ao definir a carteira de um cliente, o CRM também passa as conversas abertas dele, sem responsável, para a pessoa escolhida. Se um colega assumisse uma dessas conversas no mesmo instante, ela podia sair da mão dele. Agora a conversa fica com quem a assumiu.
+
+- **Exclusão dos dados respeita o prazo extra e o pagamento da empresa** Quando o administrador dava prazo extra a uma empresa com a assinatura suspensa ou cancelada, a contagem de 90 dias para excluir os dados continuava correndo desde a suspensão ou o cancelamento. Agora, enquanto o prazo vale, a empresa não recebe aviso de exclusão e nada dela é excluído. Quando o prazo vence, os 90 dias começam a contar do fim dele, com os avisos de 30 e de 7 dias antes.
+
+  A exclusão que o administrador agendou à mão também espera: ela passa para 31 dias depois do prazo, e a tela mostra a data que vale. Se a empresa voltar a pagar, a exclusão agendada à mão enquanto a assinatura estava suspensa ou cancelada deixa de existir. "Excluir agora" funciona como antes.
+
+  Agendar a exclusão de uma empresa com a assinatura ainda valendo agora pede uma confirmação própria. Essa exclusão continua valendo, e só deixa de existir se a empresa cancelar a assinatura e depois voltar a pagar.
+
+  Se a exclusão já começou, o CRM não aceita mais prazo extra nem cancelamento e diz isso ao administrador. Na lista de exclusões, ela aparece como "Em andamento". Se a empresa pagar nessa hora, o pagamento não é aplicado e o administrador vê o aviso em Falhas na contagem do plano até a exclusão terminar. Depois disso, o registro continua na auditoria. Não é preciso mudar nada para atualizar.
+
 ## [2.39.0] — 2026-12-31
 
 ### Adicionado
@@ -16583,7 +16613,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.39.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.40.0...HEAD
+[2.40.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.39.0...v2.40.0
 [2.39.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.38.0...v2.39.0
 [2.38.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.37.2...v2.38.0
 [2.37.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.37.1...v2.37.2

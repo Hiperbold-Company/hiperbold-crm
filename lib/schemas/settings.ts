@@ -472,6 +472,12 @@ export const pipelineConfigPatchSchema = z.object({
    */
   comanda_no_ganho: z.boolean().optional(),
   /**
+   * O negócio novo deste funil entra SEM responsável, mesmo quando o cliente já tem carteira
+   * (migration 1326). Ausente ou `false` é desligado: nasce com o dono da carteira. Quem lê é
+   * o gatilho `fn_crm_lead_nasce_na_carteira`; só o booleano `true` liga.
+   */
+  nasce_sem_responsavel: z.boolean().optional(),
+  /**
    * O que acontece quando um negócio ENCERRADO volta (issue #1538). Ausente é
    * `mesmo_registro`, o comportamento de antes: reabre o mesmo negócio. Com
    * `novo_negocio`, mover o encerrado para etapa aberta é recusado e a saída é

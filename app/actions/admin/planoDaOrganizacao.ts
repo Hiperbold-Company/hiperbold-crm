@@ -139,6 +139,9 @@ function mensagemDoErroDeEscrita(error: { code?: string; message?: string } | nu
   if (error?.code === "22023" && error.message?.includes("billing_carencia_data_nao_posterior")) {
     return "A nova data precisa ser depois da carência atual.";
   }
+  if (error?.code === "55000" && error.message?.includes("billing_carencia_exclusao_em_andamento")) {
+    return "A exclusão desta empresa já começou, então não dá mais para dar prazo extra.";
+  }
   logger.error("[planoDaOrganizacao] erro na escrita do plano", {
     code: error?.code ?? null,
     message: error?.message ?? null,

@@ -61,9 +61,13 @@ export async function POST(
     // mesma ação seria ruído (o repo separa `lead.imported` de `lead.created`
     // justamente para não contar pela terceira vez) — a marca de retomada é a
     // LINHA do lead novo: `source = "retomada"` e `retomado_de_lead_id`.
-    const lead = await retomarLeadHandler(supabase, handlerCtx, leadId, {
-      stage_id: input.stage_id,
-    });
+    const lead = await retomarLeadHandler(
+      supabase,
+      handlerCtx,
+      leadId,
+      { stage_id: input.stage_id },
+      { papelDaSessao: authz.org.role },
+    );
 
     // 1015: a resposta segue o recorte do GET (campo não público só para administrador).
     const recortado = await recortarLinhaDaResposta(supabase, authz.org.orgId, lead, authz.org.role, requestId);

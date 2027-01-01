@@ -298,9 +298,9 @@ describe("histórico de demonstração", () => {
       for (const a of h.actions_result) {
         const codigo = a.error ?? (a.detail?.reason as string | undefined);
         if (codigo === undefined) continue;
-        // A mensagem que o BANCO devolveu não é código da ação: ela a repassa
-        // (`error: error.message`). Quem prova que ela chega assim é o caso acima.
-        if (codigo === h.mundo.escritaFalhou) continue;
+        // Escrita que falhou no banco: a ação repassa a frase de `lib/tags/etiquetas-do-contato.ts`,
+        // que não é código dela. Quem prova que a frase chega assim é o caso acima.
+        if (h.mundo.escritaFalhou) continue;
         const fonte = readFileSync(
           path.join(process.cwd(), "lib/automation/actions", `${a.type.replaceAll("_", "-")}.ts`),
           "utf8",
