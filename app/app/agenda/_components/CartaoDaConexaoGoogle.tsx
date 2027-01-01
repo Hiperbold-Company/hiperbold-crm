@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 
+import { GoogleG } from "@/components/agenda/GoogleG";
+import { useMarcaDaInstalacao } from "@/lib/branding/contexto";
 import { GoogleLogo } from "@/lib/ui/icons";
 
 /**
@@ -46,6 +48,7 @@ export function CartaoDaConexaoGoogle({
   enderecoDeRetorno?: string;
 }) {
   const t = useT();
+  const { name: produto } = useMarcaDaInstalacao();
   const router = useRouter();
   const [desconectando, setDesconectando] = React.useState(false);
 
@@ -155,14 +158,47 @@ export function CartaoDaConexaoGoogle({
   }
 
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-border bg-surface p-3">
-      <p className="min-w-0 flex-1 text-sm text-text-muted">
-        {t("Conecte sua agenda do Google para ver aqui o que já está marcado lá — e enviar para lá o que for marcado aqui.")}
-      </p>
-      <Button variant="outline" size="sm" data-testid="conectar-google" asChild>
+    <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-3 sm:flex-row sm:items-center">
+      <div className="min-w-0 flex-1 space-y-2">
+        <h2 className="text-base font-semibold text-text">{t("Google Agenda")}</h2>
+        <p className="text-base text-text-muted">
+          {t("Conecte sua agenda do Google para ver aqui o que já está marcado lá — e enviar para lá o que for marcado aqui.")}
+        </p>
+        {/*
+          O QUE O GOOGLE VÊ E O QUE FICA GUARDADO — junto do botão, antes do
+          clique (verificação do app pelo Google). Cada frase descreve o código:
+          escopos em `lib/agenda/google/oauth.ts`; título gravado `null` em
+          `lib/agenda/google/calendar-executor.ts`; convidado e convite em
+          `lib/agenda/google/sync-executor.ts` e `transport.ts`. Mudou o que se lê ou se
+          guarda, muda a frase.
+        */}
+        <p data-testid="aviso-do-que-o-google-acessa" className="text-sm text-text-muted">
+          {t(
+            "Ao conectar, o {produto} lê os eventos das agendas que você usar aqui, para saber os horários ocupados e não marcar em cima deles, e cria, altera e cancela no Google os atendimentos marcados aqui, com o link do Meet quando a reunião for pelo Meet. Dos seus outros eventos, ele guarda só o horário, se você está ocupado ou livre, a situação do evento e códigos de identificação, nunca o título, a descrição ou os convidados. Também guarda o e-mail da conta, os nomes das agendas e as chaves de acesso, criptografadas.",
+          ).replace("{produto}", () => produto)}{" "}
+          {t(
+            "Quando um atendimento marcado ou alterado aqui é de um cliente com e-mail na ficha, o nome e o e-mail dele vão ao Google como convidado do evento, e o Google envia a ele o convite por e-mail; o mesmo vale para o e-mail de outro convidado que você informar.",
+          )}{" "}
+          <a
+            href="/legal/privacy"
+            target="_blank"
+            rel="noreferrer"
+            className="underline underline-offset-2 hover:text-text"
+          >
+            {t("Política de Privacidade")}
+          </a>
+        </p>
+      </div>
+      <Button
+        variant="outline"
+        size="sm"
+        data-testid="conectar-google"
+        className="h-auto min-h-11 w-full whitespace-normal py-2 text-base sm:w-auto lg:h-auto lg:min-h-9"
+        asChild
+      >
         <a href="/api/v1/agenda/google/connect">
-          <GoogleLogo size={16} weight="bold" aria-hidden />
-          <span>{t("Conectar Google")}</span>
+          <GoogleG size={16} />
+          <span>{t("Conectar com o Google Agenda")}</span>
         </a>
       </Button>
     </div>

@@ -8,6 +8,14 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.40.1] — 2027-01-04
+
+### Alterado
+
+- **Botão de conectar o Google Agenda usa o G oficial e diz o que é lido e guardado** Na Agenda, quem ainda não conectou o Google passa a ver o G oficial colorido no botão "Conectar com o Google Agenda" e, ao lado, um aviso do que a conexão lê, do que ela cria no Google, de quando o nome e o e-mail do cliente vão ao Google para o convite e do que fica guardado, com o link da Política de Privacidade. As permissões pedidas ao Google são as mesmas. Não é preciso fazer nada para atualizar. A Política de Privacidade também foi corrigida: dos eventos que não foram criados aqui, o sistema guarda o horário e a situação, sem o título, e está explicado o que faz um evento ocupar a agenda.
+
+- **Política de Privacidade explica o que o CRM lê e guarda do Google Agenda** A Política de Privacidade que vale a partir de 4 de janeiro de 2027 diz quais dados dos eventos do Google Agenda o CRM lê e guarda, e quando o nome e o e-mail do cliente vão ao Google para o convite. Nada precisa ser feito: quem já conectou a agenda continua conectado.
+
 ## [2.40.0] — 2026-12-31
 
 ### Adicionado
@@ -16613,7 +16621,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.40.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.40.1...HEAD
+[2.40.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.40.0...v2.40.1
 [2.40.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.39.0...v2.40.0
 [2.39.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.38.0...v2.39.0
 [2.38.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.37.2...v2.38.0

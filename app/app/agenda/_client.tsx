@@ -1593,6 +1593,9 @@ export function AgendaClient({
       />
       )}
       {redesign ? cartaoDoGoogle : null}
+      {/* Respiro no celular: o "+" fixo não cobre o fim do cartão. Caixa de verdade,
+          porque `padding-bottom` num contêiner `h-full` não aumenta a rolagem. */}
+      {redesign ? <div aria-hidden className="h-24 shrink-0 md:hidden" /> : null}
     </div>
   );
 }
