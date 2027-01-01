@@ -232,7 +232,7 @@ export default async function PrivacyPage() {
           <li>
             <strong>{t("Google Agenda:")}</strong>{" "}
             {t(
-              "mostrar a ocupação da agenda, criar, alterar e cancelar os agendamentos feitos pelo próprio usuário e evitar choque de horários. O sistema guarda no servidor do operador o título e o horário dos eventos para calcular a ocupação, e o cálculo de horários livres usa apenas o início, o fim e a situação deles. O sistema não lê e-mails.",
+              "mostrar a ocupação da agenda, criar, alterar e cancelar os agendamentos feitos pelo próprio usuário e evitar choque de horários. Dos eventos que não foram criados aqui, o sistema guarda no servidor do operador o horário, se a pessoa está ocupada ou livre, a situação e códigos de identificação, sem título, descrição nem convidados; o cálculo de horários livres usa o início, o fim, a situação e se o evento ocupa a agenda, o que depende de ele estar marcado como ocupado ou disponível, do tipo do evento e de o dono da agenda ter recusado o convite. O sistema não lê e-mails.",
             )}
           </li>
           <li>
