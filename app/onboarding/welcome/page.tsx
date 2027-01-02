@@ -4,7 +4,6 @@ import { WelcomeForm } from "./_form";
 import { branding } from "@/lib/branding";
 import { createClient } from "@/lib/supabase/server";
 import { lerRetratoDaInstalacao } from "@/lib/instalacao/retrato";
-import { JaEstaPronto } from "../_components/JaEstaPronto";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +28,12 @@ export default async function WelcomePage() {
         </p>
       </header>
 
-      <JaEstaPronto retrato={retrato} idioma={idioma} />
+      {/*
+        Hiperbold (15/10/2026, decisão do Filipe): o bloco "Você já instalou o
+        sistema" saiu daqui. Quem chega é um cliente que acabou de criar a conta,
+        não quem instalou a VPS; o passo 1 fica só com o que ele precisa
+        preencher para avançar. O retrato segue lido pelo nome sugerido abaixo.
+      */}
 
       {/*
         O instalador NUNCA pergunta o nome do negócio: toda organização nasce

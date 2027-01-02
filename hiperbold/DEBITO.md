@@ -4,6 +4,14 @@ Toda pendência do fork da Hiperbold (técnica, conta, custo, terceiro) fica aqu
 
 ## Abertas
 
+### Ajustes do teste de compra do Filipe (15/10/2026)
+
+Pedido do Filipe: juntar todos os ajustes que ele notar no teste e subir de uma vez só, sem commit no meio. As mudanças ficam na worktree `../hiperbold-crm-email` (branch `feat/email-de-acesso-com-marca`, PR #11), sem commit até o fim da rodada.
+
+- [x] **D-199 · E-mail de confirmar conta e de redefinir senha sem a marca e sem o link por extenso.** Feito: `lib/email/templates/acesso-gotrue.ts` no visual dos e-mails transacionais (logo no topo, cartão branco, link por extenso abaixo do botão) e `hiperbold/scripts/prod-emails-de-acesso.sh`. Commitado no PR #11 antes do pedido de juntar tudo. Falta: depois do deploy, rodar o script (o Supabase de produção ainda guarda o modelo antigo, gravado pelo `marca-emails.sh` em 16/09).
+- [x] **D-200 · Boas-vindas do onboarding sem a logo e com o bloco "Você já instalou o sistema".** Feito, sem commit: logo da instalação no cabeçalho do wizard (`app/onboarding/layout.tsx`) e bloco tirado do passo 1 (`app/onboarding/welcome/page.tsx`); e2e `wizard-do-funcionario.spec.ts` ajustado. Provado pela tela no ambiente local (`evidence/email-de-acesso/onboarding-welcome.png`).
+- [ ] **D-201 · O wizard pede WhatsApp, chave de IA e o resto ANTES de o cliente pagar.** Hoje: passo 1 (negócio) e depois WhatsApp, Treinar, Funil, Testar e Equipe; no fim vai para `/app/inbox`, e nada leva a `/app/settings/plano/assinar`. A conta nasce "sem plano" (`lib/auth/provision.ts:120`, contrato `suspensa`), e com `billing_settings.modo = 'avisar'` nada bloqueia: quem não paga usa o CRM. Proposta: depois do passo 1, ir direto para escolher o plano e pagar, e os outros passos só depois do pagamento. Esperando a decisão do Filipe.
+
 - [ ] **D-008 · Validação manual com o Filipe, não só teste automatizado:** isolamento entre duas organizações, áudio e arquivo pelo WhatsApp, agente movendo um card sozinho.
 
 
